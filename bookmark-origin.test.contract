@@ -18,7 +18,8 @@ test "a pasted account address uses configured origin after visiting another gat
   type "me-server-input" "http://127.0.0.1:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -43,7 +44,8 @@ test "a saved fixed block reopens at its saved gateway after settings change"
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -58,12 +60,15 @@ test "a saved fixed block reopens at its saved gateway after settings change"
   tap "trail-back"
   clock settle
   clock data
-  tap "tab-me"
+  tap "trail-identity"
+  clock settle
+  tap "me-server"
   clock settle
   type "me-server-input" "http://127.0.0.1:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  tap "me-done"
   clock settle
   clock data
   expect tree has "start-title"

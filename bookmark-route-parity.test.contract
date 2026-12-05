@@ -4,7 +4,8 @@ test "Directory opened from a document has the same bookmark star as a pasted ad
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -25,7 +26,8 @@ test "Discussion opened from a document with an encoded path is saved, reopened 
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"

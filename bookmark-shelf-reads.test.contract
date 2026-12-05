@@ -4,7 +4,8 @@ test "Bookmark changes are fetched on Start, not when saving with the shelf hidd
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
