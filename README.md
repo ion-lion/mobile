@@ -12,7 +12,8 @@ The protocol, daemon, desktop and web apps, vault and documentation live in
 ## Development
 
 Use Bun 1.4.2 and clone [Expo Exact](https://github.com/expo/exact) beside this repository (`../exact`). `./dev install`
-does that at the pinned revision and installs everything; `./dev <args>` runs Bun with the app's own version. Or by
+does that at the pinned revision and installs everything. Keep the checkout in a directory named `mobile` (a worktree
+too: `git worktree add ../wt/<task>/mobile`, with `EXACT2` pointing at Exact): Exact names the app's native crates after its directory; `./dev <args>` runs Bun with the app's own version. Or by
 hand, from the repository root:
 
 ```sh

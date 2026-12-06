@@ -20,7 +20,7 @@ REAL_VAULT=1 bun test ./.tests/real-vault/real-vault.test.ts
 bun exact.mjs ios
 bun .tests/real-vault/drive.ts ios
 bun .tests/real-vault/race.ts
-EXACT_APP_DIR="$PWD" bun "$EXACT/host/web/build.mjs" mobile-exact
+EXACT_APP_DIR="$PWD" bun "$EXACT/host/web/build.mjs" mobile
 bun .tests/real-vault/drive.ts web
 ```
 

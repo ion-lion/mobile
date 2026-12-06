@@ -1,6 +1,6 @@
 <!-- exact:begin (exact new writes this block; bun exact.mjs update rewrites it) -->
 
-# mobile-exact: an Exact app
+# mobile: an Exact app
 
 `app.contract` is the view, `app.ts` its data module, `app.test.contract` its tests, `app.json` the manifest: set its
 `app.name` and `app.id` before the first build. The app uses the exact2 checkout at `../exact` by path
@@ -36,6 +36,8 @@ Seed Mobile, the iOS app of [Seed Hypermedia](https://github.com/seed-hypermedia
 protocol, daemon, vault, desktop and web apps and the documentation (`hypermedia/software/mobile.md` describes this app;
 update it there when behaviour changes).
 
+- Exact names the app and its native crates after the checkout's directory, which must be named `mobile` (as
+  `exact.mjs` says). Put a worktree at `<somewhere>/<task>/mobile`, never `<somewhere>/<task>`.
 - Bun 1.4.2 (`packageManager`); `./dev <args>` runs it through mise. Exact lives at `../exact`, pinned by `exact.rev`.
 - Before a pull request: `bun run test`, and `bun exact.mjs test web` for the Contract tests (iOS: `test ios`). A
   pull request that changes what a person sees embeds before and after screenshots from the running app under
