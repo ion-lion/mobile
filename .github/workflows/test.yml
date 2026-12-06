@@ -49,3 +49,4 @@ jobs:
           bunx playwright-core install --with-deps chromium
           REAL_VAULT=1 bun test ./.tests/real-vault/real-vault.test.ts
       - run: python3 tools/test_clipper_deploy.py
+      - run: node --test .github/scripts/merge-when-green.test.cjs
