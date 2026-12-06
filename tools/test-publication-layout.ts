@@ -11,6 +11,8 @@ const address = `http://127.0.0.1:4792/hm/${corpus.uid}/apps/crm`
 const servers = startRead15Fixtures()
 try {
   const ops = [
+    'clock settle',
+    'clock data',
     'fail fetch https://hyper.media',
     'tap open-site',
     'clock settle',

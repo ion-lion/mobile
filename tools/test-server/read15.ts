@@ -186,6 +186,9 @@ export function createRead15Fixture(label = 'primary') {
   return {
     handle,
     snapshot,
+    clearDirectoryFailure: () => {
+      failDirectory = false
+    },
     failNextDirectory: () => {
       failDirectory = true
     },

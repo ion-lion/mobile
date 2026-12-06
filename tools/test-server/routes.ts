@@ -38,6 +38,7 @@ async function route(req: Request): Promise<Response> {
       startRead15Fixtures()
       read15Started = true
     }
+    read15.clearDirectoryFailure()
     read15Before = [read15.snapshot(), read15Secondary.snapshot()]
     return Response.json({ok: true})
   }
