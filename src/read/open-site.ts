@@ -25,21 +25,36 @@ function openWebAddress(input: string) {
   }
 }
 
-/** Validate an explicit address submission. Native Open remains the default. */
-export function openSite(input: string, asWeb = false): {url: string; error: string} {
-  if (asWeb) return openWebAddress(input)
-  const invalid = {url: '', error: 'Enter a valid Seed site URL, like https://hyper.media, or an hm:// document link.'}
-  const value = input.trim()
+const explicitScheme = /^[a-z][a-z0-9+.-]*:\/\//i
+
+function parseOpenAddress(value: string, bare: boolean) {
   const parsed = parseSeedAddress(value)
-  if (parsed.kind !== 'seed' && parsed.kind !== 'web' && !isUnsupportedQualifier(parsed)) return invalid
-  const bare = !/^[a-z][a-z0-9+.-]*:\/\//i.test(value)
+  if (parsed.kind === 'invalid') return null
+  if (parsed.kind === 'unsupported' && !isUnsupportedQualifier(parsed)) return null
   // A web URL is only a site candidate, not proof of registration. The loader resolves it.
   // Retain the existing non-content/file guard; never broaden external schemes or credentials.
   if (
     parsed.kind === 'web' &&
     (!new URL(parsed.origin).hostname.includes('.') || !siteUrlParts(bare ? `https://${value}` : value))
   )
-    return invalid
+    return null
+  return parsed
+}
+
+/** An admissible bare Seed site target has an HTTPS lookup origin, but no scheme in its spelling. */
+export function bareSiteOrigin(value: string): string | null {
+  if (explicitScheme.test(value)) return null
+  const address = parseOpenAddress(value, true)
+  return address ? (address.kind === 'seed' ? address.source.origin : address.origin) : null
+}
+
+/** Validate an explicit address submission. Native Open remains the default. */
+export function openSite(input: string, asWeb = false): {url: string; error: string} {
+  if (asWeb) return openWebAddress(input)
+  const invalid = {url: '', error: 'Enter a valid Seed site URL, like https://hyper.media, or an hm:// document link.'}
+  const value = input.trim()
+  const bare = !explicitScheme.test(value)
+  if (!parseOpenAddress(value, bare)) return invalid
   // The doc route also carries uid/path refs. Mark bare hosts so they cannot be mistaken for one.
   return {url: bare ? `@site:${value}` : value, error: ''}
 }

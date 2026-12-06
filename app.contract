@@ -505,9 +505,7 @@ component App
           let context = match first(ref.slice(6).split("|")) { case some(s) => s, case none => "" }
           trailOpen("seed", ref.slice(7 + context.length), context, "scoped")
         else if ref.startsWith("@site:")
-          let address = ref.slice(6)
-          let url = webOrigin(address) == "" ? `https://${address}` : address
-          trailOpen("seed", url, server, "site")
+          trailOpen("seed", ref.slice(6), server, "site")
         else
           let origin = webOrigin(ref)
           let url = ref.toLowerCase().startsWith("hm://") or origin != "" ? ref : `hm://${ref}`

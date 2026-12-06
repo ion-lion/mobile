@@ -1,4 +1,5 @@
 import {parseSeedAddress} from './address'
+import {bareSiteOrigin} from './open-site'
 
 // Device-local browsing state, not the Exact route stack or WebKit's back/forward list.
 // No renderer, network request, credential or guest bridge is owned by this module.
@@ -90,9 +91,15 @@ function target(value: unknown): TrailTarget | null {
   if (kind !== 'seed' || !webURL(server)) return null
   const service = new URL(server)
   if (service.origin !== server) return null // Explicit origin, not a path or credential container.
+  if (lookup !== undefined && lookup !== 'bookmark' && lookup !== 'scoped' && lookup !== 'site') return null
+  // The address stays bare; site lookup tells the reader to treat it as an address, not uid/path.
+  const bareOrigin = bareSiteOrigin(url)
+  if (bareOrigin) {
+    if (lookup !== undefined && lookup !== 'site') return null
+    return {kind, url, server: bareOrigin, lookup: 'site'}
+  }
   // Address resolution/read coverage belongs to READ-14. Never reinterpret an unknown view here.
   if (!webURL(url) && !/^hm:\/\/[^/?#\s\\@]+(?:[/?#][^\s\\\u0000-\u001f\u007f]*)?$/.test(url)) return null
-  if (lookup !== undefined && lookup !== 'bookmark' && lookup !== 'scoped' && lookup !== 'site') return null
   // Freeze the actual lookup origin when the visit is created (also normalize old
   // saved entries). An explicit alias/site/gateway wins over a caller's fallback.
   const address = parseSeedAddress(url)

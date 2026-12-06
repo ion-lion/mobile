@@ -42,7 +42,7 @@ const readSources: Partial<Sources> = {
     const reply = openSite(input, asWeb)
     if (asWeb || reply.error) return {...reply, nativeHref: '', origin: ''}
     const url = reply.url.startsWith('@site:')
-      ? `https://${reply.url.slice(6)}`
+      ? reply.url.slice(6)
       : reply.url.replace(/^[a-z]+:/i, (scheme) => scheme.toLowerCase())
     const parsed = parseSeedAddress(url)
     const origin = parsed.kind === 'seed' ? parsed.source.origin : parsed.kind === 'invalid' ? null : parsed.origin

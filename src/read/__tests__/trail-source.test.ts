@@ -1,4 +1,6 @@
-import {expect, test} from 'bun:test'
+import {expect, spyOn, test} from 'bun:test'
+import type {Storage, Store} from '../../../app.contract.d.ts'
+import {sources} from '../sources'
 import {createTrailSource} from '../trail-source'
 import {TRAIL_FILE, type TrailFiles, type TrailSnapshot} from '../trails'
 
@@ -263,4 +265,73 @@ test('explicit gateway origin belongs to its visit, including bookmark and resto
   expect(back).toMatchObject({url: address, server: gateway, title: 'Gateway title'})
   f.reopen()
   expect(await f.cmd('resume')).toMatchObject({url: address, server: gateway, title: 'Gateway title'})
+})
+
+test.each(['Submit', 'legacy @site:'])('%s keeps bare spelling through Seed lookup, Share, and cold restore', async (ingress) => {
+  const f = fixture()
+  const host = ingress === 'Submit' ? 'Submit.Example' : 'Legacy.Example'
+  const raw = `${host}:443/caf%C3%A9?tag=a%2fb&tag=a%2Fb#part`
+  const origin = `https://${host.toLowerCase()}`
+  const uid = 'z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno'
+  const recents = new Map<string, string>()
+  const store = {get: (key) => recents.get(key) ?? null, set: (key, value) => recents.set(key, value)} as Store
+  const storage = {} as Storage
+  const opened = ingress === 'Submit' ? await sources.readOpenSite!([`  ${raw}  `, false], store, storage) : null
+  if (opened) expect(opened).toEqual({url: raw, error: '', nativeHref: '', origin})
+  // The form sends a plain Seed navigation; /d/:ref strips the legacy @site: route marker.
+  const first = await f.cmd(opened ? 'navigate' : 'navigate-site', '', 'seed', opened?.url ?? raw, opened?.origin ?? 'https://default.example')
+  const target = {kind: 'seed', url: raw, server: origin, lookup: 'site'}
+  expect(first).toMatchObject({...target, error: '', frameId: ''})
+  expect(f.writes.at(-1)!.tabs[0]!.entries[0]!.requested).toEqual(target)
+
+  const reads: string[] = []
+  const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(String(input))
+    expect(url.origin).toBe(origin)
+    if (url.pathname === '/hm/api/config') return Response.json({registeredAccountUid: uid})
+    if (url.pathname !== '/api/Resource') return Response.json({json: {results: []}})
+    reads.push(url.searchParams.get('id')!)
+    return Response.json({json: {type: 'document', document: {
+      metadata: {name: 'Bare site'}, content: [{block: {id: 'part', type: 'Paragraph', text: 'Body'}}], authors: [],
+    }}})
+  })
+  try {
+    const read = async (visit: typeof first) => {
+      // Same ref and server projection as the app's docLoad resource.
+      const ref = visit.lookup === 'site' ? `@site:${visit.url}` : visit.url
+      const result = await sources.readDocs!([visit.token, visit.server, ref, 0, visit.token], store, storage)
+      expect(result).toMatchObject({ref, server: origin, pages: [{ref, server: origin, error: '', title: 'Bare site', shareUrl: raw, shareAsUrl: false}]})
+      return result.pages[0]!
+    }
+    const page = await read(first)
+    expect(await f.cmd('commit', first.token, first.kind, first.url, first.server, page.title)).toMatchObject({error: ''})
+    expect(f.writes.at(-1)!.tabs[0]!.entries[0]).toMatchObject({requested: target, committed: target})
+    f.reopen()
+    const restored = await f.cmd('resume')
+    expect(restored).toMatchObject({...target, title: 'Bare site', error: ''})
+    await read(restored)
+    expect(reads).toEqual(Array(2).fill(`hm://${uid}/caf%C3%A9`))
+
+    const recent = {kind: 'seed', url: raw, server: origin, title: page.title}
+    await sources.readSaveRecent!([recent.kind, recent.url, recent.server, recent.title], store, storage)
+    expect(await sources.readRecentVisits!([], store, storage)).toEqual([recent])
+    expect(await f.cmd('navigate', restored.token, recent.kind, recent.url, recent.server)).toMatchObject({...target, error: ''})
+  } finally {
+    fetch.mockRestore()
+  }
+})
+
+test('Browse still sends a canonical web URL; invalid bare targets never enter a trail', async () => {
+  const f = fixture()
+  const raw = 'Web.Example:443/guide?tag=a%2fb#part'
+  for (const url of ['@site:Web.Example', 'user@Web.Example/guide', 'Web.Example/x%zz', 'Web.Example/file.png']) {
+    expect((await f.cmd('navigate-site', '', 'seed', url, 'https://default.example')).error).toContain('unsafe address')
+  }
+  expect((await f.cmd('navigate', '', 'web', raw)).error).toContain('unsafe address')
+  expect(f.writes).toHaveLength(0)
+  const opened = await sources.readOpenSite!([raw, true], {} as Store, {} as Storage)
+  const url = 'https://web.example/guide?tag=a%2fb#part'
+  expect(opened).toEqual({url, error: '', nativeHref: '', origin: ''})
+  expect(await f.cmd('navigate', '', 'web', opened.url)).toMatchObject({kind: 'web', url, frameSrc: url, lookup: '', server: '', error: ''})
+  expect(f.writes.at(-1)!.tabs[0]!.entries[0]!.requested).toEqual({kind: 'web', url, server: ''})
 })
