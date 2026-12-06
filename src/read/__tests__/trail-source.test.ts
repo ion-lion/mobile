@@ -78,6 +78,20 @@ test('flat view restores exact committed context, independent cursors and outgoi
   expect(reload.url).toBe(landed)
 })
 
+test('reader web navigation mounts the exact requested spelling and rejects a late tap from the old reader', async () => {
+  const f = fixture()
+  const reader = await f.cmd('navigate', '', ...seed)
+  const raw = 'HtTp://Web.example:80/Story%2f1?x=1&x=+#fragment'
+  const open = () => f.cmd('navigate', reader.token, 'web', raw, '', '', reader.selected)
+  const mounted = await open()
+  expect(mounted).toMatchObject({selected: reader.selected, url: raw, frameSrc: raw, error: ''})
+  expect(f.writes.at(-1)!.tabs[0].entries[1].requested.url).toBe(raw)
+  const other = await f.cmd('new-tab', mounted.token)
+  const writes = f.writes.length
+  expect(await open()).toMatchObject({selected: other.selected, frameSrc: '', error: 'Stale trail command.'})
+  expect(f.writes).toHaveLength(writes)
+})
+
 test('queued web links push + commit once, never promote to Seed or accept a switched frame', async () => {
   const f = fixture()
   const [empty, a] = await Promise.all([f.cmd('resume'), f.cmd('navigate', '', ...web)])

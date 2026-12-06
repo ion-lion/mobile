@@ -58,6 +58,14 @@ export async function publishReadFixture(req: Request): Promise<Response> {
 }
 
 const pages = ['Glossary', ...Array.from({length: 20}, (_, i) => `Page ${i + 1}`)]
+const glossaryButton = {
+  block: {
+    id: 'browse',
+    type: 'Button',
+    text: 'Open ordinary HTTP',
+    link: 'HTTP://127.0.0.1:4790/activity/hm/api/config?x=%2f&x=a+b#part',
+  },
+}
 const rows = pages.map((name) => ({
   id: {uid: site, path: [name.toLowerCase().replace(' ', '-')]},
   metadata: {name},
@@ -145,7 +153,10 @@ export function readFixture(url: URL): Response {
         document: {
           metadata: {name},
           authors: [site],
-          content: [{block: {id: 'intro', type: 'Paragraph', text: `Welcome to ${name}.`}}],
+          content: [
+            {block: {id: 'intro', type: 'Paragraph', text: `Welcome to ${name}.`}},
+            ...(id === `${root}/glossary` ? [glossaryButton] : []),
+          ],
         },
       })
     }

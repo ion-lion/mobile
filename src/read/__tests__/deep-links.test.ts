@@ -30,10 +30,10 @@ test('site URLs split into origin and path; gateway, API and file paths are not 
   expect(hostOf('https://dev.hyper.media/x')).toBe('dev.hyper.media')
 })
 
-test("links to the current server's site stay in the app; other hosts open outside", () => {
+test('site and gateway links stay native; an unrecognized site enters the web trail', () => {
   expect(linkTarget('https://hyper.media/docs', 'https://hyper.media')).toBe('/d/https%3A%2F%2Fhyper.media%2Fdocs')
-  expect(linkTarget('https://example.com/docs', 'https://hyper.media')).toBe('https://example.com/docs')
-  expect(linkTarget('https://hyper.media/docs')).toBe('https://hyper.media/docs')
+  expect(linkTarget('https://example.com/docs', 'https://hyper.media')).toBe('/web/https%3A%2F%2Fexample.com%2Fdocs')
+  expect(linkTarget('https://hyper.media/docs')).toBe('/web/https%3A%2F%2Fhyper.media%2Fdocs')
   expect(linkTarget(`hm://${uid}/a`, 'https://hyper.media')).toBe(
     `/d/${encodeURIComponent(`@read:https://hyper.media|hm://${uid}/a`)}`,
   )

@@ -50,9 +50,10 @@ test('plain block text cannot inject headings, lists, entities or images on late
   )
 })
 
-test('link destinations encode unbalanced parentheses and backslashes', () => {
-  const md = inlineMarkdown('link', [{type: 'Link', starts: [0], ends: [4], link: 'https://example.com/a)b\\c'}], ctx)
-  expect(md).toBe('[link](https://example.com/a%29b%5Cc)')
+test('web link routes survive Markdown parentheses and an already escaped backslash', () => {
+  const md = inlineMarkdown('link', [{type: 'Link', starts: [0], ends: [4], link: 'https://example.com/a)b%5Cc'}], ctx)
+  expect(md).toBe('[link](/web/https%3A%2F%2Fexample.com%2Fa%29b%255Cc)')
+  expect(linkTarget('https://example.com/a)b\\c')).toBe('')
 })
 
 test('document links cannot execute active URL schemes', () => {
