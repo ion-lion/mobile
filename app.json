@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../../exact/scripts/app.schema.json",
+  "$schema": "../exact/scripts/app.schema.json",
   "name": "Seed",
   "short_name": "Seed",
   "id": "media.hyper.seed",

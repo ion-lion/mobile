@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {resolve} from 'node:path'
 
 const app = resolve(import.meta.dirname, '..')
-const exact = resolve(app, process.env.EXACT2 ?? '../../../../exact')
+const exact = resolve(app, process.env.EXACT2 ?? '../exact')
 process.env.EXACT_APP_DIR = app
 const {open, textOf} = await import(resolve(exact, 'scripts/agent.mjs'))
 const path = 'z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address'

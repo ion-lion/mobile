@@ -10,3 +10,4 @@
 tools/real-vault/.scratch/
 
 __pycache__/
+/.seed/

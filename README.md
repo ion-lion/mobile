@@ -1,14 +1,22 @@
-# Seed Exact
+# Seed Mobile
 
-Seed Exact is the native iOS Seed client built with Expo's Exact framework. The app has tabs for reading Hypermedia
-documents, activity, agents, and identities. The bundle ID is `media.hyper.seed`.
+Seed Mobile (Seed Exact) is the native iOS client for [Seed Hypermedia](https://hyper.media), built with Expo's Exact
+framework. It is a browser for the Hypermedia network with your identity built in: a toolbar with who you are and where
+you are, tabs, bookmarks for any Seed or web address, and tabs for activity, agents and identities. The bundle ID is
+`media.hyper.seed`.
+
+The protocol, daemon, desktop and web apps, vault and documentation live in
+[seed-hypermedia/seed](https://github.com/seed-hypermedia/seed). This app moved out of that repository's
+`frontend/apps/mobile-exact` on 2026-12-06 with its history.
 
 ## Development
 
-Use Bun 1.4.2 and clone [Expo Exact](https://github.com/expo/exact) beside the Seed repository. From this directory:
+Use Bun 1.4.2 and clone [Expo Exact](https://github.com/expo/exact) beside this repository (`../exact`). `./dev install`
+does that at the pinned revision and installs everything; `./dev <args>` runs Bun with the app's own version. Or by
+hand, from the repository root:
 
 ```sh
-export EXACT2="$(cd ../../../../exact && pwd)"
+export EXACT2="$(cd ../exact && pwd)"
 git -C "$EXACT2" checkout --detach "$(cat exact.rev)"
 (cd "$EXACT2" && bun install --frozen-lockfile)
 bun install --frozen-lockfile
@@ -22,10 +30,11 @@ checkout layout.
 
 ## Internal TestFlight
 
-GitHub Actions runs the Bun tests for pull requests that touch this app or its workflow, and for pushes to `main` that
-touch this app, the vault or the workflow. Clipper polls for successful `push` runs from this repository's `main`. It
+GitHub Actions (`.github/workflows/test.yml`) runs the Bun tests and the remote vault compatibility check against
+Seed's `main` vault for every pull request and every push to `main`, and daily so a vault change in the Seed repository
+is caught. Clipper polls for successful `push` runs from this repository's `main`. It
 builds passing pushes in order, including pushes that arrived while Clipper was offline. Each commit must be on remote
-main and have the production bundle ID. A push that leaves this directory as it was in the last build on TestFlight is
+main and have the production bundle ID. A push that leaves the app as it was in the last build on TestFlight is
 not built and gets no **TestFlight / Clipper** status.
 
 Using Clipper with the Mintter Technologies S.L. App Store Connect key in
@@ -37,6 +46,6 @@ the Mac. Xcode signs with the Mintter Apple Distribution identity in the dedicat
 
 The commit status **TestFlight / Clipper** turns green after App Store Connect reports internal beta testing. For a
 failed delivery, inspect `~/Library/Logs/SeedExact/delivery.err` and the build logs in the worker checkout's
-`target/testflight/<build>`. Re-run the latest failed Seed Exact GitHub Actions run to request another attempt before a
+`target/testflight/<build>`. Re-run the latest failed Test run to request another attempt before a
 later push is delivered. PRs can exercise the simulator and the Bun suite independently. The signing job starts after
 merge.

@@ -6,7 +6,8 @@ import {tmpdir} from 'node:os'
 import {resolve, join} from 'node:path'
 import {createHash} from 'node:crypto'
 const app = resolve(import.meta.dir, '../..')
-const repo = resolve(app, '../../..')
+// Original sources come from a Seed checkout at the commit the fixtures record (SEED_REPO, default ../seed).
+const repo = resolve(app, process.env.SEED_REPO ?? '../seed')
 const scratch = await mkdtemp(join(tmpdir(), 'seed-crypto-vectors-'))
 const originals: Record<string, string> = {}
 async function copy(source: string, target: string) {

@@ -9,8 +9,10 @@ production server. The Exact app may read public documents from its default gate
 databases are closed afterward.
 
 Follow the [app setup](../../README.md), export `EXACT="$EXACT2"`, select a dedicated simulator with `EXACT_SIM`, and
-install the vault dependencies with `(cd ../../../vault && bun install --frozen-lockfile)`. Install Chromium with
-`bunx playwright-core install chromium`. Run from `frontend/apps/mobile-exact`:
+install the vault dependencies of a [Seed](https://github.com/seed-hypermedia/seed) checkout with
+`(cd "${SEED_REPO:-../seed}/vault" && bun install --frozen-lockfile)`. `SEED_REPO` names that checkout (default
+`../seed`, beside this repository). Install Chromium with `bunx playwright-core install chromium`. Run from the
+repository root:
 
 ```sh
 bun test src tools/test-server

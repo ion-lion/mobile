@@ -9,11 +9,12 @@ from pathlib import Path
 import subprocess
 import sys
 
-REPO = "seed-hypermedia/seed"
-WORKFLOW = ".github/workflows/seed-exact.yml"
-APP = "frontend/apps/mobile-exact"
+REPO = "seed-hypermedia/mobile"
+WORKFLOW = ".github/workflows/test.yml"
+# Paths whose changes do not change the shipped app.
+NOT_APP = (":!.github", ":!*.md", ":!.tests")
 ROOT = Path.home() / ".local" / "share" / "seed-exact-ci"
-SEED = ROOT / "seed"
+SEED = ROOT / "mobile"
 EXACT = ROOT / "exact"
 STATE = ROOT / "delivery.json"
 
@@ -49,7 +50,7 @@ def allocate_build(previous):
 
 
 def deliver(state):
-    app = SEED / APP
+    app = SEED
     pin = (app / "exact.rev").read_text().strip()
     if output("git", "rev-parse", "HEAD", cwd=EXACT) != pin:
         run("git", "fetch", "origin", pin, cwd=EXACT)
@@ -89,7 +90,7 @@ def tick():
     cursor = previous.get("attempt", [0])[0]
     # The commit whose app is on TestFlight. Older state files only record it as a successful sha.
     shipped = previous.get("shipped") or (previous.get("sha") if previous.get("phase") == "success" else None)
-    endpoint = f"repos/{REPO}/actions/workflows/seed-exact.yml/runs?branch=main&event=push&per_page=100"
+    endpoint = f"repos/{REPO}/actions/workflows/test.yml/runs?branch=main&event=push&per_page=100"
     candidates = []
     page = 1
     while True:
@@ -115,10 +116,10 @@ def tick():
         sha = job["head_sha"]
         if subprocess.run(["git", "merge-base", "--is-ancestor", sha, "origin/main"], cwd=SEED).returncode:
             continue
-        manifest = json.loads(output("git", "show", f"{sha}:{APP}/app.json"))
+        manifest = json.loads(output("git", "show", f"{sha}:app.json"))
         if manifest["app"]["id"] != "media.hyper.seed":
             continue
-        if shipped and not subprocess.run(["git", "diff", "--quiet", shipped, sha, "--", APP], cwd=SEED).returncode:
+        if shipped and not subprocess.run(["git", "diff", "--quiet", shipped, sha, "--", ".", *NOT_APP], cwd=SEED).returncode:
             # The app is already on TestFlight as built from these files. Move past the push.
             previous = dict(previous, attempt=attempt, sha=sha, phase="unchanged", shipped=shipped, reported=True)
             save(previous)
@@ -151,7 +152,7 @@ def tick():
         save(state)
         if state["phase"] == "success":
             # The signed build lives on TestFlight. Keep the logs and reusable compiler cache.
-            out = SEED / APP / "target/testflight" / state["build"]
+            out = SEED / "target/testflight" / state["build"]
             for name in ("Seed.xcarchive", "unpacked", "unsigned.dSYM", "export"):
                 if (out / name).is_dir():
                     shutil.rmtree(out / name)

@@ -1,5 +1,6 @@
 /**
- * Starts the REAL Seed vault server (../../../../../vault, `bun src/main.ts`) for integration tests:
+ * Starts the REAL Seed vault server (`$SEED_REPO/vault`, default `../seed/vault` beside this repository,
+ * `bun src/main.ts`) for integration tests:
  * a fresh SQLite database in a temp directory, console email delivery (verification codes are read
  * from its stdout), no notification server, and a tiny stub daemon for the backend URL (profile blobs
  * are accepted and served back; gRPC calls answer 501, which the vault treats as non-fatal).
@@ -12,7 +13,7 @@ import {createServer} from 'node:net'
 import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
 
-export const VAULT_DIR = resolve(import.meta.dirname, '../../../../../vault')
+export const VAULT_DIR = resolve(import.meta.dirname, '../..', process.env.SEED_REPO ?? '../seed', 'vault')
 
 export type RealVault = {
   /** Vault base URL as a user types it, e.g. http://localhost:51234/vault */

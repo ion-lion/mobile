@@ -1,0 +1,47 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Seed's vault changes in another repository: check compatibility daily.
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out Seed's vault
+        uses: actions/checkout@v4
+        with:
+          repository: seed-hypermedia/seed
+          path: .seed
+          sparse-checkout: vault
+      - name: Install the vault's Bun runtime
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.10'
+      - name: Install vault dependencies
+        working-directory: .seed/vault
+        run: |
+          cp "$(command -v bun)" "$RUNNER_TEMP/vault-bun"
+          echo "VAULT_BUN=$RUNNER_TEMP/vault-bun" >> "$GITHUB_ENV"
+          bun install --frozen-lockfile
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - run: bun install --frozen-lockfile
+      - run: bun run test
+      - name: Verify remote vault compatibility
+        env:
+          SEED_REPO: .seed
+        run: |
+          bunx playwright-core install --with-deps chromium
+          REAL_VAULT=1 bun test ./.tests/real-vault/real-vault.test.ts
+      - run: python3 tools/test_clipper_deploy.py
