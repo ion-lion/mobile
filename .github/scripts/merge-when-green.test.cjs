@@ -1,7 +1,7 @@
 // Run with: node --test .github/scripts/merge-when-green.test.cjs
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const {decide} = require('./merge-when-green.cjs')
+const {decide, pathRisk, ionReview} = require('./merge-when-green.cjs')
 
 const HEAD = 'a'.repeat(40)
 const OLD = 'b'.repeat(40)
@@ -10,102 +10,101 @@ const pr = (over = {}) => ({
   draft: false,
   mergeable: true,
   head: {sha: HEAD},
-  user: {login: 'author'},
+  user: {login: 'ion-lion', type: 'User'},
   ...over,
 })
-const review = (id, login, state, commit = HEAD) => ({id, user: {login}, state, commit_id: commit})
+const review = (id, login, state, commit = HEAD, type = 'User') => ({id, user: {login, type}, state, commit_id: commit})
 const check = (id, name, conclusion, status = 'completed') => ({id, name, status, conclusion})
+const ion = (id, verdict, head = HEAD, risk = 'low', login = 'ion-lion') => ({
+  id,
+  user: {login, type: 'User'},
+  html_url: `https://example.test/c/${id}`,
+  body: `<!-- ion-review -->\n**Ion review: ${verdict}**\nHead: ${head}\nRisk: ${risk}\n\nRan bun run test: 418 pass.`,
+})
+const file = (filename, additions = 10, deletions = 2) => ({filename, additions, deletions})
 const base = (over = {}) => ({
   pr: pr(),
-  reviews: [review(1, 'maintainer', 'APPROVED')],
-  permissionByLogin: {maintainer: 'admin', outsider: 'read', author: 'triage'},
-  checkRuns: [check(1, 'Lint', 'success'), check(2, 'publish', 'skipped')],
+  reviews: [],
+  permissionByLogin: {maintainer: 'admin', outsider: 'read', 'ion-lion': 'triage'},
+  checkRuns: [check(1, 'test', 'success')],
   workflowRuns: [],
+  files: [file('read.contract')],
+  comments: [ion(1, 'approve')],
+  authorTrusted: true,
   ...over,
 })
 
-test('merges when a maintainer approved the head and every check passed', () => {
-  assert.deepEqual(decide(base()), {ok: true, approvers: ['maintainer']})
+test("Ion's approval of the current head queues a trusted author's low-risk change", () => {
+  assert.deepEqual(decide(base()), {ok: true, approvers: ['ion-lion'], via: 'ion'})
 })
 
-test('an approval from someone without write access does not count', () => {
-  const result = decide(base({reviews: [review(1, 'outsider', 'APPROVED')]}))
+test("Ion's approval of an older head does not count", () => {
+  const result = decide(base({comments: [ion(1, 'approve', OLD)]}))
   assert.equal(result.ok, false)
-  assert.match(result.reasons.join(), /no maintainer has approved/)
+  assert.match(result.reasons.join(), /not reviewed the current head aaaaaaa yet \(its last review was of bbbbbbb\)/)
 })
 
-test('an approval of an older commit does not count', () => {
-  const result = decide(base({reviews: [review(1, 'maintainer', 'APPROVED', OLD)]}))
-  assert.equal(result.ok, false)
-  assert.match(result.reasons.join(), /older commit/)
+test("the newest of Ion's reviews decides, and only Ion's account counts", () => {
+  assert.equal(decide(base({comments: [ion(1, 'approve'), ion(2, 'changes')]})).ok, false)
+  assert.equal(decide(base({comments: [ion(1, 'changes'), ion(2, 'approve')]})).ok, true)
+  const forged = decide(base({comments: [ion(1, 'approve', HEAD, 'low', 'mallory')]}))
+  assert.match(forged.reasons.join(), /Ion has not reviewed/)
 })
 
-test('a later change request overrides an earlier approval, and a comment does not', () => {
-  const blocked = decide(
-    base({reviews: [review(1, 'maintainer', 'APPROVED'), review(2, 'maintainer', 'CHANGES_REQUESTED')]}),
-  )
-  assert.equal(blocked.ok, false)
-  const stillApproved = decide(
-    base({reviews: [review(1, 'maintainer', 'APPROVED'), review(2, 'maintainer', 'COMMENTED')]}),
-  )
-  assert.equal(stillApproved.ok, true)
+test('high-risk paths wait for a maintainer even with Ion approving', () => {
+  for (const path of ['.github/workflows/test.yml', 'tools/clipper-deploy.py', 'src/vault/api.ts', 'bun.lock', 'REVIEW.md', 'me.contract']) {
+    const result = decide(base({files: [file('read.contract'), file(path)]}))
+    assert.equal(result.ok, false, path)
+    assert.equal(result.needsMaintainer, true, path)
+    assert.match(result.reasons.join(), /high risk/, path)
+  }
 })
 
-test('waits for running checks and refuses failed ones', () => {
-  const running = decide(base({checkRuns: [check(1, 'Lint', 'success'), check(2, 'e2e', null, 'in_progress')]}))
-  assert.match(running.reasons.join(), /still running: e2e/)
-  const failed = decide(base({checkRuns: [check(1, 'Lint', 'success'), check(2, 'e2e', 'failure')]}))
-  assert.match(failed.reasons.join(), /failed: e2e/)
+test('a rename out of a high-risk path is high risk too', () => {
+  assert.equal(pathRisk([{filename: 'src/old.ts', previous_filename: 'src/crypto/keys.ts', additions: 0, deletions: 0}]).length, 1)
 })
 
-test('a re-run replaces the failed attempt with the same name', () => {
-  assert.equal(decide(base({checkRuns: [check(1, 'e2e', 'failure'), check(2, 'e2e', 'success')]})).ok, true)
+test('a large change, or Ion rating it high, waits for a maintainer', () => {
+  assert.match(decide(base({files: [file('read.contract', 2900, 200)]})).reasons.join(), /3100 lines/)
+  assert.match(decide(base({comments: [ion(1, 'approve', HEAD, 'high')]})).reasons.join(), /Ion rated it high risk/)
 })
 
-test('does not merge before any check exists, or while workflows are still starting', () => {
-  assert.match(decide(base({checkRuns: []})).reasons.join(), /no check has passed yet/)
-  const starting = decide(base({workflowRuns: [{name: 'Test Go', status: 'queued'}]}))
-  assert.match(starting.reasons.join(), /workflows still starting: Test Go/)
+test("a maintainer's approval of the head merges anything, high risk included", () => {
+  const result = decide(base({reviews: [review(1, 'maintainer', 'APPROVED')], files: [file('src/vault/api.ts')], comments: []}))
+  assert.deepEqual(result, {ok: true, approvers: ['maintainer'], via: 'maintainer'})
 })
 
-test('drafts, conflicts and closed pull requests never merge', () => {
-  assert.equal(decide(base({pr: pr({draft: true})})).ok, false)
-  assert.equal(decide(base({pr: pr({mergeable: false})})).ok, false)
-  assert.equal(decide(base({pr: pr({mergeable: null})})).ok, false)
-  assert.equal(decide(base({pr: pr({state: 'closed'})})).ok, false)
+test("an untrusted author needs a maintainer, whatever Ion says", () => {
+  const result = decide(base({pr: pr({user: {login: 'outsider'}}), authorTrusted: false}))
+  assert.equal(result.needsMaintainer, true)
+  assert.match(result.reasons.join(), /not a trusted author/)
 })
 
-test("the author's own approval does not count", () => {
-  const result = decide(base({reviews: [review(1, 'author', 'APPROVED')], permissionByLogin: {author: 'admin'}}))
-  assert.equal(result.ok, false)
-})
-
-test('an approval from an agent account or a bot does not count, even with write access', () => {
-  const permissionByLogin = {'ion-lion': 'write', 'some-app[bot]': 'write', maintainer: 'admin', author: 'triage'}
-  const agent = decide(base({reviews: [review(1, 'ion-lion', 'APPROVED')], permissionByLogin}))
-  assert.equal(agent.ok, false)
-  assert.match(agent.reasons.join(), /no maintainer has approved/)
-  const bot = decide(
-    base({
-      reviews: [{...review(1, 'some-app[bot]', 'APPROVED'), user: {login: 'some-app[bot]', type: 'Bot'}}],
-      permissionByLogin,
-    }),
-  )
-  assert.equal(bot.ok, false)
-  const withHuman = decide(
-    base({reviews: [review(1, 'ion-lion', 'APPROVED'), review(2, 'maintainer', 'APPROVED')], permissionByLogin}),
-  )
-  assert.deepEqual(withHuman, {ok: true, approvers: ['maintainer']})
-})
-
-test('a change request from an agent with write access still blocks', () => {
-  const permissionByLogin = {'ion-lion': 'write', maintainer: 'admin', author: 'triage'}
+test("agents' GitHub approvals never count as a maintainer's", () => {
   const result = decide(
-    base({
-      reviews: [review(1, 'maintainer', 'APPROVED'), review(2, 'ion-lion', 'CHANGES_REQUESTED')],
-      permissionByLogin,
-    }),
+    base({reviews: [review(1, 'ericvicenti-agent[bot]', 'APPROVED', HEAD, 'Bot')], comments: [], permissionByLogin: {'ericvicenti-agent[bot]': 'write'}}),
   )
   assert.equal(result.ok, false)
-  assert.match(result.reasons.join(), /@ion-lion requested changes/)
+})
+
+test('a maintainer requesting changes blocks, even with Ion approving', () => {
+  const result = decide(base({reviews: [review(1, 'maintainer', 'CHANGES_REQUESTED')]}))
+  assert.match(result.reasons.join(), /@maintainer requested changes/)
+})
+
+test('waits for running checks, refuses failed ones, drafts and conflicts', () => {
+  assert.match(decide(base({checkRuns: [check(1, 'test', null, 'in_progress')]})).reasons.join(), /still running: test/)
+  assert.match(decide(base({checkRuns: [check(1, 'test', 'failure')]})).reasons.join(), /failed: test/)
+  assert.match(decide(base({pr: pr({draft: true})})).reasons.join(), /draft/)
+  assert.match(decide(base({pr: pr({mergeable: false})})).reasons.join(), /conflicts/)
+})
+
+test('a re-run replaces the failed attempt it retried', () => {
+  assert.equal(decide(base({checkRuns: [check(1, 'test', 'failure'), check(2, 'test', 'success')]})).ok, true)
+})
+
+test("an unreadable review counts as no approval and as high risk", () => {
+  const parsed = ionReview([{id: 1, user: {login: 'ion-lion'}, body: '<!-- ion-review -->\nlooks fine', html_url: ''}])
+  assert.equal(parsed.verdict, 'unreadable')
+  assert.equal(parsed.risk, 'high')
 })

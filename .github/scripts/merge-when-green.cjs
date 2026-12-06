@@ -1,22 +1,70 @@
-// Merge-when-green: the decision and the orchestration behind
-// .github/workflows/merge-when-green.yml. Runs from the default branch only and never
-// checks out or executes pull-request code.
+// Merge-when-green: the decision and the orchestration behind .github/workflows/merge-when-green.yml.
+// Runs from the default branch only and never checks out or executes pull-request code. REVIEW.md explains the
+// process for people.
+//
+// A pull request is queued by default when its author is trusted (Ion, the cc worker's app, or anyone with write
+// access); others join with `/merge-when-green`. It is put in GitHub's merge queue once it is green, nobody requests
+// changes, and either a maintainer approved its head or Ion approved its head and it is not high risk.
 
 const LABEL = 'merge-when-green'
+const HOLD = 'hold'
 const COMMAND = '/merge-when-green'
 const CANCEL_COMMAND = '/merge-cancel'
+const STATUS_MARKER = '<!-- merge-when-green-status -->'
+const REVIEW_MARKER = '<!-- ion-review -->'
+const REVIEWER = 'ion-lion'
 const WRITE_ROLES = new Set(['admin', 'maintain', 'write'])
 const PASSING = new Set(['success', 'skipped', 'neutral'])
-// Approval is a human decision. These accounts are agents: they may hold write access so the queue
-// can merge with their token, but their approvals never count.
-const AGENT_ACCOUNTS = new Set(['ion-lion'])
+// Agents may author and (Ion) review; their GitHub approvals never count as a maintainer's.
+const AGENT_ACCOUNTS = new Set(['ion-lion', 'ericvicenti-agent[bot]'])
+const TRUSTED_AGENTS = AGENT_ACCOUNTS
 const isAgent = (user) => user.type === 'Bot' || AGENT_ACCOUNTS.has(String(user.login).toLowerCase())
+const MAX_LINES = 3000
+// Paths where Ion's approval is not enough (REVIEW.md, "High-risk paths").
+const HIGH_RISK = [
+  /^\.github\//,
+  /^(REVIEW|AGENTS|CLAUDE)\.md$/,
+  /^tools\/(clipper-deploy\.py|install-clipper-ci\.sh|testflight)/,
+  /^(app\.json|exact\.rev|exact\.mjs|package\.json|bun\.lock|dev)$/,
+  /^src\/(crypto|vault|identity)\//,
+  /^(vault|me)\.contract$/,
+]
+const RISK_ORDER = {low: 0, medium: 1, high: 2}
+
+/** Why a set of changed files is high risk by path or size; empty when it is not. */
+function pathRisk(files) {
+  const reasons = []
+  const risky = files.filter((f) => HIGH_RISK.some((re) => re.test(f.filename) || (f.previous_filename && re.test(f.previous_filename))))
+  if (risky.length) reasons.push(`touches ${risky.slice(0, 5).map((f) => `\`${f.filename}\``).join(', ')}${risky.length > 5 ? ` and ${risky.length - 5} more` : ''}`)
+  const lines = files.reduce((n, f) => n + (f.additions || 0) + (f.deletions || 0), 0)
+  if (lines > MAX_LINES) reasons.push(`changes ${lines} lines (more than ${MAX_LINES})`)
+  return reasons
+}
+
+/** The newest verdict comment from Ion: {verdict, head, risk, url} or null. */
+function ionReview(comments) {
+  const mine = comments
+    .filter((c) => c.user && c.user.login.toLowerCase() === REVIEWER && (c.body || '').includes(REVIEW_MARKER))
+    .sort((a, b) => a.id - b.id)
+  const last = mine[mine.length - 1]
+  if (!last) return null
+  const body = last.body
+  const verdict = /\*\*Ion review:\s*(approve|changes)\*\*/i.exec(body)
+  const head = /^Head:\s*`?([0-9a-f]{40})`?/im.exec(body)
+  const risk = /^Risk:\s*(low|medium|high)\b/im.exec(body)
+  return {
+    verdict: verdict ? verdict[1].toLowerCase() : 'unreadable',
+    head: head ? head[1] : '',
+    risk: risk ? risk[1].toLowerCase() : 'high',
+    url: last.html_url,
+  }
+}
 
 /**
- * Decides whether a queued pull request may merge now. Pure: every input is passed in.
- * Returns `{ok: true, approvers}` or `{ok: false, reasons}`.
+ * Decides whether a pull request may enter the merge queue now. Pure: every input is passed in.
+ * Returns `{ok: true, approvers, via}` or `{ok: false, reasons, needsMaintainer}`.
  */
-function decide({pr, reviews, permissionByLogin, checkRuns, workflowRuns}) {
+function decide({pr, reviews, permissionByLogin, checkRuns, workflowRuns, files, comments, authorTrusted}) {
   const reasons = []
   const head = pr.head.sha
   if (pr.state !== 'open') reasons.push('the pull request is not open')
@@ -30,22 +78,31 @@ function decide({pr, reviews, permissionByLogin, checkRuns, workflowRuns}) {
     if (!review.user || review.state === 'COMMENTED' || review.state === 'PENDING') continue
     latest.set(review.user.login, review)
   }
-  const approvers = []
+  const maintainers = []
   for (const [login, review] of latest) {
-    if (!WRITE_ROLES.has(permissionByLogin[login])) continue
-    if (login === pr.user.login) continue
+    if (!WRITE_ROLES.has(permissionByLogin[login]) || isAgent(review.user)) continue
     if (review.state === 'CHANGES_REQUESTED') reasons.push(`@${login} requested changes`)
-    if (review.state === 'APPROVED') {
-      if (isAgent(review.user)) continue
-      if (review.commit_id === head) approvers.push(login)
-      else
-        reasons.push(
-          `@${login} approved an older commit (${String(review.commit_id).slice(0, 7)}), not the current head`,
-        )
-    }
+    if (review.state === 'APPROVED' && review.commit_id === head && login !== pr.user.login) maintainers.push(login)
   }
-  if (approvers.length === 0 && !reasons.some((reason) => reason.includes('approved an older commit'))) {
-    reasons.push('no maintainer has approved the current head commit')
+
+  let via = 'maintainer'
+  let needsMaintainer = false
+  if (!maintainers.length) {
+    via = 'ion'
+    const risk = pathRisk(files)
+    const ion = ionReview(comments)
+    if (!authorTrusted) {
+      reasons.push(`a maintainer must approve the current head (@${pr.user.login} is not a trusted author)`)
+      needsMaintainer = true
+    } else if (!ion || ion.head !== head) {
+      reasons.push(`Ion has not reviewed the current head ${head.slice(0, 7)} yet${ion ? ` (its last review was of ${ion.head.slice(0, 7) || 'an unreadable head'})` : ''}`)
+    } else if (ion.verdict !== 'approve') {
+      reasons.push(`Ion requested changes: ${ion.url}`)
+    } else if (risk.length || ion.risk === 'high') {
+      const why = ion.risk === 'high' ? ['Ion rated it high risk', ...risk] : risk
+      reasons.push(`high risk (${why.join('; ')}): a maintainer must approve the current head`)
+      needsMaintainer = true
+    }
   }
 
   // The newest check run per name, so a re-run replaces the attempt it retried.
@@ -62,27 +119,44 @@ function decide({pr, reviews, permissionByLogin, checkRuns, workflowRuns}) {
     reasons.push(`workflows still starting: ${unfinishedWorkflows.map((run) => run.name).join(', ')}`)
   }
 
-  return reasons.length ? {ok: false, reasons} : {ok: true, approvers}
+  if (reasons.length) return {ok: false, reasons, needsMaintainer}
+  return {ok: true, approvers: via === 'ion' ? [REVIEWER] : maintainers, via}
 }
 
 /** Entry point called by actions/github-script. */
 async function run({github, context, core, mergeToken}) {
   const {owner, repo} = context.repo
-  const usingFallbackToken = !mergeToken
-  /** Merges with the dedicated token when there is one, so push workflows on main still start. */
-  async function merge(params) {
-    if (!mergeToken) return github.rest.pulls.merge({owner, repo, ...params})
-    const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls/${params.pull_number}/merge`, {
-      method: 'PUT',
-      headers: {
-        authorization: `Bearer ${mergeToken}`,
-        accept: 'application/vnd.github+json',
-        'x-github-api-version': '2022-11-28',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({merge_method: params.merge_method, sha: params.sha, commit_title: params.commit_title}),
+
+  async function asMerger(query, variables) {
+    const response = await fetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers: {authorization: `Bearer ${mergeToken}`, 'content-type': 'application/json'},
+      body: JSON.stringify({query, variables}),
     })
-    if (!response.ok) throw new Error(`merge failed: ${response.status} ${(await response.text()).slice(0, 200)}`)
+    const json = await response.json()
+    if (!response.ok || json.errors) throw new Error(`GraphQL: ${JSON.stringify(json.errors || json).slice(0, 300)}`)
+    return json.data
+  }
+  /** Adds the pull request to GitHub's merge queue; merges directly where the branch has no queue. */
+  async function enqueue(pr) {
+    if (!mergeToken) throw new Error('MERGE_QUEUE_TOKEN is not set')
+    try {
+      await asMerger(
+        'mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) { mergeQueueEntry { position } } }',
+        {id: pr.node_id, head: pr.head.sha},
+      )
+      return 'queue'
+    } catch (error) {
+      if (/already/i.test(error.message)) return 'queue'
+      if (!/merge queue/i.test(error.message)) throw error
+      const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/pulls/${pr.number}/merge`, {
+        method: 'PUT',
+        headers: {authorization: `Bearer ${mergeToken}`, accept: 'application/vnd.github+json', 'content-type': 'application/json'},
+        body: JSON.stringify({merge_method: 'squash', sha: pr.head.sha, commit_title: `${pr.title} (#${pr.number})`}),
+      })
+      if (!response.ok) throw new Error(`merge failed: ${response.status} ${(await response.text()).slice(0, 200)}`)
+      return 'merged'
+    }
   }
   const permissionCache = {}
   async function permissionOf(login) {
@@ -96,127 +170,112 @@ async function run({github, context, core, mergeToken}) {
     }
     return permissionCache[login]
   }
+  async function trusted(login) {
+    return TRUSTED_AGENTS.has(login.toLowerCase()) || WRITE_ROLES.has(await permissionOf(login))
+  }
   async function comment(number, body) {
     await github.rest.issues.createComment({owner, repo, issue_number: number, body})
   }
-  async function unqueue(number) {
+  /** One status comment per pull request, edited in place, so waiting does not spam the thread. */
+  async function status(number, comments, body) {
+    const mine = comments.find((c) => (c.body || '').includes(STATUS_MARKER) && c.user && c.user.type === 'Bot')
+    const text = `${STATUS_MARKER}\n${body}`
+    if (mine && mine.body === text) return
+    if (mine) await github.rest.issues.updateComment({owner, repo, comment_id: mine.id, body: text})
+    else await github.rest.issues.createComment({owner, repo, issue_number: number, body: text})
+  }
+  async function setLabel(number, name, on) {
     try {
-      await github.rest.issues.removeLabel({owner, repo, issue_number: number, name: LABEL})
+      if (on) await github.rest.issues.addLabels({owner, repo, issue_number: number, labels: [name]})
+      else await github.rest.issues.removeLabel({owner, repo, issue_number: number, name})
     } catch {
-      // Already removed.
+      // Already in that state.
     }
   }
 
-  async function evaluate(number, {announce}) {
+  async function evaluate(number) {
     const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: number})
-    if (pr.state !== 'open') {
-      await unqueue(number)
-      return
-    }
-    const reviews = await github.paginate(github.rest.pulls.listReviews, {
-      owner,
-      repo,
-      pull_number: number,
-      per_page: 100,
-    })
+    if (pr.state !== 'open') return
+    const labels = pr.labels.map((l) => l.name)
+    const authorTrusted = await trusted(pr.user.login)
+    if (labels.includes(HOLD) || (!authorTrusted && !labels.includes(LABEL))) return
+    if (pr.auto_merge || pr.merged) return
+    const [reviews, comments, files, checkRuns, workflowRuns] = await Promise.all([
+      github.paginate(github.rest.pulls.listReviews, {owner, repo, pull_number: number, per_page: 100}),
+      github.paginate(github.rest.issues.listComments, {owner, repo, issue_number: number, per_page: 100}),
+      github.paginate(github.rest.pulls.listFiles, {owner, repo, pull_number: number, per_page: 100}),
+      github.paginate(github.rest.checks.listForRef, {owner, repo, ref: pr.head.sha, per_page: 100}),
+      github.paginate(github.rest.actions.listWorkflowRunsForRepo, {owner, repo, head_sha: pr.head.sha, per_page: 100}),
+    ])
     const permissionByLogin = {}
     for (const review of reviews) {
       if (review.user) permissionByLogin[review.user.login] = await permissionOf(review.user.login)
     }
-    const checkRuns = await github.paginate(github.rest.checks.listForRef, {
-      owner,
-      repo,
-      ref: pr.head.sha,
-      per_page: 100,
-    })
-    const workflowRuns = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
-      owner,
-      repo,
-      head_sha: pr.head.sha,
-      per_page: 100,
-    })
-    const decision = decide({pr, reviews, permissionByLogin, checkRuns, workflowRuns})
+    const decision = decide({pr, reviews, permissionByLogin, checkRuns, workflowRuns, files, comments, authorTrusted})
+    await setLabel(number, 'needs-maintainer', !decision.ok && decision.needsMaintainer)
     if (!decision.ok) {
       core.info(`#${number} is not ready: ${decision.reasons.join('; ')}`)
-      if (announce) {
-        await comment(
-          number,
-          `Queued to merge when green. Waiting on:\n${decision.reasons
-            .map((reason) => `- ${reason}`)
-            .join('\n')}\n\nComment \`${CANCEL_COMMAND}\` to leave the queue.`,
-        )
-      }
+      await status(
+        number,
+        comments,
+        `**Merge queue:** waiting at \`${pr.head.sha.slice(0, 7)}\` on:\n${decision.reasons.map((r) => `- ${r}`).join('\n')}\n\n` +
+          `This pull request enters the merge queue by itself once these clear (see REVIEW.md). Add the \`${HOLD}\` label or comment \`${CANCEL_COMMAND}\` to keep it out.`,
+      )
       return
     }
-    // `sha` makes GitHub refuse the merge if the head moved after this evaluation.
-    await merge({
-      pull_number: number,
-      merge_method: 'squash',
-      sha: pr.head.sha,
-      commit_title: `${pr.title} (#${number})`,
-    })
-    await unqueue(number)
-    const note = usingFallbackToken
-      ? '\n\nMerged with the workflow token, so workflows that run on pushes to main did not start for this commit. Add a `MERGE_QUEUE_TOKEN` secret to fix that.'
-      : ''
-    await comment(
+    const how = await enqueue(pr)
+    const who = decision.via === 'ion' ? `Ion's review (${ionReview(comments).url})` : decision.approvers.map((l) => `@${l}`).join(', ')
+    await status(
       number,
-      `Merged by merge-when-green at ${pr.head.sha.slice(0, 7)}: approved by ${decision.approvers
-        .map((login) => `@${login}`)
-        .join(', ')}, all checks passed.${note}`,
+      comments,
+      how === 'queue'
+        ? `**Merge queue:** added at \`${pr.head.sha.slice(0, 7)}\`, approved by ${who}. GitHub tests it with the latest \`main\` and squash-merges it.`
+        : `**Merged** at \`${pr.head.sha.slice(0, 7)}\`, approved by ${who}.`,
     )
-    core.notice(`Merged #${number}`)
+    core.notice(`#${number}: ${how}`)
   }
 
   if (context.eventName === 'issue_comment') {
     const issue = context.payload.issue
     if (!issue.pull_request) return
     const body = (context.payload.comment.body || '').trim()
-    const command = body.split(/\s+/)[0]
-    if (command !== COMMAND && command !== CANCEL_COMMAND) return
     const actor = context.payload.comment.user.login
-    const allowed = actor === issue.user.login || WRITE_ROLES.has(await permissionOf(actor))
-    if (!allowed) {
-      await comment(issue.number, `@${actor}, only the pull request's author or a maintainer can use \`${command}\`.`)
+    const command = body.split(/\s+/)[0]
+    if (command === COMMAND || command === CANCEL_COMMAND) {
+      const allowed = actor === issue.user.login || WRITE_ROLES.has(await permissionOf(actor))
+      if (!allowed) {
+        await comment(issue.number, `@${actor}, only the pull request's author or a maintainer can use \`${command}\`.`)
+        return
+      }
+      if (command === CANCEL_COMMAND) {
+        await setLabel(issue.number, HOLD, true)
+        await setLabel(issue.number, LABEL, false)
+        await comment(issue.number, `Held out of the merge queue. Comment \`${COMMAND}\` to queue it again.`)
+        return
+      }
+      await setLabel(issue.number, HOLD, false)
+      await setLabel(issue.number, LABEL, true)
+    } else if (!(actor.toLowerCase() === REVIEWER && body.includes(REVIEW_MARKER))) {
       return
     }
-    if (command === CANCEL_COMMAND) {
-      await unqueue(issue.number)
-      await comment(issue.number, 'Removed from the merge-when-green queue.')
-      return
-    }
-    try {
-      await github.rest.issues.getLabel({owner, repo, name: LABEL})
-    } catch {
-      await github.rest.issues.createLabel({
-        owner,
-        repo,
-        name: LABEL,
-        color: '0e8a16',
-        description: 'Merge automatically once approved at the current head and all checks pass',
-      })
-    }
-    await github.rest.issues.addLabels({owner, repo, issue_number: issue.number, labels: [LABEL]})
-    await evaluate(issue.number, {announce: true})
+    await evaluate(issue.number)
+    return
+  }
+  if (context.eventName === 'pull_request_review') {
+    await evaluate(context.payload.pull_request.number)
     return
   }
 
-  // Scheduled sweeps and finished CI runs: look at everything in the queue.
-  const queued = await github.paginate(github.rest.issues.listForRepo, {
-    owner,
-    repo,
-    state: 'open',
-    labels: LABEL,
-    per_page: 100,
-  })
-  for (const issue of queued) {
-    if (!issue.pull_request) continue
+  // Scheduled sweeps and finished Test runs: every open pull request.
+  const open = await github.paginate(github.rest.pulls.list, {owner, repo, state: 'open', per_page: 100})
+  for (const pr of open) {
+    if (pr.draft) continue
     try {
-      await evaluate(issue.number, {announce: false})
+      await evaluate(pr.number)
     } catch (error) {
-      core.warning(`#${issue.number}: ${error.message}`)
+      core.warning(`#${pr.number}: ${error.message}`)
     }
   }
 }
 
-module.exports = {run, decide, LABEL, COMMAND, CANCEL_COMMAND}
+module.exports = {run, decide, pathRisk, ionReview, LABEL, HOLD, COMMAND, CANCEL_COMMAND, REVIEW_MARKER}

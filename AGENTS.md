@@ -44,3 +44,6 @@ update it there when behaviour changes).
   `## How it looks`.
 - Commit messages explain why the change was made.
 - `main` deploys to TestFlight from Clipper (README, Internal TestFlight).
+- Merging: read `REVIEW.md`. Pull requests merge without a person by default: Ion reviews the head and posts a
+  verdict comment, and `merge-when-green` puts approved, green, not-high-risk pull requests in GitHub's merge queue.
+  High-risk paths (listed there) wait for a maintainer. Add the `hold` label to keep a pull request out.
