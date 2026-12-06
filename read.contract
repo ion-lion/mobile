@@ -379,6 +379,8 @@ component DocScreen
             if page.publicationKind != ""
               column gap=4
                 text `${page.publicationKind} publication` font="-exact-headline" color="-exact-label" testId=tid(active, "publication-kind")
+                if page.shareUrl.toLowerCase().startsWith("hm://")
+                  text `Read from ${page.server}` font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere" testId=tid(active, "publication-site")
                 text page.shareUrl font="-exact-footnote" color="-exact-label" overflow-wrap="anywhere" user-select="text" testId=tid(active, "publication-address")
                 text "You can read and share this publication here. Interactive launch is unavailable in the mobile reader." font="-exact-subheadline" color="-exact-secondary-label"
             if page.summary != ""
