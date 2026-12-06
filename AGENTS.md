@@ -46,4 +46,4 @@ update it there when behaviour changes).
 - `main` deploys to TestFlight from Clipper (README, Internal TestFlight).
 - Merging: read `REVIEW.md`. Pull requests merge without a person by default: Ion reviews the head and posts a
   verdict comment, and `merge-when-green` puts approved, green, not-high-risk pull requests in GitHub's merge queue.
-  High-risk paths (listed there) wait for a maintainer. Add the `hold` label to keep a pull request out.
+  Only the few high-risk paths listed there wait for a maintainer; everything else ships on its own. Add the `hold` label to keep a pull request out.

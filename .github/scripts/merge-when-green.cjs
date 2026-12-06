@@ -19,15 +19,15 @@ const PASSING = new Set(['success', 'skipped', 'neutral'])
 const AGENT_ACCOUNTS = new Set(['ion-lion', 'ericvicenti-agent[bot]'])
 const TRUSTED_AGENTS = AGENT_ACCOUNTS
 const isAgent = (user) => user.type === 'Bot' || AGENT_ACCOUNTS.has(String(user.login).toLowerCase())
-const MAX_LINES = 3000
-// Paths where Ion's approval is not enough (REVIEW.md, "High-risk paths").
+const MAX_LINES = 20000
+// The factory is autonomous (Eric, 2026-12-06): only changes that could weaken this gate, break signing and shipping,
+// leak keys, or bring in new third-party code wait for a maintainer (REVIEW.md, "High-risk paths").
 const HIGH_RISK = [
   /^\.github\//,
-  /^(REVIEW|AGENTS|CLAUDE)\.md$/,
+  /^REVIEW\.md$/,
   /^tools\/(clipper-deploy\.py|install-clipper-ci\.sh|testflight)/,
-  /^(app\.json|exact\.rev|exact\.mjs|package\.json|bun\.lock|dev)$/,
-  /^src\/(crypto|vault|identity)\//,
-  /^(vault|me)\.contract$/,
+  /^(package\.json|bun\.lock)$/,
+  /^src\/crypto\//,
 ]
 const RISK_ORDER = {low: 0, medium: 1, high: 2}
 

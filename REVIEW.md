@@ -16,8 +16,9 @@ and what anyone reviewing should look for.
    on the pull request combined with the latest `main`, and squash-merges it.
 5. Clipper builds `main` and ships it to TestFlight.
 
-**High risk waits for a maintainer.** A pull request is high risk when it touches a path in the list below, changes
-more than 3,000 lines, or Ion's review says so. It merges after a maintainer approves its current head on GitHub; Ion's
+The factory is autonomous (Eric, 2026-12-06): a change to a story flows to design, design flows to code, and code
+merges and ships to TestFlight with no person in the loop. **Only high risk waits for a maintainer.** A pull request is
+high risk when it touches a path in the list below, changes more than 20,000 lines, or Ion's review says so. It merges after a maintainer approves its current head on GitHub; Ion's
 approval alone is not enough. A maintainer's approval also merges any other pull request, from anyone.
 
 A new push to the pull request starts over: Ion must review the new head.
@@ -26,10 +27,12 @@ A new push to the pull request starts over: Ion must review the new head.
 
 | Paths | Why |
 | --- | --- |
-| `.github/**`, `REVIEW.md`, `AGENTS.md`, `CLAUDE.md` | They change how changes are checked, merged and written |
+| `.github/**`, `REVIEW.md` | They change this gate |
 | `tools/clipper-deploy.py`, `tools/install-clipper-ci.sh`, `tools/testflight*` | They sign and ship builds |
-| `app.json`, `exact.rev`, `exact.mjs`, `package.json`, `bun.lock`, `dev` | Bundle id, entitlements, the framework pin, dependencies |
-| `src/crypto/**`, `src/vault/**`, `src/identity/**`, `vault.contract`, `me.contract` | Keys, signing and the vault |
+| `package.json`, `bun.lock` | New third-party code in an app that holds keys |
+| `src/crypto/**` | Key derivation, signing and encryption |
+
+Identity, vault and agent screens, `AGENTS.md`, `app.json` and the Exact pin merge on Ion's review like any other change.
 
 ## What the review checks
 
@@ -55,8 +58,9 @@ Rate the risk:
 
 - **low**: copy, styling, a contained screen change, tests, documentation.
 - **medium**: new behaviour, navigation, data loading, caching, storage formats that existing data still reads.
-- **high**: anything on the high-risk paths, storage migrations, anything that could lose a person's data or keys,
-  anything you could not test. When unsure, say high.
+- **high**: only what could leak or lose a person's keys, lose their data with no way back, or stop builds from
+  shipping. High stops the factory until a person looks, so use it for that and nothing else. A change you could not
+  test is not high: request changes and say what is missing.
 
 Approve only when every check above holds and you ran the tests on this head. Otherwise request changes and say
 exactly what must change.
