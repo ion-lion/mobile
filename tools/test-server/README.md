@@ -1,9 +1,9 @@
 # Native publication fixtures
 
-From `frontend/apps/mobile-exact`:
+From the repository root:
 
 ```sh
-bun exact.mjs test ios --sim "$EXACT_SIM" space-directory.test.contract space-directory-retry.test.contract publication-entry.test.contract
+bun exact.mjs test ios --sim "$EXACT_SIM" read15-space-directory.test.contract read15-space-directory-retry.test.contract publication-entry.test.contract
 bun test tools/test-server/read15.test.ts
 ```
 

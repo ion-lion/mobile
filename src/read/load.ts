@@ -502,7 +502,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', shareUrl: link!,
-      appPages: true, unlistedPages: unlisted,
+      publicationKind: '', appPages: true, unlistedPages: unlisted,
     }
   }
   let content = allContent

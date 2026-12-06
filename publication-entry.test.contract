@@ -1,5 +1,7 @@
-// Same synthetic corpus and nondefault origin as space-directory.test.contract.
+// Same synthetic corpus and nondefault origin as read15-space-directory.test.contract.
 test "typing an App address reads its publication and Back restores the source"
+  clock settle
+  clock data
   request POST "/read15/start" { }
   fail fetch "https://hyper.media"
   tap "open-site"
@@ -24,10 +26,10 @@ test "typing an App address reads its publication and Back restores the source"
   expect text "publication-kind" == "App publication"
   expect text "publication-address" == "http://127.0.0.1:4792/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/apps/crm"
   expect text "block-0" == "Second site: READ15 app publication content."
-  expect tree has "share-doc"
+  expect enabled "trail-share"
   expect state readContextServer == "http://127.0.0.1:4792"
   expect state server == "https://hyper.media"
-  back
+  tap "trail-back"
   clock settle
   clock data
   expect text "doc-title" == "Mobile"
@@ -38,6 +40,8 @@ test "typing an App address reads its publication and Back restores the source"
   request POST "/read15/assert-read-only" { }
 
 test "an embedded Agent link reads its publication on the source site and Back restores the link"
+  clock settle
+  clock data
   request POST "/read15/start" { }
   fail fetch "https://hyper.media"
   tap "open-site"
@@ -59,10 +63,10 @@ test "an embedded Agent link reads its publication on the source site and Back r
   expect text "publication-kind" == "Agent publication"
   expect text "publication-address" == "http://127.0.0.1:4791/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/ion"
   expect text "block-0" == "READ15 agent publication content."
-  expect tree has "share-doc"
+  expect enabled "trail-share"
   expect state readContextServer == "http://127.0.0.1:4791"
   expect state server == "https://hyper.media"
-  back
+  tap "trail-back"
   clock settle
   clock data
   expect text "doc-title" == "Mobile"

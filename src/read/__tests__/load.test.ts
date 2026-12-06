@@ -154,12 +154,12 @@ for (const [type, kind] of [
       if (url.pathname === '/api/Account') return json({metadata: {name: 'Alice'}})
       return json({results: []})
     })
-    const address = `${server}/hm/team/agent%20app`
+    const address = `${server}/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/agent%20app`
     const page = await loadDoc('https://default.example', address)
     expect(page.error).toBe('')
     expect(page.publicationKind).toBe(kind)
     expect(page.shareUrl).toBe(address)
-    expect([page.uid, page.path]).toEqual(['team', 'agent app'])
+    expect([page.uid, page.path]).toEqual(['z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW', 'agent app'])
     expect(page.blocks[0]?.md).toBe('Publication body')
     expect(page.authors[0]?.href).toBe('/a/alice')
     expect([...origins]).toEqual([server])

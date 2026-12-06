@@ -2,6 +2,8 @@
 // All reads under test are synthetic; fault the configured origin during the journey.
 // Opening an App/Agent reads its publication, not an interactive execution host.
 test "directory reads App and Agent publications on the opened site and Back restores its source"
+  clock settle
+  clock data
   request POST "/read15/start" { }
   fail fetch "https://hyper.media"
   tap "open-site"
@@ -31,10 +33,10 @@ test "directory reads App and Agent publications on the opened site and Back res
   expect text "publication-kind" == "Agent publication"
   expect text "publication-address" == "http://127.0.0.1:4791/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/ion"
   expect text "block-0" == "READ15 agent publication content."
-  expect tree has "share-doc"
+  expect enabled "trail-share"
   expect state readContextServer == "http://127.0.0.1:4791"
   expect state server == "https://hyper.media"
-  back
+  tap "trail-back"
   clock settle
   clock data
   expect text "doc-title" == "Mobile"
@@ -60,10 +62,10 @@ test "directory reads App and Agent publications on the opened site and Back res
   expect text "publication-kind" == "App publication"
   expect text "publication-address" == "http://127.0.0.1:4791/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/apps/crm"
   expect text "block-0" == "READ15 app publication content."
-  expect tree has "share-doc"
+  expect enabled "trail-share"
   expect state readContextServer == "http://127.0.0.1:4791"
   expect state server == "https://hyper.media"
-  back
+  tap "trail-back"
   clock settle
   clock data
   expect text "doc-title" == "Mobile"
@@ -84,7 +86,7 @@ test "directory reads App and Agent publications on the opened site and Back res
   expect text "block-0" == "READ15 collection content."
   expect tree missing "publication-kind"
   expect tree missing "publication-address"
-  back
+  tap "trail-back"
   clock settle
   clock data
   expect text "doc-title" == "Mobile"
