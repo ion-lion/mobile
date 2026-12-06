@@ -243,3 +243,24 @@ test('background at the same offset retries a failed position write before cold 
   expect(tab.cursor).toBe(1)
   expect(tab.entries).toHaveLength(2)
 })
+
+test('explicit gateway origin belongs to its visit, including bookmark and restored visits', async () => {
+  const f = fixture()
+  const configured = 'https://default.example'
+  const gateway = 'https://gateway.example:8443'
+  const account = 'hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/read14'
+  const address = `${gateway}/hm/${account.slice(5)}?tag=a%2fb`
+  const a = await f.cmd('navigate-bookmark', '', 'seed', address, configured)
+  expect(a).toMatchObject({url: address, server: gateway, lookup: 'bookmark'})
+  expect((await f.cmd('commit', a.token, 'seed', address, configured, 'Wrong origin')).error).not.toBe('')
+  expect((await f.cmd('commit', a.token, 'seed', address, gateway, 'Gateway title')).error).toBe('')
+  const b = await f.cmd('navigate', a.token, 'seed', account, configured)
+  expect(b).toMatchObject({url: account, server: configured})
+  const old = await f.cmd('commit', a.token, 'seed', address, gateway, 'Late')
+  expect(old).toMatchObject({token: b.token, url: account, server: configured})
+  expect(old.error).toContain('Stale')
+  const back = await f.cmd('back', b.token)
+  expect(back).toMatchObject({url: address, server: gateway, title: 'Gateway title'})
+  f.reopen()
+  expect(await f.cmd('resume')).toMatchObject({url: address, server: gateway, title: 'Gateway title'})
+})

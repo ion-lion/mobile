@@ -34,6 +34,7 @@ export type CommentRow = {
 }
 
 export type Discussion = {
+  server: string
   key: string
   uid: string
   path: string
@@ -44,6 +45,7 @@ export type Discussion = {
 }
 
 export type ThreadPage = {
+  server: string
   targetUrl: string
   id: string
   ref: string
@@ -185,6 +187,7 @@ export function summarize(
   const activity = (c: RawComment) => Math.max(timeMs(c.createTime), latest.get(c.id) ?? 0)
   roots.sort((a, b) => activity(b) - activity(a) || (a.id < b.id ? -1 : 1))
   return {
+    server,
     key,
     uid,
     path: path.join('/'),

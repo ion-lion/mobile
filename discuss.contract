@@ -18,6 +18,7 @@ shape DiscussComment
   parentName: string
 
 shape Discussion
+  server: string
   key: string
   uid: string
   path: string
@@ -27,6 +28,7 @@ shape Discussion
   threads: DiscussComment[]
 
 shape DiscussThread
+  server: string
   targetUrl: string
   id: string
   ref: string
@@ -84,14 +86,15 @@ component DiscussThreadRow
 // "See all", and "Add a comment".
 component DiscussSection
   props
+    server: string
     uid: string
     path: string
     active: bool
     discussions: Discussion[]
     now: number
     utc: number
-  derive found = discussions.filter(d => d.uid == uid and d.path == path)
-  derive d = match first(found) { case some(x) => x, case none => Discussion(key="", uid="", path="", ref="", count=0, error="", threads=[]) }
+  derive found = discussions.filter(d => d.server == server and d.uid == uid and d.path == path)
+  derive d = match first(found) { case some(x) => x, case none => Discussion(server="", key="", uid="", path="", ref="", count=0, error="", threads=[]) }
   derive ref = (path == "" ? uid : `${uid}/${path}`)
   view
     column gap=8 testId=dtid(active, "discussion")
@@ -123,6 +126,7 @@ component DiscussSection
 // Every thread on a document (from "See all").
 component DiscussAllScreen
   props
+    server: string
     eid: string
     target: string
     savedAddress: string
@@ -134,8 +138,8 @@ component DiscussAllScreen
     utc: number
     loading: bool
     refresh: action
-  derive found = discussions.filter(d => d.key == target)
-  derive d = match first(found) { case some(x) => x, case none => Discussion(key="", uid="", path="", ref="", count=0, error="", threads=[]) }
+  derive found = discussions.filter(d => d.server == server and d.key == target)
+  derive d = match first(found) { case some(x) => x, case none => Discussion(server="", key="", uid="", path="", ref="", count=0, error="", threads=[]) }
   view
     column navigationKey=eid navigationScroll=`all-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
       header display="flex" align-items="center"
@@ -193,6 +197,7 @@ component DiscussComposer
 // A thread: the root large, then every reply under the comment it answers; Reply on any comment targets it.
 component DiscussThreadScreen
   props
+    server: string
     toggleComment: action
     savedUrls: string[]
     savedAddress: string
@@ -214,8 +219,8 @@ component DiscussThreadScreen
     openCreate: action
     retry: action
     refresh: action
-  derive found = threads.filter(t => t.id == id)
-  derive page = match first(found) { case some(x) => x, case none => DiscussThread(id="", ref="", targetUrl="", docTitle="", docHref="", error="", comments=[]) }
+  derive found = threads.filter(t => t.server == server and t.id == id)
+  derive page = match first(found) { case some(x) => x, case none => DiscussThread(server="", id="", ref="", targetUrl="", docTitle="", docHref="", error="", comments=[]) }
   derive rootId = match first(page.comments) { case some(c) => c.id, case none => "" }
   derive defaultParent = savedAddress != "" ? id : rootId
   derive selectedParent = replyTo == "" ? defaultParent : replyTo

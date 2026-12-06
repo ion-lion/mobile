@@ -66,11 +66,13 @@ test('refresh epochs are tracked independently for each server', async () => {
     new URL(String(input)).pathname === '/api/Resource' ? json(document(name)) : json({results: []}),
   )
   const read = sources.readDocs as any
-  await read(['https://epoch-a.test', ['alice'], 0])
-  await read(['https://epoch-b.test', ['alice'], 0])
+  await read(['1:a', 'https://epoch-a.test', 'alice', 0])
+  await read(['1:b', 'https://epoch-b.test', 'alice', 0])
   name = 'New'
-  await read(['https://epoch-a.test', ['alice'], 1])
-  expect((await read(['https://epoch-b.test', ['alice'], 1]))[0].title).toBe('New')
+  await read(['1:a', 'https://epoch-a.test', 'alice', 1])
+  expect(await read(['1:b', 'https://epoch-b.test', 'alice', 1])).toMatchObject({
+    token: '1:b', server: 'https://epoch-b.test', ref: 'alice', epoch: 1, pages: [{title: 'New'}],
+  })
 })
 
 test('redirected documents use the destination for children, discussion and sharing', async () => {
@@ -128,4 +130,29 @@ test('a failed author listing can recover on retry without a forced epoch change
   expect((await loadAuthor('https://author-failure.test', 'alice')).error).toMatch(/503/)
   fail = false
   expect((await loadAuthor('https://author-failure.test', 'alice')).error).toBe('')
+})
+
+test('a reader request cannot adopt another visit or server’s settled page', async () => {
+  const a = 'https://visit-a.test'
+  const b = 'https://visit-b.test'
+  const ref = 'alice/page'
+  const late = deferred<Response>()
+  const requests: string[] = []
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(String(input))
+    if (url.pathname !== '/api/Resource') return json({results: []})
+    requests.push(url.origin)
+    if (requests.length === 1) return late.promise
+    return json(document(`Page ${requests.length}`))
+  })
+  const read = sources.readDocs as any
+  const old = read(['visit-1', a, ref, 0])
+  expect(await read(['visit-1', a, '', 0])).toMatchObject({pages: []}) // covered does nothing
+  const renewed = await read(['visit-2', a, ref, 0])
+  late.resolve(json(document('Old visit')))
+  expect(await old).toMatchObject({token: 'visit-1', pages: [{title: 'Old visit'}]})
+  expect(renewed).toMatchObject({token: 'visit-2', pages: [{title: 'Page 2'}]})
+  expect(await read(['visit-2', a, ref, 0])).toEqual(renewed)
+  expect(await read(['visit-2', b, ref, 0])).toMatchObject({server: b, pages: [{title: 'Page 3'}]})
+  expect(requests).toEqual([a, a, b])
 })

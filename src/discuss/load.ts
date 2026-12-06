@@ -88,16 +88,17 @@ export function normRef(target: string): string {
 }
 
 export async function loadDiscussions(server: string, targets: string[]): Promise<Discussion[]> {
+  if (!server) return []
   const uniq = [...new Set(targets.filter((t) => t !== ''))]
   return Promise.all(
     uniq.map(async (target) => {
       const ref = normRef(target)
       try {
         const {comments, authors} = await listComments(server, ref)
-        return summarize(target, ref, comments, authors, base(server))
+        return summarize(target, ref, comments, authors, server)
       } catch (e) {
         const {uid, path} = parseRef(ref)
-        return {key: target, uid, path: path.join('/'), ref, count: 0, error: message(e), threads: []}
+        return {server, key: target, uid, path: path.join('/'), ref, count: 0, error: message(e), threads: []}
       }
     }),
   )
@@ -143,13 +144,14 @@ export async function loadThread(server: string, id: string): Promise<ThreadPage
       const root = rootId === c.id ? c : await fetchComment(server, rootId)
       rows = threadRows(rootId, [root, ...(root.id === c.id ? [] : [c])], authors, base(server))
     }
-    return {id, ref, targetUrl: hmUrl(ref), docTitle: title, docHref: docHref(ref), error: '', comments: rows}
+    return {server, id, ref, targetUrl: hmUrl(ref), docTitle: title, docHref: docHref(ref), error: '', comments: rows}
   } catch (e) {
-    return {id, ref: '', targetUrl: '', docTitle: '', docHref: '', error: message(e), comments: []}
+    return {server, id, ref: '', targetUrl: '', docTitle: '', docHref: '', error: message(e), comments: []}
   }
 }
 
 export async function loadThreads(server: string, ids: string[]): Promise<ThreadPage[]> {
+  if (!server) return []
   return Promise.all(
     [...new Set(ids.filter((i) => i.includes('/')))].map((id) => loadThread(server, decodeURIComponent(id))),
   )

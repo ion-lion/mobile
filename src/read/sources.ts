@@ -6,7 +6,7 @@ import {parseSeedAddress} from './address'
 import {openSite} from './open-site'
 import type {Sources} from '../../app.contract.d.ts'
 import {nativeViewHref} from './ids'
-import {forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadDocs} from './load'
+import {fetchDocPage, forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, type DocPage} from './load'
 
 const epochs = new Map<string, number>()
 function epochSeen(server: string, epoch: number) {
@@ -31,6 +31,10 @@ export function readBookmarkChanges([server, refs, _epoch]: [string, Bookmark[],
   return batch
 }
 
+// Only the current visit's request is shared, including when it is covered and then revealed.
+// Once a new visit or epoch asks, neither a settled answer nor a late in-flight answer can fill it.
+let currentDoc: {token: string; server: string; ref: string; epoch: number; page: Promise<DocPage>} | undefined
+
 const readSources: Partial<Sources> = {
   readRecentVisits: (_args, store) => recentVisits(store),
   readSaveRecent: ([kind, url, server, title], store) => saveRecent(store, kind, url, server, title),
@@ -48,9 +52,14 @@ const readSources: Partial<Sources> = {
   // installs no reserved `exactTime` answer, so once the app has any TS source the prerender asks the data module
   // for it and the build fails. Browser and native hosts answer `exactTime` themselves before the data module is
   // asked, so this is reached only by that prerender. The lead may move this into app.ts.
-  readDocs: async ([server, refs, epoch]) => {
+  readDocs: async ([token, server, ref, epoch]) => {
+    // No covered fetches. Echo the full owner: Exact can retain the previous
+    // answer while arguments change, but that answer is not a fresh load.
+    if (currentDoc?.token !== token || currentDoc.server !== server || currentDoc.epoch !== epoch) currentDoc = undefined
+    if (!token || !ref || !server) return {token, server, ref, epoch, pages: []}
     epochSeen(server, epoch)
-    return loadDocs(server, refs)
+    if (currentDoc?.ref !== ref) currentDoc = {token, server, ref, epoch, page: fetchDocPage(server, ref)}
+    return {token, server, ref, epoch, pages: [await currentDoc.page]}
   },
   readDirectory: async ([server, uid, epoch]) => {
     epochSeen(server, epoch)

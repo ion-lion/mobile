@@ -65,6 +65,7 @@ shape DocPage
   bookmarkUrl: string
   version: string
   shareUrl: string
+  shareAsUrl: bool
   appPages: bool
   unlistedPages: DocItem[]
 
@@ -267,13 +268,14 @@ component DocDiscussionSlot
     discussNow: number
     discussUtc: number
   props
+    server: string
     eid: string
     uid: string
     path: string
     active: bool
   view
     column testId=tid(active, "doc-discussion-slot")
-      DiscussSection(uid=uid, path=path, active=active, discussions=discussions, now=discussNow, utc=discussUtc)
+      DiscussSection(server=server, uid=uid, path=path, active=active, discussions=discussions, now=discussNow, utc=discussUtc)
 
 component DocScreen
   inject
@@ -290,6 +292,7 @@ component DocScreen
     home: bool
     active: bool
     docs: DocPage[]
+    origin: string
     loading: bool
     retry: action
     refresh: action
@@ -303,11 +306,11 @@ component DocScreen
     restoreY: number
     busyComments: bool
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
+  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[]) }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
-  derive commentCount = match first(discussions.filter(d => d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
-  derive bookmarkComments = busyComments ? -1 : match first(discussions.filter(d => d.uid == page.uid and d.path == page.path and d.error == "")) { case some(d) => d.count, case none => -1 }
+  derive commentCount = match first(discussions.filter(d => d.server == page.server and d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
+  derive bookmarkComments = busyComments ? -1 : match first(discussions.filter(d => d.server == page.server and d.uid == page.uid and d.path == page.path and d.error == "")) { case some(d) => d.count, case none => -1 }
   action toggleCurrent
     toggleBookmark(page.bookmarkUrl, title, page.version, bookmarkComments, page.at)
   state aimedBlock = ""
@@ -321,7 +324,7 @@ component DocScreen
       trailScrolled(token, y)
   action shareDoc
     // Exact accepts only absolute HTTP(S) in url. Pass hm:// and bare-site addresses verbatim as a single text item.
-    if page.shareUrl.toLowerCase().startsWith("https://") or page.shareUrl.toLowerCase().startsWith("http://")
+    if page.shareAsUrl
       share(title=page.title, url=page.shareUrl)
     else
       share(title=page.title, text=page.shareUrl)
@@ -408,7 +411,7 @@ component DocScreen
                   column border-top-style=(j == 0 ? "none" : "solid") border-top-width=1 border-color="-exact-separator"
                     DocItemRow(item=c, testId=tid(active, `child-${j}`))
           column padding="24px 20px 40px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
-            DocDiscussionSlot(eid=eid, uid=page.uid, path=page.path, active=active)
+            DocDiscussionSlot(server=page.server, eid=eid, uid=page.uid, path=page.path, active=active)
 
       column id=`block-bookmark-${eid}` popover="auto" role="menu"
         button press=toggleBlock disabled=(not readShelfReady or bookmarkBlockUrl == "") popovertarget=`block-bookmark-${eid}` popovertargetaction="hide" testId=tid(active, "block-bookmark-toggle")
