@@ -1,6 +1,6 @@
 # iOS simulator, mobile PR 9
 
-Native standalone app built at `be10c767f16295326e40ce1296c83b1926333e41`, Exact `94b8671f70fe2e25b307a40e7fce66dc27c9f802`. The uninterrupted MP4 (13.88 s) starts in Open site with a literal historical range address, opens the rendered document, presents the iOS activity sheet, and taps Copy. GIF from this MP4, not screenshots. No post or account write. The escaped range was also exercised in a separate simulator launch.
+Native standalone app built at `6a2fe9650f215171a6bdc53aa4f8d601dbdefd01`, Exact `94b8671f70fe2e25b307a40e7fce66dc27c9f802`. The uninterrupted MP4 starts in Open site with a literal historical range address, opens the rendered document, presents the iOS activity sheet, and taps Copy. GIF from this MP4, not screenshots. No post or account write. The escaped range was also exercised in a separate simulator launch.
 
 Verified the fresh general pasteboard manifest written by `media.hyper.seed` after each Copy. Compared the first declared pasteboard type against the input file with `cmp`:
 
