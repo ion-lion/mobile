@@ -106,7 +106,8 @@ component DiscussSection
         column
       else
         if found.length == 0
-          progress aria-label="Loading comments" testId=dtid(active, "discussion-loading")
+          if active
+            progress aria-label="Loading comments" testId=dtid(active, "discussion-loading")
         else
           if d.error != ""
             text d.error font="-exact-footnote" color="-exact-secondary-label" testId=dtid(active, "discussion-error")
@@ -147,10 +148,11 @@ component DiscussAllScreen
         if savedAddress != "" and found.length > 0 and not loading and d.error == ""
           button press=toggleBookmark(savedAddress, "Discussion", "", -1, 0) aria-label=(savedUrls.includes(savedAddress) ? "Remove bookmark" : "Bookmark") testId=dtid(active, "discussion-view-star")
             image (savedUrls.includes(savedAddress) ? "symbol:star-fill" : "symbol:star")
-      list id=`all-${eid}` appearance="none" refresh=refresh refreshing=(loading and found.length > 0) flex=1 min-height=0
+      list id=`all-${eid}` appearance="none" refresh=refresh refreshing=(active and loading and found.length > 0) flex=1 min-height=0
         column padding="8px 20px 40px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
           if found.length == 0
-            progress aria-label="Loading comments" testId=dtid(active, "all-loading")
+            if active
+              progress aria-label="Loading comments" testId=dtid(active, "all-loading")
           else
             if d.error != ""
               text d.error color="-exact-secondary-label" testId=dtid(active, "all-error")
@@ -239,10 +241,11 @@ component DiscussThreadScreen
     column navigationKey=eid navigationScroll=`thread-${eid}` interactive-widget="resizes-content" position="absolute" inset=0 display="flex" flex-direction="column" testId=dtid(active, "comment-thread")
       header display="flex" align-items="center"
         text "Thread" role="heading" aria-level=2 flex=1 testId=dtid(active, "thread-title")
-      list id=`thread-${eid}` appearance="none" refresh=refresh refreshing=(loading and page.id != "") flex=1 min-height=0
+      list id=`thread-${eid}` appearance="none" refresh=refresh refreshing=(active and loading and page.id != "") flex=1 min-height=0
         column padding="8px 20px 24px 20px" gap=14 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
           if page.id == ""
-            progress aria-label="Loading" testId=dtid(active, "thread-loading")
+            if active
+              progress aria-label="Loading" testId=dtid(active, "thread-loading")
           else
             if page.error != "" or (savedAddress != "" and not exactPresent)
               if savedAddress != ""

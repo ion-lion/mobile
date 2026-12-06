@@ -345,7 +345,7 @@ component DocScreen
             image "symbol:messages"
             if commentCount > 0
               text `${commentCount}` font-variant-numeric="tabular-nums"
-      list id=`content-${eid}` scroll=scrolled scrollTop=(loaded ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
+      list id=`content-${eid}` scroll=scrolled scrollTop=(loaded ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(active and loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
         if loaded
           button popovertarget=`page-details-${eid}` min-height=44 aria-label="Page details" testId=tid(active, "page-details")
             text "Page details"
@@ -362,7 +362,8 @@ component DocScreen
               StatusLine(message=page.error, retry=retry)
               text (ref.startsWith("bookmark:") ? "Retry this address, or go back to your bookmarks." : (page.shareUrl != "" ? page.shareUrl : "Check your connection, then try again.")) font="-exact-footnote" color="-exact-secondary-label" testId=tid(active, "doc-error")
             else
-              progress aria-label="Loading" testId=tid(active, "doc-loading")
+              if active
+                progress aria-label="Loading" testId=tid(active, "doc-loading")
         else if page.appPages
           column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             text "Pages" role="heading" aria-level=2 testId=tid(active, "app-pages-title")
@@ -467,7 +468,8 @@ component DirectoryScreen
       list id=`dir-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId=tid(active, "directory-list")
         if not mine or (loading and dir.items.length == 0 and dir.error == "")
           section
-            progress aria-label="Loading" testId=tid(active, "directory-loading")
+            if active
+              progress aria-label="Loading" testId=tid(active, "directory-loading")
         else
           if dir.error != ""
             section
@@ -512,7 +514,8 @@ component AuthorScreen
       list id=`author-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
         if p.uid == ""
           section
-            progress aria-label="Loading" testId=tid(active, "author-loading")
+            if active
+              progress aria-label="Loading" testId=tid(active, "author-loading")
         else
           section
             row gap=12 align-items="center" padding-top=8 padding-bottom=8
