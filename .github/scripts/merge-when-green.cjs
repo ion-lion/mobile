@@ -196,6 +196,8 @@ async function run({github, context, core, mergeToken}) {
   async function evaluate(number) {
     const {data: pr} = await github.rest.pulls.get({owner, repo, pull_number: number})
     if (pr.state !== 'open') return
+    // Stacked pull requests wait until they target the default branch (their base merged and they were retargeted).
+    if (pr.base.ref !== context.payload.repository?.default_branch && pr.base.ref !== 'main') return
     const labels = pr.labels.map((l) => l.name)
     const authorTrusted = await trusted(pr.user.login)
     if (labels.includes(HOLD) || (!authorTrusted && !labels.includes(LABEL))) return
