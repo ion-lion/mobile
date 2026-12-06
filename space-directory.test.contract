@@ -1,14 +1,16 @@
 // The directory finds all four kinds; tapping reads the publication without running code.
+// Uses /projects: the space's /mobile tree moved to Ion's space on 2026-12-04 and now redirects there.
 // Interactive app/agent hosting is a separate, origin-bound feature.
 test "find a collection, agent and app alongside documents in the current space"
+  clock settle
   clock data
   tap "open-site"
   clock settle
-  type "site-url" "https://hyper.media/hm/z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/mobile"
+  type "site-url" "https://hyper.media/hm/z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/projects"
   tap "site-url-open"
   clock data
   clock settle
-  expect text "doc-title" == "Mobile"
+  expect text "doc-title" == "Projects"
   tap "open-directory"
   clock settle
   clock data
