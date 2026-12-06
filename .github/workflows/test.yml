@@ -22,7 +22,11 @@ jobs:
         with:
           repository: seed-hypermedia/seed
           path: .seed
-          sparse-checkout: vault
+          # The vault links these Seed packages by file: path.
+          sparse-checkout: |
+            vault
+            frontend/packages
+            apps/protocol
       - name: Install the vault's Bun runtime
         uses: oven-sh/setup-bun@v2
         with:
