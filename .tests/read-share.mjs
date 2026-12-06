@@ -19,7 +19,7 @@ async function shareButtonFor(session, address) {
     const {nodes} = await session.tree()
     const error = await session.find('doc-error', false, false, nodes)
     const title = await session.find('doc-title', false, false, nodes)
-    const button = await session.find('share-doc', false, false, nodes)
+    const button = await session.find('trail-share', false, false, nodes)
     observed = error ? `error: ${textOf(nodes, error)}` : title ? `title: ${textOf(nodes, title)}` : '<not rendered>'
     if (!error && title && button) return button.id
     await Bun.sleep(100)

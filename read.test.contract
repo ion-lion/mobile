@@ -208,7 +208,7 @@ test "a pinned range deep link retains its exact address on Retry instead of ope
   expect text "doc-error" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#wanted[0:6]"
   expect tree missing "code-block"
   expect tree missing "block-0"
-  expect tree has "share-doc"
+  expect enabled "trail-share"
 
 test "a site URL deep link resolves through the site's home account"
   clock data
