@@ -28,6 +28,9 @@ import {runRemoteSync} from './sync'
 
 /** Encrypted state is the only vault data written outside the Keychain. */
 export const VAULT_FILE = 'app:/data/vault/envelope.json'
+/** Which identities the connected remote vault confirmed holding, per remote (url|user). Holds no secret. */
+export const VAULT_CONFIRMED_FILE = 'app:/data/vault/confirmed.json'
+type Confirmed = {remote: string; ids: string[]}
 /** KEK and remote credential bundles share one explicitly granted Keychain item. */
 export const VAULT_SECRET = 'seed-vault-kek'
 /** Minimal filesystem surface supplied by Exact or a test. */
@@ -56,9 +59,9 @@ export type VaultStatus = {
   lastSync: string
   ids: string[]
   /**
-   * The identities the remote vault is confirmed to hold: every local identity once the last sync succeeded with
-   * nothing local left to upload, else none. Only these may be called synced; a failed or pending upload leaves the
-   * device with the only copy.
+   * The identities the connected remote vault is confirmed to hold, per key: those in the state of the last sync (or
+   * connection) that the server accepted. Only these may be called synced; an identity added since, whose upload has
+   * not succeeded, is unconfirmed (the device may hold its only copy).
    */
   syncedIds: string[]
 }
@@ -73,6 +76,7 @@ export class VaultStore {
   private chain: Promise<unknown> = Promise.resolve()
   private pending: PendingConnection | null = null
   private generation = 0
+  private confirmed: Confirmed | null = null
   private failures = 0
   private connectError = ''
   private warning = ''
@@ -122,6 +126,27 @@ export class VaultStore {
     await this.storage.fs.atomicWriteFile(VAULT_FILE, new TextEncoder().encode(serializeEnvelope(this.envelope)))
   }
 
+  private remoteName(): string {
+    const r = this.envelope?.remote
+    return r ? `${r.vaultUrl}|${r.userId}` : ''
+  }
+
+  /** Record that the remote vault now holds exactly `state`'s identities (a sync or connection it accepted). */
+  private async confirm(state: State): Promise<void> {
+    this.confirmed = {remote: this.remoteName(), ids: state.accounts.map((a) => accountIdFromSeed(a.seed))}
+    await this.storage.fs.atomicWriteFile(VAULT_CONFIRMED_FILE, new TextEncoder().encode(JSON.stringify(this.confirmed)))
+  }
+
+  private async loadConfirmed(): Promise<void> {
+    try {
+      const value = JSON.parse(new TextDecoder().decode(await this.storage.fs.readFile(VAULT_CONFIRMED_FILE)))
+      if (typeof value?.remote === 'string' && Array.isArray(value.ids)) this.confirmed = value
+    } catch {
+      // Missing or unreadable: nothing is confirmed until the next successful sync.
+      this.confirmed = null
+    }
+  }
+
   /** Load ciphertext, fail closed on missing/wrong keys, then expose identities to Me. */
   async load(now: number): Promise<void> {
     if (this.loaded) return
@@ -134,6 +159,7 @@ export class VaultStore {
       }
       if (bytes) {
         this.envelope = parseEnvelope(new TextDecoder().decode(bytes))
+        await this.loadConfirmed()
         this.dek = await unwrapDEK(this.envelope, this.wrappingKey())
         this.state = await openVaultState(this.envelope, this.wrappingKey())
         // Keep Me changes made before this package was opened, then reconcile future edits.
@@ -359,6 +385,8 @@ export class VaultStore {
         lastSyncTime: result.lastSyncTime,
       })
       this.envelope!.credentials = result.credentials
+      // The connection exchanged the merged state with the server: it holds exactly these identities.
+      await this.confirm(result.state)
       await this.rebaseKeys(beforeKeys, now)
       await this.persist()
       await this.publishKeys()
@@ -393,6 +421,7 @@ export class VaultStore {
       await this.reconcile(now)
       const beforeKeys = loadKeys(this.secrets)
       let candidate = this.state
+      let synced: State | null = null
       await runRemoteSync(
         {
           loadSyncContext: async () => ({
@@ -408,6 +437,8 @@ export class VaultStore {
           },
           recordSyncSuccess: async (result) => {
             this.dek = result.dek
+            // The server accepted (or already held) the merged state: confirm exactly its identities.
+            synced = candidate
             Object.assign(remote, {
               remoteVersion: result.remoteVersion,
               syncedLocalVersion: result.syncedLocalVersion,
@@ -420,6 +451,7 @@ export class VaultStore {
         now,
       )
       this.state = candidate
+      if (synced) await this.confirm(synced)
       await this.rebaseKeys(beforeKeys, now)
       await this.persist()
       await this.publishKeys()
@@ -502,8 +534,8 @@ export class VaultStore {
         : 'Never',
       ids: this.state.accounts.map((a) => accountIdFromSeed(a.seed)),
       syncedIds:
-        r && !this.pending && !r.lastSyncError && r.lastSyncTime && r.syncedLocalVersion >= r.localVersion
-          ? this.state.accounts.map((a) => accountIdFromSeed(a.seed))
+        r && this.confirmed?.remote === this.remoteName()
+          ? this.state.accounts.map((a) => accountIdFromSeed(a.seed)).filter((id) => this.confirmed!.ids.includes(id))
           : [],
     }
   }

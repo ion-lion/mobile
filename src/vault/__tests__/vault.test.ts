@@ -264,9 +264,10 @@ test('three conflicts stop with an error; retry recovers without losing local ke
   await control('configure', {conflicts: 3})
   const failed = await vault.read(now + 30000)
   expect(failed.syncError).toBe('remote vault write conflict')
-  // A failed upload confirms nothing: no identity may be called synced while the device holds the only copy.
-  expect(failed.ids.length).toBeGreaterThan(0)
-  expect(failed.syncedIds).toEqual([])
+  // A failed upload confirms nothing new: the key it carried is not synced while the device holds its only copy.
+  const phone = accountIdFromSeed(new Uint8Array(32).fill(7))
+  expect(failed.ids).toContain(phone)
+  expect(failed.syncedIds).not.toContain(phone)
   expect((await control('state')).writes).toBe(3)
   const recovered = await vault.sync(now + 60000)
   expect(recovered.syncError).toBe('')
@@ -503,4 +504,38 @@ test('a label taken from the remote never duplicates a name another local key ho
   expect(names[accountIdFromSeed(seedY)]).toBe('shared')
   expect(names[x]).toBe(`shared-${x.slice(-8)}`)
   expect(statesEqual(remote, merged)).toBe(true)
+})
+
+test('sync confirmation is per key: a synced key stays synced while another key upload fails', async () => {
+  await connect()
+  const alice = Object.keys(loadKeys(secrets))[0]!
+  expect((await vault.read(now + 1)).syncedIds).toEqual([alice])
+  saveKey(secrets, keyPairFromPrivateKey(new Uint8Array(32).fill(7)), 'phone', now)
+  const phone = accountIdFromSeed(new Uint8Array(32).fill(7))
+  await control('configure', {conflicts: 3})
+  const mixed = await vault.read(now + 30000)
+  expect(mixed.syncError).toBe('remote vault write conflict')
+  expect(mixed.ids.sort()).toEqual([alice, phone].sort())
+  // Key A was confirmed by the vault; key B is not until an upload succeeds.
+  expect(mixed.syncedIds).toEqual([alice])
+  // The confirmation survives a reopen of the store.
+  expect((await new VaultStore(secrets, storage).read(now + 31000)).syncedIds).toContain(alice)
+  const recovered = await vault.sync(now + 60000)
+  expect(recovered.syncedIds.sort()).toEqual([alice, phone].sort())
+})
+
+test('removing a key while connected removes it from the vault for every device, and from the confirmed set', async () => {
+  await connect()
+  const alice = Object.keys(loadKeys(secrets))[0]!
+  saveKey(secrets, keyPairFromPrivateKey(new Uint8Array(32).fill(7)), 'phone', now)
+  const phone = accountIdFromSeed(new Uint8Array(32).fill(7))
+  expect((await vault.read(now + 1)).syncedIds.sort()).toEqual([alice, phone].sort())
+  removeKey(secrets, phone)
+  const after = await vault.read(now + 2)
+  expect(after.ids).toEqual([alice])
+  expect(after.syncedIds).toEqual([alice])
+  // The tombstone reached the remote vault, so another device syncing it loses the identity too.
+  expect((await control('state')).names).not.toContain('phone')
+  const other = new VaultStore(secrets, storage)
+  expect((await other.read(now + 3)).ids).not.toContain(phone)
 })
