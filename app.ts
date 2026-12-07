@@ -11,6 +11,7 @@ import {sources as me} from './src/me/sources'
 import {bookmarkSources} from './src/read/bookmark-reader'
 import {sources as read} from './src/read/sources'
 import {readTrailCommand} from './src/read/trail-source'
+import {agentLinkSources} from './src/agents/event-links'
 import {sources as agentsSources} from './src/agents/sources'
 import {sources as vault} from './src/vault/sources'
 // <<< imports
@@ -46,6 +47,7 @@ const parts: Array<Partial<Sources>> = [
   {readTrailCommand},
   bookmarkSources,
   agentsSources, // pkg:agents
+  agentLinkSources, // pkg:agents
   vault,
   // <<< parts
 ]

@@ -7,7 +7,7 @@ use Avatar, StatusLine from "./ui.contract"
 use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
-use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
+use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentEventInfo, AgentAuthors, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
@@ -22,6 +22,19 @@ use VaultScreen, VaultConnectScreen, VaultStatus, VaultPage from "./vault.contra
 
 // Scope generated lookup refs only. Leave original addresses and already-scoped content refs alone.
 fn readScopedHref(url: string, server: string): string = url.startsWith("/d/") and not url.slice(3).toLowerCase().includes("%3a%2f%2f") and not url.slice(3).toLowerCase().startsWith("%40site%3a") and not url.slice(3).toLowerCase().startsWith("%40read%3a") ? `/d/${encodeURIComponent(`${server}/hm/`)}${url.slice(3)}` : url
+
+// Only candidate session addresses reach the codec; ordinary document and browser routing is unchanged.
+fn agentsLinkPath(url: string): string = match first(url.split("?")) { case some(v) => match first(v.split("#")) { case some(p) => p, case none => "" }, case none => "" }
+fn agentsSessionLinkCandidate(url: string): bool = (url.toLowerCase().startsWith("hm://") and agentsLinkPath(url).includes("/:session/")) or ((url.startsWith("/hm/") or url.toLowerCase().startsWith("https://") or url.toLowerCase().startsWith("http://")) and agentsLinkPath(url).includes("/hm/") and (agentsLinkPath(url).includes("/:session/") or agentsLinkPath(url).includes("/hm/agents/session/")))
+
+shape AgentSessionLinkValue
+  url: string
+
+shape AgentLinkReply
+  agentId: string
+  sessionId: string
+  targetEvent: string
+  error: string
 
 // Data crosses the Exact seam as a projection. Only the data module writes desktop-shaped records.
 shape ReadRecent
@@ -107,6 +120,8 @@ routes nav
     vault "/me/vault"
     vault-connect "/me/vault/connect"
     // <<< pkg:vault routes
+  // Mounted session links have arbitrary document depth; Exact has no tail parameter.
+  notfound
 
 // >>> pkg:crypto shapes
 shape CryptoSelfTest
@@ -279,10 +294,20 @@ component App
   derive agentsSessionId = match stack(nav).filter(e => e.name == "session").at(-1) { case some(e) => e.params.id, case none => "" }
   resource agentsData = agentsOverview(agentServer, agentsAccount, agentsAgentId, agentsActive, agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentsOverview else empty()
   resource agentsModelData = agentsModels(agentServer, agentsAccount, agentsProvider, top(nav).name == "new-agent", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentModels else empty()
-  resource agentsThreadData = agentsSession(agentServer, agentsAccount, agentsSessionId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentThread else empty()
-  resource agentsThread = agentsSessionStream(agentServer, agentsAccount, agentsSessionId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0), agentsThreadData) as shape AgentThread else empty()
-  resource agentsRunData = agentsLoadRuns(agentServer, agentsAccount, agentsSessionId, agentsThread.revision, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentRuns else empty()
-  resource agentsLiveRuns = agentsRunStream(agentServer, agentsAccount, agentsRunData.rootId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentRuns else empty()
+  derive agentsTabEntry = match nav.tabs.filter(t => t.name == "agents").map(t => t.stack).flat().at(-1) { case some(e) => e, case none => top(nav) }
+  derive agentsExpectedAgent = top(nav).name == "session" ? searchParam(top(nav), "linkAgent") : ""
+  derive agentsTargetEvent = top(nav).name == "session" ? searchParam(top(nav), "targetEvent") : ""
+  derive agentsLinkServer = top(nav).name == "session" ? searchParam(top(nav), "linkServer") : ""
+  derive agentsLinkWrongServer = agentsLinkServer != "" and agentsLinkServer != agentServer
+  derive agentsSessionEnabled = agentsActive and top(nav).name == "session" and not agentsLinkWrongServer
+  derive agentsLinkThreadCurrent = agentsThreadData.owner == agentsOwner and agentsThreadData.sessionId == agentsSessionId
+  derive agentsLinkAgentVerified = agentsLinkThreadCurrent and agentsThreadData.agentId == agentsExpectedAgent
+  derive agentsLinkWrongAgent = agentsExpectedAgent != "" and agentsLinkThreadCurrent and agentsThreadData.agentId != "" and not agentsLinkAgentVerified
+  derive agentsSessionWatching = agentsSessionEnabled and (agentsExpectedAgent == "" or agentsLinkAgentVerified)
+  resource agentsThreadData = agentsSession(agentServer, agentsAccount, agentsSessionId, agentsSessionEnabled, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentThread else empty()
+  resource agentsThread = agentsSessionStream(agentServer, agentsAccount, agentsSessionId, agentsSessionWatching, (agentsActive ? time.epochAtZero + agentsRequestTime : 0), agentsThreadData) as shape AgentThread else empty()
+  resource agentsRunData = agentsLoadRuns(agentServer, agentsAccount, agentsSessionId, agentsThread.revision, agentsSessionWatching, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentRuns else empty()
+  resource agentsLiveRuns = agentsRunStream(agentServer, agentsAccount, agentsRunData.rootId, agentsSessionWatching, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentRuns else empty()
   resource agentsAgentLive = agentsAgentStream(agentServer, agentsAccount, agentsAgentId, agentsActive and top(nav).name == "agent", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentLive else empty()
   derive agentsVisibleOptimistic = agentsThread.rows.slice(agentsOptimisticAfter).filter(r => r.mine and r.text == agentsOptimistic).length > 0 ? "" : agentsOptimistic
   derive agentsRuns = not (agentsRunData.owner == agentsOwner and agentsRunData.sessionId == agentsSessionId) ? [] : agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.rootId == agentsRunData.rootId and agentsLiveRuns.version >= agentsRunData.version and agentsLiveRuns.rows.length > 0 ? agentsRunData.rows.filter(r => r.id != agentsRunData.rootId).concat(agentsLiveRuns.rows) : agentsRunData.rows
@@ -293,6 +318,29 @@ component App
   derive agentsRunError = agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.error != "" ? agentsLiveRuns.error : agentsRunData.owner == agentsOwner ? agentsRunData.error : ""
   derive agentsSettingError = match agentsSetting { case some(r) => r.error, case none => "" }
   derive agentsProviderError = match agentsProviderSaved { case some(r) => r.error, case none => "" }
+  resource agentsSessionLink = agentsBuildSessionLink(agentServer, (agentsThreadReady and agentsSessionWatching ? agentsThread.agentId : ""), agentsSessionId) as shape AgentSessionLinkValue else empty()
+  state agentsLinkFrom = ""
+  state agentsLinkEntry = ""
+  state agentsLinkOwner = ""
+  state agentsLinkPasteRevision = 0
+  state agentsLinkMessage = ""
+  mutation agentsLinkOpened as shape AgentLinkReply then agentsAfterOpenLink
+  task agentsColdLink when top(nav).name == "notfound" and agentsSessionLinkCandidate(top(nav).url) key = `${top(nav).url}#${fragment(top(nav))}`
+    after(1, agentsOpenColdLink)
+  state agentsRevealedEvent = ""
+  derive agentsRevealKey = `${top(nav).id}|${agentsOwner}|${agentsTargetEvent}`
+  derive agentsTargetRow = match agentsThread.rows.filter(r => r.id == agentsTargetEvent and r.eventId != "").at(0) { case some(r) => r.id, case none => "" }
+  task agentsRevealEvent when agentsThreadReady and agentsSessionWatching and agentsTargetRow != "" and agentsRevealedEvent != agentsRevealKey key = agentsRevealKey
+    after(1, agentsReveal)
+  state agentsInfoRow = ""
+  state agentsInfoVisit = ""
+  state agentsInfoTime = 0
+  derive agentsInfoScope = `${agentsOwner}|${agentsSessionId}|${top(nav).id}`
+  derive agentsInfoActive = agentsSessionWatching and agentsThreadReady and agentsInfoVisit == agentsInfoScope and agentsThreadData.agentId != ""
+  derive agentsInfoEvent = match agentsThread.rows.filter(r => r.id == agentsInfoRow).at(0) { case some(r) => r.eventId, case none => "" }
+  derive agentsInfoPart = match agentsThread.rows.filter(r => r.id == agentsInfoRow).at(0) { case some(r) => r.eventPart, case none => "" }
+  resource agentsInfo = agentsInspectEvent(agentServer, agentsAccount, agentsSessionId, (agentsInfoActive and agentsInfoRow != "" ? `${agentsInfoScope}|${agentsInfoRow}` : ""), agentsInfoEvent, agentsInfoPart, agentsThread.revision) with (time.epochAtZero + agentsInfoTime) as shape AgentEventInfo else empty()
+  resource agentsAuthors = agentsLoadAuthors(server, agentsInfoScope, (agentsThreadReady and agentsSessionWatching ? agentsThread.rows.map(r => r.account).filter(a => a != "") : [])) as shape AgentAuthors else empty()
   mutation agentsChanged as shape AgentReply refreshes agentsData, agentsRunData then agentsAfterChange
   mutation agentsSetting as shape AgentSettingReply then agentsAfterSetting
   mutation agentsTestKey as shape AgentSettingReply then agentsAfterTestKey
@@ -391,10 +439,13 @@ component App
     if trailVisible
       pick(name)
   action follow(url: string)
-    if trailVisible
-      trailParkFrame()
-    let href = readScopedHref(url, readContextServer)
-    nav = url.startsWith("/d/") and nav.tab != "read" ? open(nav, href) : go(nav, href)
+    if agentsSessionLinkCandidate(url)
+      agentsOpenLink(url, "follow")
+    else
+      if trailVisible
+        trailParkFrame()
+      let href = readScopedHref(url, readContextServer)
+      nav = url.startsWith("/d/") and nav.tab != "read" ? open(nav, href) : go(nav, href)
   action back
     if trailVisible and trail.canBack
       trailStep("back", trail.selected)
@@ -476,19 +527,23 @@ component App
     if nav.tab == "read" and not trailBusy
       if top(nav).name == "doc"
         let ref = top(nav).params.ref
-        if ref.startsWith("bookmark:")
-          trailOpen("seed", ref.slice(9), server, "bookmark")
-        else if ref.startsWith("@read:") and ref.includes("|")
-          let context = match first(ref.slice(6).split("|")) { case some(s) => s, case none => "" }
-          trailOpen("seed", ref.slice(7 + context.length), context, "scoped")
-        else if ref.startsWith("@site:")
-          let address = ref.slice(6)
-          trailOpen("seed", address, webOrigin(address), "site")
+        let scoped = ref.startsWith("@read:") and ref.includes("|") ? ref.slice(ref.indexOf("|") + 1) : ref
+        if agentsSessionLinkCandidate(scoped)
+          agentsOpenLink(scoped, "ingress")
         else
-          let origin = webOrigin(ref)
-          let url = ref.toLowerCase().startsWith("hm://") or origin != "" ? ref : `hm://${ref}`
-          trailOpen("seed", url, (origin == "" ? readContextServer : origin), "")
-        nav = go(nav, path("read"))
+          if ref.startsWith("bookmark:")
+            trailOpen("seed", ref.slice(9), server, "bookmark")
+          else if ref.startsWith("@read:") and ref.includes("|")
+            let context = match first(ref.slice(6).split("|")) { case some(s) => s, case none => "" }
+            trailOpen("seed", ref.slice(7 + context.length), context, "scoped")
+          else if ref.startsWith("@site:")
+            let address = ref.slice(6)
+            trailOpen("seed", address, webOrigin(address), "site")
+          else
+            let origin = webOrigin(ref)
+            let url = ref.toLowerCase().startsWith("hm://") or origin != "" ? ref : `hm://${ref}`
+            trailOpen("seed", url, (origin == "" ? readContextServer : origin), "")
+          nav = go(nav, path("read"))
       else if top(nav).name == "web-page"
         trailOpen("web", top(nav).params.address, "", "")
         nav = go(nav, path("read"))
@@ -533,10 +588,13 @@ component App
     readSiteError = ""
   action readSubmitSite(asWeb: bool)
     if not pending(readSiteOpened) and readSiteDraft.trim() != ""
-      readSiteRoute = `${top(nav).id}`
-      readSiteAsWeb = asWeb
-      readSiteSubmittedRevision = readSiteRevision
-      send readSiteOpened = readOpenSite(readSiteDraft, asWeb)
+      if not asWeb and agentsSessionLinkCandidate(readSiteDraft.trim())
+        agentsOpenLink(readSiteDraft.trim(), "paste")
+      else
+        readSiteRoute = `${top(nav).id}`
+        readSiteAsWeb = asWeb
+        readSiteSubmittedRevision = readSiteRevision
+        send readSiteOpened = readOpenSite(readSiteDraft, asWeb)
   action readSiteAfterOpen
     if readSiteReplyCurrent
       match readSiteOpened
@@ -710,19 +768,75 @@ component App
         activityEmail = activityEmail
   // <<< pkg:activity actions
   // >>> pkg:agents actions
-  action agentsNavigate(url: string)
+  action agentsOpenColdLink
+    let hash = fragment(top(nav))
+    agentsOpenLink(top(nav).url + (hash == "" ? "" : `#${hash}`), "ingress")
+  action agentsOpenLink(url: string, from: string)
+    agentsLinkFrom = from
+    agentsLinkEntry = `${top(nav).id}`
+    agentsLinkOwner = agentsOwner
+    agentsLinkPasteRevision = readSiteRevision
+    agentsLinkMessage = ""
+    send agentsLinkOpened = agentsResolveLink(url, agentServer)
+  action agentsAfterOpenLink
+    if agentsLinkEntry == `${top(nav).id}` and agentsLinkOwner == agentsOwner and (agentsLinkFrom != "paste" or agentsLinkPasteRevision == readSiteRevision)
+      match agentsLinkOpened
+        case some(r)
+          let same = agentsTabEntry.name == "session" and agentsTabEntry.params.id == r.sessionId and (searchParam(agentsTabEntry, "linkServer") == "" or searchParam(agentsTabEntry, "linkServer") == agentServer)
+          let wrong = same and agentsThreadData.owner == agentsOwner and agentsThreadData.sessionId == r.sessionId and agentsThreadData.agentId != "" and agentsThreadData.agentId != r.agentId
+          if r.error != "" or wrong
+            agentsReportLinkError(r.error != "" ? r.error : "This conversation does not belong to that agent.")
+          else
+            let href = path("session", r.sessionId) + `?linkAgent=${encodeURIComponent(r.agentId)}&linkServer=${encodeURIComponent(agentServer)}&targetEvent=${encodeURIComponent(r.targetEvent)}`
+            if trailVisible
+              trailParkFrame()
+            let n = agentsLinkFrom == "follow" ? nav : back(nav)
+            if same
+              // Keep this visit's draft and live connection; a query avoids host fragment auto-scroll.
+              nav = replace(n.tab == "agents" ? n : select(n, "agents"), href)
+            else
+              agentsResetNavigation()
+              nav = open(n, href)
+        case none
+          agentsReportLinkError("Could not open this conversation link. Try again.")
+  action agentsReportLinkError(message: string)
+    if agentsLinkFrom == "paste"
+      readSiteError = message
+    else
+      agentsLinkMessage = message
+      if top(nav).name == "doc"
+        let n = go(nav, path("read"))
+        nav = n
+        agentsLinkEntry = `${top(n).id}`
+  action agentsResetNavigation
     agentsRequestTime = performanceNow()
     agentsReadTime = performanceNow()
     agentsSessionPages = 1
     agentsDraft = ""
     agentsOptimistic = ""
     agentsChanged = none
-    if url.startsWith("hm://")
-      nav = go(nav, path("doc", url))
-    else if url.startsWith("https://") or url.startsWith("http://")
-      openURL(url)
+  action agentsReveal
+    if agentsThreadReady and agentsSessionWatching and agentsTargetRow != ""
+      scrollIntoView("agents-transcript", agentsTargetRow, block="center", behavior="instant")
+      agentsRevealedEvent = agentsRevealKey
+  action agentsInspect(id: string)
+    agentsInfoRow = id
+    agentsInfoVisit = agentsInfoScope
+    agentsInfoTime = performanceNow()
+  action agentsRetryInfo
+    agentsInfoTime = performanceNow()
+    refresh agentsInfo
+  action agentsNavigate(url: string)
+    if agentsSessionLinkCandidate(url)
+      agentsOpenLink(url, "follow")
     else
-      nav = go(nav, url)
+      agentsResetNavigation()
+      if url.startsWith("hm://")
+        nav = go(nav, path("doc", url))
+      else if url.startsWith("https://") or url.startsWith("http://")
+        openURL(url)
+      else
+        nav = go(nav, url)
   action agentsTick
     agentsLiveTick = performanceNow()
   action agentsStampVisit
@@ -1063,10 +1177,24 @@ component App
       display="flex" flex-direction="column"
       if failed(readShelf) or failed(readBookmarkChanged)
         text "Could not access bookmarks on this device." role="alert" testId="bookmark-storage-error"
+      if agentsLinkMessage != "" and agentsLinkEntry == `${top(nav).id}` and agentsLinkOwner == agentsOwner
+        text agentsLinkMessage role="alert" testId="agents-link-error"
       column flex=1 min-height=0 position="relative"
         for t in nav.tabs key=t.name
           column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
             for e in t.stack key=e.id
+              // Preserve Exact's fallback for locations which are not canonical conversation links.
+              if e.name == "notfound"
+                column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column" testId="not-found"
+                  header display="flex" align-items="center" padding="8px 16px"
+                    text "Not Found" role="heading" aria-level=2
+                  column flex=1 min-height=0 align-items="center" justify-content="center" gap=8 padding="48px 24px" text-align="center"
+                    image "symbol:alert" width=48 height=48 object-fit="contain" margin-bottom=8 aria-hidden=true
+                      color="-exact-secondary-label"
+                    text "Page not found" font="-exact-title3" testId="not-found-title"
+                    text `There is no page at ${e.url}.` color="-exact-secondary-label" max-width="22.5rem" testId="not-found-message"
+                    link href="/" margin-top=8 testId="not-found-home"
+                      text "Go Home"
               if e.name == "read"
                 for surface in [(trail.kind == "web" ? trail.frameId : trail.token)] key=surface
                   if trail.kind == ""
@@ -1146,11 +1274,24 @@ component App
                   create=agentsNewSession,
                   follow=agentsNavigate
                 )
-              if e.name == "session"
+              if e.name == "session" and e.id == top(nav).id and (agentsLinkWrongServer or agentsLinkWrongAgent)
+                column navigationKey=`${e.id}` position="absolute" inset=0 padding=16
+                  text (agentsLinkWrongServer ? "This conversation belongs to a different agent server." : "This conversation does not belong to that agent.") role="alert" testId="agents-link-unavailable"
+                  button press=back
+                    text "Back"
+              else if e.name == "session"
                 AgentSessionScreen(
                   now=time.epochAtZero + agentsLiveTick,
                   eid=`${e.id}`,
                   thread=agentsThread,
+                  visit=agentsInfoScope,
+                  info=agentsInfo,
+                  inspect=agentsInspect,
+                  retryInfo=agentsRetryInfo,
+                  authors=(agentsAuthors.owner == agentsInfoScope ? agentsAuthors.rows : []),
+                  eventRevealed=(agentsRevealedEvent == agentsRevealKey),
+                  targetEvent=(e.id == top(nav).id ? agentsTargetEvent : ""),
+                  sessionLink=(e.id == top(nav).id and agentsSessionWatching ? agentsSessionLink.url : ""),
                   ready=agentsThreadReady,
                   loading=pending(agentsThread),
                   runs=agentsRuns,

@@ -305,3 +305,68 @@ test "timer waits show a countdown and budget pauses resume through SignalRun"
   clock settle
   tap "answer-run-budget-pause"
   clock until state agentsRuns.0 .label == "Done" within 15000
+
+test "inspect recorded chat and tool events without losing the draft"
+  request POST "/dev/parity" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "session-parity-inspection"
+  clock until state agentsThread.connection == "Live" within 15000
+  type "agents-composer" "Keep this draft"
+  tap "message-parity-inspection-1" contextmenu
+  tap "agents-row-info"
+  clock settle
+  expect text "agents-info-title" == "Message info"
+  expect text "agents-info-source" == "**Original question**"
+  expect text "agents-info-context" == "Page: Research notes"
+  expect text "info-field-Signed by" == "fixture-signer"
+  tap "agents-info-copy"
+  expect tree has "agents-info-copied"
+  tap "agents-info-done"
+  expect text "agents-composer" == "Keep this draft"
+  expect tree has "you-parity-inspection-2"
+  tap "info-parity-inspection-2"
+  clock settle
+  expect text "agents-info-title" == "Tool info"
+  expect text "agents-info-source" == "{\n  \"query\": \"synthetic\"\n}"
+  expect text "agents-info-output" == "Full recorded output\nLast line"
+  tap "agents-info-done"
+  tap "info-parity-inspection-4"
+  clock settle
+  expect text "info-field-Output tokens" == "0"
+
+test "warm canonical link scopes the event and preserves a draft in the already-open conversation"
+  request POST "/dev/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  type "agents-composer" "draft to preserve"
+  type "app" "/hm/agents/session/mock-session?server=http%3A%2F%2F127.0.0.1%3A3068&agent=mock-agent-1#event=mock-session-1"
+  clock until state agentsTargetEvent == "mock-session-1" within 15000
+  clock settle
+  expect tree has "agents-event-found"
+  expect state agentsThread.connection == "Live"
+  expect state agentsDraft == "draft to preserve"
+  expect state agentsSessionLink.url == "https://hyper.media/hm/agents/session/mock-session?server=http%3A%2F%2F127.0.0.1%3A3068&agent=mock-agent-1"
+  type "app" "/hm/agents/session/mock-session?server=http%3A%2F%2F127.0.0.1%3A3068&agent=mock-agent-1"
+  clock until state agentsTargetEvent == "" within 15000
+  expect state agentsDraft == "draft to preserve"
+  type "app" "/hm/agents/session/mock-session?server=https%3A%2F%2Funconfigured.invalid&agent=mock-agent-1#event=never"
+  clock until state agentsLinkMessage == "This conversation belongs to a different agent server." within 15000
+  expect state agentsTargetEvent == ""
+  expect state agentServer == "http://127.0.0.1:3068"
+  expect state agentsDraft == "draft to preserve"
+  type "app" "/hm/agents/session/mock-session?server=http%3A%2F%2F127.0.0.1%3A3068&agent=wrong-agent#event=never"
+  clock until state agentsLinkMessage == "This conversation does not belong to that agent." within 15000
+  expect state agentsTargetEvent == ""
+  expect state agentsDraft == "draft to preserve"
+  type "app" "/hm/agents/session/mock-session?server=http%3A%2F%2F127.0.0.1%3A3068&agent=mock-agent-1#event=missing"
+  clock until state agentsTargetEvent == "missing" within 15000
+  clock settle
+  expect tree has "agents-event-missing"
+  expect tree has "agents-composer"
