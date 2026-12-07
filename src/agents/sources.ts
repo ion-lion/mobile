@@ -1,3 +1,5 @@
+import {messageAttachmentParts, readSessionAttachment, uploadSessionAttachment} from './attachments'
+import {attachmentPreviewKind, attachmentPreviewName, isAttachmentTemp, PICKED_FILE_LIMIT, readPickedAttachment} from './attachment-files'
 import {PROVIDER_METADATA, PROVIDER_TYPE_ORDER, providerLabel, isModelProviderType} from './provider-registry'
 import {curateProviderModels, pickDefaultProviderModel, modelLabel} from './model-utils'
 import {decode} from '../crypto/cbor'
@@ -67,9 +69,11 @@ async function request(
   action: Wire,
   now: number,
   kind: 'read' | 'command' = 'read',
+  privateFile = false,
 ): Promise<Wire> {
   const response = await fetch(agentEndpoint(base, 'message'), {
     method: 'POST',
+    ...(privateFile ? {redirect: 'error' as const} : {}),
     headers: {'Content-Type': 'application/cbor', Accept: 'application/cbor'},
     body: encodeAgentEnvelope(
       signer(store, base, account),
@@ -122,6 +126,7 @@ function emptyThread(identity: string, sessionId: string) {
     agentId: '',
     title: 'Conversation',
     parentId: '',
+    canChat: false,
     rows: [] as ReturnType<typeof chatRows>,
     text: '',
     phase: '',
@@ -136,7 +141,71 @@ function streamOptions(map: (event: any, socket: any) => unknown): RequestInit {
 }
 
 /** Agents sources own the protocol boundary; components receive shaped, presentation-ready records. */
+// The same immutable text/file payload gets the same client id after an uncertain send.
+let lastAttachmentSend: {key: string; id: string} | undefined
+
 export const sources: Partial<Sources> = {
+  agentsAttachmentUpload: async ([base, account, sessionId, scope, file, now], store, storage) => {
+    const result = {scope, key: file.path, attachmentId: '', error: ''}
+    try {
+      if (!safeAgentSecretTarget(base)) throw new Error('Use an HTTPS agent server to send attachments.')
+      const bytes = await readPickedAttachment(storage.fs, file.path, file.size)
+      const info = await uploadSessionAttachment({
+        base, sessionId, file: {name: file.name, mimeType: file.mimeType || undefined, size: file.size},
+        request: (action) => request(store, base, account, action, now, 'command', true),
+        readChunk: async (offset, length) => bytes.subarray(offset, offset + length),
+      })
+      await storage.fs.rm(file.path).catch(() => {})
+      return {...result, attachmentId: info.id}
+    } catch (error) {
+      return {...result, error: message(error)}
+    }
+  },
+  agentsAttachmentCleanup: async ([paths], _store, storage) => {
+    for (const path of paths) if (isAttachmentTemp(path)) await storage.fs.rm(path).catch(() => {})
+    return {ok: true}
+  },
+  agentsAttachmentThumb: async ([base, account, sessionId, scope, file, now], store, storage) => {
+    const result = {scope, item: {id: file.id, path: ''}}
+    // Only the latest four small images are prefetched. Larger images still open on tap.
+    if (file.size > 2 * 1024 * 1024) return result
+    let original = ''
+    try {
+      const {info, data} = await readSessionAttachment(base, sessionId, file.id,
+        (action) => request(store, base, account, action, now, 'read', true))
+      const type = info.mimeType || ''
+      if (data.length > 2 * 1024 * 1024 || attachmentPreviewKind(type) !== 'image') return result
+      const stem = `app:/tmp/agent-attachments/${nonce()}`
+      original = `${stem}-${attachmentPreviewName(info.name, type)}`
+      await storage.fs.mkdir('app:/tmp/agent-attachments')
+      await storage.fs.writeFile(original, data)
+      const thumb = await storage.fs.compressImage(original, `${stem}-thumb.jpg`, {maxDimension: 192, maxBytes: 48 * 1024})
+      return {scope, item: {id: file.id, path: thumb.path}}
+    } catch {
+      return result
+    } finally {
+      if (original) await storage.fs.rm(original).catch(() => {})
+    }
+  },
+  agentsAttachmentRead: async ([base, account, sessionId, scope, file, now], store, storage) => {
+    const result = {scope, id: file.id, name: file.name, kind: '', path: '', text: '', error: '', retry: false}
+    if (file.size > PICKED_FILE_LIMIT) return {...result, error: 'This file is too large to open on this device.'}
+    try {
+      const {info, data} = await readSessionAttachment(base, sessionId, file.id,
+        (action) => request(store, base, account, action, now, 'read', true))
+      const type = info.mimeType || ''
+      const kind = attachmentPreviewKind(type)
+      if (kind === 'text' && data.length <= 128 * 1024)
+        return {...result, kind, text: new TextDecoder().decode(data)}
+      const path = `app:/tmp/agent-attachments/${nonce()}-${attachmentPreviewName(info.name, type)}`
+      await storage.fs.mkdir('app:/tmp/agent-attachments')
+      await storage.fs.writeFile(path, data)
+      return {...result, kind: kind === 'text' ? 'file' : kind, path}
+    } catch (error) {
+      const unavailable = /HTTP (401|403|404)|forbidden|not found|not authorized|no such/i.test(message(error))
+      return {...result, error: unavailable ? 'This file is no longer available.' : 'Couldn’t open this file.', retry: !unavailable}
+    }
+  },
   // Pinned Exact omits reserved facts during its build-time Markdown render. Actual hosts
   // intercept exactTime before this fallback; the build has no identity and makes no requests.
   ...{exactTime: () => ({epochAtZero: 0, utcOffset: 0})},
@@ -263,6 +332,8 @@ export const sources: Partial<Sources> = {
     if (!enabled || !account || !sessionId) return state
     try {
       const result = await request(store, base, account, {_: 'GetSession', sessionId}, now)
+      // GetSession grants reading; GetAgent reports whether the viewer may also chat.
+      const agent = await request(store, base, account, {_: 'GetAgent', agentId: result.session.agentId}, now).catch(() => null)
       sessionEvents.set(`${state.owner}|${sessionId}`, result.events)
       sessionTriggers.set(`${state.owner}|${sessionId}`, result.triggerContext)
       sessionPlans.set(`${state.owner}|${sessionId}`, result.session.plan)
@@ -271,6 +342,7 @@ export const sources: Partial<Sources> = {
         title: result.session.title || 'Conversation',
         agentId: result.session.agentId,
         parentId: result.session.parentSessionId || '',
+        canChat: ['owner', 'writer', 'chatter'].includes(agent?.agent?.accessRole),
         status: result.session.status,
         rows: chatRows(result.events, result.triggerContext),
         connection: 'Loaded',
@@ -457,9 +529,15 @@ export const sources: Partial<Sources> = {
       }),
     ) as any
   },
-  agentsCommand: async ([base, account, command, id, text, provider, model, prompt, now], store) => {
+  agentsCommand: async ([base, account, command, id, text, provider, model, prompt, now, files, scope], store) => {
     try {
-      const clientRequestId = nonce()
+      let clientRequestId = nonce()
+      const key = command === 'send' && files.length ? JSON.stringify([base, account, id, scope, text, files]) : ''
+      if (key) {
+        if (!safeAgentSecretTarget(base)) throw new Error('Use an HTTPS agent server to send attachments.')
+        if (lastAttachmentSend?.key === key) clientRequestId = lastAttachmentSend.id
+        else lastAttachmentSend = {key, id: clientRequestId}
+      }
       let action: Wire
       if (command === 'send') {
         if (!text.trim()) throw new Error('Write a message first.')
@@ -467,7 +545,7 @@ export const sources: Partial<Sources> = {
           _: 'MessageSession',
           sessionId: id,
           clientMessageId: clientRequestId,
-          content: [{type: 'text', text: text.trim(), clientMessageId: clientRequestId}],
+          content: [{type: 'text', text: text.trim(), clientMessageId: clientRequestId}, ...messageAttachmentParts(files)],
         }
       } else if (command === 'create-session') action = {_: 'CreateSession', agentId: id, clientRequestId}
       else if (command === 'create-agent') {
@@ -488,10 +566,11 @@ export const sources: Partial<Sources> = {
       else if (command === 'cancel') action = {_: 'CancelRun', runId: id}
       else if (command === 'signal') action = {_: 'SignalRun', runId: id, signal: text}
       else throw new Error('Unknown agents action.')
-      const reply = await request(store, base, account, action, now, 'command')
-      return {id: reply.continuedToSessionId || reply.sessionId || reply.agentId || id, command, error: ''}
+      const reply = await request(store, base, account, action, now, 'command', Boolean(key))
+      if (key && lastAttachmentSend?.key === key) lastAttachmentSend = undefined
+      return {scope, id: reply.continuedToSessionId || reply.sessionId || reply.agentId || id, command, error: ''}
     } catch (error) {
-      return {id, command, error: message(error)}
+      return {scope, id, command, error: message(error)}
     }
   },
   agentsSaveProvider: async ([base, account, type, name, apiKey, baseUrl, now], store) => {
@@ -537,9 +616,9 @@ export const sources: Partial<Sources> = {
         now,
         'command',
       )
-      return {id: label, command: 'provider', error: ''}
+      return {scope: '', id: label, command: 'provider', error: ''}
     } catch (error) {
-      return {id: '', command: 'provider', error: message(error)}
+      return {scope: '', id: '', command: 'provider', error: message(error)}
     }
   },
 }

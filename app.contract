@@ -7,7 +7,9 @@ use Avatar, StatusLine from "./ui.contract"
 use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
-use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
+use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentFile, AgentDraftFile, AgentThumb, AgentThumbReply, AgentCleanup, AgentUploadReply, AgentPreview from "./agents.contract"
+use getUserMedia, stopTrack, MediaStream, MediaStreamTrack from "@exact/media-capture"
+use takePhoto, Photo from "@exact/camera"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
@@ -258,6 +260,17 @@ component App
   state agentServer = "https://agentic.seed.hyper.media" persist
   state agentsTestAccount = ""
   state agentsDraft = ""
+  state agentsNoFiles: string[] = []
+  state agentsFileScope = ""
+  state agentsPickerScope = ""
+  state agentsDraftFiles: AgentDraftFile[] = []
+  state agentsThumbnails: AgentThumb[] = []
+  state agentsTempGarbage: string[] = []
+  state agentsFileError = ""
+  state agentsPreviewFile: AgentFile = AgentFile(id="", name="", sizeLabel="", kind="", size=0)
+  state agentsPreview: AgentPreview = AgentPreview(scope="", id="", name="", kind="", path="", text="", error="", retry=false)
+  state agentsCameraScope = ""
+  state agentsCameraTrack = ""
   state agentsOptimistic = ""
   state agentsName = ""
   state agentsPrompt = "You are a helpful assistant working inside Seed Hypermedia."
@@ -289,6 +302,28 @@ component App
   derive agentsReady = agentsData.owner == agentsOwner and agentsData.agentId == agentsAgentId
   derive agentsModelsReady = agentsModelData.owner == `${agentsOwner}|${agentsProvider}`
   derive agentsThreadReady = agentsThread.owner == agentsOwner and agentsThread.sessionId == agentsSessionId
+  derive agentsScope = agentsActive and top(nav).name == "session" ? `${agentsOwner}|${agentsSessionId}|${top(nav).id}` : ""
+  derive agentsCanAttach = agentsScope != "" and agentsThreadReady and agentsThread.canChat and agentsThread.parentId == "" and agentsAccount != ""
+  derive agentsVisibleFiles = agentsScope != "" and agentsFileScope == agentsScope ? agentsDraftFiles : []
+  derive agentsWaitingFiles = agentsVisibleFiles.filter(f => f.status == "queued")
+  derive agentsVisiblePreview = agentsPreview.scope == agentsScope ? agentsPreview : AgentPreview(scope="", id="", name="", kind="", path="", text="", error="", retry=false)
+  derive agentsImageFiles = agentsThreadReady and agentsScope == agentsFileScope and agentsScope != "" ? agentsThread.rows.filter(r => r.attachments.filter(f => f.kind == "image").length > 0).slice(-4).map(r => r.attachments.filter(f => f.kind == "image")).flat().slice(-4) : []
+  derive agentsMissingThumbs = agentsImageFiles.filter(f => agentsThumbnails.filter(t => t.id == f.id).length == 0)
+  mutation agentsThumbnail as shape AgentThumbReply then agentsDidThumbnail
+  task agentsThumbTask when agentsMissingThumbs.length > 0 and not pending(agentsThumbnail) key = agentsMissingThumbs.map(f => f.id).join("|")
+    after(1, agentsStartThumbnail)
+  mutation agentsUpload as shape AgentUploadReply then agentsDidUpload
+  mutation agentsClean as shape AgentCleanup
+  mutation agentsPreviewLoad as shape AgentPreview then agentsDidPreview
+  mutation agentsCameraOpen as shape MediaStream then agentsDidOpenCamera
+  mutation agentsCameraPhoto as shape Photo then agentsDidCapture
+  mutation agentsCameraStopped as shape MediaStreamTrack
+  task agentsFileVisit when agentsScope != agentsFileScope key = agentsScope
+    after(1, agentsResetFiles)
+  task agentsNextUpload when agentsCanAttach and not pending(agentsUpload) and agentsWaitingFiles.length > 0 key = agentsWaitingFiles.map(f => f.path).join("|")
+    after(1, agentsStartUpload)
+  task agentsCleanTemp when agentsTempGarbage.length > 0 and not pending(agentsClean)
+    after(1, agentsCleanFiles)
   derive agentsError = pending(agentsChanged) ? "" : match agentsChanged { case some(r) => r.error, case none => "" }
   derive agentsRunError = agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.error != "" ? agentsLiveRuns.error : agentsRunData.owner == agentsOwner ? agentsRunData.error : ""
   derive agentsSettingError = match agentsSetting { case some(r) => r.error, case none => "" }
@@ -799,25 +834,161 @@ component App
   action agentsPickModel(v: string)
     agentsModel = v
   action agentsCreate
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-agent", "", agentsName, agentsProvider, agentsModel, agentsPrompt, time.epochAtZero + performanceNow())
+    send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-agent", "", agentsName, agentsProvider, agentsModel, agentsPrompt, time.epochAtZero + performanceNow(), agentsNoFiles, agentsScope)
   action agentsNewSession
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-session", agentsAgentId, "", "", "", "", time.epochAtZero + performanceNow())
+    send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-session", agentsAgentId, "", "", "", "", time.epochAtZero + performanceNow(), agentsNoFiles, agentsScope)
   action agentsEdit(v: string)
+    if agentsScope != agentsFileScope
+      agentsResetFiles()
     agentsDraft = v
+  action agentsResetFiles
+    agentsTempGarbage = agentsTempGarbage.concat(agentsDraftFiles.filter(f => f.status != "uploading").map(f => f.path)).concat(agentsPreview.path == "" ? [] : [agentsPreview.path])
+    agentsTempGarbage = agentsTempGarbage.concat(agentsThumbnails.filter(t => t.path != "").map(t => t.path))
+    agentsThumbnails = []
+    agentsDraftFiles = []
+    agentsDraft = ""
+    agentsOptimistic = ""
+    agentsFileScope = agentsScope
+    agentsFileError = ""
+    agentsPreview = AgentPreview(scope="", id="", name="", kind="", path="", text="", error="", retry=false)
+    agentsPreviewFile = AgentFile(id="", name="", sizeLabel="", kind="", size=0)
+    agentsCameraStop()
+  action agentsPickFile
+    if agentsScope != agentsFileScope
+      agentsResetFiles()
+    agentsPickerScope = agentsScope
+    agentsFileError = ""
+  action agentsPickCancel
+    agentsPickerScope = ""
+  action agentsPicked(files: Picked[])
+    if agentsCanAttach and agentsScope == agentsPickerScope and agentsScope == agentsFileScope and not pending(agentsChanged)
+      let added = files.slice(0, max(0, 16 - agentsDraftFiles.length))
+      agentsTempGarbage = agentsTempGarbage.concat(files.slice(added.length).map(f => f.path))
+      if added.length < files.length
+        agentsFileError = "Attach up to 16 files per message."
+      agentsDraftFiles = agentsDraftFiles.concat(added.map(f => AgentDraftFile(path=f.path, name=f.name, size=f.size, mimeType=f.type, status="queued", attachmentId="", error="")))
+    else
+      agentsTempGarbage = agentsTempGarbage.concat(files.map(f => f.path))
+    agentsPickerScope = ""
+  action agentsCameraStart
+    if agentsCanAttach and not pending(agentsCameraOpen) and not pending(agentsCameraPhoto)
+      if agentsScope != agentsFileScope
+        agentsResetFiles()
+      agentsCameraScope = agentsScope
+      agentsFileError = ""
+      send agentsCameraOpen = getUserMedia(video=true)
+  action agentsDidOpenCamera
+    match agentsCameraOpen
+      case some(stream)
+        let track = match stream.tracks.at(0) { case some(t) => t.id, case none => "" }
+        if agentsCameraScope == agentsScope and agentsCanAttach and track != ""
+          agentsCameraTrack = track
+        else if track != ""
+          send agentsCameraStopped = stopTrack(track=track)
+        else if agentsCameraScope == agentsScope
+          agentsCameraScope = ""
+          agentsFileError = "Camera unavailable. Choose a photo or file instead."
+      case none
+        if agentsCameraScope == agentsScope
+          agentsCameraScope = ""
+          agentsFileError = "Camera unavailable or access denied. Choose a photo or file instead."
+  action agentsCameraCapture
+    if agentsCameraScope == agentsScope and agentsCameraTrack != "" and not pending(agentsCameraPhoto)
+      send agentsCameraPhoto = takePhoto(track=agentsCameraTrack)
+  action agentsDidCapture
+    match agentsCameraPhoto
+      case some(photo)
+        if agentsCameraScope == agentsScope and agentsCanAttach and agentsScope == agentsFileScope and agentsDraftFiles.length < 16 and not pending(agentsChanged)
+          agentsDraftFiles = agentsDraftFiles.concat([AgentDraftFile(path=photo.path, name=(photo.type == "image/heic" ? "Camera photo.heic" : "Camera photo.jpg"), size=photo.size, mimeType=photo.type, status="queued", attachmentId="", error="")])
+        else
+          agentsTempGarbage = agentsTempGarbage.concat([photo.path])
+      case none
+        if agentsCameraScope == agentsScope
+          agentsFileError = "Couldn’t take a photo. Choose a photo or file instead."
+    agentsCameraStop()
+  action agentsCameraStop
+    if agentsCameraTrack != ""
+      send agentsCameraStopped = stopTrack(track=agentsCameraTrack)
+    agentsCameraTrack = ""
+    agentsCameraScope = ""
+  action agentsStartUpload
+    match agentsWaitingFiles.at(0)
+      case some(file)
+        agentsDraftFiles = agentsDraftFiles.map(f => f.path == file.path ? AgentDraftFile(path=f.path, name=f.name, size=f.size, mimeType=f.mimeType, status="uploading", attachmentId="", error="") : f)
+        send agentsUpload = agentsAttachmentUpload(agentServer, agentsAccount, agentsSessionId, agentsScope, file, time.epochAtZero + performanceNow())
+      case none
+        agentsDraftFiles = agentsDraftFiles
+  action agentsDidUpload
+    match agentsUpload
+      case some(r)
+        if r.scope == agentsScope and agentsScope == agentsFileScope and agentsDraftFiles.filter(f => f.path == r.key).length > 0
+          agentsDraftFiles = agentsDraftFiles.map(f => f.path == r.key ? AgentDraftFile(path=f.path, name=f.name, size=f.size, mimeType=f.mimeType, status=(r.error == "" ? "ready" : "failed"), attachmentId=r.attachmentId, error=r.error) : f)
+        else
+          agentsTempGarbage = agentsTempGarbage.concat([r.key])
+      case none
+        agentsFileError = "Couldn’t upload this file."
+  action agentsCleanFiles
+    let paths = agentsTempGarbage
+    agentsTempGarbage = []
+    send agentsClean = agentsAttachmentCleanup(paths)
+  action agentsRemoveFile(path: string)
+    if agentsScope == agentsFileScope and not pending(agentsChanged)
+      agentsTempGarbage = agentsTempGarbage.concat(agentsDraftFiles.filter(f => f.path == path and f.status != "uploading").map(f => f.path))
+      agentsDraftFiles = agentsDraftFiles.filter(f => f.path != path)
+  action agentsRetryFile(path: string)
+    if agentsCanAttach and agentsScope == agentsFileScope and not pending(agentsChanged)
+      agentsDraftFiles = agentsDraftFiles.map(f => f.path == path and f.status == "failed" ? AgentDraftFile(path=f.path, name=f.name, size=f.size, mimeType=f.mimeType, status="queued", attachmentId="", error="") : f)
+  action agentsStartThumbnail
+    match agentsMissingThumbs.at(0)
+      case some(file)
+        send agentsThumbnail = agentsAttachmentThumb(agentServer, agentsAccount, agentsSessionId, agentsScope, file, time.epochAtZero + performanceNow())
+      case none
+        agentsThumbnails = agentsThumbnails
+  action agentsDidThumbnail
+    match agentsThumbnail
+      case some(r)
+        if r.scope == agentsScope and r.scope == agentsFileScope and agentsImageFiles.filter(f => f.id == r.item.id).length > 0
+          agentsTempGarbage = agentsTempGarbage.concat(agentsThumbnails.filter(t => t.path != "" and agentsImageFiles.filter(f => f.id == t.id).length == 0).map(t => t.path))
+          agentsThumbnails = agentsThumbnails.filter(t => agentsImageFiles.filter(f => f.id == t.id).length > 0).concat([r.item])
+        else if r.item.path != ""
+          agentsTempGarbage = agentsTempGarbage.concat([r.item.path])
+      case none
+        agentsThumbnails = agentsThumbnails
+  action agentsOpenAttachment(file: AgentFile)
+    if agentsActive and agentsThreadReady and not pending(agentsPreviewLoad)
+      agentsClosePreview()
+      agentsPreviewFile = file
+      send agentsPreviewLoad = agentsAttachmentRead(agentServer, agentsAccount, agentsSessionId, agentsScope, file, time.epochAtZero + performanceNow())
+  action agentsRetryPreview
+    agentsOpenAttachment(agentsPreviewFile)
+  action agentsDidPreview
+    match agentsPreviewLoad
+      case some(r)
+        if r.scope == agentsScope and r.id == agentsPreviewFile.id
+          agentsPreview = r
+        else if r.path != ""
+          agentsTempGarbage = agentsTempGarbage.concat([r.path])
+      case none
+        agentsPreviewFile = AgentFile(id="", name="", sizeLabel="", kind="", size=0)
+  action agentsClosePreview
+    if agentsPreview.path != ""
+      agentsTempGarbage = agentsTempGarbage.concat([agentsPreview.path])
+    agentsPreview = AgentPreview(scope="", id="", name="", kind="", path="", text="", error="", retry=false)
+    agentsPreviewFile = AgentFile(id="", name="", sizeLabel="", kind="", size=0)
   action agentsSend
-    if agentsDraft.trim() != "" and not pending(agentsChanged)
+    if agentsScope == agentsFileScope and agentsDraft.trim() != "" and not pending(agentsChanged) and agentsVisibleFiles.filter(f => f.status != "ready").length == 0 and agentsThreadReady and agentsThread.parentId == ""
       agentsOptimistic = agentsDraft.trim()
       agentsOptimisticAfter = agentsThread.rows.length
-      send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow())
+      send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow(), agentsVisibleFiles.map(f => f.attachmentId), agentsScope)
     focus("agents-composer")
   action agentsStop
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "stop", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
+    send agentsChanged = agentsCommand(agentServer, agentsAccount, "stop", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow(), agentsNoFiles, agentsScope)
   action agentsRetryTurn
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "retry", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
+    send agentsChanged = agentsCommand(agentServer, agentsAccount, "retry", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow(), agentsNoFiles, agentsScope)
   action agentsCancel(id: string)
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "cancel", id, "", "", "", "", time.epochAtZero + performanceNow())
+    send agentsChanged = agentsCommand(agentServer, agentsAccount, "cancel", id, "", "", "", "", time.epochAtZero + performanceNow(), agentsNoFiles, agentsScope)
   action agentsSignal(id: string, signal: string)
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "signal", id, signal, "", "", "", time.epochAtZero + performanceNow())
+    send agentsChanged = agentsCommand(agentServer, agentsAccount, "signal", id, signal, "", "", "", time.epochAtZero + performanceNow(), agentsNoFiles, agentsScope)
   action agentsAfterChange
     agentsOptimistic = ""
     match agentsChanged
@@ -827,7 +998,8 @@ component App
             nav = replace(nav, path("agent", r.id))
           if r.command == "create-session"
             nav = go(nav, path("session", r.id))
-          if r.command == "send"
+          if r.command == "send" and r.scope == agentsScope
+            agentsDraftFiles = []
             agentsDraft = ""
             if r.id != agentsSessionId
               nav = replace(nav, path("session", r.id))
@@ -1155,10 +1327,30 @@ component App
                   loading=pending(agentsThread),
                   runs=agentsRuns,
                   error=(agentsError != "" ? agentsError : agentsRunError),
-                  draft=agentsDraft,
-                  optimistic=agentsVisibleOptimistic,
+                  draft=(agentsScope == agentsFileScope ? agentsDraft : ""),
+                  optimistic=(agentsScope == agentsFileScope ? agentsVisibleOptimistic : ""),
                   sending=pending(agentsChanged),
                   edit=agentsEdit,
+                  canAttach=agentsCanAttach,
+                  attachmentBusy=(pending(agentsChanged) or agentsVisibleFiles.length >= 16),
+                  attachments=agentsVisibleFiles,
+                  thumbnails=(agentsScope == agentsFileScope ? agentsThumbnails : []),
+                  attachError=(agentsScope == agentsFileScope ? agentsFileError : ""),
+                  pick=agentsPickFile,
+                  picked=agentsPicked,
+                  pickCancel=agentsPickCancel,
+                  camera=agentsCameraStart,
+                  cameraVisible=(agentsCameraScope == agentsScope and agentsScope != ""),
+                  cameraTrack=agentsCameraTrack,
+                  cameraCapture=agentsCameraCapture,
+                  cameraStop=agentsCameraStop,
+                  removeFile=agentsRemoveFile,
+                  retryFile=agentsRetryFile,
+                  previewFile=agentsOpenAttachment,
+                  previewLoading=(pending(agentsPreviewLoad) and agentsPreviewFile.id != ""),
+                  preview=agentsVisiblePreview,
+                  previewRetry=agentsRetryPreview,
+                  previewClose=agentsClosePreview,
                   send=agentsSend,
                   stop=agentsStop,
                   retry=agentsRefresh,

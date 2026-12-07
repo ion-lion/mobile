@@ -1,3 +1,5 @@
+import {attachmentInfo} from './attachments'
+import {formatAttachmentSize, attachmentPreviewKind} from './attachment-files'
 import {resolveToolRowSummary, toolCallAddress, toolRowSourceChip} from './tool-summary'
 
 /** Wire records retain their protocol fields until converted at the presentation boundary. */
@@ -20,6 +22,7 @@ export type ChatRow = {
   chip: string
   childSessionId: string
   childTitle: string
+  attachments: {id: string; name: string; sizeLabel: string; kind: string; size: number}[]
 }
 /** A descendant shown beneath its owning plan step, or beneath the plan when unassigned. */
 export type ChildRun = {id: string; title: string; label: string; sessionId: string; depth: number}
@@ -138,6 +141,7 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
     chip: '',
     childSessionId: '',
     childTitle: '',
+    attachments: [],
   })
   let triggerInstructionsRead = false
   let trigger: ChatRow | undefined
@@ -240,6 +244,11 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
   }
   for (const {id, createdAt: at, event: e} of [...events].sort((a, b) => a.seq - b.seq)) {
     if (e.type === 'message') {
+      const start = rows.length
+      const attachments = (Array.isArray(e.attachments) ? e.attachments : []).slice(0, 16).flatMap((value) => {
+        const info = attachmentInfo(value)
+        return info ? [{id: info.id, name: info.name, sizeLabel: formatAttachmentSize(info.size), kind: attachmentPreviewKind(info.mimeType || ''), size: info.size}] : []
+      })
       const parts: Wire[] | undefined =
         Array.isArray(e.parts) && e.parts.length ? e.parts : Array.isArray(e.content) ? e.content : undefined
       if (parts) {
@@ -248,7 +257,7 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
           if (p.type === 'text') textRow(partId, at, typeof p.text === 'string' ? p.text : '', e)
           else if (['tool', 'tool_call', 'tool-call', 'tool_use'].includes(p.type))
             tool(partId, at, {...p, actor: p.actor ?? e.actor}, results.get(p.id), spawns.get(p.id))
-          else rows.push({...base(partId, at), kind: 'raw', title: p.type || 'Message part', detail: detail(p)})
+          else if (p.type !== 'attachment' || !attachments.some((file) => file.id === p.id)) rows.push({...base(partId, at), kind: 'raw', title: p.type || 'Message part', detail: detail(p)})
         })
       } else {
         for (const [i, call] of (e.toolCalls ?? []).entries()) {
@@ -256,6 +265,11 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
           tool(`${id}-tool-${i}`, at, call, result && {output: result.result ?? result.output, error: result.error})
         }
         textRow(id, at, messageText(e), e)
+      }
+      if (attachments.length) {
+        const row = rows.slice(start).find((r) => r.kind === 'message')
+        if (row) row.attachments = attachments
+        else rows.push({...base(`${id}-files`, at), mine: (e.actor ?? e.role) === 'user', attachments})
       }
       if (e.errorMessage) rows.push({...base(`${id}-error`, at), kind: 'message-error', text: String(e.errorMessage)})
       if (Array.isArray(e.blocks) && e.blocks.length && !messageText(e))
@@ -268,7 +282,7 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
       if (context.length)
         rows.push({...base(`${id}-context`, at), kind: 'raw', title: 'Message context', detail: context.join('\n')})
       for (const attachment of Array.isArray(e.attachments) ? e.attachments : [])
-        rows.push({
+        if (!attachmentInfo(attachment)) rows.push({
           ...base(`${id}-attachment-${attachment.id}`, at),
           kind: 'raw',
           title: attachment.name || 'Attachment',

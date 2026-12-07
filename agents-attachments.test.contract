@@ -1,0 +1,63 @@
+epoch now
+at "/agents-test"
+
+test "a retried upload reaches the agent and a lost acknowledgement does not duplicate the message"
+  request POST "/dev/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  type "agents-composer" "What did the expedition find?"
+  request POST "/dev/fail-next-upload" { }
+  tap "agents-attach"
+  tap "agents-file"
+  pick "agents-file-input" "tools/mock-agents/field-note.txt"
+  clock +1
+  clock until state agentsDraftFiles.0 .status == "failed" within 15000
+  expect tree has "agents-attachment-tray"
+  expect text "agents-file-error" == "The mock interrupted this upload. Please retry."
+  expect disabled "agents-send"
+  tap "agents-file-retry"
+  clock +1
+  clock until state agentsDraftFiles.0 .status == "ready" within 15000
+  expect tree missing "agents-file-error"
+  expect enabled "agents-send"
+  request POST "/dev/lose-next-message-ack" { }
+  tap "agents-send"
+  clock until state agentsThread.rows.18 .text == "I read field-note.txt: The expedition found cobalt glass." within 15000
+  expect text "agents-composer" == "What did the expedition find?"
+  expect tree has "agents-attachment-tray"
+  tap "agents-send"
+  clock until state agentsDraft == "" within 15000
+  clock settle
+  expect tree missing "agents-attachment-tray"
+  expect state agentsThread.rows.length == 19
+  expect state agentsThread.rows.17 .attachments.0 .name == "field-note.txt"
+  tap "agents-open-mock-session-18-ceb53aac6852ea8b9fc985edfa69669342db4bd534a0035c1ee2dbf8a5ba792a"
+  clock until state agentsPreview.kind == "text" within 15000
+  expect text "agents-preview-text" == "The expedition found cobalt glass.\n"
+  tap "agents-preview-close"
+  expect tree missing "agents-preview-text"
+
+test "removing a failed attachment keeps the draft and unblocks sending"
+  request POST "/dev/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  type "agents-composer" "Keep this draft"
+  request POST "/dev/fail-next-upload" { }
+  tap "agents-attach"
+  tap "agents-file"
+  pick "agents-file-input" "tools/mock-agents/field-note.txt"
+  clock +1
+  clock until state agentsDraftFiles.0 .status == "failed" within 15000
+  expect disabled "agents-send"
+  tap "agents-file-remove"
+  expect tree missing "agents-attachment-tray"
+  expect text "agents-composer" == "Keep this draft"
+  expect enabled "agents-send"

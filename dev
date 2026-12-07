@@ -19,7 +19,14 @@ if [ "${1:-}" = install ]; then
     echo "Seed expects Exact $revision. Set EXACT2 to a checkout at that revision." >&2
     exit 1
   fi
+  # Local SDK package specs are relative to the app; custom worktrees use EXACT2.
+  if [ ! -e ../exact ]; then ln -s "$(cd "$framework" && pwd)" ../exact; fi
+  if [ "$(cd ../exact && pwd -P)" != "$(cd "$framework" && pwd -P)" ]; then
+    echo '../exact must resolve to the SDK selected by EXACT2.' >&2
+    exit 1
+  fi
   mise exec "$runtime" -- bun install --frozen-lockfile
+
   if [ -z "${CHROME:-}" ]; then
     mise exec "$runtime" -- bunx --no-install playwright-core install chromium
     CHROME=$(mise exec "$runtime" -- bun -p 'require("playwright-core").chromium.executablePath()')

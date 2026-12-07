@@ -6,6 +6,8 @@
  * Run from mobile-exact: bun tools/mock-agents/server.ts (127.0.0.1:3068).
  */
 
+import {createHash} from 'node:crypto'
+import {MAX_ATTACHMENT_BYTES, MAX_MESSAGE_ATTACHMENTS, type AttachmentInfo} from '../../src/agents/attachments'
 import * as dagCbor from '@ipld/dag-cbor'
 import {encode as encodeSigningPayload} from '../../src/crypto/cbor'
 import {ed25519} from '@noble/curves/ed25519.js'
@@ -34,7 +36,10 @@ const BOOT_TIME = Date.now()
 
 // ─── State ───────────────────────────────────────────────────────────────────
 
+type MockAttachment = {info: AttachmentInfo; data: Buffer}
 type MockSession = {
+  files?: Map<string, MockAttachment>
+  accepted?: Map<string, string>
   info: SessionInfo
   events: SessionEvent[]
   seq: number
@@ -159,7 +164,12 @@ async function runToolCall(
 }
 
 /** Runs one scripted turn in the background, mutating the session as a real run would. */
-async function runTurn(session: MockSession, userText: string, account: string): Promise<void> {
+async function runTurn(
+  session: MockSession,
+  userText: string,
+  account: string,
+  files: MockAttachment[] = [],
+): Promise<void> {
   const script = scriptFor(userText)
   const runId = `run-${session.info.id}-${session.seq}`
   const now = Date.now()
@@ -184,7 +194,14 @@ async function runTurn(session: MockSession, userText: string, account: string):
   session.info.runId = runId
 
   try {
-    if (script === 'plan') {
+    if (files.length) {
+      const readings = files.map(({info, data}) =>
+        info.mimeType?.startsWith('text/')
+          ? `${info.name}: ${data.toString('utf8', 0, 128).trim()}`
+          : `${info.name}: ${data.length} bytes (first bytes: ${data.subarray(0, 8).toString('hex')})`,
+      )
+      await streamAssistant(session, `I read ${readings.join('; ')}`, runId)
+    } else if (script === 'plan') {
       const steps: RunPlanStep[] = [
         {id: 's1', label: 'Read the source material', status: 'running'},
         {id: 's2', label: 'Draft the summary', status: 'pending'},
@@ -298,6 +315,24 @@ async function resumeParkedRun(run: RunInfo): Promise<void> {
 }
 
 // ─── Action handling ─────────────────────────────────────────────────────────
+
+// The seeded sessions are shared by throwaway signers; uploaded bytes belong to one signer in one session.
+const maxChunkBytes = 64 * 1024
+type PendingUpload = Omit<AttachmentInfo, 'id'> & {
+  account: string
+  session: MockSession
+  received: number
+  chunks: Buffer[]
+}
+const uploads = new Map<string, PendingUpload>()
+let failNextChunk = false
+let loseNextMessageAck = false
+
+function getAttachment(session: MockSession | undefined, account: string, id: string): MockAttachment {
+  const file = session?.files?.get(`${account}/${id}`)
+  if (!file) throw new Error('Attachment not found in this session.')
+  return file
+}
 
 let rejectNextMessage = false
 let subscriptionCount = 0
@@ -416,6 +451,54 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
       return {_: 'UpdateSessionResponse', session: session.info}
     }
 
+    case 'BeginFileUpload': {
+      const {target, size} = action
+      const session = sessions.get(target?.sessionId)
+      if (target?.kind !== 'session-attachment' || !session || ![account, 'fixture'].includes(session.info.account))
+        throw new Error('No such attachment target.')
+      if (typeof target.name !== 'string' || !target.name.trim() || !Number.isSafeInteger(size) || size < 1 || size > MAX_ATTACHMENT_BYTES)
+        throw new Error('Invalid attachment name or size.')
+      if (target.mimeType != null && typeof target.mimeType !== 'string') throw new Error('Invalid attachment MIME type.')
+      const uploadId = crypto.randomUUID()
+      uploads.set(uploadId, {account, session, name: target.name, mimeType: target.mimeType, size, received: 0, chunks: []})
+      return {_: 'BeginFileUploadResponse', uploadId, maxChunkBytes}
+    }
+    case 'AppendFileUploadChunk':
+    case 'CommitFileUpload':
+    case 'AbortFileUpload': {
+      const upload = uploads.get(action.uploadId)
+      if (!upload || upload.account !== account) throw new Error('No such upload.')
+      if (action._ === 'AbortFileUpload') {
+        uploads.delete(action.uploadId)
+        return {_: 'AbortFileUploadResponse'}
+      }
+      if (action._ === 'AppendFileUploadChunk') {
+        const {content, offset} = action
+        if (!(content instanceof Uint8Array) || !content.length || content.length > maxChunkBytes ||
+            offset !== upload.received || offset + content.length > upload.size) throw new Error('Invalid upload chunk.')
+        if (failNextChunk) {
+          failNextChunk = false
+          throw new Error('The mock interrupted this upload. Please retry.')
+        }
+        upload.chunks.push(Buffer.from(content))
+        upload.received += content.length
+        return {_: 'AppendFileUploadChunkResponse', received: upload.received}
+      }
+      if (upload.received !== upload.size) throw new Error('Incomplete upload.')
+      const data = Buffer.concat(upload.chunks, upload.size)
+      const {name, size, mimeType} = upload
+      const id = createHash('sha256').update(JSON.stringify([name, mimeType ?? ''])).update(data).digest('hex')
+      const info = {id, name, size, ...(mimeType ? {mimeType} : {})}
+      const files = (upload.session.files ??= new Map())
+      files.set(`${account}/${id}`, {info, data})
+      uploads.delete(action.uploadId)
+      return {_: 'CommitFileUploadResponse', attachment: info}
+    }
+    case 'ReadSessionAttachment': {
+      const {info, data} = getAttachment(sessions.get(action.sessionId), account, action.attachmentId)
+      return {_: 'ReadSessionAttachmentResponse', attachment: info, data}
+    }
+
     case 'MessageSession': {
       if (rejectNextMessage) {
         rejectNextMessage = false
@@ -428,13 +511,34 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
         .filter((part) => part.type === 'text')
         .map((part) => part.text)
         .join('\n')
-      const clientMessageId = parts.find((part) => part.type === 'text')?.clientMessageId
-      append(session, {type: 'message', role: 'user', content: text, actor: 'user', clientMessageId})
+      const ids = parts.filter((part) => part.type === 'attachment').map((part) => part.id)
+      if (ids.length > MAX_MESSAGE_ATTACHMENTS) throw new Error('Too many attachments.')
+      const files = ids.map((id) => getAttachment(session, account, id))
+      const clientMessageId = action.clientMessageId ?? parts.find((part) => part.type === 'text')?.clientMessageId
+      const response = {_: 'MessageSessionResponse', sessionId: session.info.id}
+      if (clientMessageId) {
+        const key = `${account}/${clientMessageId}`
+        const payload = JSON.stringify([text, ids])
+        const accepted = (session.accepted ??= new Map())
+        if (accepted.has(key)) {
+          if (accepted.get(key) !== payload) throw new Error('Message ID was already used for different content.')
+          return response
+        }
+        accepted.set(key, payload)
+      }
+      append(session, {
+        type: 'message', role: 'user', content: text, actor: 'user', clientMessageId,
+        ...(files.length ? {attachments: files.map((file) => file.info)} : {}),
+      })
       if (!session.info.title) session.info.title = text.slice(0, 60)
       // Detached on purpose: the action returns immediately and the turn plays out over the socket,
       // which is the behaviour the client is written against.
-      void runTurn(session, text, account)
-      return {_: 'MessageSessionResponse', sessionId: session.info.id}
+      void runTurn(session, text, account, files)
+      if (loseNextMessageAck) {
+        loseNextMessageAck = false
+        throw new Error('The mock lost the send acknowledgement. Please retry.')
+      }
+      return response
     }
 
     case 'RetrySession': {
@@ -502,6 +606,7 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
     }
 
     case 'DeleteSession':
+      for (const [id, upload] of uploads) if (upload.session.info.id === action.sessionId) uploads.delete(id)
       sessions.delete(action.sessionId)
       return {_: 'DeleteSessionResponse', sessionId: action.sessionId}
 
@@ -705,6 +810,9 @@ function seedParity() {
 }
 
 function reset() {
+  uploads.clear()
+  failNextChunk = false
+  loseNextMessageAck = false
   rejectNextMessage = false
   subscriptionCount = 0
   readCount = 0
@@ -795,6 +903,14 @@ const server = Bun.serve({
       const actual = providers.get(wanted.name)
       const ok = actual?.type === wanted.type && actual?.baseUrl === wanted.baseUrl
       return Response.json({ok, actual}, {status: ok ? 200 : 409, headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/fail-next-upload' && request.method === 'POST') {
+      failNextChunk = true
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/lose-next-message-ack' && request.method === 'POST') {
+      loseNextMessageAck = true
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
     }
     if (url.pathname === '/dev/reject-next-message' && request.method === 'POST') {
       rejectNextMessage = true
