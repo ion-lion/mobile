@@ -10,15 +10,17 @@ test "a tool lists recorded calls and its run links back to the tool"
   clock data
   back
   clock settle
+  tap "tab-me"
+  clock settle
   tap "me-import"
   clock settle
-  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
-  type "me-import-name" "Calls reader"
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "Calls-reader"
   clock data
   tap "me-import-save"
   clock data
   clock settle
-  expect text "me-current-name" == "Calls reader"
+  expect text "me-current-name" == "Calls-reader"
   tap "tab-read"
   clock settle
   clock data
@@ -49,15 +51,17 @@ test "a cold run address reports a runtime failure and retries without visiting 
   clock data
   back
   clock settle
+  tap "tab-me"
+  clock settle
   tap "me-import"
   clock settle
-  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
-  type "me-import-name" "Calls reader"
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "Calls-reader"
   clock data
   tap "me-import-save"
   clock data
   clock settle
-  expect text "me-current-name" == "Calls reader"
+  expect text "me-current-name" == "Calls-reader"
   tap "tab-read"
   clock settle
   clock data
@@ -84,15 +88,17 @@ test "a different tool with no recorded calls shows the empty state"
   clock data
   back
   clock settle
+  tap "tab-me"
+  clock settle
   tap "me-import"
   clock settle
-  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
-  type "me-import-name" "Calls reader"
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "Calls-reader"
   clock data
   tap "me-import-save"
   clock data
   clock settle
-  expect text "me-current-name" == "Calls reader"
+  expect text "me-current-name" == "Calls-reader"
   tap "tab-read"
   clock settle
   clock data

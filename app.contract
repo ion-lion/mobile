@@ -419,7 +419,7 @@ component App
     if readToolId != "" and trail.previousTool == readToolId
       back()
     else
-      follow(href)
+      follow(`/d/${encodeURIComponent(href)}`)
   action readCallsRetry
     readCallsRevision = readCallsRevision + 1
   action trailRetryStore

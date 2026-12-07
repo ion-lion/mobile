@@ -408,7 +408,7 @@ component DocScreen
               text `When: ${calls.detail.when != "" ? calls.detail.when : "Not recorded"}`
               text `Took: ${calls.detail.duration != "" ? calls.detail.duration : "Not recorded"}`
               if calls.detail.versionHref != ""
-                button press=follow(calls.detail.versionHref) min-height=44
+                button press=follow(`/d/${encodeURIComponent(calls.detail.versionHref)}`) min-height=44
                   text `Tool version: ${calls.detail.version}`
               else
                 text "Tool version: Not recorded"
@@ -448,7 +448,7 @@ component DocScreen
                 text "No recorded calls yet" testId=tid(active, "tool-calls-empty")
               else
                 for c in calls.rows key=c.id
-                  button press=follow(c.href) min-height=44 testId=tid(active, `tool-call-${c.id}`)
+                  button press=follow(`/d/${encodeURIComponent(c.href)}`) min-height=44 testId=tid(active, `tool-call-${c.id}`)
                     column gap=4
                       text `${c.status} · ${c.date}`
                       text (c.preview != "" ? c.preview : "Input not recorded")
