@@ -53,7 +53,7 @@ component ReadAttributeField
       if field.preview != "" and edit.value == field.value and not edit.removed
         image field.preview aria-label=field.label width=64 height=64 object-fit="cover"
       if not writable or field.kind == "unknown" or field.kind == "group"
-        text (edit.removed ? "Not set" : (field.kind == "group" ? "Group" : edit.value)) color="-exact-secondary-label"
+        text (edit.removed ? "Not set" : (field.kind == "group" ? "Group" : edit.value)) color="-exact-secondary-label" testId=`attributes-value-${field.id}`
       else if edit.kind == "picked-image"
         text "Image selected" color="-exact-secondary-label"
       else if field.kind == "boolean"
