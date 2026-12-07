@@ -189,6 +189,7 @@ function emptyOverview(identity: string, agentId: string) {
   return {
     owner: identity,
     agentId,
+    resolvedAgentId: '',
     agents: [],
     providerOptions: PROVIDER_TYPE_ORDER.map((type) => ({
       type,
@@ -281,6 +282,7 @@ export const sources: Partial<Sources> = {
       return {
         ...empty,
         health: 'Online',
+        resolvedAgentId: (detail as Wire).agent?.id || '',
         agents: list.agents.map((a: Wire) => ({
           id: a.id,
           name: a.definition.name || 'Untitled agent',
@@ -434,6 +436,7 @@ export const sources: Partial<Sources> = {
               ...state,
               status: frame.value.status,
               title: frame.value.title || state.title,
+              agentId: frame.value.agentId || state.agentId,
               revision: state.revision + 1,
             }
         }

@@ -43,6 +43,7 @@ shape AgentLive
 shape AgentsOverview
   owner: string
   agentId: string
+  resolvedAgentId: string
   agents: AgentListRow[]
   providers: AgentProvider[]
   providerOptions: AgentProviderOption[]
@@ -250,7 +251,7 @@ component AgentsScreen
               header display="flex" align-items="center" gap=8
                 text "Your agents"
               for a in data.agents key = a.id
-                button press=follow(`/agents/${a.id}`) testId=`agent-${a.id}`
+                button press=follow(`/agents/${encodeURIComponent(a.id)}`) testId=`agent-${a.id}`
                   AgentMark(size=28)
                   column flex=1 min-width=0 gap=4
                     text a.name font="-exact-headline"
@@ -272,6 +273,8 @@ component AgentDetailScreen
     ready: bool
     eid: string
     data: AgentsOverview
+    canChat: bool
+    pageMissing: bool
     loading: bool
     error: string
     retry: action
@@ -310,7 +313,9 @@ component AgentDetailScreen
           section
             header display="flex" align-items="center" gap=8
               text "Conversations"
-            button press=create disabled=loading testId="agent-new-session"
+            if pageMissing
+              text "This agent has no page in a space yet." color="-exact-secondary-label" testId="agent-page-missing"
+            button press=create disabled=(loading or not canChat) testId="agent-new-session"
               image "symbol:add"
               text "New conversation"
             for s in data.sessions key = s.id
@@ -321,7 +326,7 @@ component AgentDetailScreen
                     text s.preview font="-exact-footnote" color="-exact-secondary-label"
                 text s.updated font="-exact-caption1" color="-exact-secondary-label"
             if data.sessions.length == 0 and not loading
-              text "No conversations yet. Start one to talk to this agent." color="-exact-secondary-label"
+              text (canChat ? "No conversations yet. Start one to talk to this agent." : "No conversations yet.") color="-exact-secondary-label"
             if data.more
               button press=more disabled=loading testId="agents-more-sessions"
                 text "Load more conversations"
@@ -459,6 +464,7 @@ component AgentRunCard
   props
     now: number
     run: AgentRun
+    canChat: bool
     cancel: action
     signal: action
     follow: action
@@ -497,10 +503,10 @@ component AgentRunCard
         text `${agentDuration((run.live ? now : run.endedAt) - run.startedAt)}${run.tokens == "" ? "" : " · " + run.tokens}` flex=1
           font="-exact-caption1"
           color="-exact-secondary-label"
-        if run.waiting and run.signal != ""
+        if canChat and run.waiting and run.signal != ""
           button press=signal(run.id, run.signal) testId=`answer-${run.id}`
             text (run.signal == "resume" ? "Resume" : "Answer")
-        if run.live
+        if canChat and run.live
           button press=cancel(run.id) destructive=true testId=`cancel-${run.id}`
             text "Cancel"
         if run.child and run.sessionId != ""
@@ -512,6 +518,8 @@ component AgentSessionScreen
     now: number
     eid: string
     thread: AgentThread
+    canChat: bool
+    pageMissing: bool
     ready: bool
     loading: bool
     runs: AgentRun[]
@@ -611,8 +619,8 @@ component AgentSessionScreen
             column flex=1 min-height=0 justify-content="center"
               EmptyState(
                 symbol="symbol:messages",
-                title="New chat",
-                message="Say something to start this conversation."
+                title=(canChat ? "New chat" : "No messages yet"),
+                message=(canChat ? "Say something to start this conversation." : "")
               )
           else
             list id="agents-transcript"
@@ -635,8 +643,9 @@ component AgentSessionScreen
                             color="-exact-secondary-label"
                             flex=1
                             testId="agents-activity"
-                          button press=stop testId="agents-stop"
-                            text "Stop"
+                          if canChat
+                            button press=stop testId="agents-stop"
+                              text "Stop"
                       else if m.kind == "tool"
                         AgentToolRow(item=m, follow=follow)
                       else if m.kind == "trigger" or m.kind == "raw"
@@ -661,7 +670,7 @@ component AgentSessionScreen
                       else if m.kind == "error" or m.kind == "message-error"
                         column padding=16 gap=8
                           text m.text color="-exact-system-red"
-                          if m.kind == "error" and m.id == retryableId and thread.status != "streaming"
+                          if canChat and m.kind == "error" and m.id == retryableId and thread.status != "streaming"
                             button press=retryTurn disabled=sending testId="agents-retry-turn"
                               text "Retry reply"
                       else
@@ -679,13 +688,15 @@ component AgentSessionScreen
                     case none
                       match item.run
                         case some(r)
-                          AgentRunCard(now=now, run=r, cancel=cancel, signal=signal, follow=follow)
+                          AgentRunCard(now=now, run=r, canChat=canChat, cancel=cancel, signal=signal, follow=follow)
                         case none
                           text ""
+        if pageMissing
+          text "This agent has no page in a space yet." padding=16 color="-exact-secondary-label" testId="agents-chat-page-missing"
         if thread.parentId != ""
           button press=follow(`/s/${thread.parentId}`) padding=16 testId="agents-parent"
             text "Driven by a parent conversation. Open it to intervene." font="-exact-footnote"
-        else
+        else if canChat
           column flex-shrink=0 background-color="-exact-background" testId="agents-composer-bar"
             if about != ""
               row margin="6px 12px 0" gap=8 align-items="center" testId="agents-about"
