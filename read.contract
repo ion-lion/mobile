@@ -265,6 +265,10 @@ component DocBlockView
 component DocDiscussionSlot
   inject
     discussions: Discussion[]
+    discussOwns: string[]
+    discussRevise: action
+    readToggleComment: action
+    readSavedUrls: string[]
     discussNow: number
     discussUtc: number
   props
@@ -274,7 +278,7 @@ component DocDiscussionSlot
     active: bool
   view
     column testId=tid(active, "doc-discussion-slot")
-      DiscussSection(uid=uid, path=path, active=active, discussions=discussions, now=discussNow, utc=discussUtc)
+      DiscussSection(owns=discussOwns, revise=discussRevise, toggleComment=readToggleComment, savedUrls=readSavedUrls, uid=uid, path=path, active=active, discussions=discussions, now=discussNow, utc=discussUtc)
 
 component DocScreen
   inject

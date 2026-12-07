@@ -1,3 +1,4 @@
+import {handleDisc08Fixture} from './disc08-fixture'
 import {handleProfileFixture} from './profile-fixture'
 import {startRead15Fixtures, read15, read15Secondary} from './read15'
 import {isBookmarkDocumentFixture, publishReadFixture, readFixture} from './read-fixture'
@@ -33,6 +34,8 @@ let bookmarkInfoReads = 0
 
 async function route(req: Request): Promise<Response> {
   const url = new URL(req.url)
+  const disc08 = await handleDisc08Fixture(req, url)
+  if (disc08) return disc08
   // Only READ15 binds the two synthetic site origins. Other Exact suites still need just 4790.
   if (req.method === 'POST' && url.pathname === '/read15/start') {
     if (!read15Started) {

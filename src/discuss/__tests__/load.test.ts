@@ -1,5 +1,5 @@
 import {afterEach, expect, spyOn, test} from 'bun:test'
-import {changeComment, editableCommentText, forget, listCommentVersions, loadCommentHistory, listComments, loadThread, postComment} from '../load'
+import {changeComment, editableCommentText, forget, listCommentVersions, loadCommentForEdit, loadCommentHistory, listComments, loadDiscussions, loadThread, postComment} from '../load'
 import {commentRecordIdFromBlob, createComment, keyPairFromPrivateKey, signerFromKeyPair} from '../../crypto/index'
 import {saveKey, SECRET} from '../../identity/index'
 import {decode} from '../../crypto/cbor'
@@ -215,6 +215,107 @@ test('comment edits re-read the version, use the original key and preserve reply
   expect((await changeComment(keys, server, id, VERSION, {kind: 'delete'}, timestamp + 20)).ok).toBe(true)
   expect(posted[1].id).toBe(posted[0].id)
   expect(posted[1].body).toEqual([])
+
+  // A deleted leaf no longer has a child to point to it. Keep it through a
+  // refresh on the publishing server, even if a lagging listing repeats its body.
+  const parent = {...root, id: 'parent/id', author: 'parent'}
+  let list = [parent, c]
+  fetchSpy.mockImplementation(async (input) => {
+    const url = new URL(String(input))
+    if (url.pathname === '/api/ResourceMetadata') return json({metadata: {name: 'Doc'}})
+    if (url.pathname === '/api/ListComments') return json({comments: list})
+    throw new Error(`Unexpected ${url.pathname}`)
+  })
+  expect((await listComments(server, `${SITE}/doc`)).comments.find((r) => r.id === id)).toMatchObject({deleted: true, content: []})
+  list = [parent]
+  forget(server)
+  const page = await loadThread(server, id)
+  expect(page.comments.map((r) => [r.id, r.deleted, r.depth])).toEqual([[parent.id, false, 0], [id, true, 1]])
+  expect(JSON.stringify(page)).not.toContain('Before')
+  expect((await listComments('https://other-peer.test', `${SITE}/doc`)).comments).toEqual([parent])
+})
+
+const textBlocks = (text: string) => [{block: {id: 'c1', type: 'Paragraph', text}}]
+
+for (const type of ['tombstone', 'not-found']) {
+  test(`${type}: rebuild omitted root and parent from versions without exposing archived bodies`, async () => {
+    const server = `https://deleted-${type}.test`
+    const parent = {...root, id: 'author/nested', replyParent: root.id, threadRoot: root.id}
+    const child = {...parent, id: 'author/live', replyParent: parent.id, content: textBlocks('Surviving child')}
+    let archives = 0
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input))
+      const id = url.searchParams.get('id') ?? ''
+      switch (url.pathname) {
+        case '/api/ListComments': return json({comments: [child]})
+        case '/api/ResourceMetadata': return json({metadata: {name: 'Document title'}})
+        case '/api/Resource': return json({type, id: {id}})
+        case '/api/ListCommentVersions':
+          archives++
+          return json({versions: [{...(id === root.id ? root : parent), content: textBlocks('Archived excerpt')}]})
+        default: throw new Error(url.pathname)
+      }
+    })
+    const [discussion] = await loadDiscussions(server, [`${SITE}/doc`])
+    expect(discussion).toMatchObject({count: 3, threads: [{id: root.id, deleted: true, replies: 2, md: 'Comment deleted'}]})
+    const thread = await loadThread(server, parent.id)
+    expect(thread).toMatchObject({id: parent.id, docTitle: 'Document title', ref: `${SITE}/doc`, error: ''})
+    expect(thread.comments.map((r) => [r.id, r.depth, r.md])).toEqual([
+      [root.id, 0, 'Comment deleted'], [parent.id, 1, 'Comment deleted'], [child.id, 2, 'Surviving child'],
+    ])
+    expect(thread.comments[1]?.href).toBe('/c/author/nested')
+    expect(JSON.stringify(await listComments(server, `${SITE}/doc`))).not.toContain('Archived excerpt')
+    expect(await loadCommentHistory(server, parent.id)).toEqual({id: parent.id, error: 'Comment deleted', versions: []})
+    expect(archives).toBe(2)
+  })
+}
+
+test('direct entry to an omitted deleted leaf keeps listed siblings', async () => {
+  const server = 'https://remote-leaf.test'
+  const leaf = {...root, id: 'author/leaf', threadRoot: root.id, replyParent: root.id, content: textBlocks('Removed')}
+  const sibling = {...leaf, id: 'author/sibling', content: textBlocks('Still here')}
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    switch (new URL(String(input)).pathname) {
+      case '/api/ListComments': return json({comments: [root, sibling]})
+      case '/api/ResourceMetadata': return json({metadata: {name: 'Doc'}})
+      case '/api/Resource': return json({type: 'tombstone'})
+      case '/api/ListCommentVersions': return json({versions: [leaf]})
+      default: throw new Error('Unexpected route')
+    }
+  })
+  await listComments(server, `${SITE}/doc`)
+  const thread = await loadThread(server, leaf.id)
+  expect(thread.comments.map((r) => [r.id, r.deleted, r.depth])).toEqual([
+    [root.id, false, 0], [leaf.id, true, 1], [sibling.id, false, 1],
+  ])
+  expect(JSON.stringify(thread)).not.toContain('Removed')
+})
+
+test('do not release history if the current Resource becomes deleted during the archive read', async () => {
+  const server = 'https://history-race.test'
+  let deleted = false
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    if (new URL(String(input)).pathname === '/api/Resource') return json(deleted ? {type: 'tombstone'} : {type: 'comment', comment: root})
+    deleted = true
+    return json({versions: [{...root, content: textBlocks('Removed')}]})
+  })
+  expect(await loadCommentHistory(server, root.id)).toEqual({id: root.id, error: 'Comment deleted', versions: []})
+})
+
+test('edit loader reads fresh, refuses unsupported bodies and never returns archived text', async () => {
+  const server = 'https://edit-loader.test'
+  let record: unknown = {type: 'comment', comment: {...root, version: 'new', content: textBlocks('Fresh')}}
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    if (new URL(String(input)).pathname === '/api/ListComments') return json({comments: [{...root, content: textBlocks('Stale')}]})
+    return json(record)
+  })
+  await listComments(server, `${SITE}/doc`)
+  expect(await loadCommentForEdit(server, root.id)).toEqual({id: root.id, version: 'new', text: 'Fresh', error: ''})
+  record = {type: 'comment', comment: {...root, content: [...textBlocks('do not flatten'), ...textBlocks('two blocks')]}}
+  expect(await loadCommentForEdit(server, root.id)).toMatchObject({text: '', version: '', error: expect.stringMatching(/safely/)})
+  record = {type: 'tombstone'}
+  expect(await loadCommentForEdit(server, root.id)).toEqual({id: root.id, version: '', text: '', error: 'Comment deleted'})
+  expect((await listComments(server, `${SITE}/doc`)).comments[0]).toMatchObject({deleted: true, content: []})
 })
 
 test('editing never flattens children, links, annotations or multiple blocks', () => {
@@ -232,6 +333,10 @@ test('history reads by stable comment ID without a key and exposes failures for 
   let fail = true
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = new URL(String(input))
+    if (url.pathname === '/api/Resource') {
+      expect(url.searchParams.get('id')).toBe(`hm://${root.id}`)
+      return json({type: 'comment', comment: version})
+    }
     expect(url.pathname).toBe('/api/ListCommentVersions')
     expect([...url.searchParams]).toEqual([['id', root.id]])
     return fail ? new Response('', {status: 503}) : json({versions: [version]})

@@ -1,0 +1,159 @@
+// US-DISC-08: exercise the production reader, revision sheet and confirmation.
+// Hosted fetches are disabled; only the disposable loopback fixture accepts writes.
+test "signed-out reader browses history from the preview and discussion list without opening a thread"
+  at "/me/server"
+  fail fetch "https:"
+  request POST "/disc08/reset" {}
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+  tap "thread-0-edited"
+  clock data
+  expect text "revision-version-body" == "Current text"
+  expect tree missing "revision-save"
+  tap "revision-version-1"
+  expect text "revision-version-body" == "Original text"
+  tap "revision-latest"
+  expect text "revision-version-body" == "Current text"
+  tap "revision-close"
+  clock settle
+  expect tree missing "comment-thread"
+  tap "open-discussion"
+  clock settle
+  clock data
+  tap "all-thread-0-edited"
+  clock data
+  expect text "revision-version-body" == "Current text"
+  tap "revision-close"
+  clock settle
+  expect tree has "all-thread-0"
+  request POST "/disc08/assert" {"state":"initial"}
+  request POST "/disc08/reset" {"enabled":false}
+
+test "owner edits the root without losing the reply draft; a foreign reply has no write actions"
+  at "/me/server"
+  fail fetch "https:"
+  request POST "/disc08/reset" {}
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE\"}"
+  type "me-import-name" "Fixture-owner"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect text "me-current-name" == "Fixture-owner"
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+  tap "thread-0"
+  clock settle
+  clock data
+  expect text "thread-root" == "Current text"
+  expect text "thread-reply-1" == "Foreign reply"
+  type "reply-composer" "Keep this draft"
+  tap "thread-comment-1" contextmenu
+  expect tree has "thread-bookmark"
+  expect tree missing "Edit"
+  expect tree missing "Delete"
+  tap "Copy link"
+  tap "thread-comment-0" contextmenu
+  tap "Edit"
+  clock data
+  expect text "revision-text" == "Current text"
+  expect disabled "revision-save"
+  type "revision-text" "Updated text"
+  expect enabled "revision-save"
+  tap "revision-save"
+  clock data
+  clock settle
+  clock data
+  request POST "/disc08/assert" {"state":"updated"}
+  expect text "thread-root" == "Updated text"
+  expect text "reply-composer" == "Keep this draft"
+  tap "thread-root-edited"
+  clock data
+  expect text "revision-version-body" == "Updated text"
+  tap "revision-version-1"
+  expect text "revision-version-body" == "Current text"
+  request POST "/disc08/reset" {"enabled":false}
+
+test "cancel preserves the root; confirmed deletion keeps its reply and hides edit history"
+  at "/me/server"
+  fail fetch "https:"
+  request POST "/disc08/reset" {}
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE\"}"
+  type "me-import-name" "Fixture-owner"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect text "me-current-name" == "Fixture-owner"
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+  tap "thread-0"
+  clock settle
+  clock data
+  expect text "thread-root" == "Current text"
+  expect text "thread-reply-1" == "Foreign reply"
+  tap "thread-comment-0" contextmenu
+  // The closed confirm dialog also contains Delete. Tab from Edit to the menu action.
+  type "Edit" key "Tab"
+  type "thread-comment-0" key "Enter"
+  tap "revision-delete-cancel"
+  clock settle
+  request POST "/disc08/assert" {"state":"initial"}
+  expect text "thread-root" == "Current text"
+  tap "thread-comment-0" contextmenu
+  type "Edit" key "Tab"
+  type "thread-comment-0" key "Enter"
+  tap "revision-delete-confirm"
+  clock data
+  clock settle
+  clock data
+  request POST "/disc08/assert" {"state":"deleted"}
+  expect text "thread-root" == "Comment deleted"
+  expect text "thread-reply-1" == "Foreign reply"
+  expect tree missing "thread-root-edited"
+  tap "thread-comment-0" contextmenu
+  expect tree has "thread-bookmark"
+  expect tree missing "Edit"
+  expect tree missing "Delete"
+  request POST "/disc08/reset" {"enabled":false}
