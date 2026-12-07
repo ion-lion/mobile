@@ -83,6 +83,14 @@ async function route(req: Request): Promise<Response> {
     const res = await handler(req)
     if (res) return res
   }
+  // A web page that follows a link to an address that cannot load, once it has loaded itself (page-details' failed
+  // followed-link case). The link is followed by the page, as a person's tap would be, not by the app.
+  if (req.method === 'GET' && url.pathname === '/web-fixture/link-fails')
+    return new Response(
+      '<!doctype html><title>Link fixture</title><h1>Link fixture</h1><a id="gone" href="https://127.0.0.1:1/gone">Gone</a>' +
+        "<script>addEventListener('load', () => setTimeout(() => document.getElementById('gone').click(), 300))</script>",
+      {headers: {'Content-Type': 'text/html; charset=utf-8'}},
+    )
   if (url.pathname.startsWith('/dev/'))
     return forward(req, MOCK_AGENTS_URL.replace(/\/$/, '') + url.pathname + url.search)
   if (url.pathname === '/hm/api/config') {

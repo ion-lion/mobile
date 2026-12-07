@@ -430,3 +430,26 @@ test "details: a web page whose frame has reported nothing is not described as l
   expect tree missing "details-origin"
   expect disabled "details-share"
   expect disabled "details-bookmark"
+
+// Ion's review of #13 at a1a5705: after a page loads and then a link it follows fails, Details names the link's address
+// as not loaded (not the previous page's), with no connection and Share and Bookmark disabled.
+test "details: a followed link that fails is shown as the not-loaded request, not the previous page" on ios
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/web-fixture/link-fails"
+  tap "site-url-browse"
+  clock data
+  clock settle
+  clock until state webFrameState == "loaded" within 15000
+  clock until state webFrameState == "failed" within 15000
+  expect state webFrameRequested == "https://127.0.0.1:1/gone"
+  tap "trail-address"
+  clock settle
+  expect text "details-proof" == "Web page · couldn’t load"
+  expect text "details-requested" == "https://127.0.0.1:1/gone"
+  expect text "details-connection" == "None: the page didn’t load"
+  expect tree missing "details-origin"
+  expect disabled "details-share"
+  expect disabled "details-bookmark"

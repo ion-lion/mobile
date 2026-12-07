@@ -71,22 +71,24 @@ component WebPageScreen
         linkFlight = e.navigationType == "push"
       pendingCommand = ""
       flight = e.navigationId
-      attempted = e.destination == "" and not firstSettled ? address : e.destination
+      let destination = e.destination == "" and not firstSettled ? address : e.destination
+      attempted = destination
       committed = ""
       failure = ""
       loading = true
-      webFrameReport(owner, "", "loading")
+      webFrameReport(owner, "", "loading", destination)
     else if active and not stopped and e.partitioned and e.navigationId == flight and loading and pendingCommand == "" and failure == ""
       // Redirects belong to this flight, not to a new trail entry.
       if e.destination != ""
         attempted = e.destination
+        webFrameReport(owner, "", "loading", e.destination)
   // KVO also emits this for titles/icons after failure. It is display-only:
   // neither a native commit nor a settled-looking state notification is success.
   action moved(e: FrameNavigation)
     if active and not stopped and pendingCommand == "" and e.partitioned and e.navigationId == flight and flight > 0 and failure == "" and e.error == "" and e.destination == ""
       committed = e.url
       if e.navigationId == settledFlight
-        webFrameReport(owner, e.url, "loaded")
+        webFrameReport(owner, e.url, "loaded", e.url)
       if e.navigationId == settledFlight and rememberedUrl != e.url
         // A display-only notification is not proof that the trail cursor advanced.
         historyKnown = false
@@ -105,7 +107,7 @@ component WebPageScreen
       committed = e.url
       loading = false
       settledFlight = e.navigationId
-      webFrameReport(owner, e.url, "loaded")
+      webFrameReport(owner, e.url, "loaded", e.url)
       if webOrigin(e.url) != ""
         if not firstSettled
           firstSettled = true
@@ -132,14 +134,15 @@ component WebPageScreen
       trailFrameHistory(owner, false, false)
       trailEndNative(owner)
       // A crash without a provisional navigation has no new destination.
+      let failedAt = e.navigationId > flight ? (flight == 0 ? address : committed) : attempted
       if e.navigationId > flight
-        attempted = flight == 0 ? address : committed
+        attempted = failedAt
         linkFlight = false
       flight = e.navigationId
       loading = false
       committed = ""
       failure = e.error == "crashed" ? "This page stopped responding." : (e.error == "AbortError" ? "Navigation stopped." : "Couldn’t load the web page.")
-      webFrameReport(owner, "", "failed")
+      webFrameReport(owner, "", "failed", failedAt)
   action refreshPage
     if active and hasPage and not loading
       trailReload(owner)
@@ -150,7 +153,7 @@ component WebPageScreen
       stopped = false
       failure = ""
       loading = true
-      webFrameReport(owner, "", "loading")
+      webFrameReport(owner, "", "loading", attempted)
       navigate(frameId, attempted)
   action halt
     if active and mounted and loading
@@ -164,7 +167,7 @@ component WebPageScreen
       loading = false
       committed = ""
       failure = "Navigation stopped."
-      webFrameReport(owner, "", "failed")
+      webFrameReport(owner, "", "failed", attempted)
       stopLoading(frameId)
   action toggleCurrent
     if hasPage and origin.startsWith("https://")
