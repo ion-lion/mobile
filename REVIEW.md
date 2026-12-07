@@ -62,8 +62,33 @@ Rate the risk:
   shipping. High stops the factory until a person looks, so use it for that and nothing else. A change you could not
   test is not high: request changes and say what is missing.
 
-Approve only when every check above holds and you ran the tests on this head. Otherwise request changes and say
-exactly what must change.
+### Block only what must block (Eric, 2026-12-07: "make the whole system more aggressive")
+
+The factory ships many small improvements fast; a review is a gate against harm, not a hunt for every imperfection.
+Request changes **only** for a blocker:
+
+- a test fails, or the change has no test for its new behaviour;
+- it breaks something that works on `main` (check 6), or removes, skips or loosens a test;
+- keys, privacy or signing (check 4), or an exact address lost (check 5);
+- it does not do what it says (check 1), or a visible change has no screenshots (check 3).
+
+Everything else is a **follow-up**, not a blocker: edge cases the change did not introduce, states it handles no worse
+than `main`, polish, wording, extra coverage, refactors. **Approve** with those listed under a `Follow-ups` heading,
+and file each one as a queued task under `/mobile/tasks` in Ion's space (one per finding, with the file and line). If
+the head is better than `main` and has no blocker, approve it.
+
+A changes verdict lists every blocker you found, in one comment. Do not hold findings back for a later round.
+
+### A new head after your review: review the change, not the pull request again
+
+When you reviewed an earlier head of the same pull request, review only `git diff <earlier head>..<new head>`: check
+that each blocker you raised is fixed and that the new code has no blocker of its own. Do not raise new findings about
+code you already reviewed unless they are blockers; file them as follow-ups. A head that only merges `main` needs a
+look at the conflict resolutions and the tests, nothing more. Run `bun run test`, `bun exact.mjs test web` and
+`test ios` for the contract files the change touches; the whole iOS suite is not required.
+
+Approve when there is no blocker and you ran the tests on this head. Otherwise request changes and say exactly what must
+change.
 
 ## The verdict comment
 
