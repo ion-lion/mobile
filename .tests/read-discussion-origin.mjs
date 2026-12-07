@@ -72,7 +72,9 @@ try {
   await session.tap('discussion-add')
   await settle(session)
   assert.equal(await originOf(session), a.url.origin)
-  assert.equal(await text(session, 'compose-need-identity'), 'Create an identity to reply.')
+  assert.equal(await text(session, 'compose-need-identity'), null)
+  assert.equal(await text(session, 'compose-destination'),
+    'This discussion is read-only here. Comments can only be posted to your configured server (https://hyper.media).')
   await session.back()
   await settle(session)
 
