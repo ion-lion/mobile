@@ -6,7 +6,7 @@ test "agents list, configuration, providers and validated creation"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  expect tree has "agent-mock-agent-1"
+  expect tree has "agent-hm://fixture/mock-agent-1"
   tap "agents-providers"
   clock settle
   expect tree has "provider-mock-provider"
@@ -30,7 +30,7 @@ test "session opens newest and streams markdown, tool results and run status"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "agent-mock-agent-1"
+  tap "agent-hm://fixture/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
@@ -68,7 +68,7 @@ test "a waiting run can be answered and a subsequent run can be stopped"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "agent-mock-agent-1"
+  tap "agent-hm://fixture/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
@@ -91,7 +91,7 @@ test "failed sends keep the draft and recover without duplicate user bubbles"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "agent-mock-agent-1"
+  tap "agent-hm://fixture/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
@@ -114,7 +114,7 @@ test "a completed plan freezes before the closing reply"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "agent-mock-agent-1"
+  tap "agent-hm://fixture/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
@@ -147,7 +147,7 @@ test "older conversations load through the server cursor"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "agent-mock-agent-1"
+  tap "agent-hm://fixture/mock-agent-1"
   clock settle
   expect state agentsData.more == true
   tap "agent-session-list" wheel 0 10000
@@ -162,7 +162,7 @@ test "nested runs group by stable plan step and child conversations navigate bot
   request POST "/dev/parity" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
-  tap "agent-mock-agent-1"
+  tap "agent-hm://fixture/mock-agent-1"
   clock settle
   tap "session-parity-parent"
   clock until state agentsThread.connection == "Live" within 15000
@@ -189,7 +189,7 @@ test "trigger context, structured parts and source chips retain the message stor
   request POST "/dev/parity" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
-  tap "agent-mock-agent-1"
+  tap "agent-hm://fixture/mock-agent-1"
   clock settle
   tap "session-parity-trigger"
   clock until state agentsThread.connection == "Live" within 15000
@@ -212,7 +212,7 @@ test "RetrySession recovers the failed assistant reply without duplicating the u
   request POST "/dev/parity" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
-  tap "agent-mock-agent-1"
+  tap "agent-hm://fixture/mock-agent-1"
   clock settle
   tap "session-parity-failed"
   clock until state agentsThread.connection == "Live" within 15000
@@ -230,7 +230,7 @@ test "a dropped stream reconnects and recovers the offline message once"
   request POST "/dev/reset" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
-  tap "agent-mock-agent-1"
+  tap "agent-hm://fixture/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
@@ -248,7 +248,7 @@ test "read clocks advance on an idle session without reopening any stream"
   request POST "/dev/parity" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
-  tap "agent-mock-agent-1"
+  tap "agent-hm://fixture/mock-agent-1"
   clock settle
   tap "session-parity-parent"
   clock until state agentsThread.connection == "Live" within 15000
@@ -290,7 +290,7 @@ test "timer waits show a countdown and budget pauses resume through SignalRun"
   request POST "/dev/parity" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
-  tap "agent-mock-agent-1"
+  tap "agent-hm://fixture/mock-agent-1"
   clock settle
   tap "session-parity-timer"
   clock until state agentsThread.connection == "Live" within 15000
@@ -305,3 +305,20 @@ test "timer waits show a countdown and budget pauses resume through SignalRun"
   clock settle
   tap "answer-run-budget-pause"
   clock until state agentsRuns.0 .label == "Done" within 15000
+
+
+test "an agent without a page has readable history but no chat actions"
+  request POST "/dev/reset" { }
+  request POST "/dev/seed-legacy-agent" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  clock settle
+  tap "agent-legacy-agent"
+  clock settle
+  expect text "agent-page-missing" == "This agent has no page in a space yet."
+  expect disabled "agent-new-session"
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  expect tree has "message-mock-session-17"
+  expect text "agents-chat-page-missing" == "This agent has no page in a space yet."
+  expect tree missing "agents-composer"
