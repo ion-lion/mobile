@@ -1,0 +1,5674 @@
+{
+  "default-dark-inbox": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e7",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "activity-settings",
+        "label": "Email notifications",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 287.667,
+          "y": 66,
+          "width": 41.333,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "activity-refresh",
+        "label": "Refresh activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 345,
+          "y": 66,
+          "width": 37,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e9",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16.0,
+          "y": 119.667,
+          "width": 121.333,
+          "height": 40.667
+        }
+      },
+      {
+        "ref": "e13",
+        "kind": "text",
+        "role": "ExactKit.NodeView",
+        "label": "Nothing yet",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 146,
+          "y": 303,
+          "width": 110,
+          "height": 26
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "activity-empty-refresh",
+        "label": "Refresh",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 159.667,
+          "y": 388,
+          "width": 83,
+          "height": 34.333
+        }
+      },
+      {
+        "ref": "e19",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e20",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e21",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e22",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "default-dark-me": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e46",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e47",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e48",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e49",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "default-dark-picker": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e3",
+        "kind": "navigation-bar",
+        "role": "UINavigationBar",
+        "identifier": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 0,
+          "y": 78,
+          "width": 402,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e4",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "label": "Done",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 20,
+          "y": 82,
+          "width": 65.333,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e5",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 148.667,
+          "y": 89.667,
+          "width": 104.667,
+          "height": 20.667
+        }
+      },
+      {
+        "ref": "e6",
+        "kind": "collection",
+        "role": "ExactGroupedLists.GroupedCollectionView",
+        "enabled": true,
+        "hittable": true,
+        "hiddenContentBelow": true,
+        "rect": {
+          "x": 0,
+          "y": 132,
+          "width": 402,
+          "height": 680
+        }
+      },
+      {
+        "ref": "e7",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "identifier": "trail-new",
+        "label": "New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 167,
+          "width": 370,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 183,
+          "width": 63.333,
+          "height": 20.333
+        }
+      },
+      {
+        "ref": "e9",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "identifier": "trail-undo",
+        "label": "Reopen closed tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 219,
+          "width": 370,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e10",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Reopen closed tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 235,
+          "width": 142,
+          "height": 20.333
+        }
+      },
+      {
+        "ref": "e11",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "[example URL redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 306,
+          "width": 370,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e12",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-1",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 306,
+          "width": 262.667,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e13",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-1",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 306,
+          "width": 262.667,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e14",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-1",
+        "label": "Close tab: [example URL redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 302.667,
+          "y": 311.333,
+          "width": 67.333,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e15",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 360.333,
+          "width": 370,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-10",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 364.333,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e17",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-10",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 364.333,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e18",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-10",
+        "label": "Close tab: Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 302.667,
+          "y": 364.333,
+          "width": 67.333,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e19",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Mobile: full Seed URL and read fidelity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 412.333,
+          "width": 370,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e20",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-165",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 412.333,
+          "width": 262.667,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e21",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-165",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 412.333,
+          "width": 262.667,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e22",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-165",
+        "label": "Close tab: Mobile: full Seed URL and read fidelity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 302.667,
+          "y": 417.333,
+          "width": 67.333,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e23",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Mobile: full Seed URL and read fidelity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 466.667,
+          "width": 370,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e24",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-175",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 466.667,
+          "width": 262.667,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e25",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-175",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 466.667,
+          "width": 262.667,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e26",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-175",
+        "label": "Close tab: Mobile: full Seed URL and read fidelity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 302.667,
+          "y": 471.667,
+          "width": 67.333,
+          "height": 44.0
+        }
+      },
+      {
+        "ref": "e27",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 521,
+          "width": 370,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e28",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-181",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 525,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e29",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-181",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 525,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e30",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-181",
+        "label": "Close tab: Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 302.667,
+          "y": 525,
+          "width": 67.333,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e31",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Fetch Feeds",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 573,
+          "width": 370,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e32",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-189",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 577,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e33",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-189",
+        "label": "Fetch Feeds",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 577,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e34",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-189",
+        "label": "Close tab: Fetch Feeds",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 302.667,
+          "y": 577,
+          "width": 67.333,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e35",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Selected \u00b7 New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 625,
+          "width": 370,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e36",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-196",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 629,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e37",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-196",
+        "label": "Selected \u00b7 New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 629,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e38",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-196",
+        "label": "Close tab: New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 302.667,
+          "y": 629,
+          "width": 67.333,
+          "height": 44
+        }
+      }
+    ]
+  },
+  "default-dark-reader": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "open-site",
+        "label": "Open site",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 156,
+          "y": 66,
+          "width": 98.667,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e28",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-identity",
+        "label": "Identity: [redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 8,
+          "y": 695,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e29",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-address",
+        "label": "Address: Documents, Seed \u00b7 hyper.media",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 60,
+          "y": 691,
+          "width": 282,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e30",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-tabs",
+        "label": "Tabs, 7 open",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 350,
+          "y": 695,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e32",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-back",
+        "label": "Back",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 33,
+          "y": 745,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e33",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-forward",
+        "label": "Forward",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 127,
+          "y": 745,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e34",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-share",
+        "label": "Share",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 221.333,
+          "y": 745,
+          "width": 48.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e35",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-ask",
+        "label": "Ask an agent",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 320,
+          "y": 745,
+          "width": 49,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e38",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e39",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e40",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e41",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "default-dark-return": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e7",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "start-inbox",
+        "label": "Inbox",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 227.333,
+          "y": 66,
+          "width": 36,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "open-site",
+        "label": "Open site",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 283.333,
+          "y": 66,
+          "width": 98.667,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e23",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-identity",
+        "label": "Identity: [redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 8,
+          "y": 695,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e24",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-address",
+        "label": "Search or enter address",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 60,
+          "y": 691,
+          "width": 282,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e25",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-tabs",
+        "label": "Tabs, 7 open",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 350,
+          "y": 695,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e27",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-back",
+        "label": "Back",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 33,
+          "y": 745,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e28",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-forward",
+        "label": "Forward",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 127,
+          "y": 745,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e29",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-share",
+        "label": "Share",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 221.333,
+          "y": 745,
+          "width": 48.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e30",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-ask",
+        "label": "Ask an agent",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 320,
+          "y": 745,
+          "width": 49,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e33",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e34",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e35",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e36",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "default-dark-start": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e7",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "start-inbox",
+        "label": "Inbox",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 227.333,
+          "y": 66,
+          "width": 36,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "open-site",
+        "label": "Open site",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 283.333,
+          "y": 66,
+          "width": 98.667,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e23",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-identity",
+        "label": "Identity: [redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 8,
+          "y": 695,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e24",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-address",
+        "label": "Search or enter address",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 60,
+          "y": 691,
+          "width": 282,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e25",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-tabs",
+        "label": "Tabs, 7 open",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 350,
+          "y": 695,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e27",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-back",
+        "label": "Back",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 33,
+          "y": 745,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e28",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-forward",
+        "label": "Forward",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 127,
+          "y": 745,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e29",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-share",
+        "label": "Share",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 221.333,
+          "y": 745,
+          "width": 48.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e30",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-ask",
+        "label": "Ask an agent",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 320,
+          "y": 745,
+          "width": 49,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e33",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e34",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e35",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e36",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "default-light-inbox": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e7",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "activity-settings",
+        "label": "Email notifications",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 287.667,
+          "y": 66,
+          "width": 41.333,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "activity-refresh",
+        "label": "Refresh activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 345,
+          "y": 66,
+          "width": 37,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e9",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16.0,
+          "y": 119.667,
+          "width": 121.333,
+          "height": 40.667
+        }
+      },
+      {
+        "ref": "e13",
+        "kind": "text",
+        "role": "ExactKit.NodeView",
+        "label": "Nothing yet",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 146,
+          "y": 303,
+          "width": 110,
+          "height": 26
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "activity-empty-refresh",
+        "label": "Refresh",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 159.667,
+          "y": 388,
+          "width": 83,
+          "height": 34.333
+        }
+      },
+      {
+        "ref": "e19",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e20",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e21",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e22",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "default-light-me": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e46",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e47",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e48",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e49",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "default-light-picker": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e3",
+        "kind": "navigation-bar",
+        "role": "UINavigationBar",
+        "identifier": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 0,
+          "y": 78,
+          "width": 402,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e4",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "label": "Done",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 20,
+          "y": 82,
+          "width": 65.333,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e5",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 148.667,
+          "y": 89.667,
+          "width": 104.667,
+          "height": 20.667
+        }
+      },
+      {
+        "ref": "e6",
+        "kind": "collection",
+        "role": "ExactGroupedLists.GroupedCollectionView",
+        "enabled": true,
+        "hittable": true,
+        "hiddenContentBelow": true,
+        "rect": {
+          "x": 0,
+          "y": 132,
+          "width": 402,
+          "height": 680
+        }
+      },
+      {
+        "ref": "e7",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "identifier": "trail-new",
+        "label": "New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 167,
+          "width": 370,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 183,
+          "width": 63.333,
+          "height": 20.333
+        }
+      },
+      {
+        "ref": "e9",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "identifier": "trail-undo",
+        "label": "Reopen closed tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 219,
+          "width": 370,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e10",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Reopen closed tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 235,
+          "width": 142,
+          "height": 20.333
+        }
+      },
+      {
+        "ref": "e11",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "[example URL redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 306,
+          "width": 370,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e12",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-1",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 306,
+          "width": 262.667,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e13",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-1",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 306,
+          "width": 262.667,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e14",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-1",
+        "label": "Close tab: [example URL redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 302.667,
+          "y": 311.333,
+          "width": 67.333,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e15",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 360.333,
+          "width": 370,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-10",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 364.333,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e17",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-10",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 364.333,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e18",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-10",
+        "label": "Close tab: Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 302.667,
+          "y": 364.333,
+          "width": 67.333,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e19",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Mobile: full Seed URL and read fidelity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 412.333,
+          "width": 370,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e20",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-165",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 412.333,
+          "width": 262.667,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e21",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-165",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 412.333,
+          "width": 262.667,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e22",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-165",
+        "label": "Close tab: Mobile: full Seed URL and read fidelity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 302.667,
+          "y": 417.333,
+          "width": 67.333,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e23",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Mobile: full Seed URL and read fidelity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 466.667,
+          "width": 370,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e24",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-175",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 466.667,
+          "width": 262.667,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e25",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-175",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 466.667,
+          "width": 262.667,
+          "height": 54.333
+        }
+      },
+      {
+        "ref": "e26",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-175",
+        "label": "Close tab: Mobile: full Seed URL and read fidelity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 302.667,
+          "y": 471.667,
+          "width": 67.333,
+          "height": 44.0
+        }
+      },
+      {
+        "ref": "e27",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 521,
+          "width": 370,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e28",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-181",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 525,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e29",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-181",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 525,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e30",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-181",
+        "label": "Close tab: Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 302.667,
+          "y": 525,
+          "width": 67.333,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e31",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Fetch Feeds",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 573,
+          "width": 370,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e32",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-189",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 577,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e33",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-189",
+        "label": "Fetch Feeds",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 577,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e34",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-189",
+        "label": "Close tab: Fetch Feeds",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 302.667,
+          "y": 577,
+          "width": 67.333,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e35",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Selected \u00b7 New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 625,
+          "width": 370,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e36",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-196",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 629,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e37",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-196",
+        "label": "Selected \u00b7 New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 629,
+          "width": 262.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e38",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-196",
+        "label": "Close tab: New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 302.667,
+          "y": 629,
+          "width": 67.333,
+          "height": 44
+        }
+      }
+    ]
+  },
+  "default-light-reader": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "open-site",
+        "label": "Open site",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 156,
+          "y": 66,
+          "width": 98.667,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e28",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-identity",
+        "label": "Identity: [redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 8,
+          "y": 695,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e29",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-address",
+        "label": "Address: Documents, Seed \u00b7 hyper.media",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 60,
+          "y": 691,
+          "width": 282,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e30",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-tabs",
+        "label": "Tabs, 7 open",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 350,
+          "y": 695,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e32",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-back",
+        "label": "Back",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 33,
+          "y": 745,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e33",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-forward",
+        "label": "Forward",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 127,
+          "y": 745,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e34",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-share",
+        "label": "Share",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 221.333,
+          "y": 745,
+          "width": 48.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e35",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-ask",
+        "label": "Ask an agent",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 320,
+          "y": 745,
+          "width": 49,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e38",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e39",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e40",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e41",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "default-light-return": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e7",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "start-inbox",
+        "label": "Inbox",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 227.333,
+          "y": 66,
+          "width": 36,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "open-site",
+        "label": "Open site",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 283.333,
+          "y": 66,
+          "width": 98.667,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e23",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-identity",
+        "label": "Identity: [redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 8,
+          "y": 695,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e24",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-address",
+        "label": "Search or enter address",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 60,
+          "y": 691,
+          "width": 282,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e25",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-tabs",
+        "label": "Tabs, 7 open",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 350,
+          "y": 695,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e27",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-back",
+        "label": "Back",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 33,
+          "y": 745,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e28",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-forward",
+        "label": "Forward",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 127,
+          "y": 745,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e29",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-share",
+        "label": "Share",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 221.333,
+          "y": 745,
+          "width": 48.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e30",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-ask",
+        "label": "Ask an agent",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 320,
+          "y": 745,
+          "width": 49,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e33",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e34",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e35",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e36",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "default-light-start": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e7",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "start-inbox",
+        "label": "Inbox",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 227.333,
+          "y": 66,
+          "width": 36,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "open-site",
+        "label": "Open site",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 283.333,
+          "y": 66,
+          "width": 98.667,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e23",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-identity",
+        "label": "Identity: [redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 8,
+          "y": 695,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e24",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-address",
+        "label": "Search or enter address",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 60,
+          "y": 691,
+          "width": 282,
+          "height": 52
+        }
+      },
+      {
+        "ref": "e25",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-tabs",
+        "label": "Tabs, 7 open",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 350,
+          "y": 695,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e27",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-back",
+        "label": "Back",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 33,
+          "y": 745,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e28",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-forward",
+        "label": "Forward",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 127,
+          "y": 745,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e29",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-share",
+        "label": "Share",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 221.333,
+          "y": 745,
+          "width": 48.667,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e30",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-ask",
+        "label": "Ask an agent",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 320,
+          "y": 745,
+          "width": 49,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e33",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e34",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e35",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e36",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "max-dark-inbox": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e7",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "activity-settings",
+        "label": "Email notifications",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 276.333,
+          "y": 66,
+          "width": 47.333,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "activity-refresh",
+        "label": "Refresh activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 339.667,
+          "y": 66,
+          "width": 42.333,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e9",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 116,
+          "width": 211,
+          "height": 71.667
+        }
+      },
+      {
+        "ref": "e13",
+        "kind": "text",
+        "role": "ExactKit.NodeView",
+        "label": "Nothing yet",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 64,
+          "y": 261,
+          "width": 274,
+          "height": 66
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "activity-empty-refresh",
+        "label": "Refresh",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 92.667,
+          "y": 578,
+          "width": 217,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e19",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e20",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e21",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e22",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "max-dark-me": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e23",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e24",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e25",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e26",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "max-dark-picker-bottom": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e3",
+        "kind": "navigation-bar",
+        "role": "UINavigationBar",
+        "identifier": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 0,
+          "y": 78,
+          "width": 402,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e4",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "label": "Done",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 20,
+          "y": 82,
+          "width": 74,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e5",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 138,
+          "y": 87.333,
+          "width": 126,
+          "height": 25.333
+        }
+      },
+      {
+        "ref": "e6",
+        "kind": "collection",
+        "role": "ExactGroupedLists.GroupedCollectionView",
+        "enabled": true,
+        "hittable": true,
+        "hiddenContentAbove": true,
+        "rect": {
+          "x": 0,
+          "y": 132,
+          "width": 402,
+          "height": 680.0
+        }
+      },
+      {
+        "ref": "e7",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Mobile: full Seed URL and read fidelity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 132,
+          "width": 370,
+          "height": 200.0
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-175",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 132,
+          "width": 338,
+          "height": 114.667
+        }
+      },
+      {
+        "ref": "e9",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-175",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 132,
+          "width": 338,
+          "height": 114.667
+        }
+      },
+      {
+        "ref": "e10",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-175",
+        "label": "Close tab: Mobile: full Seed URL and read fidelity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 254.667,
+          "width": 173.333,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e11",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 332,
+          "width": 370,
+          "height": 162.667
+        }
+      },
+      {
+        "ref": "e12",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-181",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 332,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e13",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-181",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 332,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e14",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-181",
+        "label": "Close tab: Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 417.333,
+          "width": 173.333,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e15",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Fetch Feeds",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 494.667,
+          "width": 370,
+          "height": 162.667
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-189",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 494.667,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e17",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-189",
+        "label": "Fetch Feeds",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 494.667,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e18",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-189",
+        "label": "Close tab: Fetch Feeds",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 580,
+          "width": 173.333,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e19",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 657.333,
+          "width": 370,
+          "height": 154.667
+        }
+      },
+      {
+        "ref": "e20",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-196",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 657.333,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e21",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-196",
+        "label": "New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 657.333,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e22",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-196",
+        "label": "Close tab: New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 742.667,
+          "width": 173.333,
+          "height": 69.333
+        }
+      }
+    ]
+  },
+  "max-dark-picker-scrolled": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e3",
+        "kind": "navigation-bar",
+        "role": "UINavigationBar",
+        "identifier": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 0,
+          "y": 78,
+          "width": 402,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e4",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "label": "Done",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 20,
+          "y": 82,
+          "width": 74,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e5",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 138,
+          "y": 87.333,
+          "width": 126,
+          "height": 25.333
+        }
+      },
+      {
+        "ref": "e6",
+        "kind": "collection",
+        "role": "ExactGroupedLists.GroupedCollectionView",
+        "enabled": true,
+        "hittable": true,
+        "hiddenContentBelow": true,
+        "hiddenContentAbove": true,
+        "rect": {
+          "x": 0,
+          "y": 132,
+          "width": 402,
+          "height": 680
+        }
+      },
+      {
+        "ref": "e7",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "[example URL redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 132,
+          "width": 370,
+          "height": 444
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-1",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 132,
+          "width": 338,
+          "height": 358.667
+        }
+      },
+      {
+        "ref": "e9",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-1",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 132,
+          "width": 338,
+          "height": 358.667
+        }
+      },
+      {
+        "ref": "e10",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-1",
+        "label": "Close tab: [example URL redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 498.667,
+          "width": 173.333,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e11",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 576,
+          "width": 370,
+          "height": 162.667
+        }
+      },
+      {
+        "ref": "e12",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-10",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 576,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e13",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-10",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 576,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e14",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-10",
+        "label": "Close tab: Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 661.333,
+          "width": 173.333,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e15",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Mobile: full Seed URL and read fidelity",
+        "enabled": true,
+        "hittable": false,
+        "rect": {
+          "x": 16,
+          "y": 738.667,
+          "width": 370,
+          "height": 73.333
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-165",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 738.667,
+          "width": 338,
+          "height": 73.333
+        }
+      },
+      {
+        "ref": "e17",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-165",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 738.667,
+          "width": 338,
+          "height": 73.333
+        }
+      }
+    ]
+  },
+  "max-dark-picker": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e3",
+        "kind": "navigation-bar",
+        "role": "UINavigationBar",
+        "identifier": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 0,
+          "y": 78,
+          "width": 402,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e4",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "label": "Done",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 20,
+          "y": 82,
+          "width": 74,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e5",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 138,
+          "y": 87.333,
+          "width": 126,
+          "height": 25.333
+        }
+      },
+      {
+        "ref": "e6",
+        "kind": "collection",
+        "role": "ExactGroupedLists.GroupedCollectionView",
+        "enabled": true,
+        "hittable": true,
+        "hiddenContentBelow": true,
+        "rect": {
+          "x": 0,
+          "y": 132,
+          "width": 402,
+          "height": 680
+        }
+      },
+      {
+        "ref": "e7",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "identifier": "trail-new",
+        "label": "New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 167,
+          "width": 370,
+          "height": 93.333
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 182,
+          "width": 186.667,
+          "height": 63.333
+        }
+      },
+      {
+        "ref": "e9",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "identifier": "trail-undo",
+        "label": "Reopen closed tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 260.333,
+          "width": 370,
+          "height": 155.333
+        }
+      },
+      {
+        "ref": "e10",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Reopen closed tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32.0,
+          "y": 275.333,
+          "width": 232.333,
+          "height": 125.333
+        }
+      },
+      {
+        "ref": "e11",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "[example URL redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 450.667,
+          "width": 370,
+          "height": 361.333
+        }
+      },
+      {
+        "ref": "e12",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-1",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 450.667,
+          "width": 338,
+          "height": 361.333
+        }
+      },
+      {
+        "ref": "e13",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-1",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 450.667,
+          "width": 338,
+          "height": 361.333
+        }
+      }
+    ]
+  },
+  "max-dark-reader": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "open-site",
+        "label": "Open site",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 125.667,
+          "y": 66,
+          "width": 114,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-address",
+        "label": "Address: Documents, Seed \u00b7 hyper.media",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 60,
+          "y": 579.333,
+          "width": 282,
+          "height": 116
+        }
+      },
+      {
+        "ref": "e17",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-identity",
+        "label": "Identity: [redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 8,
+          "y": 615.333,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e18",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-tabs",
+        "label": "Tabs, 7 open",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 350,
+          "y": 615.333,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e20",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-back",
+        "label": "Back",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 8,
+          "y": 697.333,
+          "width": 84.667,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e21",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-forward",
+        "label": "Forward",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 92.667,
+          "y": 697.333,
+          "width": 84.333,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e22",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-share",
+        "label": "Share",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 177,
+          "y": 697.333,
+          "width": 109.333,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e23",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-ask",
+        "label": "Ask an agent",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 286.333,
+          "y": 697.333,
+          "width": 107.667,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e26",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e27",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e28",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e29",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "max-dark-return": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e7",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "start-inbox",
+        "label": "Inbox",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 212,
+          "y": 66,
+          "width": 36,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "open-site",
+        "label": "Open site",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 268,
+          "y": 66,
+          "width": 114,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e15",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-address",
+        "label": "Search or enter address",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 60,
+          "y": 501.333,
+          "width": 282,
+          "height": 194
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-identity",
+        "label": "Identity: [redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 8,
+          "y": 576.333,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e17",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-tabs",
+        "label": "Tabs, 7 open",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 350,
+          "y": 576.333,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e19",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-back",
+        "label": "Back",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 8,
+          "y": 697.333,
+          "width": 84.667,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e20",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-forward",
+        "label": "Forward",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 92.667,
+          "y": 697.333,
+          "width": 84.333,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e21",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-share",
+        "label": "Share",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 177,
+          "y": 697.333,
+          "width": 109.333,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e22",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-ask",
+        "label": "Ask an agent",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 286.333,
+          "y": 697.333,
+          "width": 107.667,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e25",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e26",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e27",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e28",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "max-dark-start": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e7",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "start-inbox",
+        "label": "Inbox",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 212,
+          "y": 66,
+          "width": 36,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "open-site",
+        "label": "Open site",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 268,
+          "y": 66,
+          "width": 114,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e15",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-address",
+        "label": "Search or enter address",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 60,
+          "y": 501.333,
+          "width": 282,
+          "height": 194
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-identity",
+        "label": "Identity: [redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 8,
+          "y": 576.333,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e17",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-tabs",
+        "label": "Tabs, 7 open",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 350,
+          "y": 576.333,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e19",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-back",
+        "label": "Back",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 8,
+          "y": 697.333,
+          "width": 84.667,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e20",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-forward",
+        "label": "Forward",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 92.667,
+          "y": 697.333,
+          "width": 84.333,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e21",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-share",
+        "label": "Share",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 177,
+          "y": 697.333,
+          "width": 109.333,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e22",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-ask",
+        "label": "Ask an agent",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 286.333,
+          "y": 697.333,
+          "width": 107.667,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e25",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e26",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e27",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e28",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "max-light-inbox": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e7",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "activity-settings",
+        "label": "Email notifications",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 276.333,
+          "y": 66,
+          "width": 47.333,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "activity-refresh",
+        "label": "Refresh activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 339.667,
+          "y": 66,
+          "width": 42.333,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e9",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 116,
+          "width": 211,
+          "height": 71.667
+        }
+      },
+      {
+        "ref": "e13",
+        "kind": "text",
+        "role": "ExactKit.NodeView",
+        "label": "Nothing yet",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 64,
+          "y": 261,
+          "width": 274,
+          "height": 66
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "activity-empty-refresh",
+        "label": "Refresh",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 92.667,
+          "y": 578,
+          "width": 217,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e19",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e20",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e21",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e22",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "max-light-me": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e23",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e24",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e25",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e26",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "max-light-picker-bottom": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e3",
+        "kind": "navigation-bar",
+        "role": "UINavigationBar",
+        "identifier": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 0,
+          "y": 78,
+          "width": 402,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e4",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "label": "Done",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 20,
+          "y": 82,
+          "width": 74,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e5",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 138,
+          "y": 87.333,
+          "width": 126,
+          "height": 25.333
+        }
+      },
+      {
+        "ref": "e6",
+        "kind": "collection",
+        "role": "ExactGroupedLists.GroupedCollectionView",
+        "enabled": true,
+        "hittable": true,
+        "hiddenContentAbove": true,
+        "rect": {
+          "x": 0,
+          "y": 132,
+          "width": 402,
+          "height": 680.0
+        }
+      },
+      {
+        "ref": "e7",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Mobile: full Seed URL and read fidelity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 132,
+          "width": 370,
+          "height": 200.0
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-175",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 132,
+          "width": 338,
+          "height": 114.667
+        }
+      },
+      {
+        "ref": "e9",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-175",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 132,
+          "width": 338,
+          "height": 114.667
+        }
+      },
+      {
+        "ref": "e10",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-175",
+        "label": "Close tab: Mobile: full Seed URL and read fidelity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 254.667,
+          "width": 173.333,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e11",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 332,
+          "width": 370,
+          "height": 162.667
+        }
+      },
+      {
+        "ref": "e12",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-181",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 332,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e13",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-181",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 332,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e14",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-181",
+        "label": "Close tab: Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 417.333,
+          "width": 173.333,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e15",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Fetch Feeds",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 494.667,
+          "width": 370,
+          "height": 162.667
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-189",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 494.667,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e17",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-189",
+        "label": "Fetch Feeds",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 494.667,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e18",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-189",
+        "label": "Close tab: Fetch Feeds",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 580,
+          "width": 173.333,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e19",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 657.333,
+          "width": 370,
+          "height": 154.667
+        }
+      },
+      {
+        "ref": "e20",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-196",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 657.333,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e21",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-196",
+        "label": "New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 657.333,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e22",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-196",
+        "label": "Close tab: New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 742.667,
+          "width": 173.333,
+          "height": 69.333
+        }
+      }
+    ]
+  },
+  "max-light-picker-scrolled": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e3",
+        "kind": "navigation-bar",
+        "role": "UINavigationBar",
+        "identifier": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 0,
+          "y": 78,
+          "width": 402,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e4",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "label": "Done",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 20,
+          "y": 82,
+          "width": 74,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e5",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 138,
+          "y": 87.333,
+          "width": 126,
+          "height": 25.333
+        }
+      },
+      {
+        "ref": "e6",
+        "kind": "collection",
+        "role": "ExactGroupedLists.GroupedCollectionView",
+        "enabled": true,
+        "hittable": true,
+        "hiddenContentBelow": true,
+        "hiddenContentAbove": true,
+        "rect": {
+          "x": 0,
+          "y": 132,
+          "width": 402,
+          "height": 680
+        }
+      },
+      {
+        "ref": "e7",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "[example URL redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 132,
+          "width": 370,
+          "height": 444
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-1",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 132,
+          "width": 338,
+          "height": 358.667
+        }
+      },
+      {
+        "ref": "e9",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-1",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 132,
+          "width": 338,
+          "height": 358.667
+        }
+      },
+      {
+        "ref": "e10",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-1",
+        "label": "Close tab: [example URL redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 498.667,
+          "width": 173.333,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e11",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 576,
+          "width": 370,
+          "height": 162.667
+        }
+      },
+      {
+        "ref": "e12",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-10",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 576,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e13",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-10",
+        "label": "Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 576,
+          "width": 338,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e14",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-close-10",
+        "label": "Close tab: Documents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 661.333,
+          "width": 173.333,
+          "height": 77.333
+        }
+      },
+      {
+        "ref": "e15",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "Mobile: full Seed URL and read fidelity",
+        "enabled": true,
+        "hittable": false,
+        "rect": {
+          "x": 16,
+          "y": 738.667,
+          "width": 370,
+          "height": 73.333
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-165",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 738.667,
+          "width": 338,
+          "height": 73.333
+        }
+      },
+      {
+        "ref": "e17",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-165",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 738.667,
+          "width": 338,
+          "height": 73.333
+        }
+      }
+    ]
+  },
+  "max-light-picker": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e3",
+        "kind": "navigation-bar",
+        "role": "UINavigationBar",
+        "identifier": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 0,
+          "y": 78,
+          "width": 402,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e4",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "label": "Done",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 20,
+          "y": 82,
+          "width": 74,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e5",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Browser tabs",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 138,
+          "y": 87.333,
+          "width": 126,
+          "height": 25.333
+        }
+      },
+      {
+        "ref": "e6",
+        "kind": "collection",
+        "role": "ExactGroupedLists.GroupedCollectionView",
+        "enabled": true,
+        "hittable": true,
+        "hiddenContentBelow": true,
+        "rect": {
+          "x": 0,
+          "y": 132,
+          "width": 402,
+          "height": 680
+        }
+      },
+      {
+        "ref": "e7",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "identifier": "trail-new",
+        "label": "New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 167,
+          "width": 370,
+          "height": 93.333
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "New tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 182,
+          "width": 186.667,
+          "height": 63.333
+        }
+      },
+      {
+        "ref": "e9",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "identifier": "trail-undo",
+        "label": "Reopen closed tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 260.333,
+          "width": 370,
+          "height": 155.333
+        }
+      },
+      {
+        "ref": "e10",
+        "kind": "text",
+        "role": "UILabel",
+        "label": "Reopen closed tab",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32.0,
+          "y": 275.333,
+          "width": 232.333,
+          "height": 125.333
+        }
+      },
+      {
+        "ref": "e11",
+        "kind": "cell",
+        "role": "ExactGroupedLists.GroupedCell",
+        "label": "[example URL redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 16,
+          "y": 450.667,
+          "width": 370,
+          "height": 361.333
+        }
+      },
+      {
+        "ref": "e12",
+        "kind": "other",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-select-1",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 450.667,
+          "width": 338,
+          "height": 361.333
+        }
+      },
+      {
+        "ref": "e13",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-select-1",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 32,
+          "y": 450.667,
+          "width": 338,
+          "height": 361.333
+        }
+      }
+    ]
+  },
+  "max-light-reader": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "open-site",
+        "label": "Open site",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 125.667,
+          "y": 66,
+          "width": 114,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-address",
+        "label": "Address: Documents, Seed \u00b7 hyper.media",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 60,
+          "y": 579.333,
+          "width": 282,
+          "height": 116
+        }
+      },
+      {
+        "ref": "e17",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-identity",
+        "label": "Identity: [redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 8,
+          "y": 615.333,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e18",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-tabs",
+        "label": "Tabs, 7 open",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 350,
+          "y": 615.333,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e20",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-back",
+        "label": "Back",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 8,
+          "y": 697.333,
+          "width": 84.667,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e21",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-forward",
+        "label": "Forward",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 92.667,
+          "y": 697.333,
+          "width": 84.333,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e22",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-share",
+        "label": "Share",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 177,
+          "y": 697.333,
+          "width": 109.333,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e23",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-ask",
+        "label": "Ask an agent",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 286.333,
+          "y": 697.333,
+          "width": 107.667,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e26",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e27",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e28",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e29",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "max-light-return": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e7",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "start-inbox",
+        "label": "Inbox",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 212,
+          "y": 66,
+          "width": 36,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "open-site",
+        "label": "Open site",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 268,
+          "y": 66,
+          "width": 114,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e15",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-address",
+        "label": "Search or enter address",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 60,
+          "y": 501.333,
+          "width": 282,
+          "height": 194
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-identity",
+        "label": "Identity: [redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 8,
+          "y": 576.333,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e17",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-tabs",
+        "label": "Tabs, 7 open",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 350,
+          "y": 576.333,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e19",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-back",
+        "label": "Back",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 8,
+          "y": 697.333,
+          "width": 84.667,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e20",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-forward",
+        "label": "Forward",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 92.667,
+          "y": 697.333,
+          "width": 84.333,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e21",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-share",
+        "label": "Share",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 177,
+          "y": 697.333,
+          "width": 109.333,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e22",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-ask",
+        "label": "Ask an agent",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 286.333,
+          "y": 697.333,
+          "width": 107.667,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e25",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e26",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e27",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e28",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  },
+  "max-light-start": {
+    "appBundleId": "media.hyper.seed",
+    "viewportPt": {
+      "width": 402,
+      "height": 874
+    },
+    "nodes": [
+      {
+        "ref": "e7",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "start-inbox",
+        "label": "Inbox",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 212,
+          "y": 66,
+          "width": 36,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e8",
+        "kind": "button",
+        "role": "_UIButtonBarButton",
+        "identifier": "open-site",
+        "label": "Open site",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 268,
+          "y": 66,
+          "width": 114,
+          "height": 36
+        }
+      },
+      {
+        "ref": "e15",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-address",
+        "label": "Search or enter address",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 60,
+          "y": 501.333,
+          "width": 282,
+          "height": 194
+        }
+      },
+      {
+        "ref": "e16",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-identity",
+        "label": "Identity: [redacted]",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 8,
+          "y": 576.333,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e17",
+        "kind": "button",
+        "role": "ExactKit.NodeView",
+        "identifier": "trail-tabs",
+        "label": "Tabs, 7 open",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 350,
+          "y": 576.333,
+          "width": 44,
+          "height": 44
+        }
+      },
+      {
+        "ref": "e19",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-back",
+        "label": "Back",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 8,
+          "y": 697.333,
+          "width": 84.667,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e20",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-forward",
+        "label": "Forward",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 92.667,
+          "y": 697.333,
+          "width": 84.333,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e21",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-share",
+        "label": "Share",
+        "enabled": false,
+        "hittable": false,
+        "rect": {
+          "x": 177,
+          "y": 697.333,
+          "width": 109.333,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e22",
+        "kind": "button",
+        "role": "ExactKit.NativeButtonIOS",
+        "identifier": "trail-ask",
+        "label": "Ask an agent",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 286.333,
+          "y": 697.333,
+          "width": 107.667,
+          "height": 91.667
+        }
+      },
+      {
+        "ref": "e25",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-read",
+        "label": "Read",
+        "enabled": true,
+        "selected": true,
+        "hittable": true,
+        "rect": {
+          "x": 25,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e26",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-activity",
+        "label": "Activity",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 109.667,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e27",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-agents",
+        "label": "Agents",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 194.333,
+          "y": 795,
+          "width": 98.0,
+          "height": 54
+        }
+      },
+      {
+        "ref": "e28",
+        "kind": "button",
+        "role": "_UITabButton",
+        "identifier": "tab-me",
+        "label": "Me",
+        "enabled": true,
+        "hittable": true,
+        "rect": {
+          "x": 279,
+          "y": 795,
+          "width": 98,
+          "height": 54
+        }
+      }
+    ]
+  }
+}
