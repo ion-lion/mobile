@@ -1,4 +1,4 @@
-use AgentDocumentLive from "./agents.contract"
+use AgentDocumentLive, AgentMemoryView from "./agents.contract"
 use TrailBar from "./trail-browser.contract"
 use BookmarkStar, BookmarkItem, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
@@ -65,6 +65,8 @@ shape DocPage
   agentId: string
   agentServerUrl: string
   agentView: string
+  agentMemoryKind: string
+  agentMemoryPath: string
   agentProfileHref: string
   agentProfileName: string
   agentCards: AgentCard[]
@@ -297,6 +299,10 @@ component DocDiscussionSlot
 
 component DocScreen
   inject
+    agentMemory: AgentMemoryView
+    agentMemoryReady: bool
+    agentMemoryRetry: action
+    agentMemoryOpen: action
     agentPageLive: AgentDocumentLive
     agentPageReady: bool
     agentPageProfileHref: string
@@ -337,7 +343,7 @@ component DocScreen
     restoreY: number
     busyComments: bool
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(agentId="", agentServerUrl="", agentView="", agentProfileHref="", agentProfileName="", agentCards=[], ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
+  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(agentId="", agentServerUrl="", agentView="", agentMemoryKind="", agentMemoryPath="", agentProfileHref="", agentProfileName="", agentCards=[], ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
   derive agentTabs = page.agentView != ""
   derive agentHome = page.agentView == "home"
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
@@ -408,6 +414,32 @@ component DocScreen
           column padding=20 gap=12 role="tabpanel"
             if page.agentView == "comments"
               DocDiscussionSlot(eid=eid, uid=page.uid, path=page.path, active=active)
+            else if page.agentView == "memory"
+              if active
+                if not agentMemoryReady
+                  progress aria-label="Loading memory" testId="agents-memory-loading"
+                else if agentMemory.status == "identity"
+                  text "Choose an identity in Me to view memory." testId="agents-memory-identity"
+                else if agentMemory.status == "unavailable"
+                  text "Memory isn't available on the configured server." testId="agents-memory-unavailable"
+                else if agentMemory.status == "error"
+                  StatusLine(message=(page.agentMemoryKind == "file" ? "Couldn't read this file" : "Couldn't load memory"), retry=agentMemoryRetry)
+                else if page.agentMemoryKind == "file"
+                  text agentMemory.title font="-exact-headline" testId="agents-memory-title"
+                  text `${agentMemory.size} · ${agentMemory.updated} · Read-only` font="-exact-footnote"
+                  if agentMemory.previewKind == "text"
+                    text agentMemory.preview font-family="monospace" white-space="pre-wrap" overflow-wrap="anywhere" testId="agents-memory-text"
+                  else
+                    text "No preview for this file." testId="agents-memory-no-preview"
+                else
+                  text (agentMemory.title == "" ? "Memory" : agentMemory.title) font="-exact-headline" testId="agents-memory-title"
+                  if agentMemory.entries.length == 0
+                    text "This folder is empty." testId="agents-memory-empty"
+                  for entry in agentMemory.entries key=entry.href
+                    button press=agentMemoryOpen(entry.href) min-height=44 testId=`agents-memory-row-${entry.name}`
+                      column flex=1 min-width=0 gap=4
+                        text entry.name font="-exact-headline" overflow-wrap="anywhere"
+                        text (entry.size == "" ? `${entry.kind} · ${entry.updated}` : `${entry.kind} · ${entry.size} · ${entry.updated}`) font="-exact-footnote" color="-exact-secondary-label"
             else if agentPageLoading
               progress aria-label="Loading agent" testId=tid(active, "agent-page-loading")
             else if agentPageReady and agentPageLive.error != ""

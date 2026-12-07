@@ -1,6 +1,7 @@
 import {expect, test} from 'bun:test'
 import {parseSeedAddress} from '../../read/address'
-import {memoryTarget, memoryTargetFromAddress, readMemoryDirectory, readMemoryFile} from '../memory'
+import {memoryHref, memoryTarget, memoryTargetFromAddress, readMemoryDirectory, readMemoryFile} from '../memory'
+import {chatRows} from '../model'
 import {resolveToolRowSummary} from '../tool-summary'
 
 const agentDoc = 'hm://z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3/team/helper'
@@ -65,4 +66,14 @@ test('tool rows keep valid nested targets and never link an invalid returned pat
   expect(resolveToolRowSummary({name: 'read', args: {address: `~/memory/${path}`}})?.target).toEqual({type: 'memory', path})
   expect(resolveToolRowSummary({name: 'read', args: {address: '~/memory/../notes'}})?.target).toBeUndefined()
   expect(resolveToolRowSummary({name: 'write', args: {address: '~/memory/notes/file'}, rawOutput: {path: '../file'}})?.target).toBeUndefined()
+})
+
+
+test('folder addresses round-trip and a file link is tied to the conversation agent', () => {
+  const directory = {kind: 'directory', path: 'notes/a b%2F'} as const
+  expect(memoryTargetFromAddress(parseSeedAddress(memoryHref(agentDoc, directory)))).toEqual(directory)
+  expect(memoryTargetFromAddress(parseSeedAddress(`${agentDoc}/:memory?file=x&dir=y`))).toBeNull()
+  const event = {seq: 1, createdAt: 1, event: {type: 'tool_call', id: 'test', name: 'read', input: {address: `~/memory/${path}`}}}
+  expect(chatRows([event], undefined, agentDoc)[0]?.url).toBe(`/d/${encodeURIComponent(memoryHref(agentDoc, {kind: 'file', path}))}`)
+  expect(chatRows([event])[0]?.url).toBe('')
 })

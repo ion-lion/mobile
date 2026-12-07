@@ -57,6 +57,23 @@ shape AgentDocumentLive
   sessions: AgentSessionRow[]
   more: bool
   error: string
+shape AgentMemoryEntry
+  name: string
+  href: string
+  kind: string
+  size: string
+  updated: string
+
+shape AgentMemoryView
+  scope: string
+  title: string
+  entries: AgentMemoryEntry[]
+  size: string
+  updated: string
+  preview: string
+  previewKind: string
+  status: string
+
 shape AgentDocumentReply
   owner: string
   address: string
@@ -372,8 +389,8 @@ component AgentToolRow
                 min-width=0
                 testId=`tool-output-${item.id}`
         if item.url != ""
-          button press=follow(item.url)
-            text "Open source"
+          button press=follow(item.url) min-height=44 testId=`tool-source-${item.id}`
+            text (item.chip == "memory" ? "Open in Memory" : "Open source")
 
 component AgentChildRow
   props

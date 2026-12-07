@@ -1,3 +1,4 @@
+import {memoryHref, memoryTarget} from './memory'
 import {resolveToolRowSummary, toolCallAddress, toolRowSourceChip} from './tool-summary'
 
 /** Wire records retain their protocol fields until converted at the presentation boundary. */
@@ -108,7 +109,7 @@ export function upsertEvent(events: SessionEvent[], event: SessionEvent): Sessio
 }
 
 /** Convert durable and structured events without losing unknown parts or orphaned tools. */
-export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow[] {
+export function chatRows(events: SessionEvent[], triggerContext?: Wire, agentDocument = ''): ChatRow[] {
   const rows: ChatRow[] = []
   const results = new Map<string, Wire>()
   const spawns = new Map<string, Wire>()
@@ -162,8 +163,11 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
     const summary = resolveToolRowSummary(part)
     const address = toolCallAddress(part) || ''
     const target = summary?.target
+    const file = target?.type === 'memory' && !address.endsWith('/') ? memoryTarget('file', target.path) : null
     const url =
-      target?.type === 'url'
+      file && agentDocument
+        ? `/d/${encodeURIComponent(memoryHref(agentDocument, file))}`
+        : target?.type === 'url'
         ? target.url
         : target?.type === 'session'
           ? `/s/${encodeURIComponent(target.sessionId)}`

@@ -25,9 +25,28 @@ export function memoryTargetFromAddress(address: SeedAddress): MemoryTarget | nu
   if (address.kind !== 'seed' || address.target.kind !== 'view' ||
       address.target.view.name !== 'memory' || address.target.view.placement !== 'path' ||
       address.target.view.args.length) return null
-  const files = address.query.filter(({key}) => key === 'file')
-  if (!files.length) return memoryTarget('directory', '')
-  return files.length === 1 && files[0]!.value !== null ? memoryTarget('file', files[0]!.value) : null
+  if (address.target.version.kind !== 'latest' || address.fragment) return null
+  const selectors = address.query.filter(({key}) => key === 'file' || key === 'dir')
+  if (!selectors.length) return memoryTarget('directory', '')
+  const entry = selectors[0]!
+  return selectors.length === 1 && entry.value !== null
+    ? memoryTarget(entry.key === 'file' ? 'file' : 'directory', entry.value)
+    : null
+}
+
+export function memoryHref(agentId: string, target: MemoryTarget): string {
+  const root = `${agentId}/:memory`
+  return target.path ? `${root}?${target.kind === 'file' ? 'file' : 'dir'}=${encodeURIComponent(target.path)}` : root
+}
+
+export function memoryFileLabel(path: string): string {
+  return path.split('/').at(-1) ?? path
+}
+
+export function memorySize(size: number): string {
+  if (size < 1024) return `${size} B`
+  if (size < 1024 ** 2) return `${(size / 1024).toFixed(1)} KiB`
+  return `${(size / 1024 ** 2).toFixed(1)} MiB`
 }
 
 type Action = {_: 'ListAgentMemoryDir' | 'ReadAgentMemoryFile'; agentId: string; path?: string}

@@ -103,7 +103,7 @@ export function readFixture(url: URL): Response {
         return api({type: 'document', document: {
           account: bookmarkUid, path: '/agent-fixture', version: oldVersion,
           updateTime: '2025-01-01T00:00:00Z',
-          metadata: {type: 'hm://hyper.media/agent', name: 'Reader agent fixture'},
+          metadata: {type: 'hm://hyper.media/agent', name: 'Reader agent fixture', agentServerUrl: 'http://127.0.0.1:3068'},
           content: [{block: {id: 'instructions', type: 'Code', text: 'Read this signed instruction.'}}],
         }})
       if (id === appRef)

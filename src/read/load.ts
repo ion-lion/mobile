@@ -10,6 +10,7 @@ import {
 } from './bookmarks'
 import {emptyAgentDocument, loadAgentDocument, type AgentDocument} from './agent'
 export type {AgentCard} from './agent'
+import {memoryTargetFromAddress, type MemoryTarget} from '../agents/memory'
 import {CID} from 'multiformats/cid'
 import {agentTabs, parseSeedAddress, planSeedRead, type Fragment, type ReadPlan} from './address'
 import {api, siteConfig} from './client'
@@ -44,6 +45,8 @@ import {
 export type {Person} from './markdown'
 export type DocPage = AgentDocument & {
   agentView: string
+  agentMemoryKind: string
+  agentMemoryPath: string
   ref: string
   server: string
   uid: string
@@ -466,6 +469,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   let focus: Fragment | null = null
   let appPages = false
   let agentView = ''
+  let memory: MemoryTarget | null = null
   let agentAddress = ''
   let allowAgent = true
   if (link !== undefined) {
@@ -481,8 +485,14 @@ async function buildPage(server: string, requested: string, link: string | undef
     allowAgent = target.version.kind === 'latest' && !fragment
     if (allowAgent && target.kind === 'view' && target.view.placement === 'path' && !target.view.args.length &&
       (agentTabs.some((tab) => tab === target.view.name) || target.view.name === 'comments') &&
-      !plan.address.query.some(({key}) => key === 'file' || key === 'trigger'))
-      agentView = target.view.name
+      !plan.address.query.some(({key}) => key === 'trigger')) {
+      if (target.view.name === 'memory') {
+        memory = memoryTargetFromAddress(plan.address)
+        if (memory) agentView = 'memory'
+      } else if (!plan.address.query.some(({key}) => key === 'file' || key === 'dir')) {
+        agentView = target.view.name
+      }
+    }
     if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages && !agentView)
       throw new Error(`This reader cannot display the requested ${target.kind}.`)
     if (allowAgent) {
@@ -512,7 +522,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', shareUrl: link!,
-      ...emptyAgentDocument(), agentView: '',
+      ...emptyAgentDocument(), agentView: '', agentMemoryKind: '', agentMemoryPath: '',
       appPages: true, unlistedPages: unlisted,
     }
   }
@@ -589,6 +599,8 @@ async function buildPage(server: string, requested: string, link: string | undef
   return {
     ...agent,
     agentView: agent.agentId ? agentView || 'home' : '',
+    agentMemoryKind: agent.agentId ? memory?.kind ?? '' : '',
+    agentMemoryPath: agent.agentId ? memory?.path ?? '' : '',
     ref: requested,
     server,
     uid,
@@ -619,7 +631,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
   }
   const {uid, path} = link === undefined ? parseRef(ref) : {uid: '', path: [] as string[]}
   return {
-    ...emptyAgentDocument(), agentView: '',
+    ...emptyAgentDocument(), agentView: '', agentMemoryKind: '', agentMemoryPath: '',
     ref,
     server,
     uid,

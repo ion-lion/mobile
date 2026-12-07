@@ -1,3 +1,4 @@
+import {memoryTarget, memoryHref, memoryFileLabel, memorySize, readMemoryDirectory, readMemoryFile} from './memory'
 import {parseSeedAddress} from '../read/address'
 import {PROVIDER_METADATA, PROVIDER_TYPE_ORDER, providerLabel, isModelProviderType} from './provider-registry'
 import {curateProviderModels, pickDefaultProviderModel, modelLabel} from './model-utils'
@@ -259,6 +260,39 @@ export const sources: Partial<Sources> = {
       return {...empty, health: 'Offline', error: message(error)}
     }
   },
+  agentsMemory: async ([base, account, scope, agentId, advertised, kind, path, enabled, now], store) => {
+    const empty = {scope, title: memoryFileLabel(path), entries: [], size: '', updated: '', preview: '',
+      previewKind: '', status: ''}
+    if (!enabled || !scope) return empty
+    if (!account) return {...empty, status: 'identity'}
+    if (!agentDocumentLink(agentId) || !safeAgentSecretTarget(base) || !advertised ||
+        /[?#]/.test(advertised) || normalizeAgentServerUrl(advertised) !== base)
+      return {...empty, status: 'unavailable'}
+    if (kind !== 'directory' && kind !== 'file' || !memoryTarget(kind, path)) return {...empty, status: 'error'}
+    // The memory endpoints authorize the active signer on the exact agent, including readers.
+    const send = (action: Parameters<Parameters<typeof readMemoryDirectory>[0]>[0]) =>
+      request(store, base, account, action, now)
+    try {
+      if (kind === 'directory') {
+        const entries = (await readMemoryDirectory(send, agentId, path)).map((entry) => ({
+          name: memoryFileLabel(entry.path),
+          href: memoryHref(agentId, {kind: entry.type === 'dir' ? 'directory' : 'file', path: entry.path}),
+          kind: entry.type === 'dir' ? 'Folder' : 'File',
+          // The existing protocol supplies zero for directories; don't present that as a rollup.
+          size: entry.type === 'file' ? memorySize(entry.size) : '',
+          updated: relativeTime(entry.updatedAt, now),
+        }))
+        return {...empty, entries, status: 'ready'}
+      }
+      const file = await readMemoryFile(send, agentId, path)
+      const withinLimit = file.size <= 32 * 1024 * 1024
+      return {...empty, size: memorySize(file.size), updated: relativeTime(file.updatedAt, now),
+        previewKind: withinLimit && file.encoding === 'utf8' ? 'text' : 'unavailable',
+        preview: withinLimit && file.encoding === 'utf8' ? file.content : '', status: 'ready'}
+    } catch {
+      return {...empty, status: 'error'}
+    }
+  },
   agentsDocument: async ([base, account, address, agentId, advertised, enabled, pages, now], store) => {
     const empty = {owner: owner(base, account), address, agentId, canChat: false, sessions: [], more: false, error: ''}
     if (!enabled || !account || !address) return empty
@@ -364,7 +398,7 @@ export const sources: Partial<Sources> = {
         agentId: result.session.agentId,
         parentId: result.session.parentSessionId || '',
         status: result.session.status,
-        rows: chatRows(result.events, result.triggerContext),
+        rows: chatRows(result.events, result.triggerContext, agentDocumentLink(result.session.agentId)),
         connection: 'Loaded',
       }
     } catch (error) {
@@ -416,7 +450,7 @@ export const sources: Partial<Sources> = {
             sessionEvents.set(`${state.owner}|${sessionId}`, events)
             state = {
               ...state,
-              rows: chatRows(events, sessionTriggers.get(`${state.owner}|${sessionId}`)),
+              rows: chatRows(events, sessionTriggers.get(`${state.owner}|${sessionId}`), agentDocumentLink(state.agentId)),
               revision: state.revision + 1,
               text: frame.event.event.role === 'assistant' ? '' : state.text,
             }

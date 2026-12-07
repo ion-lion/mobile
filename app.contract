@@ -7,7 +7,7 @@ use Avatar, StatusLine from "./ui.contract"
 use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, AgentProfile from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
-use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentDocumentLive, AgentDocumentReply, AgentSettingReply from "./agents.contract"
+use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentDocumentLive, AgentDocumentReply, AgentMemoryView, AgentSettingReply from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
@@ -260,8 +260,19 @@ component App
   derive agentPageId = match agentPage { case some(d) => d.agentId, case none => "" }
   derive agentPageServer = match agentPage { case some(d) => d.agentServerUrl, case none => "" }
   derive agentPageView = match agentPage { case some(d) => d.agentView, case none => "" }
-  derive agentPageEnabled = trailVisible and agentPageId != "" and agentPageView != "comments"
+  derive agentPageEnabled = trailVisible and agentPageId != "" and agentPageView != "comments" and agentPageView != "memory"
   derive agentPageContext = `${agentsOwner}|${trail.token}|${agentPageId}`
+  derive agentMemoryKind = match agentPage { case some(d) => d.agentMemoryKind, case none => "" }
+  derive agentMemoryPath = match agentPage { case some(d) => d.agentMemoryPath, case none => "" }
+  derive agentMemoryActive = trailVisible and agentPageId != "" and agentPageView == "memory" and agentMemoryKind != ""
+  derive agentMemoryScope = `${agentsOwner}|${trail.token}|${readLookupServer}|${agentPageId}|${agentPageServer}|${agentMemoryKind}|${agentMemoryPath}`
+  state agentMemoryClock = 0
+  resource agentMemory = agentsMemory(agentServer, agentsAccount, agentMemoryScope, agentPageId, agentPageServer, agentMemoryKind, agentMemoryPath, agentMemoryActive) with time.epochAtZero + agentMemoryClock as shape AgentMemoryView else empty()
+  derive agentMemoryReady = agentMemoryActive and agentMemory.scope == agentMemoryScope and agentMemory.status != ""
+  task agentMemoryVisit when agentMemoryActive key = agentMemoryScope
+    after(1, agentMemoryRetry)
+  task agentMemoryPoll when agentMemoryActive
+    every(15000, agentMemoryRetry)
   state agentPageIntent = ""
   state agentPageText = ""
   state agentPagePages = 1
@@ -735,6 +746,12 @@ component App
     if agentPageId != "" and view != agentPageView and not trailBusy
       let address = view == "home" ? agentPageId : `${agentPageId}/:${view}`
       trailOpen("seed", address, readLookupServer, "")
+  action agentMemoryRetry
+    agentMemoryClock = performanceNow()
+    refresh agentMemory
+  action agentMemoryOpen(href: string)
+    if agentMemoryReady and not trailBusy
+      trailOpen("seed", href, readLookupServer, "")
   action agentPageRetry
     agentPageClock = performanceNow()
     refresh agentPageLive
@@ -1112,6 +1129,10 @@ component App
     trailScrolled
     readNow = time.epochAtZero + readTick
     readUtc = time.utcOffset
+    agentMemory
+    agentMemoryReady
+    agentMemoryRetry
+    agentMemoryOpen
     agentPageLive
     agentPageReady
     agentPageProfileHref = agentPageProfileReady ? agentPageProfile.agentProfileHref : ""

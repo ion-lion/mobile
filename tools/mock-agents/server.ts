@@ -321,6 +321,20 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
         sessionCount: [...sessions.values()].filter((session) => !session.info.parentSessionId).length,
       }
 
+    case 'ListAgentMemoryDir': {
+      if (action.agentId !== 'hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/agent-fixture')
+        return {_: 'Error', message: 'Not found'}
+      const path = action.path ?? ''
+      return {_: 'ListAgentMemoryDirResponse', agentId: action.agentId, path,
+        entries: path === '' ? [{path: 'notes', type: 'dir', size: 0, updatedAt: BOOT_TIME}]
+          : path === 'notes' ? [{path: 'notes/hello.txt', type: 'file', size: 11, updatedAt: BOOT_TIME}] : []}
+    }
+    case 'ReadAgentMemoryFile':
+      return action.agentId === 'hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/agent-fixture' && action.path === 'notes/hello.txt'
+        ? {_: 'ReadAgentMemoryFileResponse', agentId: action.agentId,
+          file: {path: action.path, size: 11, updatedAt: BOOT_TIME, encoding: 'utf8', content: 'Hello world'}}
+        : {_: 'Error', message: 'Not found'}
+
     case 'ListModelProviders':
       return {
         _: 'ListModelProvidersResponse',
