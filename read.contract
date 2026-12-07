@@ -147,6 +147,29 @@ component DocItemRow
     testId: string
   view
     link href=item.href testId=testId display="flex" flex-direction="row" align-items="center" gap=12 padding-top=10 padding-bottom=10 color="-exact-label" text-decoration-line="none"
+      DocItemBody(item=item, testId=testId)
+
+// A document row that runs an action instead of following its link: a profile's rows open in the reader this way,
+// as the directory's do, so the profile is popped and the document becomes a trail page.
+component DocItemButton
+  props
+    item: DocItem
+    testId: string
+    press: action
+  view
+    button press=press(item.href) testId=testId display="flex" flex-direction="row" align-items="center" gap=12 padding-top=10 padding-bottom=10 text-align="start" color="-exact-label"
+      DocItemBody(item=item, testId=testId)
+
+// The content of a document row: image, title, summary, authors, date and comments, then a chevron.
+component DocItemBody
+  inject
+    readNow: number
+    readUtc: number
+  props
+    item: DocItem
+    testId: string
+  view
+    row flex=1 min-width=0 align-items="center" gap=12
       if item.image != ""
         image item.image width=48 height=48 border-radius=10 object-fit="cover" aria-label=""
       column flex=1 min-width=0 gap=2
@@ -261,9 +284,9 @@ component DocBlockView
       column flex=1 min-width=0 gap=6 padding-left=(b.quote ? 12 : 0) border-left-style=(b.quote ? "solid" : "none") border-left-width=(b.quote ? 3 : 0) border-color="-exact-separator"
         if b.kind == "text"
           text b.md markup="markdown" font="type.reading" color="-exact-label" user-select="text"
-        CiteCount(count=b.cites, testId=tid(active, `block-cites-${index}`))
         if b.kind == "heading"
-          text b.md markup="markdown" font=(b.level == 0 ? "-exact-title2" : "-exact-title3") font-weight=700 color="-exact-label" padding-top=(b.level == 0 ? 16 : 8)
+          // The type scale (Seed Browser, "Visual language"): headings heavy with tight tracking, like the page title.
+          text b.md markup="markdown" role="heading" aria-level=(b.level == 0 ? 2 : 3) font=(b.level == 0 ? "-exact-title2" : "-exact-title3") font-weight=800 letter-spacing=(b.level == 0 ? -0.5 : -0.3) line-height=1.15 color="-exact-label" padding-top=(b.level == 0 ? 16 : 8)
         if b.kind == "table"
           text b.md markup="markdown" font="-exact-callout" color="-exact-label"
         if b.kind == "code" or b.kind == "math"
@@ -323,6 +346,8 @@ component DocBlockView
             column flex=1 min-width=0
               text b.title font="-exact-callout" color="-exact-label"
               text b.summary font="-exact-footnote" color="-exact-secondary-label"
+        // After the block's content of any kind, so a cited heading, image or embed shows its count below it.
+        CiteCount(count=b.cites, testId=tid(active, `block-cites-${index}`))
 
 // Filled by pkg discuss: the discussion under a document.
 component DocDiscussionSlot
@@ -426,12 +451,12 @@ component DocScreen
             text title role="heading" aria-level=1 font="-exact-large-title" font-weight=800 letter-spacing=-0.8 line-height=1.08 color="-exact-label" align-self="stretch" testId=tid(active, "doc-title")
             if page.error != "" and page.ref == ref
               if ref.startsWith("bookmark:")
-                text ref.slice(9) testId=tid(active, "bookmark-failed-url")
+                text ref.slice(9) overflow-wrap="anywhere" text-align="center" align-self="stretch" testId=tid(active, "bookmark-failed-url")
                 if readSavedUrls.includes(ref.slice(9)) and page.error == "This document doesn't exist on this server."
                   button press=removeBookmark(ref.slice(9)) testId=tid(active, "bookmark-failed-remove")
                     text "Remove bookmark"
               StatusLine(message=page.error, retry=retry)
-              text (ref.startsWith("bookmark:") ? "Retry this address, or go back to your bookmarks." : (page.shareUrl != "" ? page.shareUrl : "Check your connection, then try again.")) font="-exact-footnote" color="-exact-secondary-label" testId=tid(active, "doc-error")
+              text (ref.startsWith("bookmark:") ? "Retry this address, or go back to your bookmarks." : (page.shareUrl != "" ? page.shareUrl : "Check your connection, then try again.")) font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere" text-align="center" align-self="stretch" testId=tid(active, "doc-error")
             else
               progress aria-label="Loading" testId=tid(active, "doc-loading")
         else if page.appPages
@@ -576,6 +601,8 @@ component AuthorScreen
     toggleBookmark: action
     savedUrls: string[]
     savedAddress: string
+    // Opens a document href ("/d/…") in the reader, popping the profile.
+    open: action
   derive profileUrl = savedAddress == "" ? `hm://${uid}/:profile` : savedAddress
   action toggleProfile
     toggleBookmark(profileUrl, p.name, "", 0, 0)
@@ -602,7 +629,7 @@ component AuthorScreen
               if savedAddress != ""
                 text savedAddress testId=tid(active, "bookmark-failed-url")
               StatusLine(message=p.error, retry=retry)
-            link href=p.homeHref testId=tid(active, "author-home")
+            button press=open(p.homeHref) display="flex" flex-direction="row" align-items="center" gap=8 text-align="start" min-height=44 testId=tid(active, "author-home")
               image "symbol:home" aria-label=""
               text "Home document" flex=1
               image "symbol:forward-chevron" aria-label=""
@@ -611,7 +638,7 @@ component AuthorScreen
               header
                 text "Documents"
               for d, j in p.docs key=d.id
-                DocItemRow(item=d, testId=tid(active, `author-doc-${j}`))
+                DocItemButton(item=d, testId=tid(active, `author-doc-${j}`), press=open)
 
 // Opening a URL is navigation, not a change to the account or the configured server.
 shape ReadOpenReply

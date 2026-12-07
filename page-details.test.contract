@@ -177,8 +177,9 @@ test "details: a pinned text range keeps its selector in the address and in the 
   tap "details-pin"
   expect text "details-pin" == "Link to this version copied"
 
-// Ion's review of mobile#1: pinning a latest block link sets the shown version and keeps the block.
-test "details: Pin version on a latest block link keeps the block and sets the shown version"
+// Seed Browser, Page details: the address shows the version and the block, also for a page opened at latest;
+// Ion's review of mobile#1: Pin version keeps the block and sets the shown version.
+test "details: a latest block link shows its version and block, and Pin keeps them"
   at "/me/server"
   fail fetch "https:"
   type "me-server-input" "http://localhost:4790"
@@ -198,7 +199,7 @@ test "details: Pin version on a latest block link keeps the block and sets the s
   tap "trail-address"
   clock settle
   clock data
-  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture#wanted"
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=latest-fixture#wanted"
   expect state readDetails.pinUrl == "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=latest-fixture#wanted"
   expect enabled "details-pin"
   tap "details-pin"

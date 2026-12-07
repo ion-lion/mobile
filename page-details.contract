@@ -31,6 +31,10 @@ fn pdTid(active: bool, name: string): string = active ? name : ""
 fn pdPlural(n: number, one: string, many: string): string = `${n} ${n == 1 ? one : many}`
 // A Seed page's address rebuilt from its id and shown version, for a page the reader holds no exact address for.
 fn pdAddress(uid: string, path: string, version: string): string = `hm://${uid}${path == "" ? "" : `/${path}`}${version == "" ? "" : `?v=${version}`}`
+// An exact address with the shown version: an address that names its version keeps it; one opened at latest gets
+// `v` added before its block or text range, so the address says which version and which block is on screen.
+fn pdPinned(address: string, version: string): string = version == "" or address.includes("?v=") or address.includes("&v=") ? address : pdWithVersion((address.includes("#") ? address.slice(0, address.indexOf("#")) : address), address.includes("#") ? address.slice(address.indexOf("#")) : "", version)
+fn pdWithVersion(head: string, fragment: string, version: string): string = `${head}${head.includes("?") ? "&" : "?"}v=${version}${fragment}`
 
 component PageDetailsScreen
   props
@@ -62,7 +66,8 @@ component PageDetailsScreen
   derive path = page.path
   derive shareUrl = page.shareUrl
   // The exact address the reader opened, with its version, block or text range and other qualifiers as written.
-  derive address = page.bookmarkUrl != "" ? page.bookmarkUrl : pdAddress(uid, path, version)
+  // A page that failed to load has no id: its address is the one the reader asked for, not an empty "hm://".
+  derive address = uid == "" ? trail.url : pdPinned((page.bookmarkUrl != "" ? page.bookmarkUrl : pdAddress(uid, path, "")), version)
   derive ready = details.ref != "" and details.version == version and version != "" and details.address == page.bookmarkUrl
   derive https = url.toLowerCase().startsWith("https://")
   derive bookmarkUrl = kind == "web" ? (https ? url : "") : page.bookmarkUrl
@@ -135,7 +140,7 @@ component PageDetailsScreen
                 testId=pdTid(active, "details-signer")
             column gap=2
               text "Address"
-              text address font="-exact-footnote"
+              text address font="-exact-footnote" overflow-wrap="anywhere" user-select="text"
                 color="-exact-secondary-label"
                 testId=pdTid(active, "details-address")
             row justify-content="space-between" gap=12

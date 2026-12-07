@@ -242,3 +242,23 @@ test "a document's date shows (absolute when it is newer than the test clock)"
   clock settle
   clock data
   expect tree has "doc-date"
+
+test "a profile row opens its document as a Seed page"
+  clock data
+  clock settle
+  clock data
+  tap "bookmark-tile-0"
+  clock settle
+  clock data
+  tap "doc-author-0"
+  clock settle
+  clock data
+  expect tree has "author-home"
+  tap "author-home"
+  clock settle
+  clock data
+  clock settle
+  clock data
+  expect tree missing "author-name"
+  expect tree has "doc-title"
+  expect tree has "block-0"
