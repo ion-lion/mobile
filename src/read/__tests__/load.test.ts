@@ -35,6 +35,31 @@ test('refresh starts a new document request and late old responses cannot replac
   expect((await loadDoc(server, 'alice/page')).title).toBe('New')
 })
 
+test('a refreshed live tombstone is distinct from a missing address and preserves pinned reads', async () => {
+  const server = 'https://read-tombstone.test'
+  const uid = 'z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno'
+  const ref = `${uid}/page`
+  const head = 'bafkreigh2akiscaildc4b4o2ak4ihkxkm7k4qfosqiitj7tgs6d4ef4uam'
+  let deleted = false
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(String(input))
+    if (url.pathname !== '/api/Resource') return json({results: []})
+    const id = url.searchParams.get('id')!
+    if (id.endsWith('/missing')) return json({type: 'not-found'})
+    if (deleted && !id.includes('?v=')) return json({type: 'tombstone'})
+    const resource = document('Published page')
+    return json({...resource, document: {...resource.document, version: head}})
+  })
+  expect((await loadDoc(server, ref)).title).toBe('Published page')
+  deleted = true
+  forgetAll(server)
+  const live = await loadDoc(server, ref)
+  expect(live.error).toBe('Document Deleted')
+  expect(live.blocks).toEqual([])
+  expect((await loadDoc(server, `${uid}/missing`)).error).toBe("This document doesn't exist on this server.")
+  expect((await loadDoc(server, `bookmark:hm://${ref}?v=${head}`)).title).toBe('Published page')
+})
+
 test('refresh prevents late site config and directory responses from repopulating caches', async () => {
   const server = 'https://read-meta-refresh.test'
   const oldConfig = deferred<Response>()

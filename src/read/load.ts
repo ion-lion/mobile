@@ -364,6 +364,8 @@ export async function fetchDocument(
     // Display a republished body at the mirror. The target identity and version were checked at its own hop.
     return republish ? {ref, doc: resolved.doc} : resolved
   }
+  // Only the explicit live tombstone proves deletion; a missing or pinned revision does not.
+  if (!version && res?.type === 'tombstone') throw new Error('Document Deleted')
   if (res?.type !== 'document') {
     const what =
       res?.type === 'not-found'
