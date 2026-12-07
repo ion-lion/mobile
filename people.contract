@@ -1,0 +1,265 @@
+// People is mounted only for the active access tab, keyed by the root's sharing context.
+// The root owns resources, mutations, and the invite sheet's open state.
+use Avatar from "./ui.contract"
+
+shape PeopleAccount
+  uid: string
+  name: string
+  icon: string
+
+shape PeopleRow
+  uid: string
+  name: string
+  icon: string
+  role: string
+  pending: bool
+  documentWriter: bool
+
+shape PeopleSnapshot
+  visit: string
+  agentId: string
+  account: string
+  server: string
+  docServer: string
+  status: string
+  error: string
+  message: string
+  retryUid: string
+  owner: bool
+  spaceOwner: bool
+  publicRead: bool
+  publicChat: bool
+  writersAvailable: bool
+  scope: string
+  rows: PeopleRow[]
+
+shape PeopleSearch
+  query: string
+  server: string
+  accounts: PeopleAccount[]
+  error: string
+
+fn emptyPeople(): PeopleSnapshot = PeopleSnapshot(visit="", agentId="", account="", server="", docServer="", status="idle", error="", message="", retryUid="", owner=false, spaceOwner=false, publicRead=false, publicChat=false, writersAvailable=false, scope="unavailable", rows=[])
+fn peopleMatchesContext(p: PeopleSnapshot, visit: string, agentId: string, account: string, server: string, docServer: string): bool = p.visit == visit and p.agentId == agentId and p.account == account and p.server == server and p.docServer == docServer
+
+fn peopleDisplayName(uid: string, name: string): string = (name == "" or name == uid) ? "Unknown account" : name
+fn peopleRoleLabel(role: string): string = role == "owner" ? "Owner" : (role == "writer" ? "Can edit" : (role == "reader" ? "Can view" : "Document writer"))
+fn peopleScopeLabel(scope: string): string = scope == "space" ? "Confirmed write access in this space." : (scope == "document" ? "Confirmed write access scoped to this agent document." : (scope == "none" ? "No confirmed write access to this document." : "Agent write scope is unavailable."))
+fn peopleEditorCopy(spaceOwner: bool, scoped: bool): string = not spaceOwner ? "This changes agent access only. Only the space owner can grant document write access." : (scoped ? "If this person doesn’t already have document write access, Can edit also grants it for this agent document, not the whole space." : "This changes agent access only. A document grant on the home document would cover the whole space and will not be made.")
+
+component PeoplePanel
+  inject
+    peopleData: PeopleSnapshot
+    peopleLoading: bool
+    peopleEditable: bool
+    peopleBusy: bool
+    peopleSheet: bool
+    peopleSearching: bool
+    peopleGate: string
+    peopleError: string
+    peopleNote: string
+    peopleQuery: string
+    peopleUid: string
+    peopleName: string
+    peopleRole: string
+    peopleSearchError: string
+    peopleMatches: PeopleAccount[]
+    peopleRetry: action
+    peopleInvite: action
+    peopleClose: action
+    peopleEdit: action
+    peoplePick: action
+    peoplePickRole: action
+    peopleSend: action
+    peopleChange: action
+  state confirmOp = ""
+  state confirmUid = ""
+  state confirmName = ""
+  state confirmRole = ""
+  state confirmValue = false
+  derive ready = peopleGate == "" and peopleData.status == "ready"
+  derive editable = peopleEditable
+  derive sourceError = peopleError != "" ? peopleError : peopleData.error
+  derive grantPending = peopleData.retryUid != "" and peopleData.retryUid == peopleUid
+  // A reload can confirm that a send whose response was lost already took effect.
+  derive memberConfirmed = ready and peopleUid != "" and peopleData.rows.filter(r => r.uid == peopleUid and r.role != "document").length > 0
+  derive scopedDocument = peopleData.agentId.slice(5).includes("/")
+  derive canSend = editable and peopleSheet and not grantPending and not memberConfirmed and peopleUid != "" and (peopleRole == "reader" or peopleRole == "writer")
+  derive publicReadHelp = "Signed-in people with the link can read agent settings, memory, tools and sessions when Public access is on."
+  derive chatHelp = peopleData.publicRead ? "Eligible signed-in people outside the roster can chat, not edit. Invited readers stay readers." : "Turn on Public access before enabling Public chat."
+  derive confirmVerb = confirmOp == "remove" ? "Remove member" : (confirmOp == "cancel" ? "Cancel invitation" : (confirmOp == "role" ? "Change role" : (confirmOp == "read" ? (confirmValue ? "Turn on Public access" : "Turn off Public access") : (confirmValue ? "Turn on Public chat" : "Turn off Public chat"))))
+  derive confirmTitle = confirmUid == "" ? `${confirmVerb}?` : (confirmOp == "role" ? `Change ${confirmName} to ${peopleRoleLabel(confirmRole)}?` : (confirmOp == "remove" ? `Remove ${confirmName}?` : `Cancel the invitation for ${confirmName}?`))
+  derive confirmCopy = confirmOp == "read" ? (confirmValue ? publicReadHelp : "This also turns off Public chat. Existing collaborator access is unchanged.") : (confirmOp == "chat" ? (confirmValue ? chatHelp : "Eligible outsiders will no longer be able to chat. Existing collaborator access is unchanged.") : (confirmOp == "role" and confirmRole == "writer" ? peopleEditorCopy(peopleData.spaceOwner, scopedDocument) : "This changes agent access. It does not revoke independent document write access."))
+
+  action openInvite(uid: string, name: string, role: string)
+    if editable and not peopleSheet
+      peopleInvite(uid, name, role)
+  action sendInvite
+    if canSend
+      peopleSend()
+  action inviteDismissed
+    // A native swipe/Escape closes before notifying us. A root-driven close is already synced.
+    if peopleSheet
+      peopleClose()
+  action ask(op: string, uid: string, name: string, role: string, value: bool)
+    if editable and not peopleSheet
+      confirmOp = op
+      confirmUid = uid
+      confirmName = name
+      confirmRole = role
+      confirmValue = value
+      showModal("agents-people-confirm")
+  action requestPublicRead(value: bool)
+    if value != peopleData.publicRead
+      ask("read", "", "", "", value)
+  action requestPublicChat(value: bool)
+    if peopleData.publicRead and value != peopleData.publicChat
+      ask("chat", "", "", "", value)
+  action confirmChange
+    if editable and not peopleSheet
+      peopleChange(confirmOp, confirmUid, confirmRole, confirmValue)
+  action retryGrant(uid: string)
+    if editable and uid != "" and uid == peopleData.retryUid
+      peopleChange("grant", uid, "writer", false)
+
+  view
+    // This panel lives in the document's scrolling list; do not nest a second page scroller.
+    column gap=16 width="100%" min-width=0 testId="agents-people-panel"
+      text "People" role="heading" aria-level=2 font="-exact-title2"
+      if peopleGate != ""
+        text peopleGate role="status" color="-exact-secondary-label" overflow-wrap="anywhere" testId="agents-people-unavailable"
+      else if peopleData.status == "invited" or peopleData.status == "denied" or (peopleData.status == "error" and peopleData.error == "Agent not found")
+        text (peopleData.status == "invited" ? "You have a pending invitation. Accept it on your agent page before opening People." : "This agent is not available to this identity.") role="status" overflow-wrap="anywhere" testId="agents-people-access-status"
+        button "Check access again" press=peopleRetry disabled=peopleBusy min-height=44 testId="agents-people-retry-access"
+      else
+        if peopleLoading
+          text "Loading people…" role="status" testId="agents-people-loading"
+        if not peopleSheet
+          if peopleBusy
+            text "Saving sharing changes…" role="status" testId="agents-people-saving"
+          if peopleNote != ""
+            text peopleNote role="status" overflow-wrap="anywhere" testId="agents-people-note"
+          if sourceError != "" or (peopleData.status == "error" and not peopleLoading)
+            column gap=4
+              text (sourceError == "" ? "Could not load people." : sourceError) role="alert" color="-exact-system-red" overflow-wrap="anywhere" testId="agents-people-error"
+              button "Retry" press=peopleRetry disabled=(peopleLoading or peopleBusy) min-height=44 aria-label="Retry loading people" testId="agents-people-retry"
+        if ready
+          if peopleData.owner
+            button "Invite people" id="agents-people-invite-button" press=openInvite("", "", "reader") disabled=(not editable or peopleSheet) min-height=44 testId="agents-people-invite"
+          if peopleData.rows.filter(r => r.role != "owner").length == 0 and peopleData.writersAvailable and not peopleLoading and peopleData.error == ""
+            text "No collaborators yet." color="-exact-secondary-label"
+          if not peopleData.writersAvailable and (peopleSheet or not sourceError.startsWith("Document writers are unavailable"))
+            text "Document writers are unavailable." color="-exact-secondary-label"
+          column role="list" aria-label="People with access" gap=12 min-width=0
+            for member in peopleData.rows key = member.uid
+              column role="listitem" gap=4 min-width=0 testId=`agents-people-row-${member.uid}`
+                row gap=10 align-items="flex-start" min-width=0
+                  column aria-hidden=true flex-shrink=0
+                    Avatar(name=peopleDisplayName(member.uid, member.name), url=member.icon, size=36)
+                  column flex=1 min-width=0 gap=3
+                    text peopleDisplayName(member.uid, member.name) id=`agents-people-member-${member.uid}` tabindex=-1 font="-exact-headline" overflow-wrap="anywhere"
+                    if member.uid != ""
+                      text member.uid font="-exact-caption1" color="-exact-secondary-label" overflow-wrap="anywhere"
+                    text (member.role == "document" ? "Document writer · Can edit the agent’s instructions" : peopleRoleLabel(member.role)) color="-exact-secondary-label"
+                    if member.pending
+                      text "Pending" font="-exact-footnote" testId=`agents-people-pending-${member.uid}`
+                    if member.documentWriter and member.role != "document"
+                      text "Also has document write access" font="-exact-footnote" color="-exact-secondary-label"
+                if peopleData.owner and member.role != "owner"
+                  column align-items="flex-start" gap=2
+                    if member.uid == peopleData.retryUid
+                      text "Agent editor access is confirmed. Document write access is not confirmed." font="-exact-footnote" overflow-wrap="anywhere"
+                      button "Retry document access" press=retryGrant(member.uid) disabled=(not editable or peopleSheet) min-height=44 aria-label=`Retry document access for ${peopleDisplayName(member.uid, member.name)}` testId=`agents-people-grant-${member.uid}`
+                    if member.role == "document"
+                      if peopleData.writersAvailable and peopleData.scope != "unavailable"
+                        button "Add as editor" press=openInvite(member.uid, peopleDisplayName(member.uid, member.name), "writer") disabled=(not editable or peopleSheet) min-height=44 aria-label=`Add ${peopleDisplayName(member.uid, member.name)} as editor` testId=`agents-people-add-editor-${member.uid}`
+                    else if member.pending
+                      button "Cancel invitation" press=ask("cancel", member.uid, peopleDisplayName(member.uid, member.name), "", false) disabled=(not editable or peopleSheet) min-height=44 aria-label=`Cancel invitation for ${peopleDisplayName(member.uid, member.name)}` testId=`agents-people-cancel-${member.uid}`
+                    else
+                      button "Change role" press=ask("role", member.uid, peopleDisplayName(member.uid, member.name), (member.role == "writer" ? "reader" : "writer"), false) disabled=(not editable or peopleSheet) min-height=44 aria-label=`Change role for ${peopleDisplayName(member.uid, member.name)}` testId=`agents-people-role-${member.uid}`
+                      button "Remove member" press=ask("remove", member.uid, peopleDisplayName(member.uid, member.name), "", false) disabled=(not editable or peopleSheet) min-height=44 aria-label=`Remove ${peopleDisplayName(member.uid, member.name)}` testId=`agents-people-remove-${member.uid}`
+          if peopleData.owner
+            column gap=4 min-width=0
+              row gap=8 align-items="center" min-height=44
+                text (peopleData.publicRead ? "Public access · On" : "Public access · Off") flex=1 min-width=0 overflow-wrap="anywhere" aria-hidden=true
+                input type="checkbox" switch checked=peopleData.publicRead change=requestPublicRead disabled=(not editable or peopleSheet) min-height=44 min-width=44 aria-label="Public access" aria-describedby="agents-people-public-access-help" testId="agents-people-public-access"
+              text publicReadHelp id="agents-people-public-access-help" font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere"
+            column gap=4 min-width=0
+              row gap=8 align-items="center" min-height=44
+                text (peopleData.publicRead and peopleData.publicChat ? "Public chat · On" : "Public chat · Off") flex=1 min-width=0 overflow-wrap="anywhere" aria-hidden=true
+                input type="checkbox" switch checked=(peopleData.publicRead and peopleData.publicChat) change=requestPublicChat disabled=(not editable or peopleSheet or not peopleData.publicRead) min-height=44 min-width=44 aria-label="Public chat" aria-describedby="agents-people-public-chat-help" testId="agents-people-public-chat"
+              text chatHelp id="agents-people-public-chat-help" font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere"
+        if ready or (not peopleLoading and peopleData.status == "error")
+          column gap=4
+            text "What this agent can write" role="heading" aria-level=3 font="-exact-headline"
+            text peopleScopeLabel(peopleData.scope) color="-exact-secondary-label" overflow-wrap="anywhere" testId="agents-people-write-scope"
+
+      // Keep the dialog node mounted so the root can address it before/after its open flag changes.
+      dialog id="agents-people-sheet" aria-label="Invite people" close=inviteDismissed closedby=(peopleBusy ? "none" : "closerequest")
+        column gap=10 width="100%" min-width=0 box-sizing="border-box" padding=16 max-height="75vh" overflow-y="auto"
+          text "Invite people" role="heading" aria-level=2 font="-exact-title2"
+          if peopleSheet
+            if peopleBusy
+              text "Saving sharing changes…" role="status" testId="agents-people-sheet-saving"
+            if peopleNote != ""
+              text peopleNote role="status" overflow-wrap="anywhere" testId="agents-people-sheet-note"
+            if sourceError != ""
+              text sourceError role="alert" color="-exact-system-red" overflow-wrap="anywhere" testId="agents-people-sheet-error"
+            if peopleGate != ""
+              text peopleGate role="status" overflow-wrap="anywhere"
+            if grantPending
+              text "Agent editor access is confirmed. Retry only the document write grant; no new invitation will be sent." overflow-wrap="anywhere"
+              button "Retry document access" press=retryGrant(peopleUid) disabled=(not editable) min-height=44 aria-label=`Retry document access for ${peopleDisplayName(peopleUid, peopleName)}` testId="agents-people-sheet-grant"
+            if sourceError != "" and peopleGate == ""
+              button "Reload people" press=peopleRetry disabled=(peopleLoading or peopleBusy) min-height=44 testId="agents-people-sheet-retry"
+            if memberConfirmed and not grantPending
+              text "An invitation or membership is already confirmed for this account. Check its current status in People." role="status" overflow-wrap="anywhere"
+            if not grantPending and not memberConfirmed
+              if peopleUid == ""
+                text "Search by name or account ID" font="-exact-footnote" color="-exact-secondary-label"
+                input type="search" value=peopleQuery input=peopleEdit disabled=(not editable) placeholder="Search accounts" aria-label="Search accounts by name or account ID" autocapitalize="none" autocorrect="off" min-height=44 width="100%" testId="agents-people-search"
+                if peopleSearching
+                  text "Searching accounts…" role="status"
+                else if peopleSearchError != ""
+                  text peopleSearchError role="alert" color="-exact-system-red" overflow-wrap="anywhere" testId="agents-people-search-error"
+                  button "Retry search" press=peopleEdit(peopleQuery) disabled=(not editable) min-height=44
+                else if peopleQuery.trim() != ""
+                  if peopleMatches.length == 0
+                    text "No matching accounts." role="status" color="-exact-secondary-label"
+                  else
+                    column gap=4 role="list" aria-label="Matching accounts"
+                      for account in peopleMatches key=account.uid
+                        column role="listitem" min-width=0
+                          button press=peoplePick(account.uid, peopleDisplayName(account.uid, account.name)) disabled=(not editable) min-height=44 aria-label=`Select ${peopleDisplayName(account.uid, account.name)}, account ${account.uid}` testId=`agents-people-match-${account.uid}`
+                            row gap=8 align-items="center" min-width=0
+                              column aria-hidden=true flex-shrink=0
+                                Avatar(name=peopleDisplayName(account.uid, account.name), url=account.icon, size=32)
+                              column flex=1 min-width=0 gap=2
+                                text peopleDisplayName(account.uid, account.name) text-align="left" overflow-wrap="anywhere"
+                                if account.uid != ""
+                                  text account.uid text-align="left" font="-exact-caption1" color="-exact-secondary-label" overflow-wrap="anywhere"
+              else
+                column gap=4 min-width=0
+                  text "Selected account" font="-exact-footnote" color="-exact-secondary-label"
+                  text peopleDisplayName(peopleUid, peopleName) font="-exact-headline" overflow-wrap="anywhere" testId="agents-people-selected"
+                  if peopleName != "" and peopleName != peopleUid
+                    text peopleUid font="-exact-caption1" color="-exact-secondary-label" overflow-wrap="anywhere"
+                  button "Choose a different account" press=peopleEdit("") disabled=(not editable) min-height=44 testId="agents-people-choose-account"
+                text "Role" font="-exact-headline"
+                select value=peopleRole change=peoplePickRole disabled=(not editable) aria-label="Invitation role" min-height=44 testId="agents-people-invite-role"
+                  option value="reader"
+                    text "Can view"
+                  option value="writer"
+                    text "Can edit"
+                text (peopleRole == "writer" ? peopleEditorCopy(peopleData.spaceOwner, scopedDocument) : "Readers can view the agent, not edit it. Access starts only after the invitation is accepted.") font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere"
+                if peopleRole == "writer"
+                  text "Agent access starts only after the invitation is accepted." font="-exact-footnote" color="-exact-secondary-label"
+              button "Send invitation" press=sendInvite disabled=(not canSend) min-height=44 testId="agents-people-send"
+            button press=peopleClose disabled=peopleBusy min-height=44 testId="agents-people-sheet-close"
+              text (grantPending or memberConfirmed ? "Close" : "Cancel")
+      dialog id="agents-people-confirm" role="alertdialog" aria-label=confirmTitle
+        text confirmCopy overflow-wrap="anywhere"
+        button command="close" commandfor="agents-people-confirm" min-height=44 testId="agents-people-confirm-back"
+          text "Cancel"
+        button press=confirmChange disabled=(not editable) command="close" commandfor="agents-people-confirm" destructive=(confirmOp == "remove" or confirmOp == "cancel") min-height=44 testId="agents-people-confirm-apply"
+          text confirmVerb

@@ -7,6 +7,7 @@ use Avatar, StatusLine from "./ui.contract"
 use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, AgentProfile from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
+use PeopleSnapshot, PeopleSearch, emptyPeople, peopleMatchesContext from "./people.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentDocumentLive, AgentDocumentReply, AgentSettingReply from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
@@ -267,7 +268,7 @@ component App
   state agentPagePages = 1
   state agentPageClock = 0
   derive agentPageDraft = agentPageIntent == agentPageContext ? agentPageText : ""
-  resource agentPageLive = agentsDocument(agentServer, agentsAccount, trail.token, agentPageId, agentPageServer, agentPageEnabled, (agentPageIntent == agentPageContext ? agentPagePages : 1), time.epochAtZero + agentPageClock) as shape AgentDocumentLive else empty()
+  resource agentPageLive = agentsDocument(agentServer, agentsAccount, trail.token, agentPageId, agentPageServer, (agentPageEnabled and agentPageView != "access"), (agentPageIntent == agentPageContext ? agentPagePages : 1), time.epochAtZero + agentPageClock) as shape AgentDocumentLive else empty()
   resource agentPageProfile = readAgentProfile(agentServer, agentsAccount, trail.token, agentPageId, agentPageServer, agentPageEnabled, time.epochAtZero + agentPageClock) as shape AgentProfile else empty()
   derive agentPageProfileReady = agentPageEnabled and not pending(agentPageProfile) and not failed(agentPageProfile) and agentPageProfile.owner == agentsOwner and agentPageProfile.address == trail.token and agentPageProfile.agentId == agentPageId
   derive agentPageReady = agentPageEnabled and not pending(agentPageLive) and not failed(agentPageLive) and agentPageLive.owner == agentsOwner and agentPageLive.address == trail.token and agentPageLive.agentId == agentPageId
@@ -277,6 +278,47 @@ component App
   derive agentPageError = match agentPageStarted { case some(r) => (r.owner == agentsOwner and r.address == trail.token and r.agentId == agentPageId ? r.error : ""), case none => "" }
   task agentPageVisit when agentPageEnabled key = agentPageContext
     after(1, agentPageRetry)
+  // The signed document reader already canonicalizes its advertised runtime. Never send to it:
+  // People only uses the configured runtime after both match, independently of chat permission.
+  derive peopleActive = agentPageEnabled and agentPageView == "access" and not trailLeaving and not failed(docs) and (not pending(docs) or trailCommitted == trail.token)
+  derive peopleContext = peopleActive ? `${agentPageContext}|${readLookupServer}|${agentPageServer}` : ""
+  derive peopleGate = agentsAccount == "" ? "Choose an identity in Me to see people." : (agentPageServer == "" or agentPageServer != agentServer ? "This agent is not on the configured server." : "")
+  state peopleVisit = ""
+  state peopleClock = 0
+  state peopleOpen = false
+  state peopleQuery = ""
+  state peopleTerm = ""
+  state peopleUid = ""
+  state peopleName = ""
+  state peopleRole = "reader"
+  state peopleSaved = emptyPeople()
+  state peopleShowNote = false
+  state peopleNeedsRead = false
+  state peopleFailure = ""
+  state peopleOperation = ""
+  derive peopleEnabled = peopleActive and peopleGate == "" and peopleVisit == peopleContext
+  resource peopleRoster = agentsPeople(agentServer, agentsAccount, trail.token, agentPageId, readLookupServer, peopleEnabled) with (time.epochAtZero + peopleClock) as shape PeopleSnapshot else empty()
+  mutation peopleChanged as shape PeopleSnapshot then peopleAfterChange
+  derive peopleSavedHere = peopleEnabled and peopleMatchesContext(peopleSaved, trail.token, agentPageId, agentsAccount, agentServer, readLookupServer)
+  derive peopleRosterHere = peopleEnabled and not failed(peopleRoster) and not pending(peopleRoster) and peopleMatchesContext(peopleRoster, trail.token, agentPageId, agentsAccount, agentServer, readLookupServer)
+  derive peopleData = peopleNeedsRead and not peopleSavedHere ? emptyPeople() : (peopleSavedHere ? peopleSaved : (peopleRosterHere ? peopleRoster : emptyPeople()))
+  derive peopleLoading = peopleGate == "" and (not peopleEnabled or (not peopleSavedHere and not failed(peopleRoster) and (not peopleRosterHere or peopleRoster.status == "idle")))
+  derive peopleBusy = pending(peopleChanged)
+  derive peopleEditable = peopleEnabled and not peopleBusy and not peopleLoading and not peopleNeedsRead and peopleData.status == "ready" and peopleData.owner
+  derive peopleSheet = peopleEnabled and peopleOpen
+  derive peopleError = not peopleEnabled ? "" : (peopleFailure != "" ? peopleFailure : (match failure(peopleRoster) { case some(f) => f.message, case none => peopleData.error }))
+  derive peopleNote = peopleEnabled and peopleShowNote ? peopleData.message : ""
+  derive peopleSearchTerm = peopleSheet and peopleData.owner and peopleUid == "" ? peopleTerm : ""
+  resource peopleSearch = agentsPeopleSearch((peopleSheet ? readLookupServer : ""), peopleSearchTerm) as shape PeopleSearch else empty()
+  derive peopleSearching = peopleSheet and peopleQuery.trim() != "" and (peopleQuery != peopleSearchTerm or pending(peopleSearch))
+  derive peopleSearchReady = peopleSheet and peopleQuery.trim() != "" and not peopleSearching and not failed(peopleSearch) and peopleSearch.server == readLookupServer and peopleSearch.query == peopleQuery
+  derive peopleExisting = peopleData.rows.filter(r => r.role != "document").map(r => r.uid)
+  derive peopleMatches = peopleSearchReady ? peopleSearch.accounts.filter(a => not peopleExisting.includes(a.uid)) : []
+  derive peopleSearchError = peopleSearching or not peopleSheet ? "" : (match failure(peopleSearch) { case some(f) => f.message, case none => (peopleSearchReady ? peopleSearch.error : "") })
+  task peopleMove when peopleVisit != peopleContext key = peopleContext
+    after(1, peopleReset)
+  task peopleDebounce when peopleSheet and peopleUid == "" and peopleTerm != peopleQuery key = peopleQuery
+    after(220, peopleSearchNow)
   state agentsTestAccount = ""
   state agentsDraft = ""
   state agentsOptimistic = ""
@@ -583,6 +625,8 @@ component App
     readEpoch = readEpoch + 1
   action readRefresh
     readEpoch = readEpoch + 1
+    if peopleEnabled and not peopleBusy
+      peopleRetry()
   action readDirRetry
     refresh directory
   action readAuthorRetry
@@ -731,6 +775,98 @@ component App
         activityEmail = activityEmail
   // <<< pkg:activity actions
   // >>> pkg:agents actions
+  action peopleReset
+    peopleVisit = peopleContext
+    peopleClock = performanceNow()
+    peopleSaved = emptyPeople()
+    peopleChanged = none
+    peopleNeedsRead = false
+    peopleFailure = ""
+    peopleOperation = ""
+    peopleShowNote = false
+    peopleOpen = false
+    peopleQuery = ""
+    peopleTerm = ""
+    peopleUid = ""
+    peopleName = ""
+    peopleRole = "reader"
+  action peopleRetry
+    if peopleEnabled and not peopleBusy
+      peopleClock = performanceNow()
+      peopleSaved = emptyPeople()
+      peopleFailure = ""
+      peopleNeedsRead = false
+      refresh peopleRoster
+  action peopleInvite(uid: string, name: string, role: string)
+    if peopleEditable and not peopleSheet and (uid == "" or (peopleData.writersAvailable and peopleData.rows.filter(r => r.uid == uid and r.role == "document").length == 1))
+      peopleOpen = true
+      peopleShowNote = false
+      peopleQuery = ""
+      peopleTerm = ""
+      peopleUid = uid
+      peopleName = name
+      peopleRole = uid == "" ? "reader" : "writer"
+      showModal("agents-people-sheet")
+  action peopleClose
+    if peopleSheet and not peopleBusy
+      peopleOpen = false
+      peopleTerm = ""
+      peopleQuery = ""
+      peopleUid = ""
+      peopleName = ""
+      close("agents-people-sheet")
+      focus("agents-people-invite-button")
+  action peopleEdit(query: string)
+    if peopleSheet and peopleEditable
+      peopleQuery = query
+      peopleUid = ""
+      peopleName = ""
+      peopleRole = "reader"
+      if query == peopleTerm
+        refresh peopleSearch
+  action peopleSearchNow
+    if peopleSheet
+      peopleTerm = peopleQuery
+  action peoplePick(uid: string, name: string)
+    if peopleSheet and peopleEditable and peopleMatches.filter(a => a.uid == uid).length > 0 and peopleData.rows.filter(r => r.uid == uid and r.role != "document").length == 0
+      peopleUid = uid
+      peopleName = name
+  action peoplePickRole(role: string)
+    if peopleSheet and peopleEditable and (role == "reader" or role == "writer")
+      peopleRole = role
+  action peopleSend
+    if peopleSheet and peopleEditable and peopleUid != "" and peopleData.rows.filter(r => r.uid == peopleUid and r.role != "document").length == 0
+      peopleDispatch("invite", peopleUid, peopleRole, false)
+  action peopleChange(op: string, uid: string, role: string, value: bool)
+    if peopleEditable and (not peopleSheet or (op == "grant" and peopleUid == uid))
+      let members = peopleData.rows.filter(r => r.uid == uid and r.role != "owner" and r.role != "document")
+      let publicChange = (op == "read" and value != peopleData.publicRead) or (op == "chat" and peopleData.publicRead and value != peopleData.publicChat)
+      let memberChange = (op == "cancel" and members.filter(r => r.pending).length == 1) or (op == "remove" and members.filter(r => not r.pending).length == 1) or (op == "role" and (role == "writer" or role == "reader") and members.filter(r => not r.pending and r.role != role).length == 1)
+      if publicChange or memberChange or (op == "grant" and uid != "" and uid == peopleData.retryUid)
+        peopleDispatch(op, uid, role, value)
+  action peopleDispatch(op: string, uid: string, role: string, value: bool)
+    if peopleEditable
+      // Preserve the last confirmed pair and roster during the write. The command re-reads both.
+      peopleSaved = peopleData
+      peopleShowNote = false
+      peopleOperation = op
+      send peopleChanged = agentsPeopleChange(agentServer, agentsAccount, trail.token, agentPageId, readLookupServer, op, uid, role, value, time.epochAtZero + performanceNow())
+  action peopleAfterChange
+    if peopleEnabled
+      match peopleChanged
+        case some(r)
+          if peopleMatchesContext(r, trail.token, agentPageId, agentsAccount, agentServer, readLookupServer)
+            peopleShowNote = true
+            peopleSaved = r
+            peopleNeedsRead = r.status != "ready"
+            if peopleSheet and ((peopleOperation == "invite" and r.message.startsWith("Invitation sent")) or (peopleOperation == "grant" and r.message.startsWith("Document access confirmed")))
+              peopleOpen = false
+              close("agents-people-sheet")
+              focus(`agents-people-member-${peopleUid}`)
+        case none
+          peopleNeedsRead = true
+          peopleSaved = emptyPeople()
+          peopleFailure = match failure(peopleChanged) { case some(f) => `Sharing change not confirmed: ${f.message}. Reload people before retrying.`, case none => "Sharing change not confirmed. Reload people before retrying." }
   action agentPageTab(view: string)
     if agentPageId != "" and view != agentPageView and not trailBusy
       let address = view == "home" ? agentPageId : `${agentPageId}/:${view}`
@@ -1112,6 +1248,30 @@ component App
     trailScrolled
     readNow = time.epochAtZero + readTick
     readUtc = time.utcOffset
+    peopleContext
+    peopleData
+    peopleLoading
+    peopleEditable
+    peopleBusy
+    peopleSheet
+    peopleSearching
+    peopleGate
+    peopleError
+    peopleNote
+    peopleQuery
+    peopleUid
+    peopleName
+    peopleRole
+    peopleSearchError
+    peopleMatches
+    peopleRetry
+    peopleInvite
+    peopleClose
+    peopleEdit
+    peoplePick
+    peoplePickRole
+    peopleSend
+    peopleChange
     agentPageLive
     agentPageReady
     agentPageProfileHref = agentPageProfileReady ? agentPageProfile.agentProfileHref : ""

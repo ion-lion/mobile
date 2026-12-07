@@ -1,3 +1,4 @@
+use PeoplePanel from "./people.contract"
 use AgentDocumentLive from "./agents.contract"
 use TrailBar from "./trail-browser.contract"
 use BookmarkStar, BookmarkItem, BookmarksGrid from "./bookmarks.contract"
@@ -297,6 +298,7 @@ component DocDiscussionSlot
 
 component DocScreen
   inject
+    peopleContext: string
     agentPageLive: AgentDocumentLive
     agentPageReady: bool
     agentPageProfileHref: string
@@ -408,6 +410,10 @@ component DocScreen
           column padding=20 gap=12 role="tabpanel"
             if page.agentView == "comments"
               DocDiscussionSlot(eid=eid, uid=page.uid, path=page.path, active=active)
+            else if page.agentView == "access"
+              if active and peopleContext != ""
+                for context in [peopleContext] key=context
+                  PeoplePanel()
             else if agentPageLoading
               progress aria-label="Loading agent" testId=tid(active, "agent-page-loading")
             else if agentPageReady and agentPageLive.error != ""

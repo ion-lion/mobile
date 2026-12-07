@@ -1,4 +1,5 @@
 import {parseSeedAddress} from '../read/address'
+import {peopleSources} from './people'
 import {PROVIDER_METADATA, PROVIDER_TYPE_ORDER, providerLabel, isModelProviderType} from './provider-registry'
 import {curateProviderModels, pickDefaultProviderModel, modelLabel} from './model-utils'
 import {decode} from '../crypto/cbor'
@@ -201,6 +202,7 @@ function streamOptions(map: (event: any, socket: any) => unknown): RequestInit {
 
 /** Agents sources own the protocol boundary; components receive shaped, presentation-ready records. */
 export const sources: Partial<Sources> = {
+  ...peopleSources(request),
   // Pinned Exact omits reserved facts during its build-time Markdown render. Actual hosts
   // intercept exactTime before this fallback; the build has no identity and makes no requests.
   ...{exactTime: () => ({epochAtZero: 0, utcOffset: 0})},
