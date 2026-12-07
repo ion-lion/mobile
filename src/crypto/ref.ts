@@ -123,3 +123,25 @@ export async function createVersionRef(input: CreateVersionRefInput, signer: Any
 
   return toPublishInput(cborEncode(unsigned))
 }
+
+export type CreateTombstoneRefInput = Omit<CreateVersionRefInput, 'version' | 'visibility'>
+
+/** Create a signed tombstone for one non-home document address. */
+export async function createTombstoneRef(
+  input: CreateTombstoneRefInput,
+  signer: AnySigner,
+): Promise<HMPublishBlobsInput> {
+  if (!input.path || input.path === '/') throw new Error('Cannot delete a space home.')
+  const unsigned = buildUnsignedRef({
+    signerKey: await signerPublicKey(signer),
+    space: input.space,
+    path: input.path,
+    genesis: input.genesis,
+    generation: input.generation,
+    capability: input.capability,
+    timestampMs: input.timestampMs,
+  })
+  unsigned.heads = []
+  unsigned.sig = await signObject(signer, unsigned)
+  return toPublishInput(cborEncode(unsigned))
+}
