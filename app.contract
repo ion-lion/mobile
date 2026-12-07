@@ -7,7 +7,7 @@ use Avatar, StatusLine from "./ui.contract"
 use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
-use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
+use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentProviderReply, AgentSettingReply from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
@@ -264,6 +264,7 @@ component App
   state agentsProvider = ""
   state agentsModel = ""
   state agentsServerDraft = ""
+  state agentsProviderEditorEpoch = 0
   state agentsRequestTime = 0
   state agentsReadTime = 0
   state agentsLiveTick = 0
@@ -292,11 +293,13 @@ component App
   derive agentsError = pending(agentsChanged) ? "" : match agentsChanged { case some(r) => r.error, case none => "" }
   derive agentsRunError = agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.error != "" ? agentsLiveRuns.error : agentsRunData.owner == agentsOwner ? agentsRunData.error : ""
   derive agentsSettingError = match agentsSetting { case some(r) => r.error, case none => "" }
-  derive agentsProviderError = match agentsProviderSaved { case some(r) => r.error, case none => "" }
+  derive agentsProvidersVisit = `${top(nav).id}`
+  derive agentsProviderResult = match agentsProviderSaved { case some(r) => (r.owner == agentsOwner and r.visit == agentsProvidersVisit ? r : AgentProviderReply(owner="", visit="", operation="", at=0, error="")), case none => AgentProviderReply(owner="", visit="", operation="", at=0, error="") }
+  derive agentsProviderError = agentsProviderResult.error == "" ? "" : `${agentsProviderResult.operation == "delete" ? "Could not delete model provider key" : "Could not save model provider"}. ${agentsProviderResult.error}`
   mutation agentsChanged as shape AgentReply refreshes agentsData, agentsRunData then agentsAfterChange
   mutation agentsSetting as shape AgentSettingReply then agentsAfterSetting
   mutation agentsTestKey as shape AgentSettingReply then agentsAfterTestKey
-  mutation agentsProviderSaved as shape AgentReply refreshes agentsData then agentsAfterProvider
+  mutation agentsProviderSaved as shape AgentProviderReply refreshes agentsData, agentsModelData then agentsAfterProvider
   task agentsServerForm when top(nav).name == "agent-server" key = top(nav).id
     after(1, agentsInitServer)
   task agentsNewForm when top(nav).name == "new-agent" and agentsData.providers.length > 0 key = top(nav).id
@@ -834,15 +837,16 @@ component App
             scrollIntoView("agents-transcript", match agentsThread.rows.at(-1) { case some(m) => m.id, case none => "" }, block="end")
       case none
         agentsOptimistic = ""
-  action agentsSaveProvider(type: string, name: string, key: string, url: string)
-    send agentsProviderSaved = agentsSaveProvider(agentServer, agentsAccount, type, name, key, url, time.epochAtZero + performanceNow())
+  action agentsSaveProvider(operation: string, id: string, type: string, name: string, key: string, url: string)
+    if top(nav).name == "providers" and agentsReady and not pending(agentsData) and not pending(agentsProviderSaved)
+      send agentsProviderSaved = agentsWriteProvider(agentServer, agentsAccount, agentsProvidersVisit, operation, id, type, name, key, url, time.epochAtZero + performanceNow())
   action agentsAfterProvider
-    match agentsProviderSaved
-      case some(r)
-        if r.error == ""
-          nav = back(nav)
-      case none
-        agentsProvider = agentsProvider
+    if top(nav).name == "providers" and agentsProviderResult.operation != "" and agentsProviderResult.error == ""
+      if agentsProviderResult.operation == "add"
+        nav = back(nav)
+      else
+        agentsProviderEditorEpoch = agentsProviderEditorEpoch + 1
+        focus("agents-providers-heading")
   // <<< pkg:agents actions
   // >>> pkg:me actions
   action meOpenCreate
@@ -1187,16 +1191,21 @@ component App
                   follow=agentsNavigate
                 )
               if e.name == "providers"
-                AgentProvidersScreen(
-                  eid=`${e.id}`,
-                  providers=(agentsReady ? agentsData.providers : []),
-                  options=agentsData.providerOptions,
-                  safeSecrets=agentsData.safeSecrets,
-                  error=agentsProviderError,
-                  busy=pending(agentsProviderSaved),
-                  save=agentsSaveProvider,
-                  close=back
-                )
+                for scope in [`${agentsOwner}|${agentsProviderEditorEpoch}`] key=scope
+                  AgentProvidersScreen(
+                    eid=`${e.id}`,
+                    providers=(agentsReady ? agentsData.providers : []),
+                    options=agentsData.providerOptions,
+                    safeSecrets=agentsData.safeSecrets,
+                    error=agentsProviderError,
+                    result=agentsProviderResult,
+                    loading=(pending(agentsData) or not agentsReady),
+                    loadFailed=(failed(agentsData) or (agentsReady and agentsData.error != "")),
+                    retry=agentsRefreshList,
+                    busy=pending(agentsProviderSaved),
+                    save=agentsSaveProvider,
+                    dismiss=back
+                  )
               if e.name == "agent-server"
                 AgentServerScreen(
                   eid=`${e.id}`,

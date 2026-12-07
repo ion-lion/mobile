@@ -15,6 +15,9 @@ shape AgentProvider
   name: string
   type: string
   subscription: bool
+  typeId: string
+  hasSecrets: bool
+  expired: bool
 shape AgentProviderOption
   type: string
   label: string
@@ -130,6 +133,12 @@ shape AgentTimeline
 shape AgentReply
   id: string
   command: string
+  error: string
+shape AgentProviderReply
+  owner: string
+  visit: string
+  operation: string
+  at: number
   error: string
 shape AgentSettingReply
   id: string
@@ -718,6 +727,8 @@ component AgentCreateScreen
 
 fn agentProviderOption(options: AgentProviderOption[], type: string): AgentProviderOption = match first(options.filter(p => p.type == type)) { case some(p) => p, case none => AgentProviderOption(type=type, label=type, defaultBaseUrl="", showBaseUrl=false, requiresKey=true) }
 
+fn agentProviderIcon(type: string): string = ["openai", "anthropic", "google", "openrouter", "deepseek", "xai", "ollama"].filter(n => n == type).length > 0 ? `assets/providers/${type}.png` : "symbol:cpu"
+
 component AgentProvidersScreen
   props
     eid: string
@@ -726,12 +737,46 @@ component AgentProvidersScreen
     safeSecrets: bool
     error: string
     busy: bool
+    loading: bool
+    loadFailed: bool
+    result: AgentProviderReply
+    retry: action
     save: action
-    close: action
+    dismiss: action
   state providerType = "anthropic"
   state name = "Anthropic"
   state apiKey = ""
   state baseUrl = ""
+  state selected = ""
+  state selectedName = ""
+  state editKey = ""
+  state editUrl = ""
+  action selectProvider(id: string, label: string)
+    selected = id
+    selectedName = label
+    editUrl = ""
+    editKey = ""
+    focus("agents-provider-editor")
+  action clearEdit
+    selected = ""
+    selectedName = ""
+    editKey = ""
+    editUrl = ""
+  action cancelEdit
+    focus(`provider-${selected}`)
+    clearEdit()
+  action changeEditKey(v: string)
+    editKey = v
+  action changeEditUrl(v: string)
+    editUrl = v
+  action askDelete
+    showModal("agents-provider-delete-dialog")
+  action confirmDelete
+    save("delete", selected, "", selectedName, "", "")
+  action leave
+    clearEdit()
+    apiKey = ""
+    dismiss()
   derive metadata = agentProviderOption(options, providerType)
   action changeType(v: string)
     providerType = v
@@ -746,7 +791,7 @@ component AgentProvidersScreen
   action changeBase(v: string)
     baseUrl = v
   action submit
-    save(providerType, name, apiKey, (metadata.showBaseUrl ? baseUrl : metadata.defaultBaseUrl))
+    save("add", "", providerType, name, apiKey, (metadata.showBaseUrl ? baseUrl : metadata.defaultBaseUrl))
   view
     column navigationKey=eid
       navigationPresentation="modal"
@@ -754,20 +799,54 @@ component AgentProvidersScreen
       position="absolute"
       inset=0
       header display="flex" align-items="center" gap=8
-        text "Model providers" role="heading" flex=1
-        button press=close testId="agents-providers-close"
+        text "Model providers" role="heading" id="agents-providers-heading" tabindex=-1 flex=1
+        button press=leave disabled=busy testId="agents-providers-close"
           text "Done"
       list id=`providers-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
         section
           header display="flex" align-items="center" gap=8
             text "Configured"
-          for p in providers key = p.id
-            column gap=4 testId=`provider-${p.id}`
-              text p.name font="-exact-headline"
-              text `${p.type}${p.subscription ? " · subscription" : ""}` font="-exact-footnote"
-                color="-exact-secondary-label"
-          if providers.length == 0
+          if loading
+            text "Loading providers…" role="status"
+          else if loadFailed
+            text "Could not load model providers" role="status"
+            button press=retry testId="agents-providers-retry"
+              text "Retry"
+          else if providers.length == 0
             text "No providers configured yet." color="-exact-secondary-label"
+          if not loadFailed
+            for p in providers key = p.id
+              button press=selectProvider(p.id, p.name) disabled=(busy or loading) id=`provider-${p.id}` testId=`provider-${p.id}`
+                row gap=8 align-items="center"
+                  image agentProviderIcon(p.typeId) aria-hidden=true width=20 height=20
+                  column gap=4 flex=1 min-width=0
+                    text p.name font="-exact-headline"
+                    text `${p.type}${p.subscription ? " · subscription" : ""}` font="-exact-footnote" color="-exact-secondary-label"
+                    if p.expired
+                      text "Sign-in expired" testId=`agents-provider-expired-${p.id}`
+                  image "symbol:forward-chevron" aria-hidden=true
+              if selected == p.id
+                column gap=8
+                  text `Edit ${p.name}` role="heading" id="agents-provider-editor" tabindex=-1
+                  if p.subscription
+                    text "Manage subscription sign-in on desktop."
+                  else if options.filter(o => o.type == p.typeId).length > 0
+                    text "Saving replaces this provider’s configuration. The server does not share its current endpoint or key."
+                    if agentProviderOption(options, p.typeId).showBaseUrl
+                      input value=editUrl input=changeEditUrl disabled=busy placeholder="Base URL" aria-label="Base URL" testId="agents-provider-edit-url"
+                    else
+                      text agentProviderOption(options, p.typeId).defaultBaseUrl font="-exact-footnote" color="-exact-secondary-label"
+                    input type="password" value=editKey input=changeEditKey disabled=busy placeholder="Replacement API key" aria-label="Replacement API key" testId="agents-provider-edit-key"
+                    if p.hasSecrets
+                      text "Enter a replacement key to avoid removing the current key."
+                    button press=save("edit", p.id, p.typeId, p.name, editKey, editUrl)
+                      disabled=(busy or loading or ((p.hasSecrets or agentProviderOption(options, p.typeId).requiresKey) and editKey.trim() == "") or (agentProviderOption(options, p.typeId).showBaseUrl and editUrl.trim() == "") or (editKey.trim() != "" and not safeSecrets))
+                      testId="agents-provider-edit-save"
+                      text "Save changes"
+                  button press=askDelete disabled=(busy or loading) destructive=true testId="agents-provider-delete"
+                    text "Delete"
+                  button press=cancelEdit disabled=busy testId="agents-provider-edit-cancel"
+                    text "Cancel"
         section
           header display="flex" align-items="center" gap=8
             text "Add a provider"
@@ -806,16 +885,29 @@ component AgentProvidersScreen
             aria-label="API key"
             testId="agents-provider-key"
           button press=submit
-            disabled=(busy or name.trim() == "" or (metadata.requiresKey and apiKey.trim() == "") or (metadata.showBaseUrl and baseUrl.trim() == "") or (apiKey.trim() != "" and not safeSecrets))
+            disabled=(busy or loading or loadFailed or selected != "" or name.trim() == "" or (metadata.requiresKey and apiKey.trim() == "") or (metadata.showBaseUrl and baseUrl.trim() == "") or (apiKey.trim() != "" and not safeSecrets))
             testId="agents-provider-save"
             text "Save provider" color="-exact-label"
           if not safeSecrets
             text "This server uses remote HTTP. Use HTTPS before sending an API key." color="-exact-system-red"
           footer
             text "Subscription sign-in is available on desktop. Keys are sent only to HTTPS or a local server."
-        if error != ""
+        if busy
           section
-            text error color="-exact-system-red" testId="agents-provider-error"
+            text "Updating provider…" role="status"
+        else if error != ""
+          section
+            text error role="alert" color="-exact-system-red" testId="agents-provider-error"
+        else if result.at > 0 and result.operation != "add" and selected == ""
+          section
+            text (result.operation == "delete" ? "Model provider key deleted" : "Model provider saved") role="status" testId="agents-provider-success"
+      dialog id="agents-provider-delete-dialog" role="alertdialog" aria-label=`Delete ${selectedName} provider key?`
+        text `Delete ${selectedName} provider key?`
+        text "Agents and conversations using this provider may lose model access or fall back to another configured model."
+        button press=confirmDelete destructive=true command="close" commandfor="agents-provider-delete-dialog" testId="agents-provider-delete-confirm"
+          text "Delete"
+        button command="close" commandfor="agents-provider-delete-dialog" testId="agents-provider-delete-cancel"
+          text "Cancel"
 
 component AgentServerScreen
   props

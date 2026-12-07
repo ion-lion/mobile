@@ -88,6 +88,60 @@ async function request(
     throw new Error(reply?.message || `Agent server returned HTTP ${response.status}.`)
   return reply
 }
+class ProviderFormError extends Error {}
+
+async function expectReply(store: any, base: string, account: string, action: Wire, now: number, expected: string, kind: 'read' | 'command' = 'command') {
+  const reply = await request(store, base, account, action, now, kind)
+  if (reply?._ !== expected) throw new Error('Unexpected agent server response.')
+  return reply
+}
+
+async function writeProvider(store: any, base: string, account: string, type: string, name: string, apiKey: string, baseUrl: string, hasSecrets: boolean, now: number) {
+  if (!isModelProviderType(type)) throw new ProviderFormError('Choose a supported provider type.')
+  const metadata = PROVIDER_METADATA[type]
+  if (!name.trim()) throw new ProviderFormError('Enter a provider name.')
+  if ((metadata.requiresApiKey || hasSecrets) && !apiKey.trim()) throw new ProviderFormError('Enter an API key.')
+  if (apiKey.trim() && !safeAgentSecretTarget(base))
+    throw new ProviderFormError('Use HTTPS before sending an API key to a remote server.')
+  if (type === 'custom' && !baseUrl.trim()) throw new ProviderFormError('Enter a base URL.')
+  const endpoint = baseUrl.trim() || metadata.defaultBaseUrl
+  if (endpoint) {
+    try { normalizeAgentServerUrl(endpoint) } catch { throw new ProviderFormError('Enter a valid HTTP or HTTPS base URL.') }
+  }
+  const label = name.trim(),
+    secretName = `${label}-api-key`
+  if (apiKey.trim())
+    await expectReply(
+      store,
+      base,
+      account,
+      {
+        _: 'SetSecret',
+        name: secretName,
+        value: new TextEncoder().encode(apiKey.trim()),
+        metadata: {provider: type},
+      },
+      now,
+      'SetSecretResponse',
+    )
+  await expectReply(
+    store,
+    base,
+    account,
+    {
+      _: 'SetModelProvider',
+      name: label,
+      provider: {
+        type,
+        ...(endpoint ? {baseUrl: endpoint} : {}),
+        ...(apiKey.trim() ? {secretRefs: {apiKey: secretName}} : {}),
+      },
+    },
+    now,
+    'SetModelProviderResponse',
+  )
+}
+
 function nonce(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) => v.toString(16).padStart(2, '0')).join('')
 }
@@ -199,6 +253,9 @@ export const sources: Partial<Sources> = {
           name: p.name,
           type: providerLabel(p.type),
           subscription: p.authMode === 'subscription',
+          typeId: p.type,
+          hasSecrets: p.hasSecrets === true,
+          expired: p.authMode === 'subscription' && p.authStatus === 'needs-login',
         })),
         more: !!cursor,
         sessions: listed
@@ -494,52 +551,26 @@ export const sources: Partial<Sources> = {
       return {id, command, error: message(error)}
     }
   },
-  agentsSaveProvider: async ([base, account, type, name, apiKey, baseUrl, now], store) => {
+  agentsWriteProvider: async ([base, account, visit, operation, id, type, name, apiKey, baseUrl, now], store) => {
+    const result = {owner: owner(base, account), visit, operation, at: now, error: ''}
     try {
-      if (!isModelProviderType(type)) throw new Error('Choose a supported provider type.')
-      const metadata = PROVIDER_METADATA[type]
-      if (!name.trim()) throw new Error('Enter a provider name.')
-      if (metadata.requiresApiKey && !apiKey.trim()) throw new Error('Enter an API key.')
-      if (apiKey && !safeAgentSecretTarget(base))
-        throw new Error('Use HTTPS before sending an API key to a remote server.')
-      if (type === 'custom' && !baseUrl.trim()) throw new Error('Enter a base URL.')
-      const endpoint = baseUrl.trim() || metadata.defaultBaseUrl
-      if (endpoint) normalizeAgentServerUrl(endpoint)
-      const label = name.trim(),
-        secretName = `${label}-api-key`
-      if (apiKey)
-        await request(
-          store,
-          base,
-          account,
-          {
-            _: 'SetSecret',
-            name: secretName,
-            value: new TextEncoder().encode(apiKey.trim()),
-            metadata: {provider: type},
-          },
-          now,
-          'command',
-        )
-      await request(
-        store,
-        base,
-        account,
-        {
-          _: 'SetModelProvider',
-          name: label,
-          provider: {
-            type,
-            ...(endpoint ? {baseUrl: endpoint} : {}),
-            ...(apiKey ? {secretRefs: {apiKey: secretName}} : {}),
-          },
-        },
-        now,
-        'command',
-      )
-      return {id: label, command: 'provider', error: ''}
+      // Verify the row still belongs to this account and hasn't been replaced before writing.
+      const listed = await expectReply(store, base, account, {_: 'ListModelProviders'}, now, 'ListModelProvidersResponse', 'read')
+      const current = listed.providers.find((p: Wire) => p.name === name.trim())
+      if (operation === 'add' && current) throw new ProviderFormError('A provider with that name already exists. Open its row to edit it.')
+      if (operation !== 'add' && (!current || current.id !== id)) throw new ProviderFormError('This provider changed. Reopen it from the list.')
+      if (operation === 'delete') {
+        await expectReply(store, base, account, {_: 'DeleteModelProvider', name}, now, 'DeleteModelProviderResponse')
+      } else {
+        if (current && (current.type !== type || current.authMode === 'subscription')) {
+          throw new ProviderFormError('This provider cannot be replaced from the API-key form.')
+        }
+        await writeProvider(store, base, account, type, name, apiKey, baseUrl, Boolean(current?.hasSecrets), now)
+      }
+      return result
     } catch (error) {
-      return {id: '', command: 'provider', error: message(error)}
+      // Do not surface a proxy or remote error that might echo a submitted URL or key.
+      return {...result, error: error instanceof ProviderFormError ? error.message : 'The server did not confirm the change. Check the refreshed list before retrying.'}
     }
   },
 }

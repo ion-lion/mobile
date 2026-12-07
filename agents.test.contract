@@ -305,3 +305,45 @@ test "timer waits show a countdown and budget pauses resume through SignalRun"
   clock settle
   tap "answer-run-budget-pause"
   clock until state agentsRuns.0 .label == "Done" within 15000
+
+test "provider editor never reveals a key and can retry after a refused edit"
+  request POST "/dev/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agents-providers"
+  clock settle
+  tap "provider-mock-provider"
+  expect tree has "agents-provider-edit-key"
+  type "agents-provider-edit-url" "https://models.example.test/v1"
+  expect disabled "agents-provider-edit-save"
+  type "agents-provider-edit-key" "fixture-only-replacement"
+  request POST "/dev/reject-provider-write" { }
+  tap "agents-provider-edit-save"
+  clock settle
+  expect tree has "agents-provider-error"
+  expect tree has "agents-provider-edit-key"
+  tap "agents-provider-edit-save"
+  clock settle
+  expect text "agents-provider-success" == "Model provider saved"
+  expect tree missing "agents-provider-edit-key"
+  request POST "/dev/assert-provider" { "name": "Mock provider", "type": "custom", "baseUrl": "https://models.example.test/v1" }
+
+test "delete requires confirmation and expiry stays separate from API-key editing"
+  request POST "/dev/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agents-providers"
+  clock settle
+  expect tree has "agents-provider-expired-expired-subscription"
+  tap "provider-expired-subscription"
+  expect tree missing "agents-provider-edit-key"
+  tap "agents-provider-edit-cancel"
+  tap "provider-mock-provider"
+  tap "agents-provider-delete"
+  tap "agents-provider-delete-cancel"
+  expect tree has "provider-mock-provider"
+  tap "agents-provider-delete"
+  tap "agents-provider-delete-confirm"
+  clock settle
+  expect tree missing "provider-mock-provider"
+  expect text "agents-provider-success" == "Model provider key deleted"

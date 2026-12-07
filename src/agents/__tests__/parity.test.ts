@@ -158,14 +158,18 @@ test('provider submissions use metadata defaults and validate custom endpoints',
   const account = (sources.agentsUseTestKey as any)([], {}).id
   const actions: any[] = []
   globalThis.fetch = (async (_url: string, init: any) => {
-    actions.push(decode<any>(init.body).action)
-    return new Response(encode({_: 'Ok'}) as BodyInit)
+    const action = decode<any>(init.body).action
+    actions.push(action)
+    return new Response(encode({_: `${action._}Response`, ...(action._ === 'ListModelProviders' ? {providers: []} : {})}) as BodyInit)
   }) as any
   for (const type of PROVIDER_TYPE_ORDER.filter((t) => t !== 'custom')) {
-    const result = await (sources.agentsSaveProvider as any)(
+    const result = await (sources.agentsWriteProvider as any)(
       [
         MOCK_AGENTS_URL,
         account,
+        "visit",
+        "add",
+        "",
         type,
         PROVIDER_METADATA[type].label,
         PROVIDER_METADATA[type].requiresApiKey ? 'fixture-key' : '',
@@ -177,11 +181,30 @@ test('provider submissions use metadata defaults and validate custom endpoints',
     expect(result.error).toBe('')
     expect(actions.at(-1).provider.baseUrl).toBe(PROVIDER_METADATA[type].defaultBaseUrl)
   }
-  const invalid = await (sources.agentsSaveProvider as any)(
-    [MOCK_AGENTS_URL, account, 'custom', 'Custom', '', '', 1000],
+  const invalid = await (sources.agentsWriteProvider as any)(
+    [MOCK_AGENTS_URL, account, 'visit', 'add', '', 'custom', 'Custom', '', '', 1000],
     {},
   )
   expect(invalid.error).toBe('Enter a base URL.')
+})
+
+test('provider changes refuse to discard credentials or target a replaced record', async () => {
+  const account = (sources.agentsUseTestKey as any)([], {}).id
+  const actions: any[] = []
+  globalThis.fetch = (async (_url: string, init: any) => {
+    const action = decode<any>(init.body).action
+    actions.push(action._)
+    return new Response(encode({_: 'ListModelProvidersResponse', providers: [
+      {id: 'actual', name: 'Local', type: 'custom', hasSecrets: true},
+    ]}) as BodyInit)
+  }) as any
+  const write = sources.agentsWriteProvider as any
+  const lostKey = await write([MOCK_AGENTS_URL, account, 'visit-1', 'edit', 'actual', 'custom', 'Local', '', 'http://localhost:1234/v1', 1000], {})
+  expect(lostKey.error).toBe('Enter an API key.')
+  expect(lostKey).toMatchObject({visit: 'visit-1', operation: 'edit', owner: `${MOCK_AGENTS_URL}|${account}`})
+  const stale = await write([MOCK_AGENTS_URL, account, 'visit-2', 'delete', 'old-id', '', 'Local', '', '', 2000], {})
+  expect(stale.error).toContain('This provider changed')
+  expect(actions).toEqual(['ListModelProviders', 'ListModelProviders'])
 })
 
 test('idle reads use the fresh caller clock even when no live frame has arrived', async () => {

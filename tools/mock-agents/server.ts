@@ -46,6 +46,7 @@ const sessions = new Map<string, MockSession>()
 const runs = new Map<string, RunInfo>()
 const agents = new Map<string, AgentInfo>()
 const providers = new Map<string, any>()
+let rejectProviderWrite = false
 /** Open subscriptions, keyed by subscription key (`sessions/<id>`, `runs/<id>`, …). */
 const subscribers = new Map<string, Set<{send: (data: string) => void; close: () => void}>>()
 
@@ -324,23 +325,17 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
     case 'ListModelProviders':
       return {
         _: 'ListModelProvidersResponse',
-        providers: [
-          {
-            id: 'mock-provider',
-            name: 'Mock provider',
-            type: 'custom',
-            hasSecrets: true,
-            createdAt: BOOT_TIME,
-            updatedAt: BOOT_TIME,
-          },
-          ...providers.values(),
-        ],
+        providers: [...providers.values()].map(({baseUrl, ...redacted}) => redacted),
       }
     case 'SetSecret':
       return {_: 'SetSecretResponse', name: action.name}
     case 'SetModelProvider': {
+      if (rejectProviderWrite) {
+        rejectProviderWrite = false
+        return {_: 'Error', message: 'Fixture refused this write'}
+      }
       const provider = {
-        id: action.name,
+        id: providers.get(action.name)?.id ?? action.name,
         name: action.name,
         type: action.provider.type,
         baseUrl: action.provider.baseUrl,
@@ -348,9 +343,12 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
         createdAt: Date.now(),
         updatedAt: Date.now(),
       }
-      providers.set(provider.id, provider)
+      providers.set(provider.name, provider)
       return {_: 'SetModelProviderResponse', provider}
     }
+    case 'DeleteModelProvider':
+      if (!providers.delete(action.name)) return {_: 'Error', message: 'Not found'}
+      return {_: 'DeleteModelProviderResponse', name: action.name}
     case 'CreateAgent': {
       const id = `mock-agent-${agents.size + 2}`
       agents.set(id, {...agentFor(account), id, definition: action.definition})
@@ -713,6 +711,15 @@ function reset() {
   runs.clear()
   agents.clear()
   providers.clear()
+  rejectProviderWrite = false
+  providers.set('Mock provider', {
+    id: 'mock-provider', name: 'Mock provider', type: 'custom', hasSecrets: true,
+    createdAt: BOOT_TIME, updatedAt: BOOT_TIME,
+  })
+  providers.set('Expired subscription', {
+    id: 'expired-subscription', name: 'Expired subscription', type: 'openai', hasSecrets: true,
+    authMode: 'subscription', authStatus: 'needs-login', createdAt: BOOT_TIME, updatedAt: BOOT_TIME,
+  })
   const session: MockSession = {
     info: {
       id: 'mock-session',
@@ -788,6 +795,10 @@ const server = Bun.serve({
         role: 'assistant',
         content: 'Recovered the message sent while disconnected.',
       })
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/reject-provider-write' && request.method === 'POST') {
+      rejectProviderWrite = true
       return Response.json({ok: true}, {headers: CORS_HEADERS})
     }
     if (url.pathname === '/dev/assert-provider' && request.method === 'POST') {

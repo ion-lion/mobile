@@ -1,0 +1,1 @@
+Provider marks from the CC0 Simple Icons paths bundled by Seed desktop (`frontend/packages/ui/src/agents/provider-icons.tsx`), rasterized as decorative local assets. Custom and unbranded providers use a system glyph.
