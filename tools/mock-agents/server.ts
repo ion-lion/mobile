@@ -300,6 +300,9 @@ async function resumeParkedRun(run: RunInfo): Promise<void> {
 // ─── Action handling ─────────────────────────────────────────────────────────
 
 let rejectNextMessage = false
+let toolRole = "owner"
+let loseNextToolReply = false
+let manualToolCount = 0
 let subscriptionCount = 0
 let lastReadTimestamp = 0
 let readCount = 0
@@ -317,7 +320,7 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
     case 'GetAgent':
       return {
         _: 'GetAgentResponse',
-        agent: agentFor(account, action.agentId),
+        agent: {...agentFor(account, action.agentId), accessRole: toolRole},
         sessionCount: [...sessions.values()].filter((session) => !session.info.parentSessionId).length,
       }
 
@@ -414,6 +417,26 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
       if (!session) return {_: 'Error', message: `No such session: ${action.sessionId}`}
       if (typeof action.title === 'string') session.info.title = action.title
       return {_: 'UpdateSessionResponse', session: session.info}
+    }
+
+    case 'InvokeSessionTool': {
+      const session = sessions.get(action.sessionId)
+      if (!session || !['owner', 'writer'].includes(toolRole)) return {_: 'Error', status: 403, message: 'Writer required'}
+      if (session.info.status === 'streaming') return {_: 'Error', status: 409, message: 'Agent is busy'}
+      if (action.continueAgent !== false) throw new Error('Manual tools must not continue the agent')
+      manualToolCount++
+      const meta = {accountId: account}
+      const id = `manual-${manualToolCount}`
+      append(session, {type: 'tool_call', id, name: action.verb, input: action.input, actor: 'user', meta})
+      const output = action.verb === 'call' && !action.input?.input?.query
+        ? {contract: 'Search requires a query.', validationErrors: ['query is required']}
+        : {summary: 'Manual fixture result'}
+      const result = append(session, {type: 'tool_result', toolCallId: id, name: action.verb, actor: 'user', meta, output})
+      if (loseNextToolReply) {
+        loseNextToolReply = false
+        return {_: 'Error', status: 503, message: 'Tool reply was lost'}
+      }
+      return {_: 'InvokeSessionToolResponse', sessionId: action.sessionId, resultEventId: result.id, output}
     }
 
     case 'MessageSession': {
@@ -705,6 +728,9 @@ function seedParity() {
 }
 
 function reset() {
+  toolRole = "owner"
+  loseNextToolReply = false
+  manualToolCount = 0
   rejectNextMessage = false
   subscriptionCount = 0
   readCount = 0
@@ -796,6 +822,18 @@ const server = Bun.serve({
       const ok = actual?.type === wanted.type && actual?.baseUrl === wanted.baseUrl
       return Response.json({ok, actual}, {status: ok ? 200 : 409, headers: CORS_HEADERS})
     }
+    if (url.pathname === '/dev/manual-tools-role' && request.method === 'POST') {
+      toolRole = (await request.json() as {role: string}).role
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/lose-next-tool-reply' && request.method === 'POST') {
+      loseNextToolReply = true
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/assert-manual-tools' && request.method === 'POST') {
+      const {count} = await request.json() as {count: number}
+      return Response.json({manualToolCount}, {status: count === manualToolCount ? 200 : 409, headers: CORS_HEADERS})
+    }
     if (url.pathname === '/dev/reject-next-message' && request.method === 'POST') {
       rejectNextMessage = true
       return Response.json({ok: true}, {headers: CORS_HEADERS})
@@ -857,6 +895,7 @@ const server = Bun.serve({
         response = {_: 'Error', message: String(error)}
       }
       return new Response(cbor.encode(response) as BodyInit, {
+        status: typeof response.status === 'number' ? response.status : 200,
         headers: {'Content-Type': 'application/cbor', ...CORS_HEADERS},
       })
     }

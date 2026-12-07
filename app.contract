@@ -7,7 +7,7 @@ use Avatar, StatusLine from "./ui.contract"
 use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
-use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
+use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentToolOption, AgentToolCatalog, AgentToolReply, AgentToolEntry, AgentManualToolSheet, AgentReply, AgentSettingReply from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
@@ -90,6 +90,7 @@ routes nav
     agent-server "/agents/server"
     agent "/agents/:id"
     session "/s/:id"
+    session-tools "/s/:id/tools"
     providers "/providers"
     agents-test "/agents-test"
     // <<< pkg:agents routes
@@ -258,6 +259,7 @@ component App
   state agentServer = "https://agentic.seed.hyper.media" persist
   state agentsTestAccount = ""
   state agentsDraft = ""
+  state agentsComposerInput = 0
   state agentsOptimistic = ""
   state agentsName = ""
   state agentsPrompt = "You are a helpful assistant working inside Seed Hypermedia."
@@ -279,10 +281,28 @@ component App
   derive agentsSessionId = match stack(nav).filter(e => e.name == "session").at(-1) { case some(e) => e.params.id, case none => "" }
   resource agentsData = agentsOverview(agentServer, agentsAccount, agentsAgentId, agentsActive, agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentsOverview else empty()
   resource agentsModelData = agentsModels(agentServer, agentsAccount, agentsProvider, top(nav).name == "new-agent", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentModels else empty()
-  resource agentsThreadData = agentsSession(agentServer, agentsAccount, agentsSessionId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentThread else empty()
-  resource agentsThread = agentsSessionStream(agentServer, agentsAccount, agentsSessionId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0), agentsThreadData) as shape AgentThread else empty()
-  resource agentsRunData = agentsLoadRuns(agentServer, agentsAccount, agentsSessionId, agentsThread.revision, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentRuns else empty()
-  resource agentsLiveRuns = agentsRunStream(agentServer, agentsAccount, agentsRunData.rootId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentRuns else empty()
+  state agentsToolSheetScope = ""
+  state agentsToolSelected = ""
+  state agentsToolEntries: AgentToolEntry[] = []
+  state agentsToolRaw = false
+  state agentsToolForm = 0
+  state agentsToolNotice = ""
+  state agentsToolUnknown: string[] = []
+  derive agentsToolSession = `${agentsOwner}|${agentsSessionId}`
+  derive agentsSessionVisit = match stack(nav).filter(e => e.name == "session").at(-1) { case some(e) => e.id, case none => 0 }
+  derive agentsSessionActive = agentsActive and (top(nav).name == "session" or top(nav).name == "session-tools")
+  derive agentsToolScope = `${agentsToolSession}|${agentsSessionVisit}`
+  resource agentsToolCatalog = agentsManualCatalog(agentServer, agentsAccount, agentsThread.agentId, agentsToolScope, agentsSessionActive and agentsThreadReady and agentsThread.parentId == "", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentToolCatalog else empty()
+  derive agentsToolsAllowed = agentsToolCatalog.scope == agentsToolScope and agentsToolCatalog.allowed
+  derive agentsToolOpen = agentsToolSheetScope == agentsToolScope and agentsToolsAllowed and top(nav).name == "session-tools"
+  derive agentsCurrentTool = match first(agentsToolCatalog.tools.filter(t => t.id == agentsToolSelected)) { case some(t) => t, case none => AgentToolOption(id="", label="", mark="", fields=[]) }
+  derive agentsToolWaiting = agentsThread.status == "streaming" or agentsRuns.filter(r => r.live).length > 0 or pending(agentsChanged) or agentsThread.connection == "Disconnected"
+  derive agentsToolUnconfirmed = agentsToolUnknown.filter(x => x == agentsToolSession).length > 0
+  mutation agentsToolReply as shape AgentToolReply then agentsAfterTool
+  resource agentsThreadData = agentsSession(agentServer, agentsAccount, agentsSessionId, agentsSessionActive, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentThread else empty()
+  resource agentsThread = agentsSessionStream(agentServer, agentsAccount, agentsSessionId, agentsSessionActive, (agentsActive ? time.epochAtZero + agentsRequestTime : 0), agentsThreadData) as shape AgentThread else empty()
+  resource agentsRunData = agentsLoadRuns(agentServer, agentsAccount, agentsSessionId, agentsThread.revision, agentsSessionActive, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentRuns else empty()
+  resource agentsLiveRuns = agentsRunStream(agentServer, agentsAccount, agentsRunData.rootId, agentsSessionActive, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentRuns else empty()
   resource agentsAgentLive = agentsAgentStream(agentServer, agentsAccount, agentsAgentId, agentsActive and top(nav).name == "agent", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentLive else empty()
   derive agentsVisibleOptimistic = agentsThread.rows.slice(agentsOptimisticAfter).filter(r => r.mine and r.text == agentsOptimistic).length > 0 ? "" : agentsOptimistic
   derive agentsRuns = not (agentsRunData.owner == agentsOwner and agentsRunData.sessionId == agentsSessionId) ? [] : agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.rootId == agentsRunData.rootId and agentsLiveRuns.version >= agentsRunData.version and agentsLiveRuns.rows.length > 0 ? agentsRunData.rows.filter(r => r.id != agentsRunData.rootId).concat(agentsLiveRuns.rows) : agentsRunData.rows
@@ -311,7 +331,7 @@ component App
     after(1, agentsRefreshList)
   task agentsHealth when agentsActive
     every(60000, agentsRefreshReads)
-  task agentsReconnect when agentsActive and ((top(nav).name == "session" and (agentsThread.connection == "Disconnected" or agentsLiveRuns.error != "")) or (top(nav).name == "agent" and agentsAgentLive.error != "")) key = agentsReconnectAttempt
+  task agentsReconnect when agentsActive and ((agentsSessionActive and (agentsThread.connection == "Disconnected" or agentsLiveRuns.error != "")) or (top(nav).name == "agent" and agentsAgentLive.error != "")) key = agentsReconnectAttempt
     every(1000, agentsMaybeReconnect)
   // <<< pkg:agents decl
   // >>> pkg:me decl
@@ -753,6 +773,7 @@ component App
     agentsReadTime = performanceNow()
     refresh agentsData
     refresh agentsThreadData
+    refresh agentsToolCatalog
     refresh agentsThread
     refresh agentsRunData
     refresh agentsLiveRuns
@@ -802,10 +823,70 @@ component App
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-agent", "", agentsName, agentsProvider, agentsModel, agentsPrompt, time.epochAtZero + performanceNow())
   action agentsNewSession
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-session", agentsAgentId, "", "", "", "", time.epochAtZero + performanceNow())
+  action agentsOpenTools
+    if agentsToolsAllowed
+      agentsToolSheetScope = agentsToolScope
+      agentsToolSelected = ""
+      agentsToolEntries = []
+      agentsToolNotice = ""
+      agentsToolForm = agentsToolForm + 1
+      nav = push(nav, path("session-tools", agentsSessionId))
+      refresh agentsToolCatalog
+      focus("agents-tool-heading")
+  action agentsCloseTools
+    agentsToolSheetScope = ""
+    nav = back(nav)
+    focus("agents-composer")
+  action agentsPickTool(id: string)
+    agentsToolSelected = id
+    agentsToolEntries = []
+    agentsToolRaw = false
+    agentsToolForm = agentsToolForm + 1
+    agentsToolNotice = agentsToolUnconfirmed ? "The tool may already have run. Check the timeline or affected resource before trying again." : ""
+    focus("agents-tool-heading")
+  action agentsToolBack
+    agentsToolSelected = ""
+    agentsToolNotice = ""
+    focus("agents-tool-heading")
+  action agentsToolMode
+    agentsToolRaw = not agentsToolRaw
+    agentsToolNotice = ""
+  action agentsToolEdit(key: string, v: string)
+    agentsToolEntries = agentsToolEntries.filter(x => x.key != key).concat([AgentToolEntry(key=key, value=v)])
+    if not agentsToolUnconfirmed
+      agentsToolNotice = ""
+  action agentsReloadTools
+    agentsReadTime = performanceNow()
+    refresh agentsToolCatalog
+  action agentsRunTool
+    if agentsToolOpen and agentsCurrentTool.id != "" and not pending(agentsToolReply) and not pending(agentsToolCatalog) and not agentsToolWaiting and not agentsToolUnconfirmed
+      agentsToolNotice = ""
+      send agentsToolReply = agentsInvokeTool(agentServer, agentsAccount, agentsSessionId, agentsToolSession, agentsToolForm, agentsCurrentTool.id, agentsToolEntries, agentsToolRaw, time.epochAtZero + performanceNow())
+  action agentsAfterTool
+    match agentsToolReply
+      case some(r)
+        if r.status == "unknown"
+          agentsToolUnknown = agentsToolUnknown.concat([r.scope])
+        if r.scope == agentsToolSession
+          if r.status != "invalid"
+            agentsRefresh()
+          if r.form == agentsToolForm and agentsToolOpen
+            if r.status == "done"
+              agentsCloseTools()
+            else
+              agentsToolNotice = r.error
+              if r.field != ""
+                focus(`agents-tool-field-${r.field}`)
+      case none
+        agentsToolNotice = ""
   action agentsEdit(v: string)
-    agentsDraft = v
+    if v == "/" and agentsDraft == "" and agentsToolsAllowed
+      agentsComposerInput = agentsComposerInput + 1
+      agentsOpenTools()
+    else
+      agentsDraft = v
   action agentsSend
-    if agentsDraft.trim() != "" and not pending(agentsChanged)
+    if agentsDraft.trim() != "" and not pending(agentsChanged) and not pending(agentsToolReply)
       agentsOptimistic = agentsDraft.trim()
       agentsOptimisticAfter = agentsThread.rows.length
       send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow())
@@ -1156,9 +1237,12 @@ component App
                   runs=agentsRuns,
                   error=(agentsError != "" ? agentsError : agentsRunError),
                   draft=agentsDraft,
+                  composerInput=agentsComposerInput,
                   optimistic=agentsVisibleOptimistic,
                   sending=pending(agentsChanged),
                   edit=agentsEdit,
+                  canRunTools=agentsToolsAllowed,
+                  openTools=agentsOpenTools,
                   send=agentsSend,
                   stop=agentsStop,
                   retry=agentsRefresh,
@@ -1167,6 +1251,8 @@ component App
                   signal=agentsSignal,
                   follow=agentsNavigate
                 )
+              if e.name == "session-tools"
+                AgentManualToolSheet(eid=`${e.id}`, authorized=agentsToolOpen, catalog=agentsToolCatalog, tool=agentsCurrentTool, entries=agentsToolEntries, loading=pending(agentsToolCatalog), running=pending(agentsToolReply), waiting=agentsToolWaiting, unknown=agentsToolUnconfirmed, raw=agentsToolRaw, notice=agentsToolNotice, pick=agentsPickTool, edit=agentsToolEdit, changeMode=agentsToolMode, close=agentsCloseTools, back=agentsToolBack, reload=agentsReloadTools, run=agentsRunTool)
               if e.name == "new-agent"
                 AgentCreateScreen(
                   eid=`${e.id}`,

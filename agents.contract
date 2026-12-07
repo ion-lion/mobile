@@ -81,6 +81,30 @@ shape AgentThread
   connection: string
   error: string
   revision: number
+shape AgentToolField
+  key: string
+  label: string
+  kind: string
+  hint: string
+shape AgentToolOption
+  id: string
+  label: string
+  mark: string
+  fields: AgentToolField[]
+shape AgentToolEntry
+  key: string
+  value: string
+shape AgentToolCatalog
+  scope: string
+  allowed: bool
+  tools: AgentToolOption[]
+  error: string
+shape AgentToolReply
+  scope: string
+  form: number
+  status: string
+  field: string
+  error: string
 shape AgentChildRun
   id: string
   title: string
@@ -467,6 +491,79 @@ component AgentRunCard
           button press=follow(`/s/${run.sessionId}`)
             text "Open conversation"
 
+fn agentToolValue(entries: AgentToolEntry[], key: string): string = match first(entries.filter(e => e.key == key)) { case some(e) => e.value, case none => (key == "input" ? "{}" : "") }
+
+component AgentManualToolSheet
+  props
+    eid: string
+    authorized: bool
+    catalog: AgentToolCatalog
+    tool: AgentToolOption
+    entries: AgentToolEntry[]
+    loading: bool
+    running: bool
+    waiting: bool
+    unknown: bool
+    raw: bool
+    notice: string
+    pick: action
+    edit: action
+    changeMode: action
+    close: action
+    back: action
+    reload: action
+    run: action
+  derive fields = raw ? [AgentToolField(key="input", label="Input JSON", kind="json", hint="{}")] : tool.fields
+  view
+    column navigationKey=eid navigationPresentation="modal" position="absolute" inset=0 interactive-widget="resizes-content" background-color="-exact-background" testId="agents-tool-sheet"
+      row align-items="center" gap=8 padding=12
+        if authorized and tool.id != ""
+          button press=back disabled=running testId="agents-tool-back" aria-label="Back to tools"
+            text "Back"
+        text (tool.id == "" ? "Run a tool" : tool.label) id="agents-tool-heading" role="heading" aria-level=2 flex=1
+        button press=close testId="agents-tool-close"
+          text "Close tool"
+      if not authorized
+        text "Tools aren’t available for this conversation." padding=16
+      else
+        column overflow-y="auto" min-height=0 flex=1 padding=16 gap=12
+          if tool.id == ""
+            if loading
+              text "Loading tools…" role="status"
+            else
+              if catalog.error != ""
+                text catalog.error role="alert"
+                button press=reload testId="agents-tool-reload"
+                  text "Retry"
+              else
+                if catalog.tools.length == 0
+                  text "No tools available for this conversation"
+                for option in catalog.tools key=option.id
+                  button press=pick(option.id) testId=`agents-tool-pick-${option.id}` display="flex" align-items="center" gap=8 min-height=44
+                    image (option.mark == "book" ? "symbol:book" : option.mark == "edit" ? "symbol:pencil" : option.mark == "search" ? "symbol:search" : "symbol:settings")
+                    text option.label
+          else
+            if tool.id != "read" and tool.id != "write"
+              button press=changeMode disabled=running testId="agents-tool-mode"
+                text (raw ? "Use form fields" : "Edit input as JSON")
+            for field in fields key=field.key
+              column gap=4
+                text field.label font="-exact-subheadline"
+                if field.kind == "json" or field.kind == "multiline"
+                  textarea id=`agents-tool-field-${field.key}` testId=`agents-tool-field-${field.key}`
+                    aria-label=field.label value=agentToolValue(entries, field.key) input=edit(field.key) placeholder=field.hint rows=3
+                else
+                  input id=`agents-tool-field-${field.key}` testId=`agents-tool-field-${field.key}`
+                    aria-label=field.label value=agentToolValue(entries, field.key) input=edit(field.key) placeholder=field.hint
+        if tool.id != ""
+          column padding=12 gap=6 flex-shrink=0
+            if notice != ""
+              text notice role="alert" testId="agents-tool-notice"
+            if waiting and not running and not unknown
+              text "Wait for the agent to finish" role="status" testId="agents-tool-wait"
+            button press=run disabled=(running or waiting or unknown or loading) testId="agents-tool-run" buttonStyle="filled"
+              text (running ? "Running…" : "Run")
+
 component AgentSessionScreen
   props
     now: number
@@ -477,9 +574,12 @@ component AgentSessionScreen
     runs: AgentRun[]
     error: string
     draft: string
+    composerInput: number
     optimistic: string
     sending: bool
     edit: action
+    openTools: action
+    canRunTools: bool
     send: action
     stop: action
     retry: action
@@ -606,23 +706,27 @@ component AgentSessionScreen
               border="1px solid -exact-separator"
               border-color=(composerFocused ? "brand" : "-exact-separator")
               box-shadow=(composerFocused ? "0 0 0 1px brand" : "none")
-              textarea id="agents-composer"
-                value=draft
-                input=edit
-                focus=focusComposer
-                blur=blurComposer
-                rows=1
-                field-sizing="content"
-                max-height=140
-                placeholder="Message"
-                aria-label="Message"
-                testId="agents-composer"
-                flex=1
-                min-width=0
-                padding="12px 0"
-                border="none"
-                outline="none"
-                background-color="transparent"
+              if canRunTools
+                button press=openTools aria-label="Tools" testId="agents-tools" min-height=44
+                  image "symbol:settings"
+              for inputGeneration in [composerInput] key=inputGeneration
+                textarea id="agents-composer"
+                  value=draft
+                  input=edit
+                  focus=focusComposer
+                  blur=blurComposer
+                  rows=1
+                  field-sizing="content"
+                  max-height=140
+                  placeholder="Message"
+                  aria-label="Message"
+                  testId="agents-composer"
+                  flex=1
+                  min-width=0
+                  padding="12px 0"
+                  border="none"
+                  outline="none"
+                  background-color="transparent"
               button press=send
                 disabled=(draft.trim() == "" or sending)
                 buttonStyle="filled"

@@ -1,3 +1,4 @@
+import {manualTools, manualToolAction, canRunManualTools, contractMiss, ToolInputError} from './manual-tools'
 import {PROVIDER_METADATA, PROVIDER_TYPE_ORDER, providerLabel, isModelProviderType} from './provider-registry'
 import {curateProviderModels, pickDefaultProviderModel, modelLabel} from './model-utils'
 import {decode} from '../crypto/cbor'
@@ -60,6 +61,9 @@ function parseFrame(data: unknown): Wire {
     return {}
   }
 }
+class AgentHTTPError extends Error {
+  constructor(readonly status: number, message: string) { super(message) }
+}
 async function request(
   store: any,
   base: string,
@@ -82,10 +86,10 @@ async function request(
     reply = decode<Wire>(new Uint8Array(await response.arrayBuffer()))
   } catch {
     // Proxies and the server's own 404 answer in text; report the status, not a CBOR error.
-    throw new Error(`Agent server returned HTTP ${response.status}.`)
+    throw new AgentHTTPError(response.status, `Agent server returned HTTP ${response.status}.`)
   }
   if (!response.ok || reply?._ === 'Error')
-    throw new Error(reply?.message || `Agent server returned HTTP ${response.status}.`)
+    throw new AgentHTTPError(response.status, reply?.message || `Agent server returned HTTP ${response.status}.`)
   return reply
 }
 function nonce(): string {
@@ -258,6 +262,44 @@ export const sources: Partial<Sources> = {
       return {owner: identity, defaultId: '', models: [], error: message(error)}
     }
   },
+  agentsManualCatalog: async ([base, account, agentId, scope, enabled, now], store) => {
+    const empty = {scope, allowed: false, tools: [], error: ''}
+    if (!enabled || !account || !agentId) return empty
+    try {
+      const {agent} = await request(store, base, account, {_: 'GetAgent', agentId}, now)
+      if (!agent || !canRunManualTools(agent, account)) return empty
+      try {
+        const health = await fetch(agentEndpoint(base, 'health'))
+        if (!health.ok) throw new Error('Health request failed')
+        return {...empty, allowed: true, tools: manualTools(agent, await health.json(), account)}
+      } catch {
+        return {...empty, allowed: true, error: 'Couldn’t load tools'}
+      }
+    } catch {
+      return {...empty, error: 'Couldn’t load tools'}
+    }
+  },
+  agentsInvokeTool: async ([base, account, sessionId, scope, form, tool, entries, raw, now], store) => {
+    const result = {scope, form, status: 'done', field: '', error: ''}
+    try {
+      const action = manualToolAction(sessionId, tool, entries, raw)
+      const reply = await request(store, base, account, action, now, 'command')
+      if (reply._ !== 'InvokeSessionToolResponse' || reply.sessionId !== sessionId || !reply.resultEventId)
+        throw new Error('Unexpected tool response')
+      if (reply.error) return {...result, status: 'failed', error: `Tool call failed: ${reply.error}`}
+      if (contractMiss(reply.output)) return {...result, status: 'contract', error: 'Input didn’t match the tool’s contract. See the contract row in the thread, adjust, and run again.'}
+      if (Array.isArray(reply.output?.tools) && reply.output?.summary?.startsWith('No callable tool named'))
+        return {...result, status: 'failed', error: 'Tool call failed: this tool is no longer available.'}
+      return result
+    } catch (error) {
+      if (error instanceof ToolInputError) return {...result, status: 'invalid', field: error.field, error: error.message}
+      if (error instanceof AgentHTTPError && error.status >= 400 && error.status < 500)
+        return {...result, status: error.status === 409 ? 'busy' : 'failed', error: error.status === 409 ? 'Wait for the agent to finish' : `Tool call failed: ${error.message}`}
+      // No client request ID is accepted by this RPC. Refresh the durable transcript, but do not
+      // attribute a lookalike or offer another submission when the outcome cannot be identified.
+      return {...result, status: 'unknown', error: 'The tool may already have run. Check the timeline or affected resource before trying again.'}
+    }
+  },
   agentsSession: async ([base, account, sessionId, enabled, now], store) => {
     const state = emptyThread(owner(base, account), sessionId)
     if (!enabled || !account || !sessionId) return state
@@ -272,7 +314,7 @@ export const sources: Partial<Sources> = {
         agentId: result.session.agentId,
         parentId: result.session.parentSessionId || '',
         status: result.session.status,
-        rows: chatRows(result.events, result.triggerContext),
+        rows: chatRows(result.events, result.triggerContext, account),
         connection: 'Loaded',
       }
     } catch (error) {
@@ -324,7 +366,7 @@ export const sources: Partial<Sources> = {
             sessionEvents.set(`${state.owner}|${sessionId}`, events)
             state = {
               ...state,
-              rows: chatRows(events, sessionTriggers.get(`${state.owner}|${sessionId}`)),
+              rows: chatRows(events, sessionTriggers.get(`${state.owner}|${sessionId}`), account),
               revision: state.revision + 1,
               text: frame.event.event.role === 'assistant' ? '' : state.text,
             }

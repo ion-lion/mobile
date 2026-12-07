@@ -108,7 +108,7 @@ export function upsertEvent(events: SessionEvent[], event: SessionEvent): Sessio
 }
 
 /** Convert durable and structured events without losing unknown parts or orphaned tools. */
-export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow[] {
+export function chatRows(events: SessionEvent[], triggerContext?: Wire, viewer = ''): ChatRow[] {
   const rows: ChatRow[] = []
   const results = new Map<string, Wire>()
   const spawns = new Map<string, Wire>()
@@ -171,7 +171,11 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
             ? address
             : ''
     const child = spawn ?? e.child
+    const manual = (result?.actor ?? e.actor) === 'user'
+    const author = result?.meta?.accountId ?? e.meta?.accountId
+    const mine = manual && !!viewer && author === viewer
     const failed = result?.error != null || e.isError === true
+    const contract = manual && output && typeof output === 'object' && ('contract' in output || 'validationErrors' in output)
     rows.push({
       ...base(id, at),
       kind: 'tool',
@@ -194,12 +198,12 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
         )[name] ||
         name,
       text: summary?.label || input?.query || input?.description || child?.title || name,
-      mine: (result?.actor ?? e.actor) === 'user',
-      status: failed ? 'Failed' : result || e.rawOutput !== undefined || e.result !== undefined ? 'Done' : 'Running',
+      mine,
+      status: failed ? 'Failed' : contract ? 'Contract' : result || e.rawOutput !== undefined || e.result !== undefined ? 'Done' : 'Running',
       toolInput: detail(input),
       toolOutput: detail(output),
       url,
-      chip: toolRowSourceChip(part) || '',
+      chip: manual ? (mine ? 'You' : 'Human tool call') : toolRowSourceChip(part) || '',
       childSessionId: child?.sessionId || '',
       childTitle: child?.title || 'Child conversation',
     })

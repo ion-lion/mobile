@@ -305,3 +305,106 @@ test "timer waits show a countdown and budget pauses resume through SignalRun"
   clock settle
   tap "answer-run-budget-pause"
   clock until state agentsRuns.0 .label == "Done" within 15000
+
+test "manual tools keep the draft and persist one caller-owned tool card"
+  request POST "/dev/reset" { }
+  request POST "/dev/manual-tools-role" { "role": "writer" }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsToolCatalog.allowed == true within 15000
+  type "agents-composer" "Keep this draft"
+  tap "agents-tools"
+  clock settle
+  expect tree has "agents-tool-pick-read"
+  expect tree missing "agents-tool-pick-execute"
+  tap "agents-tool-close"
+  clock settle
+  expect text "agents-composer" == "Keep this draft"
+  type "agents-composer" ""
+  type "agents-composer" "/"
+  clock settle
+  tap "agents-tool-pick-read"
+  type "agents-tool-field-address" "~/memory/example.md"
+  tap "agents-tool-run"
+  clock until state agentsThread.rows.17 .chip == "You" within 15000
+  expect text "tool-status-mock-session-18" == "Done"
+  expect text "agents-composer" == ""
+  tap "agents-reconnect"
+  clock until state agentsThread.connection == "Live" within 15000
+  expect text "source-mock-session-18" == "You"
+  request POST "/dev/assert-manual-tools" { "count": 1 }
+
+test "manual forms recover from JSON errors and contract returns without losing input"
+  request POST "/dev/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsToolCatalog.allowed == true within 15000
+  tap "agents-tools"
+  clock settle
+  tap "agents-tool-pick-write"
+  type "agents-tool-field-address" "~/memory/example.md"
+  type "agents-tool-field-content" "Disposable fixture"
+  type "agents-tool-field-options" "{"
+  tap "agents-tool-run"
+  clock settle
+  expect text "agents-tool-notice" == "Options must be valid JSON"
+  request POST "/dev/assert-manual-tools" { "count": 0 }
+  type "agents-tool-field-options" "{}"
+  tap "agents-tool-run"
+  clock settle
+  tap "agents-tools"
+  clock settle
+  tap "agents-tool-pick-search"
+  tap "agents-tool-run"
+  clock settle
+  expect tree has "agents-tool-notice"
+  expect state agentsThread.rows.18 .status == "Contract"
+  type "agents-tool-field-query" "Seed"
+  tap "agents-tool-run"
+  clock settle
+  request POST "/dev/assert-manual-tools" { "count": 3 }
+
+test "an uncertain tool reply is not replayed on refresh or reopening the sheet"
+  request POST "/dev/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsToolCatalog.allowed == true within 15000
+  request POST "/dev/lose-next-tool-reply" { }
+  tap "agents-tools"
+  clock settle
+  tap "agents-tool-pick-read"
+  type "agents-tool-field-address" "~/memory/example.md"
+  tap "agents-tool-run"
+  clock settle
+  expect disabled "agents-tool-run"
+  expect state agentsThread.rows.17 .status == "Done"
+  tap "agents-tool-close"
+  tap "agents-tools"
+  clock settle
+  tap "agents-tool-pick-read"
+  expect disabled "agents-tool-run"
+  request POST "/dev/assert-manual-tools" { "count": 1 }
+
+test "readers do not see manual tool controls or consume a slash"
+  request POST "/dev/reset" { }
+  request POST "/dev/manual-tools-role" { "role": "reader" }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock settle
+  expect tree missing "agents-tools"
+  type "agents-composer" "/"
+  expect text "agents-composer" == "/"
+  request POST "/dev/assert-manual-tools" { "count": 0 }
