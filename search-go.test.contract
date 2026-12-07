@@ -137,6 +137,7 @@ test "search: a network hit opens on the searched server while the reader is on 
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data
@@ -148,7 +149,9 @@ test "search: a network hit opens on the searched server while the reader is on 
   clock data
   expect text "doc-title" == "Latest fixture"
   expect state readLookupServer == "http://127.0.0.1:4790"
-  tap "open-site"
+  tap "trail-address"
+  clock settle
+  tap "details-search"
   clock settle
   type "site-url" "fixture"
   clock data
@@ -170,6 +173,7 @@ test "search: a schemeless link with a path or fragment is offered to open and n
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data
@@ -214,7 +218,9 @@ test "search: a saved directory opened from Search and go goes Back to the page 
   clock settle
   clock data
   expect text "doc-title" == "Documents"
-  tap "open-site"
+  tap "trail-address"
+  clock settle
+  tap "details-search"
   clock settle
   type "site-url" ":directory"
   clock settle

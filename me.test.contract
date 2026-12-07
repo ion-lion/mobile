@@ -140,6 +140,7 @@ test "me: the chosen server persists across a relaunch"
   tap "me-server-dev"
   expect state server == "https://dev.hyper.media"
   back
+  clock settle
   tap "me-done"
   clock settle
   reload
@@ -251,6 +252,7 @@ test "me: a connected custom server is saved, picked again, kept across a relaun
   tap "me-saved-0"
   expect state server == "http://127.0.0.1:4790"
   back
+  clock settle
   tap "me-done"
   clock settle
   reload

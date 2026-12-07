@@ -56,6 +56,7 @@ test "A changed bookmark opened from Search and go is cleared once read"
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data

@@ -186,6 +186,7 @@ test "details: a latest block link shows its version and block, and Pin keeps th
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data

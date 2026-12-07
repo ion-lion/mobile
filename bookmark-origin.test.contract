@@ -91,6 +91,7 @@ test "a saved fixed block opened from Search and go reopens at its saved gateway
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data
@@ -114,6 +115,7 @@ test "a saved fixed block opened from Search and go reopens at its saved gateway
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data
