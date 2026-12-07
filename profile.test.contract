@@ -1,10 +1,9 @@
 // Writes use the fixture server (never a live server) and the public BIP39 vector identity.
-// The fixture server (tools/test-server) plays the profile's home: unpublished at first, then the name
-// and summary of the last signed profile change it accepted. A live run against dev.hyper.media needs the network and
-// a writable dev server, so the default suite does not depend on one.
+// Start from an unpublished home. After creation the fixture only accepts a change that extends the current head.
 test "profile: prefill, validate, publish and reread a public profile"
   at "/me/id/z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/edit"
   epoch now
+  request POST "/profile-fixture/reset" { }
   clock settle
   clock data
   expect tree has "profile-load-error"
@@ -27,6 +26,7 @@ test "profile: prefill, validate, publish and reread a public profile"
   expect state server == "http://127.0.0.1:4790"
   expect state currentAccount == "z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
   expect tree has "profile-form"
+  expect state profileData.fresh == true
   // B2: no error before the person edits the name.
   expect tree missing "profile-name-error"
   type "profile-name" "x"
@@ -57,6 +57,7 @@ test "profile: prefill, validate, publish and reread a public profile"
   clock settle
   clock data
   expect tree has "profile-success"
+  request POST "/profile-fixture/assert-updated" { }
   expect state profileData.name == "Exact profile updated"
   expect state profileData.summary == "Updated from the Exact profile editor."
   expect text "profile-name" == "Exact profile updated"
@@ -77,6 +78,7 @@ test "profile: a missing key cannot edit or publish"
 test "profile: with No identity chosen, Save signs nothing until this identity is chosen"
   at "/me/id/z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/edit"
   epoch now
+  request POST "/profile-fixture/reset" { }
   clock settle
   clock data
   tap "profile-server"

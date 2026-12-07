@@ -1,6 +1,6 @@
 import {decode} from '../../src/crypto/cbor'
 
-// Fixed API responses for the four home-navigation cases in read.test.contract.
+// Fixed API responses for the local reader and bookmark Contracts.
 // routes.ts reserves localhost for this site; it never proxies to a live server.
 // A well-formed but unowned account id (every key byte 0x42): only this fixture serves it.
 const site = 'z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53'
@@ -38,49 +38,8 @@ const discussionReply = {
   threadRootVersion: discussionVersion,
 }
 
-// The profile test's account (the public test mnemonic in profile.test.contract). Its home starts unpublished; a
-// published profile change sets the name and summary that Account then returns, so publish and reread need no live
-// server. Every publish is answered from this one record, kept for the life of the test server.
-export const profileAccount = 'z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW'
-let profile: {name: string; summary: string; version: number} | null = null
-
-/** Whether `url` reads the profile test account's home or profile, which only this fixture serves. */
-export function isProfileFixture(url: URL): boolean {
-  const id = url.searchParams.get('id')
-  return (url.pathname === '/api/Account' && id === profileAccount) || (url.pathname === '/api/Resource' && id === `hm://${profileAccount}`)
-}
-
-/** The name and summary a signed profile change sets, if `blob` is one. */
-function profileChange(blob: Record<string, any>): {name?: string; summary?: string} | null {
-  if (blob.type !== 'Change' || !Array.isArray(blob.body?.ops)) return null
-  const out: {name?: string; summary?: string} = {}
-  for (const op of blob.body.ops)
-    for (const attr of op?.type === 'SetAttributes' ? op.attrs ?? [] : [])
-      if (attr?.key?.length === 1 && ['name', 'summary'].includes(attr.key[0]) && typeof attr.value === 'string')
-        out[attr.key[0] as 'name' | 'summary'] = attr.value
-  return out.name === undefined ? null : out
-}
-
-/** Accepts a signed profile change for `profileAccount`; null when the envelope holds none (another fixture's). */
-export async function publishProfileFixture(req: Request): Promise<Response | null> {
-  try {
-    const envelope = decode(new Uint8Array(await req.arrayBuffer())) as {blobs?: {data: Uint8Array}[]}
-    for (const b of envelope.blobs ?? []) {
-      const change = profileChange(decode(b.data) as Record<string, any>)
-      if (change) {
-        profile = {name: change.name!, summary: change.summary ?? '', version: (profile?.version ?? 0) + 1}
-        return api({})
-      }
-    }
-  } catch {}
-  return null
-}
-
-// This fixture accepts a profile change for `profileAccount` and otherwise only a reply to the saved nested
-// comment. A post to the thread root or a top-level comment must fail even if the UI looks correct.
+// A post to the thread root or a top-level comment must fail even if the UI looks correct.
 export async function publishReadFixture(req: Request): Promise<Response> {
-  const published = await publishProfileFixture(req.clone())
-  if (published) return published
   try {
     const envelope = decode(new Uint8Array(await req.arrayBuffer())) as {blobs?: {data: Uint8Array}[]}
     if (envelope.blobs?.length !== 1) return Response.json({error: 'Expected one reply blob'}, {status: 400})
@@ -122,10 +81,6 @@ export function readFixture(url: URL): Response {
       return Response.json({registeredAccountUid: site})
     case '/api/Account':
       if (id === site) return api({type: 'account', metadata: {name: 'Hypermedia'}})
-      if (id === profileAccount)
-        return api(profile
-          ? {type: 'account', id: {uid: profileAccount, version: `profile-${profile.version}`}, metadata: {name: profile.name, summary: profile.summary}}
-          : {type: 'account-not-found'})
       break
     case '/api/DocumentInfo':
       if (id === discussionRef)
@@ -188,8 +143,15 @@ export function readFixture(url: URL): Response {
         type: 'document',
         document: {
           metadata: {name},
+          updateTime: '2025-01-01T00:00:00Z',
           authors: [site],
-          content: [{block: {id: 'intro', type: 'Paragraph', text: `Welcome to ${name}.`}}],
+          content: [
+            {block: {id: 'intro', type: 'Paragraph', text: `Welcome to ${name}.`}},
+            ...(id === root ? [
+              {block: {id: 'reading', type: 'Paragraph', text: 'Read the site.'}},
+              {block: {id: 'directory', type: 'Paragraph', text: 'Browse the directory.'}},
+            ] : []),
+          ],
         },
       })
     }

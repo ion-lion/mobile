@@ -1,4 +1,6 @@
-import {isBookmarkDocumentFixture, isProfileFixture, publishProfileFixture, publishReadFixture, readFixture} from './read-fixture'
+import {handleProfileFixture} from './profile-fixture'
+import {startRead15Fixtures, read15, read15Secondary} from './read15'
+import {isBookmarkDocumentFixture, publishReadFixture, readFixture} from './read-fixture'
 import {MOCK_AGENTS_URL} from '../mock-agents/settings'
 import {handle as activity} from '../mock-notify/routes'
 import {handle as vault} from '../mock-vault/routes'
@@ -24,10 +26,40 @@ async function forward(req: Request, target: string): Promise<Response> {
   return new Response(await res.arrayBuffer(), {status: res.status, headers})
 }
 
+let read15Started = false
+let read15Before = [read15.snapshot(), read15Secondary.snapshot()]
+
 let bookmarkInfoReads = 0
 
 async function route(req: Request): Promise<Response> {
   const url = new URL(req.url)
+  // Only READ15 binds the two synthetic site origins. Other Exact suites still need just 4790.
+  if (req.method === 'POST' && url.pathname === '/read15/start') {
+    if (!read15Started) {
+      startRead15Fixtures()
+      read15Started = true
+    }
+    read15.clearDirectoryFailure()
+    read15Before = [read15.snapshot(), read15Secondary.snapshot()]
+    return Response.json({ok: true})
+  }
+  if (req.method === 'POST' && url.pathname === '/read15/fail-directory-once') {
+    read15.failNextDirectory()
+    return Response.json({ok: true})
+  }
+  if (req.method === 'POST' && url.pathname === '/read15/assert-read-only') {
+    const counts = [read15.snapshot(), read15Secondary.snapshot()]
+    const ok =
+      read15Started &&
+      counts.some((c, i) => c.get > read15Before[i]!.get) &&
+      counts.every(
+        (c, i) =>
+          c.writes === read15Before[i]!.writes &&
+          c.unknown === read15Before[i]!.unknown &&
+          c.rejected - read15Before[i]!.rejected === c.injectedFailures - read15Before[i]!.injectedFailures,
+      )
+    return Response.json({ok, counts}, {status: ok ? 200 : 409})
+  }
   if (req.method === 'POST' && url.pathname === '/bookmark-fixture/reads') {
     const {reset, expected} = await req.json()
     if (reset) bookmarkInfoReads = 0
@@ -36,6 +68,8 @@ async function route(req: Request): Promise<Response> {
   if (url.pathname === '/api/DocumentInfo' && url.searchParams.get('id')?.endsWith('/bookmark-fixture')) {
     console.log(`bookmark fixture DocumentInfo #${++bookmarkInfoReads}`)
   }
+  const profile = await handleProfileFixture(req, url)
+  if (profile) return profile
   // Distinct loopback host: leave the existing 127.0.0.1 proxy and package mocks untouched.
   if (url.hostname === 'localhost') {
     if (req.method === 'GET') return readFixture(url)
@@ -45,12 +79,6 @@ async function route(req: Request): Promise<Response> {
   // The native runner injects fetch faults only at concrete granted origins.
   // Serve only this synthetic document on 127.0.0.1 as well as localhost.
   if (req.method === 'GET' && isBookmarkDocumentFixture(url)) return readFixture(url)
-  // The profile test's home is a fixture here too, so its publish and reread never reach a live server.
-  if (req.method === 'GET' && isProfileFixture(url)) return readFixture(url)
-  if (req.method === 'POST' && url.pathname === '/api/PublishBlobs') {
-    const published = await publishProfileFixture(req.clone())
-    if (published) return published
-  }
   for (const handler of [activity, vault]) {
     const res = await handler(req)
     if (res) return res
