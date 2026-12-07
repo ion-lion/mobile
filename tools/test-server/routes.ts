@@ -1,3 +1,4 @@
+import {createToolFixtureControl, publishCreateToolFixture, readCreateToolFixture} from './create-tool-fixture'
 import {isBookmarkDocumentFixture, publishReadFixture, readFixture} from './read-fixture'
 import {MOCK_AGENTS_URL} from '../mock-agents/settings'
 import {handle as activity} from '../mock-notify/routes'
@@ -28,6 +29,10 @@ let bookmarkInfoReads = 0
 
 async function route(req: Request): Promise<Response> {
   const url = new URL(req.url)
+  if (url.pathname.startsWith('/create-tool-fixture/')) {
+    const control = await createToolFixtureControl(req, url)
+    if (control) return control
+  }
   if (req.method === 'POST' && url.pathname === '/bookmark-fixture/reads') {
     const {reset, expected} = await req.json()
     if (reset) bookmarkInfoReads = 0
@@ -38,8 +43,9 @@ async function route(req: Request): Promise<Response> {
   }
   // Distinct loopback host: leave the existing 127.0.0.1 proxy and package mocks untouched.
   if (url.hostname === 'localhost') {
-    if (req.method === 'GET') return readFixture(url)
-    if (req.method === 'POST' && url.pathname === '/api/PublishBlobs') return publishReadFixture(req)
+    if (req.method === 'GET') return readCreateToolFixture(url) ?? readFixture(url)
+    if (req.method === 'POST' && url.pathname === '/api/PublishBlobs')
+      return (await publishCreateToolFixture(req.clone())) ?? publishReadFixture(req)
     return new Response(null, {status: 405})
   }
   // The native runner injects fetch faults only at concrete granted origins.

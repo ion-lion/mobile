@@ -4,6 +4,8 @@ import {recentVisits, saveRecent} from './recents'
 import type {Bookmark, BookmarkCheck} from './bookmarks'
 import {parseSeedAddress} from './address'
 import {openSite} from './open-site'
+import {loadToolContext} from './tool-context'
+import {checkToolCreation, publishTool} from './tool-publish'
 import type {Sources} from '../../app.contract.d.ts'
 import {nativeViewHref} from './ids'
 import {forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadDocs} from './load'
@@ -32,6 +34,30 @@ export function readBookmarkChanges([server, refs, _epoch]: [string, Bookmark[],
 }
 
 const readSources: Partial<Sources> = {
+  toolContext: async ([server, id, kind, signer], store) => {
+    const scope = `${server}|${id}|${kind}|${signer}`
+    const context = await loadToolContext(server, id, kind).catch(() => ({verified: false, tools: [], standalone: false}))
+    const writable = context.verified && signer !== '' && await checkToolCreation(server, id, signer, kind, store).then(() => true, () => false)
+    return {...context, scope, writable, error: ''}
+  },
+  toolCreationAccess: async ([server, id, kind, signer], store) => {
+    const scope = `${server}|${id}|${kind}|${signer}`
+    const reply = {scope, verified: false, writable: false, tools: [], standalone: false, error: ''}
+    if (!id) return reply
+    try {
+      await checkToolCreation(server, id, signer, kind, store)
+      return {...reply, verified: true, writable: true}
+    } catch (error) {
+      return {...reply, error: error instanceof Error ? error.message : 'Could not check write access.'}
+    }
+  },
+  toolCreate: async ([server, id, kind, signer, name, description, now, scope], store) => {
+    try {
+      return {scope, id: await publishTool(server, id, signer, kind, name, description, now, store), error: ''}
+    } catch (error) {
+      return {scope, id: '', error: error instanceof Error ? error.message : 'Could not publish the tool.'}
+    }
+  },
   readRecentVisits: (_args, store) => recentVisits(store),
   readSaveRecent: ([kind, url, server, title], store) => saveRecent(store, kind, url, server, title),
   readOpenSite: async ([input, asWeb]) => {

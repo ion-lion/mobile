@@ -65,6 +65,8 @@ shape DocPage
   bookmarkUrl: string
   version: string
   shareUrl: string
+  toolKind: string
+  toolAddress: string
   appPages: bool
   unlistedPages: DocItem[]
 
@@ -288,6 +290,9 @@ component DocScreen
     eid: string
     ref: string
     home: bool
+    readToolContext: ToolContext
+    readToolCurrent: bool
+    readShowNewTool: action
     active: bool
     docs: DocPage[]
     loading: bool
@@ -303,7 +308,7 @@ component DocScreen
     restoreY: number
     busyComments: bool
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
+  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", toolKind="", toolAddress="", appPages=false, unlistedPages=[]) }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
   derive commentCount = match first(discussions.filter(d => d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
@@ -311,6 +316,12 @@ component DocScreen
   action toggleCurrent
     toggleBookmark(page.bookmarkUrl, title, page.version, bookmarkComments, page.at)
   state aimedBlock = ""
+  state showingTools = false
+  action showTools
+    showingTools = not showingTools
+  action newTool
+    readShowNewTool(page.server, page.toolAddress, page.toolKind, page.title)
+  derive canCreateTool = active and readToolCurrent and readToolContext.writable
   action aimBlock(id: string)
     aimedBlock = id
   derive bookmarkBlockUrl = page.bookmarkUrl != "" and not page.bookmarkUrl.includes("#") ? `${page.bookmarkUrl}#${aimedBlock}` : ""
@@ -334,6 +345,12 @@ component DocScreen
         BookmarkStar(saved=readSavedUrls.includes(page.bookmarkUrl), enabled=(readShelfReady and loaded and not loading and page.bookmarkUrl != ""), reason="No saveable document is loaded.", toggle=toggleCurrent, testId=tid(active, "bookmark-star"))
         button press=openSite aria-label="Open site" testId=tid(active, "open-site")
           text "Open site"
+        if loaded and (page.toolKind == "app" or page.toolKind == "agent") and page.toolAddress != ""
+          button press=showTools aria-expanded=showingTools testId=tid(active, "doc-tools")
+            text (showingTools ? "Overview" : "Tools")
+        if loaded and page.toolKind == "space" and canCreateTool
+          button id="new-tool-space-launch" popovertarget=`new-menu-${eid}` testId=tid(active, "doc-new")
+            text "New"
         if page.dirHref != ""
           button press=openDir(page.uid) aria-label="Directory" testId=tid(active, "open-directory")
             image "symbol:list"
@@ -343,6 +360,16 @@ component DocScreen
             if commentCount > 0
               text `${commentCount}` font-variant-numeric="tabular-nums"
       list id=`content-${eid}` scroll=scrolled scrollTop=(loaded ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
+        if loaded and page.toolKind == "space" and canCreateTool
+          column id=`new-menu-${eid}` popover="auto"
+            button press=newTool testId=tid(active, "doc-new-tool")
+              text "Tool"
+        if loaded and page.toolKind == "tool"
+          column padding=20 gap=8
+            if readToolCurrent and readToolContext.standalone
+              text "This tool is in no app or agent, so only people who can edit it can run it here." testId=tid(active, "standalone-tool-notice")
+            button disabled=true aria-description="Running tools is not available on mobile yet."
+              text "Run"
         if loaded
           button popovertarget=`page-details-${eid}` min-height=44 aria-label="Page details" testId=tid(active, "page-details")
             text "Page details"
@@ -360,6 +387,12 @@ component DocScreen
               text (ref.startsWith("bookmark:") ? "Retry this address, or go back to your bookmarks." : (page.shareUrl != "" ? page.shareUrl : "Check your connection, then try again.")) font="-exact-footnote" color="-exact-secondary-label" testId=tid(active, "doc-error")
             else
               progress aria-label="Loading" testId=tid(active, "doc-loading")
+        else if (page.toolKind == "app" or page.toolKind == "agent") and showingTools
+          column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+            if readToolCurrent and readToolContext.verified
+              ToolList(agentMode=false, tools=readToolContext.tools, writable=canCreateTool, openNew=newTool, follow=follow)
+            else
+              text "Tools are unavailable." role="status"
         else if page.appPages
           column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             text "Pages" role="heading" aria-level=2 testId=tid(active, "app-pages-title")
@@ -572,3 +605,86 @@ component OpenSiteScreen
             text (busy ? "Opening…" : "Open")
           button press=submit(true) disabled=(busy or draft.trim() == "") testId=tid(active, "site-url-browse")
             text "Browse as web page"
+
+shape ToolListItem
+  id: string
+  name: string
+  href: string
+  ref: string
+
+shape ToolContext
+  scope: string
+  verified: bool
+  writable: bool
+  error: string
+  tools: ToolListItem[]
+  standalone: bool
+
+shape ToolPublishReply
+  scope: string
+  id: string
+  error: string
+
+component ToolList
+  props
+    agentMode: bool
+    tools: ToolListItem[]
+    writable: bool
+    openNew: action
+    follow: action
+  view
+    column gap=8
+      text "Tools" role="heading" aria-level=2
+      if writable
+        button id="new-tool-launch" press=openNew testId="new-tool-launch"
+          text "New tool"
+      if tools.length == 0
+        text "No tools yet." color="-exact-secondary-label"
+      for tool in tools key=tool.id
+        button press=follow(agentMode ? tool.ref : tool.href) min-height=44 testId=`listed-tool-${tool.name}`
+          text tool.name
+
+component NewToolScreen
+  props
+    eid: string
+    destination: string
+    signer: string
+    checking: bool
+    writable: bool
+    accessError: string
+    publishError: string
+    busy: bool
+    name: string
+    description: string
+    editName: action
+    editDescription: action
+    submit: action
+    close: action
+  view
+    column navigationKey=eid navigationPresentation="modal" closedby=(busy ? "none" : "closerequest") navigationScroll=`new-tool-${eid}` position="absolute" inset=0 interactive-widget="resizes-content"
+      header
+        button id="back" press=close disabled=busy testId="new-tool-cancel"
+          text "Cancel"
+        text "New tool" role="heading" aria-level=2
+        button press=submit disabled=(busy or checking or not writable or name.trim() == "" or description.trim() == "") testId="new-tool-submit"
+          text (busy ? "Creating…" : "Create tool")
+      list id=`new-tool-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        section
+          text `Destination: ${destination}` font="-exact-footnote" color="-exact-secondary-label"
+          text `Signing as: ${signer}` font="-exact-footnote" color="-exact-secondary-label"
+        section
+          column gap=8
+            text "Name" font="-exact-subheadline"
+            input id="new-tool-name" value=name input=editName disabled=busy aria-label="Name" testId="new-tool-name"
+            if publishError.includes("Choose another name") or publishError.includes("already exists")
+              text publishError role="alert" testId="new-tool-name-error"
+          column gap=8
+            text "Description" font="-exact-subheadline"
+            textarea value=description input=editDescription disabled=busy aria-label="Description" aria-describedby="new-tool-description-hint" min-height=100 testId="new-tool-description"
+            text "What the tool does, with what, and when to use it" id="new-tool-description-hint" font="-exact-footnote" color="-exact-secondary-label" testId="new-tool-hint"
+        if checking
+          section
+            text "Checking write access…" role="status"
+        if accessError != "" or (publishError != "" and not publishError.includes("Choose another name") and not publishError.includes("already exists"))
+          section
+            text (publishError != "" ? publishError : accessError) role="alert" testId="new-tool-error"

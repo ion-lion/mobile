@@ -59,6 +59,8 @@ export type DocPage = {
   bookmarkUrl: string
   version: string
   shareUrl: string
+  toolKind: string
+  toolAddress: string
   appPages: boolean
   unlistedPages: DocItem[]
 }
@@ -494,9 +496,11 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', shareUrl: link!,
-      appPages: true, unlistedPages: unlisted,
+      toolKind: "app", toolAddress: hmUrl(ref), appPages: true, unlistedPages: unlisted,
     }
   }
+  const type = doc.metadata?.type
+  const toolKind = type === "hm://hyper.media/app" ? "app" : type === "hm://hyper.media/agent" ? "agent" : type === "hm://hyper.media/tool" ? "tool" : path.length === 0 ? "space" : ""
   let content = allContent
   if (focus) {
     const pending = [...allContent].reverse()
@@ -582,6 +586,8 @@ async function buildPage(server: string, requested: string, link: string | undef
     dirHref: directoryHref(uid),
     bookmarkUrl: ref === requestedRef ? address ?? '' : '',
     version: typeof doc.version === 'string' ? doc.version : '',
+    toolKind,
+    toolAddress: !version && !focus && ref === requestedRef ? hmUrl(ref) : "",
     appPages: false,
     unlistedPages: [],
     shareUrl: link || `${server}/hm/${hmUrl(ref).slice(5)}`,
@@ -612,6 +618,8 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
     dirHref: uid ? directoryHref(uid) : '',
     bookmarkUrl: '',
     version: '',
+    toolKind: "",
+    toolAddress: "",
     appPages: false,
     unlistedPages: [],
     shareUrl: address && address.kind !== 'invalid' ? link ?? '' : '',

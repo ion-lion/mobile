@@ -4,7 +4,7 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 // blocks (there is one in the component's declarations, one in actions, one in the view's route switch).
 use BookmarkItem, BookmarksScreen, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
-use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
+use NewToolScreen, ToolContext, ToolPublishReply, OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
@@ -71,6 +71,7 @@ routes nav
     trail-tabs "/read/tabs"
     bookmarks "/bookmarks"
     open-site "/open-site"
+    new-tool "/read/new-tool"
     web-page "/web/:address"
     directory "/dir/:uid"
     author "/a/:uid"
@@ -87,6 +88,8 @@ routes nav
   tab agents "/agents"
     // >>> pkg:agents routes
     new-agent "/agents/new"
+    new-agent-tool "/agents/new-tool"
+    agent-tool "/agents/tool/:ref"
     agent-server "/agents/server"
     agent "/agents/:id"
     session "/s/:id"
@@ -212,6 +215,29 @@ component App
   derive readAckPages = docs.filter(d => trailVisible and trail.lookup == "bookmark" and d.ref == trailLaunch and d.ref == `bookmark:${d.bookmarkUrl}` and d.error == "" and d.server == readLookupServer and d.version != "" and readSavedUrls.includes(d.bookmarkUrl))
   task readLoadedBookmark when readBookmarkAckEntry == trail.token and not trailLeaving and readBookmarkOpenedOwner == currentAccount and not pending(docs) and readAckPages.length > 0 key = `${trail.token}|${readEpoch}`
     after(1, readAckBookmark)
+  derive readToolPage = first(docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error == ""))
+  derive readToolKind = match readToolPage { case some(d) => d.toolKind, case none => "" }
+  derive readToolAddress = (nav.tab == "read" and trail.kind == "seed" and not trailLeaving and not pending(docs)) ? (match readToolPage { case some(d) => d.toolAddress, case none => "" }) : ""
+  derive readToolScope = `${readLookupServer}|${readToolAddress}|${readToolKind}|${currentAccount}`
+  resource readToolContext = toolContext(readLookupServer, readToolAddress, readToolKind, currentAccount, readEpoch) as shape ToolContext else empty()
+  derive readToolCurrent = readToolAddress != "" and readToolScope == readToolContext.scope and not pending(readToolContext) and not failed(readToolContext)
+  state newToolParent = ""
+  state newToolServer = ""
+  state newToolKind = ""
+  state newToolDestination = ""
+  state newToolSigner = ""
+  state newToolSignerName = ""
+  state newToolName = ""
+  state newToolDescription = ""
+  state newToolAttempt = 0
+  state newToolError = ""
+  derive newToolShowing = top(nav).name == "new-tool" or top(nav).name == "new-agent-tool"
+  derive newToolAccessScope = `${newToolServer}|${newToolParent}|${newToolKind}|${newToolSigner}`
+  resource newToolAccess = toolCreationAccess(newToolServer, (newToolShowing ? newToolParent : ""), newToolKind, newToolSigner, newToolAttempt) as shape ToolContext else empty()
+  derive newToolChecking = pending(newToolAccess) or (not failed(newToolAccess) and newToolAccess.scope != newToolAccessScope)
+  derive newToolWritable = not newToolChecking and not failed(newToolAccess) and newToolSigner == currentAccount and newToolAccess.writable
+  derive newToolAccessError = newToolSigner != currentAccount ? "The selected identity changed. Reopen this sheet to use it." : failed(newToolAccess) ? "Could not check write access." : newToolAccess.scope == newToolAccessScope ? newToolAccess.error : ""
+  mutation newToolPublished as shape ToolPublishReply then readAfterNewTool
   // <<< pkg:read decl
   // >>> pkg:discuss decl
   state discussEpoch = 0
@@ -313,6 +339,12 @@ component App
     every(60000, agentsRefreshReads)
   task agentsReconnect when agentsActive and ((top(nav).name == "session" and (agentsThread.connection == "Disconnected" or agentsLiveRuns.error != "")) or (top(nav).name == "agent" and agentsAgentLive.error != "")) key = agentsReconnectAttempt
     every(1000, agentsMaybeReconnect)
+  derive agentToolHost = agentsActive and agentsReady and agentsAgentId.startsWith("hm://") ? agentsAgentId : ""
+  derive agentToolScope = `${server}|${agentToolHost}|agent|${currentAccount}`
+  resource agentToolContext = toolContext(server, agentToolHost, "agent", currentAccount, readEpoch) as shape ToolContext else empty()
+  derive agentToolsCurrent = agentToolHost != "" and agentToolContext.scope == agentToolScope and not pending(agentToolContext) and not failed(agentToolContext)
+  derive agentToolRef = top(nav).name == "agent-tool" ? top(nav).params.ref : ""
+  resource agentToolDocs = readDocs(server, (agentToolRef == "" ? [] : [agentToolRef]), readEpoch) with agentToolRef as shape DocPage[] else empty()
   // <<< pkg:agents decl
   // >>> pkg:me decl
   state meName = ""
@@ -396,7 +428,9 @@ component App
     let href = readScopedHref(url, readContextServer)
     nav = url.startsWith("/d/") and nav.tab != "read" ? open(nav, href) : go(nav, href)
   action back
-    if trailVisible and trail.canBack
+    if newToolShowing
+      readCancelNewTool()
+    else if trailVisible and trail.canBack
       trailStep("back", trail.selected)
     else
       nav = back(nav)
@@ -620,6 +654,56 @@ component App
         send readBookmarkChanged = readBookmarkWrite(readLookupServer, currentAccount, "ack", p.bookmarkUrl, p.title, p.version, 0, p.at, "", "", "")
       case none
         readBookmarkOpenedOwner = readBookmarkOpenedOwner
+  action readShowNewTool(origin: string, parent: string, kind: string, destination: string)
+    if currentAccount != "" and parent != "" and not pending(newToolPublished) and not newToolShowing
+      newToolParent = parent
+      newToolServer = origin
+      newToolKind = kind
+      newToolDestination = destination
+      newToolSigner = currentAccount
+      newToolSignerName = discussAccountName
+      newToolName = ""
+      newToolDescription = ""
+      newToolError = ""
+      newToolAttempt = newToolAttempt + 1
+      if nav.tab == "agents"
+        nav = push(nav, path("new-agent-tool"))
+      else
+        nav = push(nav, path("new-tool"))
+  action readNewToolName(v: string)
+    newToolName = v
+    newToolError = ""
+  action readNewToolDescription(v: string)
+    newToolDescription = v
+  action readCancelNewTool
+    if newToolShowing and not pending(newToolPublished)
+      nav = back(nav)
+      focus(newToolKind == "space" ? "new-tool-space-launch" : "new-tool-launch")
+  action readSubmitNewTool
+    if newToolShowing and newToolWritable and newToolName.trim() != "" and newToolDescription.trim() != "" and not pending(newToolPublished)
+      newToolError = ""
+      send newToolPublished = toolCreate(newToolServer, newToolParent, newToolKind, newToolSigner, newToolName, newToolDescription, time.epochAtZero + performanceNow(), `${top(nav).id}`)
+  action readAfterNewTool
+    match newToolPublished
+      case some(result)
+        if result.id != ""
+          readEpoch = readEpoch + 1
+        if newToolShowing and result.scope == `${top(nav).id}`
+          if result.id != ""
+            let originatedInAgent = top(nav).name == "new-agent-tool"
+            let origin = back(nav)
+            if originatedInAgent
+              nav = push(origin, path("agent-tool", `@read:${newToolServer}|${result.id}`))
+            else
+              nav = origin
+              trailOpen("seed", result.id, newToolServer, "scoped")
+            haptic("success")
+          else
+            newToolError = result.error
+            if result.error.includes("Choose another name") or result.error.includes("already exists")
+              focus("new-tool-name")
+      case none
+        newToolError = "Could not publish the tool. Check the connection and try again."
   // <<< pkg:read actions
   // >>> pkg:discuss actions
   action discussRefresh
@@ -843,6 +927,11 @@ component App
           nav = back(nav)
       case none
         agentsProvider = agentsProvider
+  action agentShowNewTool
+    if agentToolsCurrent and agentToolContext.writable
+      readShowNewTool(server, agentToolHost, "agent", agentsData.name)
+  action agentOpenTool(ref: string)
+    nav = push(nav, path("agent-tool", ref))
   // <<< pkg:agents actions
   // >>> pkg:me actions
   action meOpenCreate
@@ -1090,10 +1179,12 @@ component App
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
                   if trail.kind == "seed"
-                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
+                    DocScreen(readToolContext=readToolContext, readToolCurrent=readToolCurrent, readShowNewTool=readShowNewTool, eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
+              if e.name == "new-tool" or e.name == "new-agent-tool"
+                NewToolScreen(eid=`${e.id}`, destination=newToolDestination, signer=newToolSignerName, checking=newToolChecking, writable=newToolWritable, accessError=newToolAccessError, publishError=newToolError, busy=pending(newToolPublished), name=newToolName, description=newToolDescription, editName=readNewToolName, editDescription=readNewToolDescription, submit=readSubmitNewTool, close=readCancelNewTool)
               if e.name == "bookmarks"
                 BookmarksScreen(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, selectedFilter=readBookmarkFilter, setFilter=readSetBookmarkFilter, open=readOpenBookmark, remove=readRemoveBookmark, back=back, refresh=readRefresh)
               if e.name == "open-site"
@@ -1134,8 +1225,11 @@ component App
                   retry=agentsRefresh,
                   follow=agentsNavigate
                 )
+              if e.name == "agent-tool"
+                DocScreen(readToolContext=readToolContext, readToolCurrent=false, readShowNewTool=readShowNewTool, eid=`${e.id}`, token="", restoreY=0, ref=e.params.ref, home=false, active=(e.id == top(nav).id), docs=agentToolDocs, loading=pending(agentToolDocs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
               if e.name == "agent"
                 AgentDetailScreen(
+                  toolContext=agentToolContext, toolsCurrent=agentToolsCurrent, newTool=agentShowNewTool, openTool=agentOpenTool,
                   more=agentsMoreSessions,
                   ready=agentsReady,
                   eid=`${e.id}`,

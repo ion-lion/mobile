@@ -1,0 +1,318 @@
+// Reads and signed writes go only to the localhost fixture, never the 127.0.0.1 GET proxy.
+// Each signed case starts with a fresh in-memory provider; its owner is the standard synthetic Me identity.
+test "without a signing identity an app lists its member tool but offers no creation action"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Weather app fixture"
+  tap "doc-tools"
+  clock data
+  expect tree has "listed-tool-Forecast tool"
+  expect tree missing "listed-tool-Forecast dashboard"
+  expect tree missing "new-tool-launch"
+
+test "cancel discards the space draft; creating from the same space opens a standalone tool"
+  at "/me/server"
+  epoch "2026-01-01T12:00:00Z"
+  fail fetch "https:"
+  request POST "/create-tool-fixture/reset" {}
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "writer"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "doc-new"
+  tap "doc-new-tool"
+  clock settle
+  clock data
+  expect disabled "new-tool-submit"
+  type "new-tool-name" "Discarded draft"
+  expect disabled "new-tool-submit"
+  type "new-tool-description" "Do not publish this."
+  expect enabled "new-tool-submit"
+  tap "new-tool-cancel"
+  clock settle
+  expect tree missing "new-tool-submit"
+  tap "doc-new"
+  tap "doc-new-tool"
+  clock settle
+  clock data
+  expect text "new-tool-name" == ""
+  expect text "new-tool-description" == ""
+  expect disabled "new-tool-submit"
+  type "new-tool-name" "Local lookup"
+  type "new-tool-description" "Look up a local record by name."
+  expect enabled "new-tool-submit"
+  tap "new-tool-submit"
+  clock settle
+  clock data
+  expect text "doc-title" == "Local lookup"
+  expect text "doc-summary" == "Look up a local record by name."
+  expect tree has "standalone-tool-notice"
+  expect tree missing "new-tool-submit"
+
+test "a new app tool opens and is listed when reopening the signed host"
+  at "/me/server"
+  epoch "2026-01-01T12:00:00Z"
+  fail fetch "https:"
+  request POST "/create-tool-fixture/reset" {}
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "writer"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/tool-app"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "doc-tools"
+  tap "new-tool-launch"
+  clock settle
+  clock data
+  type "new-tool-name" "App lookup"
+  type "new-tool-description" "Find a record for this app."
+  expect enabled "new-tool-submit"
+  tap "new-tool-submit"
+  clock settle
+  clock data
+  expect text "doc-title" == "App lookup"
+  expect text "doc-summary" == "Find a record for this app."
+  expect tree missing "standalone-tool-notice"
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/tool-app"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "doc-tools"
+  expect tree has "listed-tool-App lookup"
+  tap "listed-tool-App lookup"
+  clock settle
+  clock data
+  expect text "doc-title" == "App lookup"
+
+test "a new agent tool opens and is listed when reopening the signed host"
+  at "/me/server"
+  epoch "2026-01-01T12:00:00Z"
+  fail fetch "https:"
+  request POST "/create-tool-fixture/reset" {}
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "writer"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/tool-agent"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "doc-tools"
+  tap "new-tool-launch"
+  clock settle
+  clock data
+  type "new-tool-name" "Agent lookup"
+  type "new-tool-description" "Find a record for this agent."
+  expect enabled "new-tool-submit"
+  tap "new-tool-submit"
+  clock settle
+  clock data
+  expect text "doc-title" == "Agent lookup"
+  expect text "doc-summary" == "Find a record for this agent."
+  expect tree missing "standalone-tool-notice"
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/tool-agent"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "doc-tools"
+  expect tree has "listed-tool-Agent lookup"
+  tap "listed-tool-Agent lookup"
+  clock settle
+  clock data
+  expect text "doc-title" == "Agent lookup"
+
+test "a colliding name leaves the draft open for correction"
+  at "/me/server"
+  epoch "2026-01-01T12:00:00Z"
+  fail fetch "https:"
+  request POST "/create-tool-fixture/reset" {}
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "writer"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "doc-new"
+  tap "doc-new-tool"
+  clock settle
+  clock data
+  type "new-tool-name" "Taken Tool"
+  type "new-tool-description" "Leave the existing child alone."
+  expect enabled "new-tool-submit"
+  tap "new-tool-submit"
+  clock settle
+  clock data
+  expect text "new-tool-name-error" == "That name is taken at this destination. Choose another name."
+  expect text "new-tool-description" == "Leave the existing child alone."
+  type "new-tool-name" "Another name"
+  expect tree missing "new-tool-name-error"
+  expect enabled "new-tool-submit"
+
+test "an unconfirmed publish reports the error without losing the draft"
+  at "/me/server"
+  epoch "2026-01-01T12:00:00Z"
+  fail fetch "https:"
+  request POST "/create-tool-fixture/reset" {}
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "writer"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "doc-new"
+  tap "doc-new-tool"
+  clock settle
+  clock data
+  type "new-tool-name" "Fail Tool"
+  type "new-tool-description" "Retry only after checking the tool address."
+  expect enabled "new-tool-submit"
+  tap "new-tool-submit"
+  clock settle
+  clock data
+  expect text "new-tool-error" == "Could not confirm the tool (HTTP 503). Check hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/fail-tool before trying again."
+  expect tree missing "new-tool-name-error"
+  expect text "new-tool-name" == "Fail Tool"
+  expect text "new-tool-description" == "Retry only after checking the tool address."
+  expect enabled "new-tool-cancel"
+
+test "a local signing key without a grant cannot create on a readable app"
+  at "/me/server"
+  epoch "2026-01-01T12:00:00Z"
+  fail fetch "https:"
+  request POST "/create-tool-fixture/reset" {}
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  type "me-import-name" "reader"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect tree has "me-current-id"
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/tool-app"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "doc-tools"
+  clock data
+  expect state readToolContext.verified == true
+  expect state readToolContext.writable == false
+  expect tree missing "new-tool-launch"

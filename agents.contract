@@ -2,6 +2,8 @@
 use Avatar from "./ui.contract"
 use Badge, EmptyState from "exact:content"
 
+use ToolContext, ToolList from "./read.contract"
+
 atom agentDocument link="hm:" color="brand"
 
 shape AgentListRow
@@ -237,6 +239,10 @@ component AgentDetailScreen
     retry: action
     create: action
     follow: action
+    toolContext: ToolContext
+    toolsCurrent: bool
+    newTool: action
+    openTool: action
   view
     column navigationKey=eid navigationScroll=`agent-${eid}` position="absolute" inset=0
       header display="flex" align-items="center" gap=8
@@ -267,6 +273,9 @@ component AgentDetailScreen
               text data.provider color="-exact-secondary-label"
             if data.prompt != ""
               text data.prompt markup="markdown" font="-exact-subheadline"
+          if toolsCurrent and toolContext.verified
+            section
+              ToolList(agentMode=true, tools=toolContext.tools, writable=toolContext.writable, openNew=newTool, follow=openTool)
           section
             header display="flex" align-items="center" gap=8
               text "Conversations"
