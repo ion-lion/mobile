@@ -122,6 +122,7 @@ test "details: a web page shows its origin, connection and not signed, and nothi
   tap "site-url-browse"
   clock data
   clock settle
+  clock until state webFrameState == "loaded" within 15000
   expect text "trail-proof" == "Web page · not signed"
   tap "trail-address"
   clock settle
@@ -398,8 +399,7 @@ test "details: a web page that failed to load shows its requested address as not
   tap "site-url-browse"
   clock data
   clock settle
-  clock data
-  expect state webFrameState == "failed"
+  clock until state webFrameState == "failed" within 15000
   expect text "trail-proof" == "Web page · couldn’t load"
   tap "trail-address"
   clock settle
