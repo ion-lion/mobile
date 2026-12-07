@@ -1,0 +1,372 @@
+[
+  {
+    "checkpoint": "01-atlas",
+    "tab": 92,
+    "cursor": 0,
+    "entry": {
+      "id": 93,
+      "requested": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49761/hm/z6MkggaoKBcmrPHwiV6T5RjASz2AspDVdyuR8UuakpSnaDRi/ledger",
+        "server": "http://127.0.0.1:49761"
+      },
+      "committed": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49761/hm/z6MkggaoKBcmrPHwiV6T5RjASz2AspDVdyuR8UuakpSnaDRi/ledger",
+        "server": "http://127.0.0.1:49761"
+      },
+      "title": "Atlas Ledger",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "anchor": "",
+        "focus": ""
+      }
+    }
+  },
+  {
+    "checkpoint": "02-atlas-position",
+    "tab": 92,
+    "cursor": 0,
+    "entry": {
+      "id": 93,
+      "requested": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49761/hm/z6MkggaoKBcmrPHwiV6T5RjASz2AspDVdyuR8UuakpSnaDRi/ledger",
+        "server": "http://127.0.0.1:49761"
+      },
+      "committed": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49761/hm/z6MkggaoKBcmrPHwiV6T5RjASz2AspDVdyuR8UuakpSnaDRi/ledger",
+        "server": "http://127.0.0.1:49761"
+      },
+      "title": "Atlas Ledger",
+      "position": {
+        "x": 0,
+        "y": 497.6666666666667,
+        "anchor": "",
+        "focus": ""
+      }
+    }
+  },
+  {
+    "checkpoint": "03-web",
+    "tab": 92,
+    "cursor": 1,
+    "entry": {
+      "id": 95,
+      "requested": {
+        "kind": "web",
+        "url": "http://127.0.0.1:49763/window.html?way=amber%2Fblue#ordinary",
+        "server": ""
+      },
+      "committed": {
+        "kind": "web",
+        "url": "http://127.0.0.1:49763/window.html?way=amber%2Fblue#ordinary",
+        "server": ""
+      },
+      "title": "",
+      "position": null
+    }
+  },
+  {
+    "checkpoint": "04-birch",
+    "tab": 92,
+    "cursor": 2,
+    "entry": {
+      "id": 97,
+      "requested": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49762/hm/z6Mkjf1ocS7DsWMurU6nGa5bFVyjcoUMGn7ViSETKYR9Sscp",
+        "server": "http://127.0.0.1:49762"
+      },
+      "committed": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49762/hm/z6Mkjf1ocS7DsWMurU6nGa5bFVyjcoUMGn7ViSETKYR9Sscp",
+        "server": "http://127.0.0.1:49762"
+      },
+      "title": "Birch Station",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "anchor": "",
+        "focus": ""
+      }
+    }
+  },
+  {
+    "checkpoint": "05-web",
+    "tab": 92,
+    "cursor": 1,
+    "entry": {
+      "id": 95,
+      "requested": {
+        "kind": "web",
+        "url": "http://127.0.0.1:49763/window.html?way=amber%2Fblue#ordinary",
+        "server": ""
+      },
+      "committed": {
+        "kind": "web",
+        "url": "http://127.0.0.1:49763/window.html?way=amber%2Fblue#ordinary",
+        "server": ""
+      },
+      "title": "",
+      "position": null
+    }
+  },
+  {
+    "checkpoint": "06-atlas",
+    "tab": 92,
+    "cursor": 0,
+    "entry": {
+      "id": 93,
+      "requested": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49761/hm/z6MkggaoKBcmrPHwiV6T5RjASz2AspDVdyuR8UuakpSnaDRi/ledger",
+        "server": "http://127.0.0.1:49761"
+      },
+      "committed": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49761/hm/z6MkggaoKBcmrPHwiV6T5RjASz2AspDVdyuR8UuakpSnaDRi/ledger",
+        "server": "http://127.0.0.1:49761"
+      },
+      "title": "Atlas Ledger",
+      "position": {
+        "x": 0,
+        "y": 497.6666666666667,
+        "anchor": "",
+        "focus": ""
+      }
+    }
+  },
+  {
+    "checkpoint": "07-web",
+    "tab": 92,
+    "cursor": 1,
+    "entry": {
+      "id": 95,
+      "requested": {
+        "kind": "web",
+        "url": "http://127.0.0.1:49763/window.html?way=amber%2Fblue#ordinary",
+        "server": ""
+      },
+      "committed": {
+        "kind": "web",
+        "url": "http://127.0.0.1:49763/window.html?way=amber%2Fblue#ordinary",
+        "server": ""
+      },
+      "title": "",
+      "position": null
+    }
+  },
+  {
+    "checkpoint": "08-birch",
+    "tab": 92,
+    "cursor": 2,
+    "entry": {
+      "id": 97,
+      "requested": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49762/hm/z6Mkjf1ocS7DsWMurU6nGa5bFVyjcoUMGn7ViSETKYR9Sscp",
+        "server": "http://127.0.0.1:49762"
+      },
+      "committed": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49762/hm/z6Mkjf1ocS7DsWMurU6nGa5bFVyjcoUMGn7ViSETKYR9Sscp",
+        "server": "http://127.0.0.1:49762"
+      },
+      "title": "Birch Station",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "anchor": "",
+        "focus": ""
+      }
+    }
+  },
+  {
+    "checkpoint": "09-web",
+    "tab": 92,
+    "cursor": 1,
+    "entry": {
+      "id": 95,
+      "requested": {
+        "kind": "web",
+        "url": "http://127.0.0.1:49763/window.html?way=amber%2Fblue#ordinary",
+        "server": ""
+      },
+      "committed": {
+        "kind": "web",
+        "url": "http://127.0.0.1:49763/window.html?way=amber%2Fblue#ordinary",
+        "server": ""
+      },
+      "title": "",
+      "position": null
+    }
+  },
+  {
+    "checkpoint": "10-atlas",
+    "tab": 92,
+    "cursor": 0,
+    "entry": {
+      "id": 93,
+      "requested": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49761/hm/z6MkggaoKBcmrPHwiV6T5RjASz2AspDVdyuR8UuakpSnaDRi/ledger",
+        "server": "http://127.0.0.1:49761"
+      },
+      "committed": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49761/hm/z6MkggaoKBcmrPHwiV6T5RjASz2AspDVdyuR8UuakpSnaDRi/ledger",
+        "server": "http://127.0.0.1:49761"
+      },
+      "title": "Atlas Ledger",
+      "position": {
+        "x": 0,
+        "y": 497.6666666666667,
+        "anchor": "",
+        "focus": ""
+      }
+    }
+  },
+  {
+    "checkpoint": "11-glossary",
+    "tab": 10,
+    "cursor": 19,
+    "entry": {
+      "id": 79,
+      "requested": {
+        "kind": "seed",
+        "url": "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/glossary",
+        "server": "http://localhost:4790"
+      },
+      "committed": {
+        "kind": "seed",
+        "url": "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/glossary",
+        "server": "http://localhost:4790"
+      },
+      "title": "Glossary",
+      "position": {
+        "x": 0,
+        "y": 0,
+        "anchor": "",
+        "focus": ""
+      }
+    }
+  },
+  {
+    "checkpoint": "12-switch-back",
+    "tab": 92,
+    "cursor": 0,
+    "entry": {
+      "id": 93,
+      "requested": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49761/hm/z6MkggaoKBcmrPHwiV6T5RjASz2AspDVdyuR8UuakpSnaDRi/ledger",
+        "server": "http://127.0.0.1:49761"
+      },
+      "committed": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49761/hm/z6MkggaoKBcmrPHwiV6T5RjASz2AspDVdyuR8UuakpSnaDRi/ledger",
+        "server": "http://127.0.0.1:49761"
+      },
+      "title": "Atlas Ledger",
+      "position": {
+        "x": 0,
+        "y": 497.6666666666667,
+        "anchor": "",
+        "focus": ""
+      }
+    }
+  },
+  {
+    "checkpoint": "14-reopened",
+    "tab": 92,
+    "cursor": 0,
+    "entry": {
+      "id": 93,
+      "requested": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49761/hm/z6MkggaoKBcmrPHwiV6T5RjASz2AspDVdyuR8UuakpSnaDRi/ledger",
+        "server": "http://127.0.0.1:49761"
+      },
+      "committed": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49761/hm/z6MkggaoKBcmrPHwiV6T5RjASz2AspDVdyuR8UuakpSnaDRi/ledger",
+        "server": "http://127.0.0.1:49761"
+      },
+      "title": "Atlas Ledger",
+      "position": {
+        "x": 0,
+        "y": 497.6666666666667,
+        "anchor": "",
+        "focus": ""
+      }
+    }
+  },
+  {
+    "checkpoint": "15-relaunch",
+    "tab": 92,
+    "cursor": 0,
+    "entry": {
+      "id": 93,
+      "requested": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49761/hm/z6MkggaoKBcmrPHwiV6T5RjASz2AspDVdyuR8UuakpSnaDRi/ledger",
+        "server": "http://127.0.0.1:49761"
+      },
+      "committed": {
+        "kind": "seed",
+        "url": "http://127.0.0.1:49761/hm/z6MkggaoKBcmrPHwiV6T5RjASz2AspDVdyuR8UuakpSnaDRi/ledger",
+        "server": "http://127.0.0.1:49761"
+      },
+      "title": "Atlas Ledger",
+      "position": {
+        "x": 0,
+        "y": 497.6666666666667,
+        "anchor": "",
+        "focus": ""
+      }
+    }
+  },
+  {
+    "checkpoint": "16-relaunch-forward",
+    "tab": 92,
+    "cursor": 1,
+    "entry": {
+      "id": 95,
+      "requested": {
+        "kind": "web",
+        "url": "http://127.0.0.1:49763/window.html?way=amber%2Fblue#ordinary",
+        "server": ""
+      },
+      "committed": {
+        "kind": "web",
+        "url": "http://127.0.0.1:49763/window.html?way=amber%2Fblue#ordinary",
+        "server": ""
+      },
+      "title": "",
+      "position": null
+    }
+  },
+  {
+    "checkpoint": "17-settled",
+    "tab": 92,
+    "cursor": 1,
+    "entry": {
+      "id": 95,
+      "requested": {
+        "kind": "web",
+        "url": "http://127.0.0.1:49763/window.html?way=amber%2Fblue#ordinary",
+        "server": ""
+      },
+      "committed": {
+        "kind": "web",
+        "url": "http://127.0.0.1:49763/window.html?way=amber%2Fblue#ordinary",
+        "server": ""
+      },
+      "title": "",
+      "position": null
+    }
+  }
+]
