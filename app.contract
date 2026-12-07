@@ -61,8 +61,9 @@ shape BookmarkCounts
   owner: string
   epoch: number
   items: BookmarkItem[]
-  // How many bookmarks the server answered for. Start says "Nothing new" only when every eligible bookmark was checked
-  // (a complete comparison), never after a partial or failed check.
+  // How many bookmarks were compared: answered by the server and with a baseline to compare against. Start says
+  // "Nothing new" only when every eligible bookmark was (a complete comparison), never after a partial or failed
+  // check, nor for a bookmark saved offline that has no baseline yet.
   checked: number
 
 shape Time

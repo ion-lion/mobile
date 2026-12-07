@@ -284,3 +284,29 @@ test('a partial check reports fewer checked bookmarks than eligible ones, so Sta
     fetch.mockRestore()
   }
 })
+
+test('a bookmark saved offline has no baseline, so a later successful check is not a comparison', async () => {
+  const f = fixture()
+  const offline = spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  try {
+    await f.write(server, 'alice', 'toggle', url, 'Page', '', -1, 0, '', '', '')
+  } finally {
+    offline.mockRestore()
+  }
+  const shelf = await f.shelf('alice')
+  expect(shelf.eligible).toHaveLength(1)
+  expect(shelf.seen).toEqual([])
+  const online = spyOn(globalThis, 'fetch').mockImplementation(async () =>
+    Response.json({
+      json: {type: 'document', id: {uid, path: ['page']}, version: 'head-1', activitySummary: {commentCount: 0, latestChangeTime: {seconds: '1'}}},
+    }),
+  )
+  try {
+    const counts = await f.counts(server, 'alice', shelf.eligible, shelf.seen, 1, shelf.items)
+    // The check succeeded, but nothing was compared: Start must not say "Nothing new since you looked".
+    expect(counts.checked).toBe(0)
+    expect(counts.items[0]!.count ?? 0).toBe(0)
+  } finally {
+    online.mockRestore()
+  }
+})
