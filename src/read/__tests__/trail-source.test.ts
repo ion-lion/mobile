@@ -42,7 +42,7 @@ function fixture() {
 test('flat view restores exact committed context, independent cursors and outgoing Seed offset', async () => {
   const f = fixture()
   const first = await f.cmd('resume')
-  expect(first).toEqual({frameId: '', frameSrc: '', liveBack: '', liveForward: '', token: '', kind: '', url: '', server: '', lookup: '', title: '', y: -1, tabs: [{id: 1, label: 'New tab'}], selected: 1,
+  expect(first).toEqual({previousTool: '', frameId: '', frameSrc: '', liveBack: '', liveForward: '', token: '', kind: '', url: '', server: '', lookup: '', title: '', y: -1, tabs: [{id: 1, label: 'New tab'}], selected: 1,
     canBack: false, canForward: false, canUndo: false, error: ''})
   expect(f.writes).toHaveLength(0)
   const a = await f.cmd('navigate', '', ...seed)

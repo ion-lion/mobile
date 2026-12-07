@@ -30,7 +30,7 @@ function bookmarkAddress(input: string, site: BookmarkSite | undefined, resolveS
     if (url.username || url.password) return null
     let address: string
     if (url.protocol === 'hm:') address = url.href
-    else if (!resolveSeedLinks) return url.href
+    else if (!resolveSeedLinks || /\/:call\/[^/]+$/.test(url.pathname)) return url.href
     else if (url.pathname.startsWith('/hm/') && refFromUrl(url.href)) {
       address = `hm://${url.href.slice(url.origin.length + 4)}`
     } else if (site?.origin === url.origin && siteUrlParts(url.href)) {

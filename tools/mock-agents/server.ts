@@ -6,6 +6,7 @@
  * Run from mobile-exact: bun tools/mock-agents/server.ts (127.0.0.1:3068).
  */
 
+import {toolCallsAction} from '../test-server/tool-calls-fixture'
 import * as dagCbor from '@ipld/dag-cbor'
 import {encode as encodeSigningPayload} from '../../src/crypto/cbor'
 import {ed25519} from '@noble/curves/ed25519.js'
@@ -311,6 +312,10 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
     readCount++
   }
   switch (action._) {
+    case 'ListAppToolCalls':
+    case 'GetAppToolCall':
+      return toolCallsAction(action)
+
     case 'ListAgents':
       return {_: 'ListAgentsResponse', agents: [agentFor(account), ...agents.values()]}
 

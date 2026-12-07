@@ -21,6 +21,7 @@ export const grants = [
   'net.fetch https://hyper.media', // pkg:read production directory and fault-injection tests
   'net.fetch https://dev.hyper.media', // pkg:profile live dev tests
   'net.fetch http://127.0.0.1:4790', // pkg:activity local notify test server
+  'net.fetch http://127.0.0.1:3068', // pkg:read signed tool history fixture
   'secret.keep seed-keys',
   'secret.keep seed-read-recents',
   'fs.read app:/data/read-trails.json',

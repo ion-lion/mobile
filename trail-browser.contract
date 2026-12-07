@@ -4,6 +4,7 @@ shape TrailTab
   label: string
 
 shape TrailView
+  previousTool: string
   frameId: string
   frameSrc: string
   liveBack: string
