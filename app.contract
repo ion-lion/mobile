@@ -289,6 +289,11 @@ component App
   derive agentsReady = agentsData.owner == agentsOwner and agentsData.agentId == agentsAgentId
   derive agentsModelsReady = agentsModelData.owner == `${agentsOwner}|${agentsProvider}`
   derive agentsThreadReady = agentsThread.owner == agentsOwner and agentsThread.sessionId == agentsSessionId
+  // The runtime returns the canonical agent ID even for a pre-mount route or existing session.
+  derive agentsDetailCanChat = agentsReady and agentsData.resolvedAgentId.startsWith("hm://")
+  derive agentsDetailPageMissing = agentsReady and agentsData.resolvedAgentId != "" and not agentsDetailCanChat
+  derive agentsSessionCanChat = agentsThreadReady and agentsThread.agentId.startsWith("hm://")
+  derive agentsSessionPageMissing = agentsThreadReady and agentsThread.agentId != "" and not agentsSessionCanChat
   derive agentsError = pending(agentsChanged) ? "" : match agentsChanged { case some(r) => r.error, case none => "" }
   derive agentsRunError = agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.error != "" ? agentsLiveRuns.error : agentsRunData.owner == agentsOwner ? agentsRunData.error : ""
   derive agentsSettingError = match agentsSetting { case some(r) => r.error, case none => "" }
@@ -801,23 +806,28 @@ component App
   action agentsCreate
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-agent", "", agentsName, agentsProvider, agentsModel, agentsPrompt, time.epochAtZero + performanceNow())
   action agentsNewSession
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-session", agentsAgentId, "", "", "", "", time.epochAtZero + performanceNow())
+    if agentsDetailCanChat and top(nav).name == "agent" and not pending(agentsChanged)
+      send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-session", agentsData.resolvedAgentId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsEdit(v: string)
     agentsDraft = v
   action agentsSend
-    if agentsDraft.trim() != "" and not pending(agentsChanged)
+    if agentsSessionCanChat and top(nav).name == "session" and agentsDraft.trim() != "" and not pending(agentsChanged)
       agentsOptimistic = agentsDraft.trim()
       agentsOptimisticAfter = agentsThread.rows.length
       send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow())
-    focus("agents-composer")
+      focus("agents-composer")
   action agentsStop
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "stop", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
+    if agentsSessionCanChat and top(nav).name == "session" and not pending(agentsChanged)
+      send agentsChanged = agentsCommand(agentServer, agentsAccount, "stop", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsRetryTurn
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "retry", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
+    if agentsSessionCanChat and top(nav).name == "session" and not pending(agentsChanged)
+      send agentsChanged = agentsCommand(agentServer, agentsAccount, "retry", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsCancel(id: string)
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "cancel", id, "", "", "", "", time.epochAtZero + performanceNow())
+    if agentsSessionCanChat and top(nav).name == "session" and not pending(agentsChanged)
+      send agentsChanged = agentsCommand(agentServer, agentsAccount, "cancel", id, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsSignal(id: string, signal: string)
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "signal", id, signal, "", "", "", time.epochAtZero + performanceNow())
+    if agentsSessionCanChat and top(nav).name == "session" and not pending(agentsChanged)
+      send agentsChanged = agentsCommand(agentServer, agentsAccount, "signal", id, signal, "", "", "", time.epochAtZero + performanceNow())
   action agentsAfterChange
     agentsOptimistic = ""
     match agentsChanged
@@ -1137,6 +1147,8 @@ component App
               if e.name == "agent"
                 AgentDetailScreen(
                   more=agentsMoreSessions,
+                  canChat=agentsDetailCanChat,
+                  pageMissing=agentsDetailPageMissing,
                   ready=agentsReady,
                   eid=`${e.id}`,
                   data=agentsData,
@@ -1151,6 +1163,8 @@ component App
                   now=time.epochAtZero + agentsLiveTick,
                   eid=`${e.id}`,
                   thread=agentsThread,
+                  canChat=agentsSessionCanChat,
+                  pageMissing=agentsSessionPageMissing,
                   ready=agentsThreadReady,
                   loading=pending(agentsThread),
                   runs=agentsRuns,

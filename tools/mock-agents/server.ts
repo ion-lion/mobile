@@ -41,7 +41,8 @@ type MockSession = {
   triggerContext?: Record<string, unknown>
 }
 
-const AGENT_ID = 'mock-agent-1'
+const AGENT_ID = 'hm://fixture/mock-agent-1'
+const LEGACY_AGENT_ID = 'legacy-agent'
 const sessions = new Map<string, MockSession>()
 const runs = new Map<string, RunInfo>()
 const agents = new Map<string, AgentInfo>()
@@ -52,7 +53,7 @@ const subscribers = new Map<string, Set<{send: (data: string) => void; close: ()
 function agentFor(account: string, id = AGENT_ID): AgentInfo {
   if (agents.has(id)) return agents.get(id)!
   return {
-    id: AGENT_ID,
+    id,
     account,
     definition: {
       name: 'Mock',
@@ -352,7 +353,7 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
       return {_: 'SetModelProviderResponse', provider}
     }
     case 'CreateAgent': {
-      const id = `mock-agent-${agents.size + 2}`
+      const id = `hm://${account}/mock-agent-${agents.size + 2}`
       agents.set(id, {...agentFor(account), id, definition: action.definition})
       return {_: 'CreateAgentResponse', agentId: id}
     }
@@ -798,6 +799,14 @@ const server = Bun.serve({
     }
     if (url.pathname === '/dev/reject-next-message' && request.method === 'POST') {
       rejectNextMessage = true
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/seed-legacy-agent' && request.method === 'POST') {
+      const agent = agentFor('fixture', LEGACY_AGENT_ID)
+      agent.definition.name = 'Older agent'
+      agents.set(LEGACY_AGENT_ID, agent)
+      const history = sessions.get('mock-session')!
+      history.info.agentId = LEGACY_AGENT_ID
       return Response.json({ok: true}, {headers: CORS_HEADERS})
     }
     if (url.pathname === '/dev/seed-sessions' && request.method === 'POST') {
