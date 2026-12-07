@@ -57,6 +57,31 @@ export async function publishReadFixture(req: Request): Promise<Response> {
 }
 
 const pages = ['Glossary', ...Array.from({length: 20}, (_, i) => `Page ${i + 1}`)]
+const glossaryButton = {
+  block: {
+    id: 'browse',
+    type: 'Button',
+    text: 'Open ordinary HTTP',
+    link: 'HTTP://127.0.0.1:4790/activity/hm/api/config?x=%2f&x=a+b#part',
+  },
+}
+// The frame must mount even if this reserved domain never resolves.
+const glossaryIdnButton = {
+  block: {id: 'browse-idn', type: 'Button', text: 'Open international site', link: 'https://bücher.example/catalog'},
+}
+// Real inline annotations (not buttons) for the reader → web → Back journey.
+const glossaryInlineLinks = [
+  ['space', 'Open path with space', 'https://example.com/a b'],
+  ['backslash', 'Open path with backslash', 'https://example.com/a)b\\c'],
+  ['query-space', 'Open query with space', 'https://example.com/search?q=two words'],
+  ['fragment-space', 'Open fragment with space', 'https://example.com/docs#two words'],
+  ['path-query-space', 'Open path and query with spaces', 'https://example.com/a b?q=two words'],
+].map(([id, text, link]) => ({
+  block: {id: `raw-${id}`, type: 'Paragraph', text, annotations: [{type: 'Link', starts: [0], ends: [text!.length], link}]},
+}))
+const glossaryEscapedButton = {
+  block: {id: 'browse-escaped', type: 'Button', text: 'Open escaped hostname', link: 'https://%65xample.com/docs'},
+}
 const rows = pages.map((name) => ({
   id: {uid: site, path: [name.toLowerCase().replace(' ', '-')]},
   metadata: {name},
@@ -147,6 +172,7 @@ export function readFixture(url: URL): Response {
           authors: [site],
           content: [
             {block: {id: 'intro', type: 'Paragraph', text: `Welcome to ${name}.`}},
+            ...(id === `${root}/glossary` ? [glossaryButton, glossaryIdnButton, glossaryEscapedButton, ...glossaryInlineLinks] : []),
             ...(id === root ? [
               {block: {id: 'reading', type: 'Paragraph', text: 'Read the site.'}},
               {block: {id: 'directory', type: 'Paragraph', text: 'Browse the directory.'}},
