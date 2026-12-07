@@ -1,6 +1,6 @@
 import {decode} from '../../src/crypto/cbor'
 
-// Fixed API responses for the four home-navigation cases in read.test.contract.
+// Fixed API responses for the local reader and bookmark Contracts.
 // routes.ts reserves localhost for this site; it never proxies to a live server.
 // A well-formed but unowned account id (every key byte 0x42): only this fixture serves it.
 const site = 'z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53'
@@ -38,8 +38,7 @@ const discussionReply = {
   threadRootVersion: discussionVersion,
 }
 
-// This fixture accepts only a reply to the saved nested comment. A post to the
-// thread root or a top-level comment must fail even if the UI looks correct.
+// A post to the thread root or a top-level comment must fail even if the UI looks correct.
 export async function publishReadFixture(req: Request): Promise<Response> {
   try {
     const envelope = decode(new Uint8Array(await req.arrayBuffer())) as {blobs?: {data: Uint8Array}[]}
@@ -58,6 +57,31 @@ export async function publishReadFixture(req: Request): Promise<Response> {
 }
 
 const pages = ['Glossary', ...Array.from({length: 20}, (_, i) => `Page ${i + 1}`)]
+const glossaryButton = {
+  block: {
+    id: 'browse',
+    type: 'Button',
+    text: 'Open ordinary HTTP',
+    link: 'HTTP://127.0.0.1:4790/activity/hm/api/config?x=%2f&x=a+b#part',
+  },
+}
+// The frame must mount even if this reserved domain never resolves.
+const glossaryIdnButton = {
+  block: {id: 'browse-idn', type: 'Button', text: 'Open international site', link: 'https://bücher.example/catalog'},
+}
+// Real inline annotations (not buttons) for the reader → web → Back journey.
+const glossaryInlineLinks = [
+  ['space', 'Open path with space', 'https://example.com/a b'],
+  ['backslash', 'Open path with backslash', 'https://example.com/a)b\\c'],
+  ['query-space', 'Open query with space', 'https://example.com/search?q=two words'],
+  ['fragment-space', 'Open fragment with space', 'https://example.com/docs#two words'],
+  ['path-query-space', 'Open path and query with spaces', 'https://example.com/a b?q=two words'],
+].map(([id, text, link]) => ({
+  block: {id: `raw-${id}`, type: 'Paragraph', text, annotations: [{type: 'Link', starts: [0], ends: [text!.length], link}]},
+}))
+const glossaryEscapedButton = {
+  block: {id: 'browse-escaped', type: 'Button', text: 'Open escaped hostname', link: 'https://%65xample.com/docs'},
+}
 const rows = pages.map((name) => ({
   id: {uid: site, path: [name.toLowerCase().replace(' ', '-')]},
   metadata: {name},
@@ -144,8 +168,16 @@ export function readFixture(url: URL): Response {
         type: 'document',
         document: {
           metadata: {name},
+          updateTime: '2025-01-01T00:00:00Z',
           authors: [site],
-          content: [{block: {id: 'intro', type: 'Paragraph', text: `Welcome to ${name}.`}}],
+          content: [
+            {block: {id: 'intro', type: 'Paragraph', text: `Welcome to ${name}.`}},
+            ...(id === `${root}/glossary` ? [glossaryButton, glossaryIdnButton, glossaryEscapedButton, ...glossaryInlineLinks] : []),
+            ...(id === root ? [
+              {block: {id: 'reading', type: 'Paragraph', text: 'Read the site.'}},
+              {block: {id: 'directory', type: 'Paragraph', text: 'Browse the directory.'}},
+            ] : []),
+          ],
         },
       })
     }
@@ -161,6 +193,11 @@ export function readFixture(url: URL): Response {
         return api({results: include.path === '' ? rows : []})
       break
     }
+    // Search and go on this fixture server finds only the bookmark fixture, so a hit is known in advance.
+    case '/api/Search':
+      if ((url.searchParams.get('query') ?? '').toLowerCase().includes('fixture'))
+        return api({entities: [{type: 'document', id: {id: bookmarkRef}, title: 'Latest fixture', parentNames: ['Latest fixture']}]})
+      return api({entities: []})
     case '/api/ListComments':
       if ([discussionRef, encodedDiscussionRef].includes(JSON.parse(url.searchParams.get('targetId') ?? '{}').id))
         return api({comments: [discussionRoot, discussionReply], authors: {[bookmarkUid]: {metadata: {name: 'Fixture writer'}}}})
