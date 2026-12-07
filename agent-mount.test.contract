@@ -1,0 +1,230 @@
+epoch now
+at "/me/server"
+
+test "Dedicated rename respects the signing account and leaves the mount at the same address"
+  request POST "/mount-fixture/reset" { }
+  request POST "/dev/mount-reset" { }
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  type "me-import-name" "mount-owner"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect text "me-current-name" == "Mount fixture owner"
+  tap "me-agent-server"
+  clock settle
+  type "agents-server-input" "http://127.0.0.1:3068"
+  tap "agents-server-save"
+  clock data
+  tap "tab-read"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z/mount-dedicated"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Dedicated fixture"
+  clock until state agentMountReady == true within 15000
+  tap "page-details"
+  tap "agent-page-rename"
+  clock settle
+  clock data
+  expect text "agent-mount-helper" == "The agent's account is renamed to match."
+  expect text "agent-mount-name" == "Dedicated fixture"
+  expect disabled "agent-mount-save"
+  type "agent-mount-name" "   "
+  expect disabled "agent-mount-save"
+  type "agent-mount-name" "long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name long name"
+  tap "agent-mount-save"
+  clock data
+  expect text "agent-mount-error" == "Could not rename agent: Use an agent name of 256 bytes or fewer."
+  type "agent-mount-name" "Discarded"
+  tap "agent-mount-cancel"
+  request POST "/mount-fixture/check" {"path": "/mount-dedicated", "title": "Dedicated fixture", "deleted": false, "writes": 0}
+  request POST "/dev/mount-check" {"path": "/mount-dedicated", "label": "Dedicated fixture", "listed": true, "updates": 0, "deletes": 0}
+  tap "page-details"
+  tap "agent-page-rename"
+  clock settle
+  clock data
+  expect text "agent-mount-name" == "Dedicated fixture"
+  type "agent-mount-name" "Dedicated renamed"
+  expect enabled "agent-mount-save"
+  tap "agent-mount-save"
+  clock data
+  clock settle
+  clock data
+  expect text "agent-mount-status" == "Agent renamed"
+  expect text "doc-title" == "Dedicated renamed"
+  expect state trail.url == "hm://z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z/mount-dedicated"
+  request POST "/mount-fixture/check" {"path": "/mount-dedicated", "title": "Dedicated renamed", "deleted": false, "writes": 1}
+  request POST "/dev/mount-check" {"path": "/mount-dedicated", "label": "Dedicated renamed", "listed": true, "updates": 1, "deletes": 0}
+
+test "Shared rename respects the signing account and leaves the mount at the same address"
+  request POST "/mount-fixture/reset" { }
+  request POST "/dev/mount-reset" { }
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  type "me-import-name" "mount-owner"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect text "me-current-name" == "Mount fixture owner"
+  tap "me-agent-server"
+  clock settle
+  type "agents-server-input" "http://127.0.0.1:3068"
+  tap "agents-server-save"
+  clock data
+  tap "tab-read"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z/mount-shared"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Shared fixture"
+  clock until state agentMountReady == true within 15000
+  tap "page-details"
+  tap "agent-page-rename"
+  clock settle
+  clock data
+  expect text "agent-mount-helper" == "This agent shares its account with other agents, so the account keeps its name."
+  expect text "agent-mount-name" == "Shared fixture"
+  expect disabled "agent-mount-save"
+  type "agent-mount-name" "   "
+  expect disabled "agent-mount-save"
+  type "agent-mount-name" "Discarded"
+  tap "agent-mount-cancel"
+  request POST "/mount-fixture/check" {"path": "/mount-shared", "title": "Shared fixture", "deleted": false, "writes": 0}
+  request POST "/dev/mount-check" {"path": "/mount-shared", "label": "Shared fixture", "listed": true, "updates": 0, "deletes": 0}
+  tap "page-details"
+  tap "agent-page-rename"
+  clock settle
+  clock data
+  expect text "agent-mount-name" == "Shared fixture"
+  type "agent-mount-name" "Shared renamed"
+  expect enabled "agent-mount-save"
+  tap "agent-mount-save"
+  clock data
+  clock settle
+  clock data
+  expect text "agent-mount-status" == "Agent renamed"
+  expect text "doc-title" == "Shared renamed"
+  expect state trail.url == "hm://z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z/mount-shared"
+  request POST "/mount-fixture/check" {"path": "/mount-shared", "title": "Shared renamed", "deleted": false, "writes": 1}
+  request POST "/dev/mount-check" {"path": "/mount-shared", "label": "Shared fixture", "listed": true, "updates": 0, "deletes": 0}
+
+test "Deletion requires confirmation; cancellation and a runtime refusal leave both sides intact"
+  request POST "/mount-fixture/reset" { }
+  request POST "/dev/mount-reset" { }
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  type "me-import-name" "mount-owner"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect text "me-current-name" == "Mount fixture owner"
+  tap "me-agent-server"
+  clock settle
+  type "agents-server-input" "http://127.0.0.1:3068"
+  tap "agents-server-save"
+  clock data
+  tap "tab-read"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z/mount-dedicated"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Dedicated fixture"
+  clock until state agentMountReady == true within 15000
+  tap "page-details"
+  tap "agent-page-delete"
+  clock settle
+  clock data
+  expect tree has "agent-mount-delete-confirm"
+  tap "agent-mount-delete-cancel"
+  request POST "/mount-fixture/check" {"path": "/mount-dedicated", "title": "Dedicated fixture", "deleted": false, "writes": 0}
+  request POST "/dev/mount-check" {"path": "/mount-dedicated", "label": "Dedicated fixture", "listed": true, "updates": 0, "deletes": 0}
+  tap "page-details"
+  tap "agent-page-delete"
+  clock settle
+  clock data
+  request POST "/dev/mount-deny-next-delete" { }
+  tap "agent-mount-delete-confirm"
+  clock data
+  clock settle
+  expect text "agent-mount-status" == "Could not delete agent: The mock refused to delete this mounted agent."
+  request POST "/mount-fixture/check" {"path": "/mount-dedicated", "title": "Dedicated fixture", "deleted": false, "writes": 0}
+  request POST "/dev/mount-check" {"path": "/mount-dedicated", "label": "Dedicated fixture", "listed": true, "updates": 0, "deletes": 0}
+  tap "page-details"
+  tap "agent-page-delete"
+  clock settle
+  clock data
+  tap "agent-mount-delete-confirm"
+  clock data
+  clock settle
+  clock data
+  expect state trail.url == "hm://z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z"
+  expect text "agent-mount-status" == "Agent deleted"
+  request POST "/mount-fixture/check" {"path": "/mount-dedicated", "title": "Dedicated fixture", "deleted": true, "writes": 1}
+  request POST "/dev/mount-check" {"path": "/mount-dedicated", "label": "Dedicated fixture", "listed": false, "updates": 0, "deletes": 1}
+  request POST "/mount-fixture/check" {"path": "/mount-shared", "title": "Shared fixture", "deleted": false, "writes": 0}
+  request POST "/dev/mount-check" {"path": "/mount-shared", "label": "Shared fixture", "listed": true, "updates": 0, "deletes": 0}
+
+test "A reader without the owner key can read the live page but has no management controls"
+  request POST "/mount-fixture/reset" { }
+  request POST "/dev/mount-reset" { }
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-agent-server"
+  clock settle
+  type "agents-server-input" "http://127.0.0.1:3068"
+  tap "agents-server-save"
+  clock data
+  tap "tab-read"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z/mount-shared"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Shared fixture"
+  tap "page-details"
+  expect tree has "page-details-bookmark"
+  expect tree missing "agent-page-rename"
+  expect tree missing "agent-page-delete"
+  request POST "/mount-fixture/check" {"path": "/mount-shared", "title": "Shared fixture", "deleted": false, "writes": 0}
+  request POST "/dev/mount-check" {"path": "/mount-shared", "label": "Shared fixture", "listed": true, "updates": 0, "deletes": 0}
+  request POST "/dev/reset" { }

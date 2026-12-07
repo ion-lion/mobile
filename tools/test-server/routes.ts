@@ -1,3 +1,4 @@
+import {mountControl, publishMountFixture, readMountFixture} from './mount-fixture'
 import {isBookmarkDocumentFixture, publishReadFixture, readFixture} from './read-fixture'
 import {MOCK_AGENTS_URL} from '../mock-agents/settings'
 import {handle as activity} from '../mock-notify/routes'
@@ -36,10 +37,16 @@ async function route(req: Request): Promise<Response> {
   if (url.pathname === '/api/DocumentInfo' && url.searchParams.get('id')?.endsWith('/bookmark-fixture')) {
     console.log(`bookmark fixture DocumentInfo #${++bookmarkInfoReads}`)
   }
+  if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
+    const control = await mountControl(req, url)
+    if (control) return control
+  }
   // Distinct loopback host: leave the existing 127.0.0.1 proxy and package mocks untouched.
   if (url.hostname === 'localhost') {
-    if (req.method === 'GET') return readFixture(url)
-    if (req.method === 'POST' && url.pathname === '/api/PublishBlobs') return publishReadFixture(req)
+    if (req.method === 'GET') return (await readMountFixture(url)) ?? readFixture(url)
+    if (req.method === 'POST' && url.pathname === '/api/PublishBlobs') {
+      return (await publishMountFixture(req)) ?? publishReadFixture(req)
+    }
     return new Response(null, {status: 405})
   }
   // The native runner injects fetch faults only at concrete granted origins.

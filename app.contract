@@ -765,8 +765,8 @@ component App
       agentMountName = agentMountTitle
       agentMountWritten = none
       agentMountNotice = ""
-      if op == "rename"
-        agentMountCheck()
+      if op == "rename" and not agentMountChecking
+        send agentMountInspect = agentsMountInspect(agentServer, agentsAccount, agentMountContext, agentPageId, agentPageServer, readLookupServer, time.epochAtZero + performanceNow())
   action agentMountCheck
     if agentMountAllowed and agentMountOpen == "rename" and not agentMountSaving and not agentMountChecking
       send agentMountInspect = agentsMountInspect(agentServer, agentsAccount, agentMountContext, agentPageId, agentPageServer, readLookupServer, time.epochAtZero + performanceNow())
@@ -797,7 +797,8 @@ component App
         agentMountNotice = "Agent renamed"
         agentMountNoticeScope = `${agentsOwner}|${readLookupServer}|${trail.url}`
         agentsReadTime = performanceNow()
-        trailStep("reload", trail.selected)
+        readRefresh()
+        readRememberVisit("seed", trail.url, trail.server, agentMountOutcome.title)
       else if agentMountOutcome.kind == "deleted"
         close(`agent-delete-${top(nav).id}`)
         agentMountSheet = ""

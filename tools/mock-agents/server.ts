@@ -10,6 +10,7 @@ import * as dagCbor from '@ipld/dag-cbor'
 import {encode as encodeSigningPayload} from '../../src/crypto/cbor'
 import {ed25519} from '@noble/curves/ed25519.js'
 import {base58btc} from 'multiformats/bases/base58'
+import {canReadAgent, clearMounts, listedMountIds, mountAction, mountControl, MountDenied, mountRow} from './mount-fixture'
 import {MOCK_AGENTS_URL} from './settings'
 
 type AgentInfo = Record<string, any>
@@ -29,7 +30,7 @@ const cbor = {
   encode: (value: any) => dagCbor.encode(clean(value)),
   decode: <T>(bytes: Uint8Array) => dagCbor.decode(bytes) as T,
 }
-const PORT = Number(new URL(MOCK_AGENTS_URL).port)
+const PORT = Number((import.meta.main ? Bun.env.MOCK_AGENTS_PORT : undefined) ?? new URL(MOCK_AGENTS_URL).port)
 const BOOT_TIME = Date.now()
 
 // ─── State ───────────────────────────────────────────────────────────────────
@@ -50,6 +51,11 @@ const providers = new Map<string, any>()
 const subscribers = new Map<string, Set<{send: (data: string) => void; close: () => void}>>()
 
 function agentFor(account: string, id = AGENT_ID): AgentInfo {
+  const row = mountRow(id)
+  if (row && canReadAgent(id, account)) {
+    const base = agentFor(account)
+    return {...base, id, definition: {...base.definition, name: row.title, signingKey: row.key}}
+  }
   if (agents.has(id)) return agents.get(id)!
   return {
     id: AGENT_ID,
@@ -310,15 +316,26 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
     lastReadTimestamp = action.ts
     readCount++
   }
+  const row = mountRow(action.agentId)
+  if (!canReadAgent(action.agentId, account) || !canReadAgent(sessions.get(action.sessionId)?.info.agentId, account)) {
+    throw new MountDenied('No such mounted agent.', 404)
+  }
+  const mounted = mountAction(action, account, row)
+  if (mounted) return mounted
   switch (action._) {
     case 'ListAgents':
-      return {_: 'ListAgentsResponse', agents: [agentFor(account), ...agents.values()]}
+      return {
+        _: 'ListAgentsResponse',
+        agents: [agentFor(account), ...agents.values(), ...listedMountIds(account).map((id) => agentFor(account, id))],
+      }
 
     case 'GetAgent':
       return {
         _: 'GetAgentResponse',
         agent: agentFor(account, action.agentId),
-        sessionCount: [...sessions.values()].filter((session) => !session.info.parentSessionId).length,
+        sessionCount: [...sessions.values()].filter(
+          ({info}) => !info.parentSessionId && (row ? info.agentId === action.agentId : !mountRow(info.agentId)),
+        ).length,
       }
 
     case 'ListModelProviders':
@@ -362,6 +379,7 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
     case 'ListSessions': {
       const all = [...sessions.values()]
         .map((s) => s.info)
+        .filter((info) => canReadAgent(info.agentId, account))
         .filter((info) => !info.parentSessionId && (!action.agentId || info.agentId === action.agentId))
         .sort((a, b) => b.updatedAt - a.updatedAt || b.id.localeCompare(a.id))
         .filter(
@@ -375,7 +393,7 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
       return {
         _: 'ListSessionsResponse',
         sessions: page,
-        agents: [agentFor(account)],
+        agents: [agentFor(account, row ? action.agentId : undefined)],
         ...(page.length < all.length && last ? {nextCursor: {updatedBefore: last.updatedAt, idBefore: last.id}} : {}),
       }
     }
@@ -513,9 +531,6 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
 
     case 'ListAgentTools':
       return {_: 'ListAgentToolsResponse', tools: []}
-
-    case 'ListSigningIdentities':
-      return {_: 'ListSigningIdentitiesResponse', identities: []}
 
     default:
       return {_: 'Error', message: `Mock server does not implement ${action._}`}
@@ -705,6 +720,7 @@ function seedParity() {
 }
 
 function reset() {
+  clearMounts()
   rejectNextMessage = false
   subscriptionCount = 0
   readCount = 0
@@ -751,6 +767,10 @@ const server = Bun.serve({
 
   async fetch(request, server) {
     const url = new URL(request.url)
+    if (url.pathname.startsWith('/dev/mount-')) {
+      const control = await mountControl(request, url.pathname, CORS_HEADERS)
+      if (control) return control
+    }
 
     if (url.pathname === '/dev/reset' && request.method === 'POST') {
       reset()
@@ -850,13 +870,16 @@ const server = Bun.serve({
       url.pathname === '/hm/api/agents/message'
     ) {
       let response: Record<string, unknown>
+      let status = 200
       try {
         const envelope = cbor.decode<any>(new Uint8Array(await request.arrayBuffer()))
         response = handleAction(envelope.action ?? {}, accountFromEnvelope(envelope))
       } catch (error) {
-        response = {_: 'Error', message: String(error)}
+        if (error instanceof MountDenied) status = error.status
+        response = {_: 'Error', message: error instanceof MountDenied ? error.message : String(error)}
       }
       return new Response(cbor.encode(response) as BodyInit, {
+        status,
         headers: {'Content-Type': 'application/cbor', ...CORS_HEADERS},
       })
     }
@@ -873,8 +896,14 @@ const server = Bun.serve({
       let afterSeq = 0
       try {
         const envelope = cbor.decode<any>(bytes)
-        accountFromEnvelope(envelope)
+        const account = accountFromEnvelope(envelope)
         key = envelope?.action?.key
+        const agentId = key?.startsWith('agents/') ? key.slice('agents/'.length) : undefined
+        const session = key?.startsWith('sessions/') ? sessions.get(key.slice('sessions/'.length)) : undefined
+        if (!canReadAgent(agentId, account) || !canReadAgent(session?.info.agentId, account)) {
+          socket.send(JSON.stringify({_: 'error', message: 'No such mounted agent.'}))
+          return
+        }
         afterSeq = envelope?.action?.afterSeq ?? 0
         subscriptionCount++
       } catch {
