@@ -40,6 +40,18 @@ test('only typed words are searched: links with a scheme and single letters are 
   expect(searchText('https://hyper.media/x')).toBe('')
 })
 
+test('a schemeless address is searched only as a bare hostname, never with its path, query or fragment', async () => {
+  expect(searchText('hyper.media')).toBe('hyper.media')
+  for (const link of ['hyper.media/protocol/documents', 'example.com?q=secret', 'hyper.media/x?v=1#blk[0:4]', 'a.b#frag']) {
+    expect(searchText(link)).toBe('')
+    fetchSpy = spyOn(globalThis, 'fetch')
+    expect(await loadSearchGo(server, link)).toEqual({server, query: link, hits: [], error: ''})
+    expect(fetchSpy).not.toHaveBeenCalled()
+    fetchSpy.mockRestore()
+    fetchSpy = undefined
+  }
+})
+
 test('results read as Document, Profile or Comment with their place, whole titles, no duplicates', () => {
   expect(searchHits(entities)).toEqual([
     {

@@ -603,24 +603,18 @@ component App
         case none
           readSiteError = "Could not open this link. Try again."
   // Search and go's rows. Each closes the sheet, so Back from the opened page returns to where the person was.
+  // A network hit came from the Search API on `server`, so it opens on that gateway, not the covered reader's.
   action readSearchOpen(url: string)
-    nav = push(back(nav), path("doc", url))
+    if not trailBusy
+      nav = back(nav)
+      trailOpen("seed", url, server, "")
   action readSearchWeb(url: string)
     nav = push(back(nav), path("web-page", url))
-  // As readOpenBookmark, from under the sheet: a web bookmark opens as a web page, a Seed one by its saved view.
+  // A bookmark row opens exactly as the shelf does (its saved gateway, view and read acknowledgement), after the
+  // sheet closes.
   action readSearchBookmark(url: string)
     let n = back(nav)
-    readBookmarkAckEntry = ""
-    readEpoch = readEpoch + 1
-    discussReplyTo = ""
-    if url.startsWith("https://")
-      nav = push(n, path("web-page", url))
-    else
-      match first(readShelf.details.filter(d => d.url == url))
-        case some(d)
-          nav = push(n, d.href)
-        case none
-          nav = push(n, path("doc", `bookmark:${url}`))
+    readOpenBookmarkFrom(n, n, url)
   action readSearchAsk
     let question = readSiteDraft.trim()
     agentsAsk = question
@@ -657,27 +651,28 @@ component App
   action readSetBookmarkFilter(v: string)
     readBookmarkFilter = v
   action readOpenBookmark(url: string)
+    readOpenBookmarkFrom(nav, (top(nav).name == "bookmarks" ? back(nav) : nav), url)
+  // Opens a bookmark: a Seed one with a saved view pushes that view onto `over`; anything that opens in the reader
+  // (a web bookmark, a Seed page on its saved gateway, armed so that a successful read acknowledges its changes)
+  // leaves the navigation at `reader`, the stack with any covering sheet or list closed.
+  action readOpenBookmarkFrom(over: Router, reader: Router, url: string)
     if not trailBusy
       readBookmarkAckEntry = ""
       readEpoch = readEpoch + 1
       discussReplyTo = ""
       if url.startsWith("https://")
         trailOpen("web", url, "", "")
-        if top(nav).name == "bookmarks"
-          nav = back(nav)
+        nav = reader
       else
-        readOpenSeedBookmark(url)
-  action readOpenSeedBookmark(url: string)
-    let context = match first(readShelf.contexts.filter(c => c.url == url)) { case some(c) => c.server, case none => server }
-    match first(readShelf.details.filter(d => d.url == url))
-      case some(d)
-        nav = push(nav, d.href + "&bookmarkServer=" + encodeURIComponent(context))
-      case none
-        readBookmarkOpenedOwner = currentAccount
-        readBookmarkOpening = true
-        trailOpen("seed", url, context, "bookmark")
-        if top(nav).name == "bookmarks"
-          nav = back(nav)
+        let context = match first(readShelf.contexts.filter(c => c.url == url)) { case some(c) => c.server, case none => server }
+        match first(readShelf.details.filter(d => d.url == url))
+          case some(d)
+            nav = push(over, d.href + "&bookmarkServer=" + encodeURIComponent(context))
+          case none
+            readBookmarkOpenedOwner = currentAccount
+            readBookmarkOpening = true
+            trailOpen("seed", url, context, "bookmark")
+            nav = reader
   action readRemoveBookmark(url: string)
     send readBookmarkChanged = readBookmarkWrite(readContextServer, currentAccount, "remove", url, "", "", 0, 0, "", "", "")
   action readToggleBookmark(url: string, title: string, version: string, comments: number, changeTime: number)

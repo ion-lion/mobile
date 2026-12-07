@@ -25,8 +25,14 @@ test "me: create shows 12 words, needs the confirmation, then is listed and curr
   clock settle
   expect text "me-current-name" == "phone"
   expect tree missing "me-empty"
+  // Identity is a sheet over the browser: close it first, so the web (which reloads its URL) and iOS (which
+  // relaunches at Start) both come back to Start, and reopen it from the toolbar.
+  tap "me-done"
+  clock settle
   reload
   clock data
+  clock settle
+  tap "trail-identity"
   clock settle
   expect text "me-current-name" == "phone"
 
@@ -133,9 +139,12 @@ test "me: the chosen server persists across a relaunch"
   clock settle
   tap "me-server-dev"
   expect state server == "https://dev.hyper.media"
+  back
+  tap "me-done"
+  clock settle
   reload
   expect state server == "https://dev.hyper.media"
-  back
+  tap "trail-identity"
   clock settle
   expect text "me-server-host" == "dev.hyper.media"
 
@@ -241,8 +250,11 @@ test "me: a connected custom server is saved, picked again, kept across a relaun
   expect state server == "https://hyper.media"
   tap "me-saved-0"
   expect state server == "http://127.0.0.1:4790"
-  reload
   back
+  tap "me-done"
+  clock settle
+  reload
+  tap "trail-identity"
   clock settle
   tap "me-server"
   clock settle

@@ -70,7 +70,12 @@ test "the thread menu stores a comment, not the target document"
   clock data
   back
   clock settle
-  tap "trail-back"
+  // Back restores the page scrolled down to its discussion, where the bar is folded to one row (no Back
+  // button), so reach Start through a new tab.
+  tap "trail-tabs"
+  clock settle
+  tap "trail-new"
+  clock data
   clock settle
   tap "bookmarks-all"
   clock settle

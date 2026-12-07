@@ -127,3 +127,104 @@ test "search: Enter never searches the web; web search is a row that opens DuckD
   clock settle
   expect state trail.kind == "web"
   expect state trail.url == "https://duckduckgo.com/?q=zqxwv%20kkjjq"
+
+// Ion's review of mobile#3: a network hit opens on the gateway that was searched (the configured server), not on the
+// gateway of the page the sheet covers.
+test "search: a network hit opens on the searched server while the reader is on another gateway"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+  expect state readLookupServer == "http://127.0.0.1:4790"
+  tap "open-site"
+  clock settle
+  type "site-url" "fixture"
+  clock data
+  clock settle
+  expect tree has "search-hit-0"
+  tap "search-hit-0"
+  clock settle
+  clock data
+  expect tree missing "search-title"
+  expect text "doc-title" == "Latest fixture"
+  expect state readLookupServer == "http://localhost:4790"
+
+// Ion's second review of mobile#3: a schemeless link with a path, query or fragment is an address, not words, so
+// nothing of it reaches Search (the source sends no request for it); a bare hostname is still searched.
+test "search: a schemeless link with a path or fragment is offered to open and never searched"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  tap "me-done"
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  type "site-url" "localhost.fixture/bookmark-fixture?v=1#wanted"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect tree missing "search-ask"
+  expect state readSearch.query == "localhost.fixture/bookmark-fixture?v=1#wanted"
+  expect state readSearch.hits == []
+  type "site-url" "fixture.example"
+  clock data
+  clock settle
+  expect tree has "search-network"
+  expect tree has "search-hit-0"
+
+// Ion's second review of mobile#3: a bookmark with a saved native view (here a directory) opened from Search and go
+// replaces the sheet, so Back returns to the page the sheet covered, not to Search.
+test "search: a saved directory opened from Search and go goes Back to the page underneath"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/:directory"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect tree has "directory-title"
+  tap "directory-view-star"
+  clock data
+  back
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/protocol/documents?v=bafyreidkg762nwgm4dca7pqfn3qyvyvpurr4mmh6wbzlmzinip3vx6gtmq"
+  tap "site-url-open"
+  clock data
+  clock settle
+  clock data
+  expect text "doc-title" == "Documents"
+  tap "open-site"
+  clock settle
+  type "site-url" ":directory"
+  clock settle
+  tap "search-bookmark-0"
+  clock settle
+  clock data
+  expect tree has "directory-title"
+  expect tree missing "search-title"
+  back
+  clock settle
+  expect tree missing "directory-title"
+  expect tree missing "search-title"
+  expect text "doc-title" == "Documents"
