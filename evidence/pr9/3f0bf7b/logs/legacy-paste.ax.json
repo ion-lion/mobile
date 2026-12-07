@@ -1,0 +1,30 @@
+{
+  "success": true,
+  "data": {
+    "selector": "role=text-field",
+    "text": "hyper.media/protocol/urls",
+    "node": {
+      "identifier": "site-url",
+      "value": "hyper.media/protocol/urls",
+      "label": "Seed site URL",
+      "enabled": true,
+      "type": "TextField",
+      "parentIndex": 9,
+      "rect": {
+        "y": 172.33333333333334,
+        "width": 370,
+        "x": 16,
+        "height": 52
+      },
+      "focused": true,
+      "index": 10,
+      "placeholder": "https://hyper.media",
+      "hittable": true,
+      "depth": 5,
+      "password": false,
+      "editable": true,
+      "ref": "e11",
+      "kind": "text-field"
+    }
+  }
+}

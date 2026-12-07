@@ -1,0 +1,36 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 31 nodes
+@e1 [application] "Seed"
+@e2 [window] "dismiss popup"
+@e3 [other] "dismiss popup"
+@e4 [other] "ActivityListView"
+@e5 [other] "ShareSheet.RemoteContainerView"
+@e6 [other] "Toolbar"
+@e7 [other] "safari"
+@e8 [navigation-bar] "safari"
+@e9 [image] "safari"
+@e10 [other] "hyper.media"
+@e11 [collection] "Reminders"
+@e12 [scroll-area] "Reminders" [scrollable]
+@e13 [cell] "Reminders"
+@e14 [other] "Reminders"
+@e15 [text] "Apple Inc"
+@e16 [image] "activityImageView"
+@e17 [cell] "More"
+@e18 [other] "More"
+@e19 [text] "Apple Inc"
+@e20 [image] "activityImageView"
+@e21 [scroll-area] "Copy" [scrollable]
+@e22 [cell] "Copy"
+@e23 [other] "Copy"
+@e24 [text] "Apple Inc"
+@e25 [image] "copy"
+@e26 [cell] "Save to Files"
+@e27 [other] "Save to Files"
+@e28 [text] "Apple Inc"
+@e29 [image] "activityImageView"
+@e30 [other] "collectionView.footerView"
+@e31 [toolbar] "Toolbar"
+
+Warning: Simulator AX snapshot unavailable (circuit-disabled); used XCTest for this app generation.

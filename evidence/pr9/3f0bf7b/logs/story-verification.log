@@ -1,0 +1,3 @@
+PASS: native Open Site input and post-Copy paste agree (175 bytes; SHA-256 156fdb848958cc4beea1640344692422ac04cd70a5de4a2a0114222b5af56d49)
+PASS: range-reader.ax.txt: expected title and selected six-character passage [text] "Mobile"
+PASS: range-reopened.ax.txt: expected title and selected six-character passage [other] "Mobile"

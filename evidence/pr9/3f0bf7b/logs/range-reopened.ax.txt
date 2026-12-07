@@ -1,0 +1,3 @@
+@e10 [text] "Mobile: full Seed URL and read fidelity"
+@e18 [other] "Mobile"
+@e25 [button] "Address: Mobile: full Seed URL and read fidelity, Seed · hyper.media"

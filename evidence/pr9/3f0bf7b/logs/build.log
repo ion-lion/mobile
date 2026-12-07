@@ -1,0 +1,29 @@
+[0mdirenv: loading ~/.config/seed-exact/.envrc
+host/apple: no Metal toolchain, so no ExactSvgFilter.metallib: SVG filter pictures draw with Core Image. Install it with `xcodebuild -downloadComponent MetalToolchain`.
+host/apple: no Metal toolchain, so no Canvas 2D GPU module: canvases draw with Core Graphics. Install it with `xcodebuild -downloadComponent MetalToolchain`.
+warning: mobile: me.contract:269:37 warning [lower-key-position] this key reads `n#100`, the row's position: after a row is inserted or removed before others, their keys name other records, so what a row holds (its state, a field's text, its motion) follows the position and rows may be built again; key by something the record keeps, such as its id
+warning: mobile: bookmarks.contract:243:15 warning [lower-empty-state-in-list] `EmptyState` inside a `list` is drawn as one of its rows; it centres in the screen in place of the list: `if items.length == 0 and not pending(items)`, the `EmptyState`, `else` the `list` (pattern list-detail)
+warning: mobile: app.contract:1102:119 warning [tamber-unreachable] accent-color on iOS and the web: the platform's look stands on iOS disabled prominent buttons (iOS draws a disabled prominent glass button grey; style a pressable instead); the web's selects (a browser's select takes no accent-color); the web's disabled prominent buttons (the neutral look draws a disabled button grey; style a pressable instead) (the first at line 208). The app ships ios (app.json `host.ios`, app.json `deploy.store.ios`); not shipping it? delete those keys
+warning: patch `accesskit_windows v0.35.2 (/Users/ionexact/Code/exact/vendor/accesskit-windows)` was not used in the crate graph
+warning: patch `fontique v0.11.1 (/Users/ionexact/Code/exact/vendor/fontique)` was not used in the crate graph
+warning: patch `parley v0.11.1 (/Users/ionexact/Code/exact/vendor/parley)` was not used in the crate graph
+warning: patch `wgpu-hal v30.0.1 (/Users/ionexact/Code/exact/vendor/wgpu-hal)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+    Finished `host-dev` profile [optimized] target(s) in 0.22s
+host/apple: baked L=0; Swift embedded composition
+Building for debugging...
+[Using on-disk description]
+[1 / 1]
+Build complete! (0,63 secs)
+Building for debugging...
+[1 / 1]
+[2 / 3] ExactIOS-product
+Build complete! (0,65 secs)
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `host-dev` profile [optimized] target(s) in 0.37s
+host/apple: /Users/ionexact/Code/pr9-be10/mobile/target/clients/d04cdb1b847c305226ab5de3/media.hyper.seed/ios-simulator/aarch64-apple-ios-sim/embedded/development/standalone/Seed.app on Ion Seed Exact 032E400E-A0D2-479F-9D3F-A3ABB3B5991F (cargo 3.0 s, swift 1.5 s, arms 0.0 s, modules 0.0 s, package 1.3 s); GPU: no GPU crate; no SVG filter kernels (no Metal toolchain); web arm: libexact_web.dylib

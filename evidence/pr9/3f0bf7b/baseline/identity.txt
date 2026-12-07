@@ -1,0 +1,9 @@
+Source commit: 6a2fe9650f215171a6bdc53aa4f8d601dbdefd01
+Exact checkout: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed executable SHA-256: e2160eaf9d6e73b1a0345ba9bc1461bbd781b276690b0b2a2b6d4c2b48df3efa  /Users/ionexact/Library/Developer/CoreSimulator/Devices/032E400E-A0D2-479F-9D3F-A3ABB3B5991F/data/Containers/Bundle/Application/12937935-838B-4C7B-BF93-D89A4D9527F9/Seed.app/Seed
+Simulator: 032E400E-A0D2-479F-9D3F-A3ABB3B5991F
+== Devices ==
+-- iOS 27.0 --
+    Ion Seed Exact (032E400E-A0D2-479F-9D3F-A3ABB3B5991F) (Booted)
+-- iOS 27.1 --

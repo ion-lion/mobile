@@ -1,0 +1,7 @@
+[0mdirenv: loading ~/.config/seed-exact/.envrc
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+{"file":"read.test.contract","passed":13,"failed":0,"failures":[]}
+{"file":"open-site.test.contract","passed":4,"failed":0,"failures":[]}
+{"file":"open-site-activity.test.contract","passed":1,"failed":0,"failures":[]}
+{"file":"bookmark-route-parity.test.contract","passed":2,"failed":0,"failures":[]}
+{"file":"discuss-readonly.test.contract","passed":5,"failed":0,"failures":[]}

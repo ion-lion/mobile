@@ -1,0 +1,3 @@
+Tapped (69, 675)
+not settled after 4494ms
+hint: Settle observation unavailable (regular iOS snapshot presentation requires a valid viewport). The action itself succeeded; take a snapshot to observe the result.

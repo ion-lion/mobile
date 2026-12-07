@@ -1,0 +1,14 @@
+[0mdirenv: loading ~/.config/seed-exact/.envrc
+56 |   ? `(cd '${String(app.dir).replaceAll("'", "'\\''")}' && bun exact.mjs web-build)` : null;
+57 | /** Refuse to drive anything but a complete, authenticated build of the
+58 |  * selected app. The build marker binds every public runtime artifact. */
+59 | export async function assertWebDistApp(dist, app) {
+60 |   const shellQuote = value => "'" + String(value).replaceAll("'", "'\\''") + "'";
+61 |   if (!await builtAppMatches(dist, app)) throw new Error(`web dist is not a complete build for selected app ${app.id}; stale receipt ${resolve(dist, ".exact-build.json")}; run ${ownWebBuild(app, dist) ?? `EXACT_APP_DIR=${shellQuote(app.dir)} EXACT_WEB_DIST=${shellQuote(resolve(dist))} bun host/web/build.mjs ${app.crate('web')}`}`);
+                                                        ^
+error: web dist is not a complete build for selected app media.hyper.seed; stale receipt /Users/ionexact/Code/pr9-be10/mobile/target/web-dist/.exact-build.json; run (cd '/Users/ionexact/Code/pr9-be10/mobile' && bun exact.mjs web-build)
+      at assertWebDistApp (/Users/ionexact/Code/exact/scripts/agent.mjs:61:52)
+      at async openWebUnlocked (/Users/ionexact/Code/exact/scripts/agent.mjs:98:11)
+      at async exclusiveWebStore (/Users/ionexact/Code/exact/scripts/agent-launch.mjs:248:27)
+
+Bun v1.4.2 (macOS arm64)
