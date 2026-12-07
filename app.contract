@@ -1073,9 +1073,10 @@ component App
                     column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column"
                       header
                         text "New tab" role="heading" aria-level=1 testId=(e.id == top(nav).id ? "start-title" : "")
-                        button press=browserOpen("activity") aria-label="Inbox" min-width=44 min-height=44 testId=(e.id == top(nav).id ? "start-inbox" : "")
+                        // Keep the hit targets in the authored header; UIKit bar items ignore their minimum size.
+                        button press=browserOpen("activity") aria-label="Inbox" appearance="none" min-width=44 min-height=44 testId=(e.id == top(nav).id ? "start-inbox" : "")
                           image "symbol:notifications"
-                        button press=readShowOpenSite disabled=trailBusy aria-label="Open site" testId=(e.id == top(nav).id ? "open-site" : "")
+                        button press=readShowOpenSite disabled=trailBusy aria-label="Open site" appearance="none" min-width=44 min-height=44 testId=(e.id == top(nav).id ? "open-site" : "")
                           text "Open site"
                       list appearance="none" flex=1 min-height=0
                         BookmarksGrid(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, open=readOpenBookmark, remove=readRemoveBookmark, all=readAllBookmarks)

@@ -14,6 +14,17 @@ test "shell: a new tab shows the empty address pill, the tab count and no Share"
   expect tree has "trail-ask"
   expect state trail.tabs.length == 2
 
+test "shell: Done dismisses the picker without changing the selected tab"
+  clock data
+  clock settle
+  tap "trail-tabs"
+  clock settle
+  tap "trail-tabs-done"
+  clock settle
+  expect tree missing "trail-tabs-done"
+  expect text "start-title" == "New tab"
+  expect state trail.tabs.length == 1
+
 test "shell: a Seed page puts its title and green Seed origin in the pill and enables Share"
   clock data
   clock settle
@@ -57,7 +68,10 @@ test "shell: the new tab's bell opens Activity and Ask opens Agents, each return
   clock settle
   tap "start-inbox"
   clock settle
-  expect tree has "activity-placeholder"
+  expect tree has "activity-open-me"
+  tap "activity-open-me"
+  clock settle
+  expect tree has "me-empty"
   tap "tab-read"
   clock settle
   expect text "start-title" == "New tab"
