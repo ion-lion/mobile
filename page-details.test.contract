@@ -302,3 +302,34 @@ test "details: App Pages shows its view address and offers no Pin version"
   expect state readDetails.ref == "z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app"
   expect state readDetails.pinUrl == ""
   expect disabled "details-pin"
+
+// Ion's review of #13: a Seed page that failed to load is not called Signed in Page details, and no signer, version
+// or counts are shown for it; the address it asked for is still shown.
+test "details: a page that failed to load says Couldn't load, not Signed"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#wanted[0:6]"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect tree has "doc-error"
+  expect text "trail-proof" == "Couldn’t load · localhost:4790"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-proof" == "Couldn’t load · localhost:4790"
+  expect tree has "details-unproven"
+  expect tree missing "details-signer"
+  expect tree missing "details-version"
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#wanted[0:6]"
+  expect disabled "details-pin"

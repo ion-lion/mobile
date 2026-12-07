@@ -33,7 +33,9 @@ fn pdPlural(n: number, one: string, many: string): string = `${n} ${n == 1 ? one
 fn pdAddress(uid: string, path: string, version: string): string = `hm://${uid}${path == "" ? "" : `/${path}`}${version == "" ? "" : `?v=${version}`}`
 // An exact address with the shown version: an address that names its version keeps it; one opened at latest gets
 // `v` added before its block or text range, so the address says which version and which block is on screen.
-fn pdPinned(address: string, version: string): string = version == "" or address.includes("?v=") or address.includes("&v=") ? address : pdWithVersion((address.includes("#") ? address.slice(0, address.indexOf("#")) : address), address.includes("#") ? address.slice(address.indexOf("#")) : "", version)
+// An address that already names its version (`v`, also spelled `%76`) is shown as written.
+fn pdHasVersion(address: string): bool = ["?v=", "&v=", "?%76=", "&%76="].filter(k => address.toLowerCase().includes(k)).length > 0
+fn pdPinned(address: string, version: string): string = version == "" or pdHasVersion(address) ? address : pdWithVersion((address.includes("#") ? address.slice(0, address.indexOf("#")) : address), address.includes("#") ? address.slice(address.indexOf("#")) : "", version)
 fn pdWithVersion(head: string, fragment: string, version: string): string = `${head}${head.includes("?") ? "&" : "?"}v=${version}${fragment}`
 
 component PageDetailsScreen
@@ -51,6 +53,8 @@ component PageDetailsScreen
     openVersion: action
     ask: action
     search: action
+    // The visible Seed page failed to load: nothing about it is proven, so the sheet says so, as the pill does.
+    failed: bool
   inject
     trail: TrailView
     readSavedUrls: string[]
@@ -68,7 +72,9 @@ component PageDetailsScreen
   derive shareUrl = page.shareUrl
   // The exact address the reader opened, with its version, block or text range and other qualifiers as written.
   // A page that failed to load has no id: its address is the one the reader asked for, not an empty "hm://".
-  derive address = uid == "" ? trail.url : pdPinned((page.exactUrl != "" ? page.exactUrl : pdAddress(uid, path, "")), version)
+  // App Pages opens only at latest, so its view address is shown without a version.
+  derive heldAddress = page.exactUrl != "" ? page.exactUrl : pdAddress(uid, path, "")
+  derive address = uid == "" ? trail.url : (page.appPages ? heldAddress : pdPinned(heldAddress, version))
   derive ready = details.ref != "" and details.version == version and version != "" and details.address == page.exactUrl
   derive https = url.toLowerCase().startsWith("https://")
   derive bookmarkUrl = kind == "web" ? (https ? url : "") : page.bookmarkUrl
@@ -115,8 +121,8 @@ component PageDetailsScreen
                   color="web"
                   testId=pdTid(active, "details-proof")
               else
-                text (ready and details.number > 0 ? `Signed · ${host} · v${details.number}` : `Signed · ${host}`) font="-exact-footnote"
-                  color="brand"
+                text (failed ? `Couldn’t load · ${host}` : (uid == "" ? `Loading · ${host}` : (ready and details.number > 0 ? `Signed · ${host} · v${details.number}` : `Signed · ${host}`))) font="-exact-footnote"
+                  color=(failed or uid == "" ? "-exact-secondary-label" : "brand")
                   testId=pdTid(active, "details-proof")
         if kind == "web"
           section
@@ -134,31 +140,37 @@ component PageDetailsScreen
               color="-exact-secondary-label"
         else
           section
-            row justify-content="space-between" gap=12
-              text "Signed by"
-              text (ready and details.signer != "" ? details.signer : (loading ? "Loading…" : "Unknown")) color="brand"
-                font-weight=600
-                testId=pdTid(active, "details-signer")
+            if failed
+              text "This page couldn’t be loaded, so Seed shows no signer, version or counts for it." font="-exact-footnote"
+                color="-exact-secondary-label"
+                testId=pdTid(active, "details-unproven")
+            if not failed
+              row justify-content="space-between" gap=12
+                text "Signed by"
+                text (ready and details.signer != "" ? details.signer : (loading ? "Loading…" : "Unknown")) color="brand"
+                  font-weight=600
+                  testId=pdTid(active, "details-signer")
             column gap=2
               text "Address"
               text address font="-exact-footnote" overflow-wrap="anywhere" user-select="text"
                 color="-exact-secondary-label"
                 testId=pdTid(active, "details-address")
-            row justify-content="space-between" gap=12
-              text "Version"
-              text (ready and details.number > 0 ? `${details.number} of ${details.versions}` : (loading ? "Loading…" : "Unknown")) font-variant-numeric="tabular-nums"
-                testId=pdTid(active, "details-version")
-            row justify-content="space-between" gap=12
-              text "Cited by"
-              text (ready and details.citations >= 0 ? pdPlural(details.citations, "page", "pages") : (loading ? "Loading…" : "Unknown")) font-variant-numeric="tabular-nums"
-                testId=pdTid(active, "details-citations")
-            row justify-content="space-between" gap=12
-              text "Comments"
-              text (ready and details.comments >= 0 ? `${details.comments}` : (loading ? "Loading…" : "Unknown")) font-variant-numeric="tabular-nums"
-                testId=pdTid(active, "details-comments")
-            if details.error != "" and not loading
-              text details.error role="alert" testId=pdTid(active, "details-error")
-              button "Try again" press=retry min-height=44 testId=pdTid(active, "details-retry")
+            if not failed
+              row justify-content="space-between" gap=12
+                text "Version"
+                text (ready and details.number > 0 ? `${details.number} of ${details.versions}` : (loading ? "Loading…" : "Unknown")) font-variant-numeric="tabular-nums"
+                  testId=pdTid(active, "details-version")
+              row justify-content="space-between" gap=12
+                text "Cited by"
+                text (ready and details.citations >= 0 ? pdPlural(details.citations, "page", "pages") : (loading ? "Loading…" : "Unknown")) font-variant-numeric="tabular-nums"
+                  testId=pdTid(active, "details-citations")
+              row justify-content="space-between" gap=12
+                text "Comments"
+                text (ready and details.comments >= 0 ? `${details.comments}` : (loading ? "Loading…" : "Unknown")) font-variant-numeric="tabular-nums"
+                  testId=pdTid(active, "details-comments")
+              if details.error != "" and not loading
+                text details.error role="alert" testId=pdTid(active, "details-error")
+                button "Try again" press=retry min-height=44 testId=pdTid(active, "details-retry")
           if ready and details.history.length > 0
             section
               text "History" role="heading"
