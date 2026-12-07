@@ -395,10 +395,17 @@ component App
     if trailVisible
       pick(name)
   action follow(url: string)
-    if trailVisible
-      trailParkFrame()
-    let href = readScopedHref(url, readContextServer)
-    nav = url.startsWith("/d/") and nav.tab != "read" ? open(nav, href) : go(nav, href)
+    if url.startsWith("/web/") and trailVisible and trail.kind == "seed"
+      // Bind the tap now: a queued checkpoint/commit is fine, a departing reader is not.
+      if not trailLeaving and not failed(trailReply)
+        let entry = top(go(nav, url))
+        if entry.name == "web-page"
+          trailOpen("web", entry.params.address, "", "")
+    else
+      if trailVisible
+        trailParkFrame()
+      let href = readScopedHref(url, readContextServer)
+      nav = url.startsWith("/d/") and nav.tab != "read" ? open(nav, href) : go(nav, href)
   action back
     if trailVisible and agentsToolBrowser
       agentsReturnFromTool()

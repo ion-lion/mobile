@@ -1,6 +1,7 @@
 import {afterEach, expect, spyOn, test} from 'bun:test'
 import {hostOf, linkOfRef, linkTarget, siteUrlParts} from '../ids'
 import {loadDoc} from '../load'
+import {TRAIL_LIMITS} from '../trails'
 
 const uid = 'z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno'
 const other = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
@@ -30,16 +31,33 @@ test('site URLs split into origin and path; gateway, API and file paths are not 
   expect(hostOf('https://dev.hyper.media/x')).toBe('dev.hyper.media')
 })
 
-test("links to the current server's site stay in the app; other hosts open outside", () => {
+test('site and gateway links stay native; an unrecognized site enters the web trail', () => {
   expect(linkTarget('https://hyper.media/docs', 'https://hyper.media')).toBe('/d/https%3A%2F%2Fhyper.media%2Fdocs')
-  expect(linkTarget('https://example.com/docs', 'https://hyper.media')).toBe('https://example.com/docs')
-  expect(linkTarget('https://hyper.media/docs')).toBe('https://hyper.media/docs')
+  expect(linkTarget('https://example.com/docs', 'https://hyper.media')).toBe('/web/https%3A%2F%2Fexample.com%2Fdocs')
+  expect(linkTarget('https://hyper.media/docs')).toBe('/web/https%3A%2F%2Fhyper.media%2Fdocs')
   expect(linkTarget(`hm://${uid}/a`, 'https://hyper.media')).toBe(
     `/d/${encodeURIComponent(`@read:https://hyper.media|hm://${uid}/a`)}`,
   )
   for (const scheme of ['http', 'https']) {
     const url = `${scheme}://other.example:8080/hm/${uid}/a`
     expect(linkTarget(url, 'https://hyper.media')).toBe(`/d/${encodeURIComponent(url)}`)
+  }
+})
+
+test('ordinary reader links that exceed trail capacity retain their original external href', () => {
+  const prefix = 'https://example.com/catalog?q='
+  const suffix = '%2f+%2B#part'
+  const atLimit = prefix + 'x'.repeat(TRAIL_LIMITS.url - prefix.length - suffix.length) + suffix
+  const overLimit = atLimit.replace('#part', '#parts')
+  expect(linkTarget(atLimit)).toBe(`/web/${encodeURIComponent(atLimit)}`)
+  expect(linkTarget(overLimit)).toBe(overLimit)
+  expect(linkTarget(overLimit.replace('example.com', 'x@example.com'))).toBe('')
+})
+
+test('valid reader URLs outside the frame display guard keep the exact external href', () => {
+  for (const authority of ['bücher%2eexample', 'customer!site.example', 'x'.repeat(260)]) {
+    const url = `https://${authority}/docs?x=%2F#part`
+    expect(linkTarget(url)).toBe(url)
   }
 })
 

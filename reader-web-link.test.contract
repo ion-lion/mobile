@@ -1,0 +1,53 @@
+test "a reader button opens its exact web address in the selected trail; Back returns to the document"
+  at "/d/http%3A%2F%2Flocalhost%3A4790%2Fhm%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Fglossary"
+  fail fetch "https:"
+  clock settle
+  clock data
+  expect text "doc-title" == "Glossary"
+  tap "block-button-1"
+  clock settle
+  clock data
+  expect tree has "web-frame"
+  expect state trail.frameSrc == "HTTP://127.0.0.1:4790/activity/hm/api/config?x=%2f&x=a+b#part"
+  expect state trail.tabs.length == 1
+  tap "trail-back"
+  clock settle
+  clock data
+  expect text "doc-title" == "Glossary"
+  expect enabled "trail-forward"
+
+test "an internationalized reader link mounts the web frame without requiring a successful load"
+  at "/d/http%3A%2F%2Flocalhost%3A4790%2Fhm%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Fglossary"
+  fail fetch "https:"
+  clock settle
+  clock data
+  expect text "doc-title" == "Glossary"
+  tap "block-button-2"
+  clock settle
+  clock data
+  expect tree has "web-frame"
+  expect tree missing "web-close"
+  expect state trail.frameSrc == "https://xn--bcher-kva.example/catalog"
+  tap "trail-back"
+  clock settle
+  clock data
+  expect text "doc-title" == "Glossary"
+  expect enabled "trail-forward"
+
+test "a reader tap on an escaped ASCII host mounts the parsed host and Back returns to Glossary"
+  at "/d/http%3A%2F%2Flocalhost%3A4790%2Fhm%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Fglossary"
+  fail fetch "https:"
+  clock settle
+  clock data
+  expect text "doc-title" == "Glossary"
+  tap "block-button-3"
+  clock settle
+  clock data
+  expect tree has "web-frame"
+  expect tree missing "web-close"
+  expect state trail.frameSrc == "https://example.com/docs"
+  tap "trail-back"
+  clock settle
+  clock data
+  expect text "doc-title" == "Glossary"
+  expect enabled "trail-forward"
