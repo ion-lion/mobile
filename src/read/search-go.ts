@@ -13,18 +13,33 @@ export type SearchGo = {server: string; query: string; hits: SearchHit[]; error:
 export const MIN_QUERY = 2
 const MAX_HITS = 8
 
-const hasScheme = (value: string) => /^[a-z][a-z\d+.-]*:/i.test(value)
+/**
+ * Whether typed text reads as an address (search-go.contract's sgLooksAddress, the same rule): one word with a scheme,
+ * a dot, a slash or a colon, which includes a single-label host with a port or path (localhost:4790/page).
+ */
+export function looksAddress(value: string): boolean {
+  return (
+    value !== '' &&
+    !value.includes(' ') &&
+    (value.includes('://') || value.toLowerCase().startsWith('hm:') || ['.', '/', ':'].some((c) => value.includes(c)))
+  )
+}
+
+/** A bare dotted hostname (hyper.media): an address that is also searched as words (sgBareHost). */
+function bareHost(value: string): boolean {
+  return value.includes('.') && !['/', '?', '#', ':'].some((c) => value.includes(c))
+}
 
 /**
- * The text a search runs for: typed words, not a link with a scheme (hm:, https: …). A schemeless address (one word
- * with a dot) is searched only when it is a bare hostname, so the path, query or fragment of a pasted link never
- * reaches the server before the person opens it.
+ * The text a search runs for (search-go.contract's sgTyped): typed words, or a bare hostname. A link with a scheme,
+ * path, query, fragment or port is never searched, so nothing of it reaches the server before the person opens it.
  */
 export function searchText(input: string): string {
   const value = input.trim()
-  if (value.length < MIN_QUERY || hasScheme(value)) return ''
-  if (!/\s/.test(value) && value.includes('.') && /[/?#]/.test(value)) return ''
-  return value
+  if (value.length < MIN_QUERY) return ''
+  // A link with a scheme is never searched, even with spaces in it (sgTyped's same rule).
+  if (value.includes('://') || value.toLowerCase().startsWith('hm:')) return ''
+  return !looksAddress(value) || bareHost(value) ? value : ''
 }
 
 function hmUrl(id: any): string {

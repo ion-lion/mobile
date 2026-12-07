@@ -278,3 +278,28 @@ test "search: an Ask question written by one identity is not shown to another"
   expect tree missing "agents-ask"
   expect state agentsDraft == ""
   expect state agentsAsk == ""
+
+// Ion's review of #13 at c0c8407: a single-label host with a port, path or query is an address like any other: it keeps
+// Open and Browse and is never sent to Search (the view and src/read/search-go.ts use one rule).
+test "search: a single-label host address keeps Open and Browse and is never searched"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  type "site-url" "localhost:4790/bookmark-fixture?fixture=1"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect tree missing "search-ask"
+  expect state readSearch.query == "localhost:4790/bookmark-fixture?fixture=1"
+  expect state readSearch.hits == []
