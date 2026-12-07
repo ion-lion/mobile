@@ -15,10 +15,16 @@ const MAX_HITS = 8
 
 const hasScheme = (value: string) => /^[a-z][a-z\d+.-]*:/i.test(value)
 
-/** The text a search runs for: typed words, not a link with a scheme (hm:, https: …). */
+/**
+ * The text a search runs for: typed words, not a link with a scheme (hm:, https: …). A schemeless address (one word
+ * with a dot) is searched only when it is a bare hostname, so the path, query or fragment of a pasted link never
+ * reaches the server before the person opens it.
+ */
 export function searchText(input: string): string {
   const value = input.trim()
-  return value.length < MIN_QUERY || hasScheme(value) ? '' : value
+  if (value.length < MIN_QUERY || hasScheme(value)) return ''
+  if (!/\s/.test(value) && value.includes('.') && /[/?#]/.test(value)) return ''
+  return value
 }
 
 function hmUrl(id: any): string {

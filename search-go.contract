@@ -19,8 +19,9 @@ shape SearchGo
 fn sgTid(active: bool, name: string): string = active ? name : ""
 // Decided while typing, with no request: one word that has a scheme or a dot reads as an address. Open validates it.
 fn sgLooksAddress(text: string): bool = text != "" and not text.includes(" ") and (text.includes("://") or text.toLowerCase().startsWith("hm:") or text.includes("."))
-// Words to search: anything that is not a link with a scheme.
-fn sgTyped(text: string): bool = text != "" and not text.includes("://") and not text.toLowerCase().startsWith("hm:")
+// Words to search: anything that is not a link with a scheme, nor an address with more than its hostname (a path,
+// query or fragment), which must never reach the server unopened. Matches src/read/search-go.ts's searchText.
+fn sgTyped(text: string): bool = text != "" and not text.includes("://") and not text.toLowerCase().startsWith("hm:") and not (sgLooksAddress(text) and (text.includes("/") or text.includes("?") or text.includes("#")))
 fn sgIcon(kind: string): string = kind == "Person" ? "symbol:person" : (kind == "Comment" ? "symbol:messages" : "symbol:document")
 // The web search a person can choose. It is never run on Enter.
 fn sgWebSearch(text: string): string = `https://duckduckgo.com/?q=${encodeURIComponent(text)}`
