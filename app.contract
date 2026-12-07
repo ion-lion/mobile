@@ -414,7 +414,11 @@ component App
   state vaultURL = "https://hyper.media/vault"
   state vaultNow = 0
   resource vaultPage = exactPage() as shape VaultPage
+  state vaultStartFrom = ""
   resource vaultStatus = vaultRead(meIds) with time.epochAtZero as shape VaultStatus else empty()
+  // What Identity may say about where a key lives (me.contract's meKeyScope): "local" only once a resolved status rules a
+  // remote vault out; "vault" for a connected one; otherwise (loading, failed, locked, connecting) "unknown".
+  derive meVaultScope = pending(vaultStatus) or failed(vaultStatus) or vaultStatus.mode == "" or vaultStatus.error != "" or vaultStatus.locked ? "unknown" : (vaultStatus.connection == "connected" ? "vault" : (vaultStatus.connection == "disconnected" and vaultStatus.mode == "Local" ? "local" : "unknown"))
   mutation vaultStarted as shape VaultStatus refreshes vaultStatus then vaultAfterStart
   mutation vaultChanged as shape VaultStatus refreshes vaultStatus, meIds then vaultAfterChange
   mutation vaultEdited as shape VaultStatus queue refreshes vaultStatus, meIds
@@ -1368,10 +1372,10 @@ component App
                     text "Use mock agents"
               // <<< pkg:agents view
               if e.name == "me"
-                MeScreen(eid=`${e.id}`, title="Identity", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, vaultIds=(vaultStatus.connection == "connected" ? vaultStatus.ids : []), syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), sheet=(appSheetKey == `${e.id}`), loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry, close=browserClose, openAgents=browserAgents, openInbox=browserInbox, openEmail=activitySettings)
+                MeScreen(eid=`${e.id}`, title="Identity", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, vaultIds=(vaultStatus.connection == "connected" ? vaultStatus.ids : []), syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope, sheet=(appSheetKey == `${e.id}`), loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry, close=browserClose, openAgents=browserAgents, openInbox=browserInbox, openEmail=activitySettings)
               // >>> pkg:me view
               if e.name == "identity"
-                MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport, vaultIds=(vaultStatus.connection == "connected" ? vaultStatus.ids : []))
+                MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport, vaultIds=(vaultStatus.connection == "connected" ? vaultStatus.ids : []), vaultScope=meVaultScope)
               if e.name == "create"
                 MeCreateScreen(eid=`${e.id}`, words=meWordList, name=meName, confirmed=meConfirmed, creating=pending(meCreated), error=(pending(meCreated) ? "" : meCreateError), editName=meEditName, confirm=meConfirm, copyWords=meCopyWords, create=meCreate, cancel=back)
               if e.name == "import"

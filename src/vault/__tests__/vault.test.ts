@@ -539,3 +539,54 @@ test('removing a key while connected removes it from the vault for every device,
   const other = new VaultStore(secrets, storage)
   expect((await other.read(now + 3)).ids).not.toContain(phone)
 })
+
+// The app may read only the files app.ts grants. A relaunch here reads through exactly those grants, so a confirmation
+// file the app cannot read again (Ion's review of #13 at 6e986da) fails this test.
+function grantedReads(): string[] {
+  const source = require('node:fs').readFileSync(require('node:path').join(import.meta.dir, '../../../app.ts'), 'utf8')
+  return [...source.matchAll(/fs\.read (app:\/[^'\s]+)/g)].map((m: RegExpMatchArray) => m[1]!)
+}
+
+test('per-key sync confirmation survives a relaunch that reads only granted files', async () => {
+  await connect()
+  const alice = Object.keys(loadKeys(secrets))[0]!
+  expect((await vault.read(now + 1)).syncedIds).toEqual([alice])
+  const granted = grantedReads()
+  const relaunched: VaultStorage = {
+    fs: {
+      ...storage.fs,
+      readFile: async (p) => {
+        if (!granted.includes(p)) throw Object.assign(new Error(`no read grant for ${p}`), {code: 'EACCES'})
+        return storage.fs.readFile(p)
+      },
+    },
+  }
+  const after = new VaultStore(secrets, relaunched)
+  expect((await after.read(now + 2)).syncedIds).toEqual([alice])
+})
+
+test('a failure to record the sync confirmation never interrupts the sync, and never claims a key is synced', async () => {
+  await connect()
+  const alice = Object.keys(loadKeys(secrets))[0]!
+  const failing: VaultStorage = {
+    fs: {
+      ...storage.fs,
+      atomicWriteFile: async (p, b) => {
+        if (p.endsWith('confirmed.json')) throw new Error('disk full')
+        return storage.fs.atomicWriteFile(p, b)
+      },
+    },
+  }
+  files.delete('app:/data/vault/confirmed.json')
+  const store = new VaultStore(secrets, failing)
+  saveKey(secrets, keyPairFromPrivateKey(new Uint8Array(32).fill(7)), 'phone', now)
+  const phone = accountIdFromSeed(new Uint8Array(32).fill(7))
+  await store.read(now + 1)
+  const s = await store.sync(now + 2)
+  expect(s.syncError).toBe('')
+  expect((await control('state')).names).toContain('phone')
+  // The keys still published to Me and the envelope still persisted.
+  expect(Object.keys(loadKeys(secrets)).sort()).toEqual([alice, phone].sort())
+  // Nothing on disk confirms them, so a relaunch shows them unconfirmed, never synced.
+  expect((await new VaultStore(secrets, storage).read(now + 3)).syncedIds).toEqual([])
+})

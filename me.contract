@@ -45,11 +45,16 @@ fn meHost(url: string): string = url.replaceAll("https://", "").replaceAll("http
 // `syncedIds` those it confirmed holding (per key, src/vault/store.ts): only those are synced; one the vault holds but
 // has not confirmed is "Sync unconfirmed" (the device may hold its only copy).
 fn meSummary(i: MeIdentity, ps: MeProfile[]): string = ps.filter(p => p.accountId == i.accountId and p.summary != "").map(p => p.summary).concat([""]).slice(0, 1).join("")
-fn meKeyPlace(i: MeIdentity, vaultIds: string[], syncedIds: string[]): string = syncedIds.includes(i.accountId) ? "Synced through your vault" : (vaultIds.includes(i.accountId) ? "Sync unconfirmed" : "Kept on this device only")
-fn meWhatFor(i: MeIdentity, ps: MeProfile[], current: string, vaultIds: string[], syncedIds: string[]): string = [i.accountId == current ? "Signs from now on" : "", meSummary(i, ps) != "" ? meSummary(i, ps) : meKeyPlace(i, vaultIds, syncedIds)].filter(x => x != "").join(" · ")
-// The remove confirmation. A key in a connected vault is removed from the vault, so every device that syncs with it
-// loses the identity too; the bookmarks are a separate, local deletion.
-fn meRemoveText(inVault: bool): string = inVault ? "Its key is removed from your vault, so every device that syncs with your vault loses this identity too. Its bookmarks are deleted from this device. Without its recovery phrase or a key file, it can’t be recovered." : "Its key and its bookmarks are deleted from this device. Without its recovery phrase or a key file, it can’t be recovered."
+// `scope` is what the vault status allows Seed to say, from app.contract's meVaultScope: "local" (resolved: no remote
+// vault, so nothing leaves this device), "vault" (a connected remote vault; `vaultIds` are the keys it holds) or
+// "unknown" (still loading, failed, locked or connecting: a remote vault cannot be ruled out).
+fn meKeyScope(id: string, scope: string, vaultIds: string[]): string = scope == "local" ? "local" : (scope == "vault" and vaultIds.includes(id) ? "vault" : "unknown")
+fn meKeyPlace(i: MeIdentity, scope: string, vaultIds: string[], syncedIds: string[]): string = syncedIds.includes(i.accountId) ? "Synced through your vault" : (meKeyScope(i.accountId, scope, vaultIds) == "local" ? "Kept on this device only" : "Sync unconfirmed")
+fn meWhatFor(i: MeIdentity, ps: MeProfile[], current: string, scope: string, vaultIds: string[], syncedIds: string[]): string = [i.accountId == current ? "Signs from now on" : "", meSummary(i, ps) != "" ? meSummary(i, ps) : meKeyPlace(i, scope, vaultIds, syncedIds)].filter(x => x != "").join(" · ")
+// The remove confirmation, from the key's scope (meKeyScope). A key in a connected vault is removed from the vault, so
+// every device that syncs with it loses the identity too; while the vault status is not resolved, the warning says it
+// may be. Only a resolved local-only status gets the local wording. The bookmarks are a separate, local deletion.
+fn meRemoveText(keyScope: string): string = keyScope == "vault" ? "Its key is removed from your vault, so every device that syncs with your vault loses this identity too. Its bookmarks are deleted from this device. Without its recovery phrase or a key file, it can’t be recovered." : (keyScope == "local" ? "Its key and its bookmarks are deleted from this device. Without its recovery phrase or a key file, it can’t be recovered." : "Its key may also be removed from your vault, so every device that syncs with your vault would lose this identity too: Seed can’t confirm yet that it isn’t there. Its bookmarks are deleted from this device. Without its recovery phrase or a key file, it can’t be recovered.")
 
 component MeScreen
   props
@@ -70,6 +75,7 @@ component MeScreen
     retry: action
     vaultIds: string[]
     syncedIds: string[]
+    vaultScope: string
     // Seed Browser: the Identity sheet closes back to the browser (Done or a swipe down), and reaches Inbox and Agents.
     // `sheet` is false when another sheet pushed it (Inbox → Identity), so it has Back instead of Done.
     sheet: bool
@@ -108,7 +114,7 @@ component MeScreen
                 text meDisplayName(i, profiles) font="-exact-headline" testId="me-current-name"
                 // B4: an unnamed identity's title is already its short id, so the subtitle doesn't repeat it.
                 text (meDisplayName(i, profiles) == i.shortId ? "Current identity" : `${i.shortId} · current`) color="-exact-secondary-label" font="-exact-footnote" testId="me-current-id"
-                text meWhatFor(i, profiles, current, vaultIds, syncedIds) color="-exact-secondary-label" font="-exact-footnote" testId="me-current-for"
+                text meWhatFor(i, profiles, current, vaultScope, vaultIds, syncedIds) color="-exact-secondary-label" font="-exact-footnote" testId="me-current-for"
               image "symbol:checkmark" color="brand" aria-hidden=true
           for i in ids.filter(x => x.accountId != current) key=i.accountId
             button press=switchTo(i.accountId) delete=askRemove(i.accountId) aria-label=`Use ${meDisplayName(i, profiles)}` testId=`me-id-${i.keyName != "" ? i.keyName : i.shortId}`
@@ -117,7 +123,7 @@ component MeScreen
                 text meDisplayName(i, profiles) font="-exact-headline"
                 if meDisplayName(i, profiles) != i.shortId
                   text i.shortId color="-exact-secondary-label" font="-exact-footnote"
-                text meWhatFor(i, profiles, current, vaultIds, syncedIds) color="-exact-secondary-label" font="-exact-footnote" testId=`me-id-for-${i.keyName != "" ? i.keyName : i.shortId}`
+                text meWhatFor(i, profiles, current, vaultScope, vaultIds, syncedIds) color="-exact-secondary-label" font="-exact-footnote" testId=`me-id-for-${i.keyName != "" ? i.keyName : i.shortId}`
           // Read only: nothing is signed. Switching never changes the page being read.
           button press=switchTo("") aria-label="No identity, read only" aria-selected=(current == "") testId="me-none"
             row width=40 height=40 border-radius="50%" align-items="center" justify-content="center"
@@ -174,7 +180,7 @@ component MeScreen
             text "Seed" flex=1
             text "Built with Exact" color="-exact-secondary-label"
       dialog id="me-remove" role="alertdialog" aria-label="Remove this identity?"
-        text meRemoveText(vaultIds.includes(aimed)) testId="me-remove-text"
+        text meRemoveText(meKeyScope(aimed, vaultScope, vaultIds)) testId="me-remove-text"
         button press=remove destructive=true commandfor="me-remove" command="close" testId="me-remove-confirm"
           text "Remove"
         button commandfor="me-remove" command="close" testId="me-remove-cancel"
@@ -204,6 +210,7 @@ component MeIdentityScreen
     shareExport: action
     // Identities a connected remote vault holds: removing one of them removes it from the vault.
     vaultIds: string[]
+    vaultScope: string
   // RN parity: the account ID can be copied or shared from the identity screen.
   action copyId(id: string)
     copyText(id)
@@ -279,7 +286,7 @@ component MeIdentityScreen
         button commandfor="me-export" command="close"
           text "Cancel"
       dialog id="me-remove-detail" role="alertdialog" aria-label="Remove this identity?"
-        text meRemoveText(vaultIds.includes(uid)) testId="me-remove-detail-text"
+        text meRemoveText(meKeyScope(uid, vaultScope, vaultIds)) testId="me-remove-detail-text"
         button press=remove destructive=true commandfor="me-remove-detail" command="close" testId="me-identity-remove-confirm"
           text "Remove"
         button commandfor="me-remove-detail" command="close"

@@ -30,6 +30,7 @@ export const grants = [
   'fs.read app:/data/bookmarks-v1.json',
   'fs.write app:/data/bookmarks-v1.json',
   'fs.read app:/data/vault/envelope.json',
+  'fs.read app:/data/vault/confirmed.json', // pkg:vault per-key sync confirmation, read again after a relaunch
   'fs.write app:/data/vault',
   'net.fetch http://127.0.0.1:4790',
   // <<< grants

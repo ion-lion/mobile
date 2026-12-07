@@ -181,3 +181,39 @@ test "identity sheet: removing an identity says its bookmarks go too"
   clock data
   clock settle
   expect state currentAccount == ""
+
+// Ion's review of #13 at 6e986da: while the vault status cannot rule out a remote vault (here a connection waiting
+// for approval), Identity does not call a key local-only, and Remove warns that the key may leave the vault on every
+// device. Only a resolved local-only status gets the local wording (the case above).
+test "identity sheet: while the vault status is unresolved, Remove warns the key may leave the vault"
+  clock data
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect text "me-current-for" == "Signs from now on · Kept on this device only"
+  tap "me-vault"
+  clock settle
+  type "vault-url" "http://127.0.0.1:4790/vault"
+  tap "vault-connect"
+  clock data
+  clock settle
+  expect text "vault-connect-status" == "Approve this device"
+  back
+  clock settle
+  back
+  clock settle
+  expect state meVaultScope == "unknown"
+  expect text "me-current-for" == "Signs from now on · Sync unconfirmed"
+  tap "me-none"
+  clock settle
+  tap "me-id-z6Mk…5T3Z-delete"
+  clock settle
+  expect text "me-remove-text" == "Its key may also be removed from your vault, so every device that syncs with your vault would lose this identity too: Seed can’t confirm yet that it isn’t there. Its bookmarks are deleted from this device. Without its recovery phrase or a key file, it can’t be recovered."
+  tap "me-remove-cancel"

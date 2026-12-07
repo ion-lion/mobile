@@ -131,10 +131,18 @@ export class VaultStore {
     return r ? `${r.vaultUrl}|${r.userId}` : ''
   }
 
-  /** Record that the remote vault now holds exactly `state`'s identities (a sync or connection it accepted). */
+  /**
+   * Record that the remote vault now holds exactly `state`'s identities (a sync or connection it accepted). This is
+   * bookkeeping for Identity's wording only: a failure to write it is swallowed (the in-memory record still holds) and
+   * never interrupts the vault's rebase, persist and publish steps that follow.
+   */
   private async confirm(state: State): Promise<void> {
-    this.confirmed = {remote: this.remoteName(), ids: state.accounts.map((a) => accountIdFromSeed(a.seed))}
-    await this.storage.fs.atomicWriteFile(VAULT_CONFIRMED_FILE, new TextEncoder().encode(JSON.stringify(this.confirmed)))
+    try {
+      this.confirmed = {remote: this.remoteName(), ids: state.accounts.map((a) => accountIdFromSeed(a.seed))}
+      await this.storage.fs.atomicWriteFile(VAULT_CONFIRMED_FILE, new TextEncoder().encode(JSON.stringify(this.confirmed)))
+    } catch {
+      // After a relaunch this key is shown as "Sync unconfirmed" until the next successful sync: never as synced.
+    }
   }
 
   private async loadConfirmed(): Promise<void> {
