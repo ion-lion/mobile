@@ -1,3 +1,4 @@
+use CommentDraft from "./discuss.contract"
 // pkg:me — the Me tab: identities and settings. Owned by the me worker.
 use Avatar from "./ui.contract"
 use EmptyState from "exact:content"
@@ -136,6 +137,8 @@ component MeIdentityScreen
     ids: MeIdentity[]
     profiles: MeProfile[]
     current: string
+    canDraft: bool
+    openDrafts: action
     exported: string
     exporting: bool
     renameDraft: string
@@ -178,6 +181,11 @@ component MeIdentityScreen
             if i.accountId != current
               button press=switchTo(i.accountId) testId="me-identity-use"
                 text "Use this identity"
+          if canDraft
+            section
+              button press=openDrafts(uid) testId="me-identity-drafts"
+                text "Drafts" flex=1
+                image "symbol:forward-chevron"
           section
             header
               text "Account ID"
@@ -231,6 +239,77 @@ component MeIdentityScreen
           text "Remove"
         button commandfor="me-remove-detail" command="close"
           text "Cancel"
+
+fn draftLabel(item: CommentDraft): string = item.title != "" ? item.title : item.target
+
+component MeDraftsScreen
+  props
+    eid: string
+    active: bool
+    available: bool
+    items: CommentDraft[]
+    loading: bool
+    incomplete: bool
+    busy: bool
+    discardError: string
+    resumeError: string
+    openDraft: action
+    retryOpen: action
+    askDiscard: action
+    discard: action
+    cancelDiscard: action
+    retryList: action
+    back: action
+  state menuItem = CommentDraft(target="", title="", server="", text="", updatedAtMs=0, revision="")
+  action aim(item: CommentDraft)
+    menuItem = item
+  view
+    column navigationKey=eid navigationScroll=`content-${eid}` position="absolute" inset=0 display="flex" flex-direction="column" testId=(active ? "drafts-screen" : "")
+      header display="flex" align-items="center"
+        button id="back" press=back aria-label="Back" min-width=44 min-height=44 testId="drafts-back"
+          image "symbol:back"
+        text "Drafts" role="heading" aria-level=2 testId="drafts-title"
+      list id=`content-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        section
+          text "Comments saved on this device." color="-exact-secondary-label"
+          if not available
+            text "Drafts are available only for the current unlocked identity." testId="drafts-unavailable"
+          else if loading
+            progress aria-label="Loading drafts" testId="drafts-loading"
+          else if incomplete
+            text "Could not load all drafts." role="alert" testId="drafts-error"
+            button press=retryList testId="drafts-retry"
+              text "Try again"
+          else if items.length == 0
+            text "No drafts yet" id=`draft-empty-${eid}` tabindex=-1 testId="drafts-empty"
+          if available and resumeError != ""
+            text resumeError role="alert" testId="drafts-open-error"
+            button press=retryOpen disabled=busy testId="drafts-open-retry"
+              text "Try again"
+          if available and discardError != ""
+            text discardError role="alert" testId="drafts-discard-error"
+            if discardError == "Could not discard draft."
+              button press=discard disabled=busy testId="drafts-discard-retry"
+                text "Try again"
+        if available and items.length > 0
+          section
+            header
+              text "Comments"
+            for item, i in items key=item.target
+              button id=`draft-row-${eid}-${item.target}` press=openDraft(item, eid) delete=askDiscard(item, eid) disabled=busy contextmenu=aim(item) contextPopover=`drafts-menu-${eid}` display="flex" text-align="start" min-height=44 aria-label=`Comment draft on ${draftLabel(item)}. ${item.text.trim().slice(0, 160)}` testId=`drafts-row-${i}`
+                column flex=1 min-width=0 gap=2
+                  text draftLabel(item) font="-exact-headline" overflow-wrap="anywhere" testId=`drafts-row-${i}-title`
+                  text item.text.trim().slice(0, 160) font="-exact-subheadline" color="-exact-secondary-label" overflow-wrap="anywhere" testId=`drafts-row-${i}-text`
+      if active and available
+        column id=`drafts-menu-${eid}` popover="auto" role="menu"
+          button press=askDiscard(menuItem, eid) destructive=true popovertarget=`drafts-menu-${eid}` popovertargetaction="hide" testId="drafts-discard-menu"
+            text "Discard"
+        dialog id="discard-comment-draft" role="alertdialog" aria-label="Discard comment draft?"
+          text "The unpublished comment will be removed from this device."
+          button press=discard destructive=true commandfor="discard-comment-draft" command="close" disabled=busy testId="drafts-discard-confirm"
+            text "Discard draft"
+          button press=cancelDiscard commandfor="discard-comment-draft" command="close" testId="drafts-discard-cancel"
+            text "Cancel"
 
 component MeCreateScreen
   props

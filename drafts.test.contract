@@ -1,0 +1,258 @@
+// localhost:4790 serves these synthetic documents without forwarding to a hosted site.
+
+test "comment drafts on two documents survive reload; cancel discard keeps both and confirm removes only the selected one"
+  fail fetch "https:"
+  tap "tab-me"
+  clock settle
+  tap "me-server"
+  clock settle
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "alice"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect text "me-current-name" == "alice"
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+  tap "discussion-add"
+  clock settle
+  clock data
+  type "compose-text" "First note"
+  clock data
+  tap "compose-cancel"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+  clock +60000
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-discussion"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Bookmark discussion fixture"
+  tap "discussion-add"
+  clock settle
+  clock data
+  type "compose-text" "Second note"
+  clock data
+  tap "compose-cancel"
+  clock settle
+  clock data
+  expect text "doc-title" == "Bookmark discussion fixture"
+  reload
+  clock data
+  tap "tab-me"
+  clock settle
+  clock data
+  tap "me-current"
+  clock settle
+  tap "me-identity-drafts"
+  clock settle
+  clock data
+  expect tree has "drafts-screen"
+  expect text "drafts-row-0-title" == "Bookmark discussion fixture"
+  expect text "drafts-row-0-text" == "Second note"
+  expect text "drafts-row-1-title" == "Latest fixture"
+  expect text "drafts-row-1-text" == "First note"
+  expect tree missing "drafts-row-2"
+  tap "drafts-row-0-delete"
+  clock settle
+  tap "drafts-discard-cancel"
+  clock settle
+  clock data
+  expect text "drafts-row-0-title" == "Bookmark discussion fixture"
+  expect text "drafts-row-0-text" == "Second note"
+  expect text "drafts-row-1-title" == "Latest fixture"
+  expect text "drafts-row-1-text" == "First note"
+  tap "drafts-row-0-delete"
+  clock settle
+  tap "drafts-discard-confirm"
+  clock data
+  clock settle
+  expect text "drafts-row-0-title" == "Latest fixture"
+  expect text "drafts-row-0-text" == "First note"
+  expect tree missing "drafts-row-1"
+  tap "drafts-row-0"
+  clock settle
+  clock data
+  expect text "compose-text" == "First note"
+  tap "compose-cancel"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+
+test "a refused top-level Post keeps the text for its author and not the next identity"
+  fail fetch "https:"
+  tap "tab-me"
+  clock settle
+  tap "me-server"
+  clock settle
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "alice"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect text "me-current-name" == "alice"
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-discussion"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Bookmark discussion fixture"
+  tap "discussion-add"
+  clock settle
+  clock data
+  type "compose-text" "Second note"
+  clock data
+  tap "compose-post"
+  clock data
+  clock settle
+  expect text "compose-error" == "The server refused the comment (422): Reply was not addressed to the saved comment"
+  expect text "compose-text" == "Second note"
+  tap "compose-cancel"
+  clock settle
+  clock data
+  expect text "doc-title" == "Bookmark discussion fixture"
+  tap "tab-me"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  type "me-import-name" "bob"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect text "me-current-name" == "bob"
+  tap "me-current"
+  clock settle
+  tap "me-identity-drafts"
+  clock settle
+  clock data
+  expect tree has "drafts-screen"
+  expect text "drafts-empty" == "No drafts yet"
+  expect tree missing "drafts-row-0"
+  tap "drafts-back"
+  clock settle
+  back
+  clock settle
+  tap "me-id-alice"
+  clock settle
+  clock data
+  expect text "me-current-name" == "alice"
+  tap "me-current"
+  clock settle
+  tap "me-identity-drafts"
+  clock settle
+  clock data
+  expect tree has "drafts-screen"
+  expect text "drafts-row-0-title" == "Bookmark discussion fixture"
+  expect text "drafts-row-0-text" == "Second note"
+  tap "drafts-row-0"
+  clock settle
+  clock data
+  expect text "compose-text" == "Second note"
+  tap "compose-cancel"
+  clock settle
+  clock data
+  expect text "doc-title" == "Bookmark discussion fixture"
+
+test "offline draft list survives relaunch and failed resume; retry opens the saved document and text"
+  fail fetch "https:"
+  tap "tab-me"
+  clock settle
+  tap "me-server"
+  clock settle
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "alice"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect text "me-current-name" == "alice"
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+  tap "discussion-add"
+  clock settle
+  clock data
+  type "compose-text" "First note"
+  clock data
+  tap "compose-cancel"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+  fail fetch "http:"
+  reload
+  clock data
+  tap "tab-me"
+  clock settle
+  clock data
+  tap "me-current"
+  clock settle
+  tap "me-identity-drafts"
+  clock settle
+  clock data
+  expect tree has "drafts-screen"
+  expect text "drafts-row-0-title" == "Latest fixture"
+  expect text "drafts-row-0-text" == "First note"
+  tap "drafts-row-0"
+  clock settle
+  clock data
+  expect tree has "drafts-open-error"
+  expect tree missing "compose-text"
+  pass fetch "http:"
+  tap "drafts-open-retry"
+  clock settle
+  clock data
+  expect text "compose-text" == "First note"
+  tap "compose-cancel"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"

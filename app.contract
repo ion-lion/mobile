@@ -8,8 +8,8 @@ use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, Doc
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
-use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
-use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
+use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply, CommentDraft, CommentDraftList, CommentDraftRead, CommentDraftWrite, CommentDraftDiscard, CommentDraftOpen, CommentDraftPost from "./discuss.contract"
+use MeScreen, MeIdentityScreen, MeDraftsScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
 
 // >>> pkg:profile imports
@@ -96,6 +96,7 @@ routes nav
   tab me "/me"
     // >>> pkg:me routes
     identity "/me/id/:uid"
+    drafts "/me/id/:uid/drafts"
     create "/me/create"
     import "/me/import"
     server "/me/server"
@@ -216,7 +217,6 @@ component App
   // >>> pkg:discuss decl
   state discussEpoch = 0
   state discussDraft = ""
-  state discussComposeDraft = ""
   state discussReplyTo = ""
   derive discussTargets = docs.filter(d => d.uid != "" and d.server == readContextServer).map(d => d.path == "" ? d.uid : `${d.uid}/${d.path}`).concat(readVisible.filter(e => e.name == "comments" or e.name == "compose").map(e => e.params.ref))
   derive discussThreadIds = readVisible.filter(e => e.name == "thread").map(e => `${e.params.uid}/${e.params.comment}`)
@@ -226,6 +226,64 @@ component App
   resource discussThreads = discussThreadList(readContextServer, discussThreadIds, discussEpoch + readEpoch) as shape DiscussThread[] else empty()
   mutation discussPosted as shape DiscussReply refreshes discussions, discussThreads then discussAfterPost
   derive discussPostError = match discussPosted { case some(r) => r.error, case none => "" }
+  // The root owns the original editor visit and signer. A covered or stale editor cannot write.
+  derive draftOwner = discussSignedIn and vaultStatus.mode != "" and not vaultStatus.locked ? currentAccount : ""
+  state composeVisit = ""
+  state composeOwner = ""
+  state composeTarget = ""
+  state composeTitle = ""
+  state composeServer = ""
+  state composeEdit = 0
+  state composeText = ""
+  state composePostQueued = false
+  state composePostVisit = ""
+  state composeWriteVisit = ""
+  derive composeCurrent = top(nav).name == "compose" and `${top(nav).id}` == composeVisit and composeOwner != "" and draftOwner == composeOwner
+  derive composeUnavailable = vaultStatus.locked or (discussSignedIn and failed(vaultStatus)) or (top(nav).name == "compose" and `${top(nav).id}` == composeVisit and not composeCurrent)
+  task composeBind when top(nav).name == "compose" and `${top(nav).id}` != composeVisit and draftOwner != "" key = top(nav).id
+    after(1, discussBindCompose)
+  task draftOwnerLost when composeOwner != "" and composeOwner != draftOwner
+    after(1, discussInvalidateDrafts)
+  resource composeRead = discussDraftRead((composeCurrent ? composeOwner : ""), (composeCurrent ? composeTarget : ""), (composeCurrent ? composeVisit : "")) as shape CommentDraftRead else empty()
+  mutation composeWritten as shape CommentDraftWrite queue refreshes draftsList then discussAfterComposeSave
+  mutation composePosted as shape CommentDraftPost refreshes discussions, discussThreads then discussAfterComposePost
+  derive composeLoaded = composeCurrent and composeRead.visit == composeVisit and composeRead.owner == composeOwner
+  derive composeReady = composeLoaded and composeRead.error == "" and not failed(composeRead)
+  derive composeDraftText = composeReady ? (composeEdit == 0 ? composeRead.draft.text : composeText) : ""
+  derive composeRevision = composeEdit == 0 ? composeRead.draft.revision : (match composeWritten { case some(r) => (r.visit == composeVisit and r.edit == composeEdit ? r.revision : ""), case none => "" })
+  derive composePosting = composePostQueued or (pending(composePosted) and composePostVisit == composeVisit)
+  derive composeCanPost = composeReady and composeDraftText.trim() != "" and not pending(composePosted) and (composeRevision != "" or (composeWriteVisit == composeVisit and pending(composeWritten)))
+  derive composeStorageError = not composeCurrent ? "" : (failed(composeRead) ? "Could not load this comment draft." : (composeEdit > 0 and composeWriteVisit == composeVisit and failed(composeWritten) ? "Could not save this comment draft on this device." : (composeLoaded and composeRead.error != "" ? composeRead.error : (match composeWritten { case some(r) => (r.visit == composeVisit and r.edit == composeEdit ? r.error : ""), case none => "" }))))
+  derive composePublishError = match composePosted { case some(r) => (composeCurrent and r.visit == composeVisit and r.owner == composeOwner and not pending(composePosted) ? r.error : ""), case none => (composeCurrent and composePostVisit == composeVisit and failed(composePosted) ? "Could not post the comment." : "") }
+  derive composeCleanupError = match composePosted { case some(r) => (r.owner == draftOwner ? r.cleanupError : ""), case none => "" }
+
+  derive draftsCurrent = top(nav).name == "drafts" and draftOwner != "" and top(nav).params.uid == draftOwner
+  derive draftsVisit = draftsCurrent ? `${top(nav).id}` : ""
+  resource draftsList = discussDraftList((draftsCurrent ? draftOwner : ""), draftsVisit) as shape CommentDraftList else empty()
+  derive draftsReady = draftsCurrent and draftsList.owner == draftOwner and draftsList.visit == draftsVisit
+  derive draftsRows = draftsReady ? draftsList.items : []
+  derive draftsIncomplete = failed(draftsList) or (draftsReady and draftsList.incomplete)
+  derive blankCommentDraft = CommentDraft(target="", title="", server="", text="", updatedAtMs=0, revision="")
+  state draftsAim = CommentDraft(target="", title="", server="", text="", updatedAtMs=0, revision="")
+  state draftsAimVisit = ""
+  state draftsDiscardError = ""
+  state draftsDiscardErrorVisit = ""
+  state draftsFocusIndex = 0
+  state draftsFocusVisit = ""
+  mutation draftsDiscarded as shape CommentDraftDiscard then draftsAfterDiscard
+  state draftsResume = CommentDraft(target="", title="", server="", text="", updatedAtMs=0, revision="")
+  state draftsResumeVisit = ""
+  state draftsResumeError = ""
+  state draftsResumeToken = ""
+  state draftsResumeTab = 0
+  state draftsResumeUrl = ""
+  state draftsWaitTrail = false
+  mutation draftsChecked as shape CommentDraftOpen then draftsAfterCheck
+  derive draftsBusy = pending(composeWritten) or pending(draftsDiscarded) or pending(draftsChecked) or draftsWaitTrail
+  task draftsAimStale when draftsAimVisit != "" and draftsAimVisit != draftsVisit
+    after(1, draftsClearAim)
+  task draftsFocusReady when draftsFocusVisit != "" and draftsFocusVisit == draftsVisit and not pending(draftsList) key = draftsFocusVisit
+    after(1, draftsFocusAfterDiscard)
   // <<< pkg:discuss decl
   // >>> pkg:activity decl
   state activityEmail = ""
@@ -424,9 +482,11 @@ component App
         readBookmarkOpening = false
         trailLeaving = false
         trail = r
+        draftsAfterTrail(r)
       case none
         readBookmarkOpening = false
         trailLeaving = false
+        draftsTrailFailed()
   action trailCancelNative
     trailNativeBack = false
     trailNativeForward = false
@@ -628,29 +688,97 @@ component App
     refresh discussThreads
   action discussEdit(v: string)
     discussDraft = v
-  action discussEditCompose(v: string)
-    discussComposeDraft = v
   action discussSetReply(id: string)
     discussReplyTo = id
     focus("reply-composer")
   action discussPost(target: string, parent: string)
-    let text = (parent == "" ? discussComposeDraft : discussDraft).trim()
+    let text = discussDraft.trim()
     if text != "" and discussSignedIn and not pending(discussPosted)
       send discussPosted = discussPost(readContextServer, currentAccount, target, parent, text, time.epochAtZero + performanceNow())
   action discussAfterPost
     match discussPosted
       case some(r)
         if r.ok
-          if top(nav).name == "compose"
-            discussComposeDraft = ""
-            let n = back(nav)
-            nav = go(n, r.value)
-          else
-            discussDraft = ""
-            discussReplyTo = ""
+          discussDraft = ""
+          discussReplyTo = ""
           haptic("success")
       case none
         discussDraft = discussDraft
+  action discussBindCompose
+    if top(nav).name == "compose" and composeVisit != `${top(nav).id}` and draftOwner != ""
+      let target = top(nav).params.ref
+      let title = match first(readRecentPages.filter(d => (d.path == "" ? d.uid : `${d.uid}/${d.path}`) == target)) { case some(d) => d.title, case none => "" }
+      discussBindVisit(`${top(nav).id}`, target, title, readContextServer)
+  action discussBindVisit(visit: string, target: string, title: string, context: string)
+    composeVisit = visit
+    composeOwner = draftOwner
+    composeTarget = target
+    composeServer = context
+    composeTitle = title
+    composeEdit = 0
+    composeText = ""
+    composePostQueued = false
+  action discussInvalidateDrafts
+    // A compose covered by another tab remains tied to its original identity, even before its read starts.
+    match first(readVisible.filter(e => e.name == "compose"))
+      case some(e)
+        if composeOwner != ""
+          composeVisit = `${e.id}`
+      case none
+        composeVisit = ""
+    composeOwner = ""
+    composeText = ""
+    composePostQueued = false
+    draftsClearAim()
+    draftsResumeVisit = ""
+    draftsWaitTrail = false
+  action discussEditCompose(visit: string, text: string)
+    if composeCurrent and visit == composeVisit and composeReady and not composePosting
+      let edit = composeEdit + 1
+      composeText = text
+      composeEdit = edit
+      discussSaveCompose(text, edit)
+  action discussSaveCompose(text: string, edit: number)
+    composeWriteVisit = composeVisit
+    let saved = composeRead.draft
+    send composeWritten = discussDraftSave(composeOwner, composeTarget, (saved.title != "" ? saved.title : composeTitle), (saved.server != "" ? saved.server : composeServer), text, time.epochAtZero + performanceNow(), composeVisit, edit)
+  action discussRetryCompose(visit: string)
+    if composeCurrent and visit == composeVisit
+      if composeReady and composeEdit > 0
+        discussSaveCompose(composeText, composeEdit)
+      else
+        refresh composeRead
+  action discussPostCompose(visit: string)
+    if composeCurrent and visit == composeVisit and composeCanPost and not composePosting
+      if composeRevision != ""
+        discussSendCompose(composeRevision)
+      else if composeEdit > 0 and pending(composeWritten)
+        composePostQueued = true
+  action discussAfterComposeSave
+    match composeWritten
+      case some(r)
+        if composeCurrent and composePostQueued and r.visit == composeVisit and r.edit == composeEdit
+          composePostQueued = false
+          if r.revision != ""
+            discussSendCompose(r.revision)
+      case none
+        composePostQueued = false
+  action discussSendCompose(revision: string)
+    composePostVisit = composeVisit
+    let context = composeRead.draft.server != "" ? composeRead.draft.server : composeServer
+    send composePosted = discussDraftPost(context, composeOwner, composeTarget, composeDraftText.trim(), revision, time.epochAtZero + performanceNow(), composeVisit)
+  action discussAfterComposePost
+    match composePosted
+      case some(r)
+        if r.ok
+          refresh draftsList
+          if composeCurrent and r.visit == composeVisit and r.owner == composeOwner
+            composeText = ""
+            let n = back(nav)
+            nav = push(n, r.value)
+            haptic("success")
+      case none
+        composePostQueued = false
   action discussCancelCompose
     nav = back(nav)
   action discussOpenCreate
@@ -658,6 +786,106 @@ component App
     meConfirmed = false
     send meWords = meNewWords()
     nav = go(nav, "/me/create")
+
+  action draftsShow(uid: string)
+    if uid == draftOwner and top(nav).name == "identity" and top(nav).params.uid == uid
+      nav = push(nav, path("drafts", uid))
+  action draftsRetryList
+    if draftsCurrent
+      refresh draftsList
+  action draftsClearAim
+    if draftsAim.revision != ""
+      close("discard-comment-draft")
+    draftsAim = blankCommentDraft
+    draftsAimVisit = ""
+    draftsDiscardError = ""
+    draftsDiscardErrorVisit = ""
+  action draftsAskDiscard(item: CommentDraft, visit: string)
+    if draftsCurrent and visit == draftsVisit and item.revision != "" and not draftsBusy
+      draftsAim = item
+      draftsAimVisit = visit
+      draftsDiscardError = ""
+      draftsDiscardErrorVisit = visit
+      showModal("discard-comment-draft")
+  action draftsDiscard
+    if draftsCurrent and draftsAimVisit == draftsVisit and draftsAim.revision != "" and not draftsBusy
+      send draftsDiscarded = discussDraftDiscard(draftOwner, draftsAim.target, draftsAim.revision, draftsVisit)
+  action draftsAfterDiscard
+    match draftsDiscarded
+      case some(r)
+        if draftsCurrent and r.visit == draftsVisit and draftsAimVisit == draftsVisit and r.target == draftsAim.target
+          if r.status == "removed"
+            draftsFocusIndex = draftsRows.filter(i => i.updatedAtMs > draftsAim.updatedAtMs or (i.updatedAtMs == draftsAim.updatedAtMs and i.target < draftsAim.target)).length
+            draftsFocusVisit = draftsVisit
+            draftsClearAim()
+            refresh draftsList
+          else if r.status == "changed"
+            draftsClearAim()
+            draftsDiscardErrorVisit = draftsVisit
+            draftsDiscardError = "This draft changed. Review it before discarding again."
+            refresh draftsList
+          else
+            draftsDiscardError = "Could not discard draft."
+      case none
+        if draftsAimVisit == draftsVisit and draftsCurrent
+          draftsDiscardError = "Could not discard draft."
+  action draftsFocusAfterDiscard
+    if draftsCurrent and draftsFocusVisit == draftsVisit and not pending(draftsList)
+      match first(draftsRows.slice(draftsFocusIndex, draftsFocusIndex + 1).concat(draftsRows.slice(-1)))
+        case some(item)
+          focus(`draft-row-${draftsVisit}-${item.target}`)
+        case none
+          if not draftsIncomplete
+            focus(`draft-empty-${draftsVisit}`)
+      draftsFocusVisit = ""
+  action draftsOpen(item: CommentDraft, visit: string)
+    if draftsCurrent and visit == draftsVisit and not draftsBusy
+      draftsResume = item
+      draftsResumeVisit = visit
+      draftsResumeError = ""
+      draftsResumeToken = trail.token
+      draftsResumeTab = trail.selected
+      if not trailBusy and readRecentPages.filter(d => (d.path == "" ? d.uid : `${d.uid}/${d.path}`) == item.target).length > 0
+        draftsEnterCompose(item)
+      else if not trailBusy and webOrigin(item.server) == item.server and item.server != ""
+        send draftsChecked = discussDraftOpen(item.server, item.target, visit)
+      else
+        draftsResumeError = "Could not open draft."
+  action draftsRetryOpen
+    draftsOpen(draftsResume, draftsResumeVisit)
+  action draftsAfterCheck
+    if draftsCurrent and draftsResumeVisit == draftsVisit
+      match draftsChecked
+        case some(r)
+          if r.visit == draftsVisit
+            if r.error == "" and not trailBusy and trail.token == draftsResumeToken and trail.selected == draftsResumeTab
+              draftsWaitTrail = true
+              draftsResumeUrl = r.url
+              trailOpen("seed", r.url, draftsResume.server, "")
+            else
+              draftsResumeError = "Could not open draft."
+        case none
+          draftsResumeError = "Could not open draft."
+  action draftsAfterTrail(result: TrailView)
+    if draftsWaitTrail
+      draftsWaitTrail = false
+      if draftsCurrent and draftsResumeVisit == draftsVisit
+        if result.error == "" and result.kind == "seed" and result.selected == draftsResumeTab and result.url == draftsResumeUrl and result.server == draftsResume.server
+          draftsEnterCompose(draftsResume)
+        else
+          draftsResumeError = "Could not open draft."
+  action draftsTrailFailed
+    if draftsWaitTrail
+      draftsWaitTrail = false
+      if draftsCurrent and draftsResumeVisit == draftsVisit
+        draftsResumeError = "Could not open draft."
+  action draftsEnterCompose(item: CommentDraft)
+    let identity = back(nav)
+    let browser = go(select(identity, "read"), path("read"))
+    let next = push(browser, path("compose", item.target))
+    discussBindVisit(`${top(next).id}`, item.target, item.title, item.server)
+    nav = next
+    draftsResumeVisit = ""
   // <<< pkg:discuss actions
   // >>> pkg:activity actions
   action activityAsk
@@ -863,6 +1091,8 @@ component App
     match meCreated
       case some(r)
         if r.ok
+          if currentAccount != r.value
+            discussInvalidateDrafts()
           currentAccount = r.value
           meWords = none
           meName = ""
@@ -886,6 +1116,8 @@ component App
     match meImported
       case some(r)
         if r.ok
+          if currentAccount != r.value
+            discussInvalidateDrafts()
           currentAccount = r.value
           meImportText = ""
           meImportName = ""
@@ -894,6 +1126,8 @@ component App
       case none
         meImportName = meImportName
   action meSwitch(id: string)
+    if currentAccount != id
+      discussInvalidateDrafts()
     currentAccount = id
     meExported = none
     meExportFor = ""
@@ -912,6 +1146,8 @@ component App
       case some(r)
         if r.ok
           send readBookmarkChanged = readBookmarkWrite(server, readBookmarkRemovedOwner, "forget-owner", "", "", "", 0, 0, "", "", "")
+          if currentAccount != r.value
+            discussInvalidateDrafts()
           currentAccount = r.value
           meExported = none
           if top(nav).name == "identity"
@@ -1006,6 +1242,8 @@ component App
     openURL(vaultStatus.connectUrl)
   action vaultCommand(command: string)
     if not vaultBusy
+      if command == "lock" or command == "logout"
+        discussInvalidateDrafts()
       send vaultChanged = vaultCommand(command, time.epochAtZero + performanceNow())
   action vaultPollTick
     if not vaultBusy
@@ -1022,7 +1260,10 @@ component App
   action vaultRefreshIdentities
     refresh meIds
     if vaultStatus.error == "" and not vaultStatus.ids.includes(currentAccount) and not vaultStatus.locked
-      currentAccount = vaultStatus.ids.slice(0, 1).join("")
+      let next = vaultStatus.ids.slice(0, 1).join("")
+      if next != currentAccount
+        discussInvalidateDrafts()
+      currentAccount = next
   action vaultCancel
     send vaultChanged = vaultCommand("cancel", time.epochAtZero + performanceNow())
     nav = back(nav)
@@ -1061,6 +1302,8 @@ component App
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app" width="100%" height="100%" accent-color="brand"
       display="flex" flex-direction="column"
+      if composeCleanupError != ""
+        text composeCleanupError role="alert" testId="compose-cleanup-error"
       if failed(readShelf) or failed(readBookmarkChanged)
         text "Could not access bookmarks on this device." role="alert" testId="bookmark-storage-error"
       column flex=1 min-height=0 position="relative"
@@ -1114,7 +1357,7 @@ component App
               if e.name == "comments"
                 DiscussAllScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:comments`), savedUrls=readSavedUrls, toggleBookmark=readToggleBookmark, eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), discussions=discussions, now=(time.epochAtZero + readTick), utc=time.utcOffset, loading=pending(discussions), refresh=discussRefresh)
               if e.name == "compose"
-                DiscussComposeScreen(eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), signedIn=discussSignedIn, accountName=discussAccountName, draft=discussComposeDraft, posting=pending(discussPosted), error=(pending(discussPosted) ? "" : discussPostError), edit=discussEditCompose, post=discussPost, cancel=discussCancelCompose, openCreate=discussOpenCreate)
+                DiscussComposeScreen(eid=`${e.id}`, active=(e.id == top(nav).id), signedIn=(draftOwner != "" or discussSignedIn), unavailable=(e.id == top(nav).id and composeUnavailable), loading=(e.id == top(nav).id and not composeReady and composeStorageError == ""), ready=(e.id == top(nav).id and composeReady), accountName=discussAccountName, draft=(e.id == top(nav).id ? composeDraftText : ""), posting=composePosting, canPost=composeCanPost, error=composePublishError, storageError=composeStorageError, retry=discussRetryCompose, edit=discussEditCompose, post=discussPostCompose, cancel=discussCancelCompose, openCreate=discussOpenCreate)
               // <<< pkg:discuss view
               // >>> pkg:activity view
               if e.name == "activity"
@@ -1218,7 +1461,9 @@ component App
                 MeScreen(eid=`${e.id}`, title="Me", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, agentServer=agentServer, loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry)
               // >>> pkg:me view
               if e.name == "identity"
-                MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport)
+                MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, canDraft=(e.params.uid == draftOwner), openDrafts=draftsShow, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport)
+              if e.name == "drafts"
+                MeDraftsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), available=(e.id == top(nav).id and draftsCurrent), items=(e.id == top(nav).id ? draftsRows : []), loading=(not draftsReady and not draftsIncomplete), incomplete=draftsIncomplete, busy=draftsBusy, discardError=(draftsDiscardErrorVisit == draftsVisit ? draftsDiscardError : ""), resumeError=(draftsResumeVisit == draftsVisit ? draftsResumeError : ""), openDraft=draftsOpen, retryOpen=draftsRetryOpen, askDiscard=draftsAskDiscard, discard=draftsDiscard, cancelDiscard=draftsClearAim, retryList=draftsRetryList, back=back)
               if e.name == "create"
                 MeCreateScreen(eid=`${e.id}`, words=meWordList, name=meName, confirmed=meConfirmed, creating=pending(meCreated), error=(pending(meCreated) ? "" : meCreateError), editName=meEditName, confirm=meConfirm, copyWords=meCopyWords, create=meCreate, cancel=back)
               if e.name == "import"

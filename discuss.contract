@@ -40,6 +40,50 @@ shape DiscussReply
   error: string
   value: string
 
+shape CommentDraft
+  target: string
+  title: string
+  server: string
+  text: string
+  updatedAtMs: number
+  revision: string
+
+shape CommentDraftList
+  owner: string
+  visit: string
+  items: CommentDraft[]
+  incomplete: bool
+
+shape CommentDraftRead
+  owner: string
+  visit: string
+  draft: CommentDraft
+  error: string
+
+shape CommentDraftWrite
+  visit: string
+  edit: number
+  revision: string
+  error: string
+
+shape CommentDraftDiscard
+  visit: string
+  target: string
+  status: string
+
+shape CommentDraftOpen
+  visit: string
+  url: string
+  error: string
+
+shape CommentDraftPost
+  owner: string
+  visit: string
+  ok: bool
+  error: string
+  value: string
+  cleanupError: string
+
 fn dtid(active: bool, name: string): string = active ? name : ""
 fn repliesText(n: number): string = n == 1 ? "1 reply" : `${n} replies`
 fn commentsText(n: number): string = n == 1 ? "1 comment" : `${n} comments`
@@ -267,19 +311,24 @@ component DiscussThreadScreen
 component DiscussComposeScreen
   props
     eid: string
-    target: string
     active: bool
     signedIn: bool
+    unavailable: bool
+    loading: bool
+    ready: bool
+    storageError: string
+    retry: action
     accountName: string
     draft: string
     posting: bool
+    canPost: bool
     error: string
     edit: action
     post: action
     cancel: action
     openCreate: action
   action send
-    post(target, "")
+    post(eid)
   view
     column navigationKey=eid navigationPresentation="modal" position="absolute" inset=0 display="flex" flex-direction="column"
       header display="flex" align-items="center"
@@ -287,10 +336,12 @@ component DiscussComposeScreen
           text "Cancel"
         text "New comment" role="heading" aria-level=2 flex=1 testId=dtid(active, "compose-title")
         if signedIn
-          button press=send disabled=(draft.trim() == "" or posting) testId=dtid(active, "compose-post")
+          button press=send disabled=(not canPost or posting) testId=dtid(active, "compose-post")
             text (posting ? "Posting…" : "Post")
       column padding=20 gap=10 flex=1 min-height=0 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
-        if not signedIn
+        if unavailable
+          text "This editor’s identity is unavailable. Reopen the comment after unlocking or returning to that identity." role="alert" testId=dtid(active, "compose-unavailable")
+        else if not signedIn
           column gap=12 align-items="center" padding-top=40
             image "symbol:person" color="-exact-secondary-label" aria-label=""
             text "Create an identity to reply." font="-exact-headline" color="-exact-label" testId=dtid(active, "compose-need-identity")
@@ -299,6 +350,13 @@ component DiscussComposeScreen
               text "Create an identity"
         else
           text `Commenting as ${accountName}` font="-exact-footnote" color="-exact-secondary-label" testId=dtid(active, "compose-as")
+          if loading
+            progress aria-label="Loading comment draft" testId=dtid(active, "compose-loading")
+          if storageError != ""
+            text storageError role="alert" font="-exact-footnote" testId=dtid(active, "compose-storage-error")
+            button press=retry(eid) testId=dtid(active, "compose-storage-retry")
+              text "Try again"
           if error != ""
             text error font="-exact-footnote" color="-exact-system-red" testId=dtid(active, "compose-error")
-          textarea id="compose-text" value=draft input=edit placeholder="Write a comment…" aria-label="Comment" border="none" flex=1 min-height=160 font="-exact-body" testId=dtid(active, "compose-text")
+          if ready
+            textarea id="compose-text" value=draft input=edit(eid) disabled=posting placeholder="Write a comment…" aria-label="Comment" border="none" flex=1 min-height=160 font="-exact-body" testId=dtid(active, "compose-text")
