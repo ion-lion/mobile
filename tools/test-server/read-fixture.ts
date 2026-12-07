@@ -61,21 +61,30 @@ function profileChange(blob: Record<string, any>): {name?: string; summary?: str
   return out.name === undefined ? null : out
 }
 
-// This fixture accepts a profile change for `profileAccount` and otherwise only a reply to the saved nested
-// comment. A post to the thread root or a top-level comment must fail even if the UI looks correct.
-export async function publishReadFixture(req: Request): Promise<Response> {
+/** Accepts a signed profile change for `profileAccount`; null when the envelope holds none (another fixture's). */
+export async function publishProfileFixture(req: Request): Promise<Response | null> {
   try {
     const envelope = decode(new Uint8Array(await req.arrayBuffer())) as {blobs?: {data: Uint8Array}[]}
-    const blobs = (envelope.blobs ?? []).map((b) => decode(b.data) as Record<string, any>)
-    for (const blob of blobs) {
-      const change = profileChange(blob)
+    for (const b of envelope.blobs ?? []) {
+      const change = profileChange(decode(b.data) as Record<string, any>)
       if (change) {
         profile = {name: change.name!, summary: change.summary ?? '', version: (profile?.version ?? 0) + 1}
         return api({})
       }
     }
-    if (blobs.length !== 1) return Response.json({error: 'Expected one reply blob'}, {status: 400})
-    const signed = blobs[0]!
+  } catch {}
+  return null
+}
+
+// This fixture accepts a profile change for `profileAccount` and otherwise only a reply to the saved nested
+// comment. A post to the thread root or a top-level comment must fail even if the UI looks correct.
+export async function publishReadFixture(req: Request): Promise<Response> {
+  const published = await publishProfileFixture(req.clone())
+  if (published) return published
+  try {
+    const envelope = decode(new Uint8Array(await req.arrayBuffer())) as {blobs?: {data: Uint8Array}[]}
+    if (envelope.blobs?.length !== 1) return Response.json({error: 'Expected one reply blob'}, {status: 400})
+    const signed = decode(envelope.blobs[0]!.data) as Record<string, unknown>
     if (
       signed.path === discussionPath &&
       String(signed.version) === discussionVersion &&

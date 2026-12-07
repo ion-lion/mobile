@@ -1,5 +1,5 @@
 import {startRead15Fixtures, read15, read15Secondary} from './read15'
-import {isBookmarkDocumentFixture, isProfileFixture, publishReadFixture, readFixture} from './read-fixture'
+import {isBookmarkDocumentFixture, isProfileFixture, publishProfileFixture, publishReadFixture, readFixture} from './read-fixture'
 import {MOCK_AGENTS_URL} from '../mock-agents/settings'
 import {handle as activity} from '../mock-notify/routes'
 import {handle as vault} from '../mock-vault/routes'
@@ -78,7 +78,10 @@ async function route(req: Request): Promise<Response> {
   if (req.method === 'GET' && isBookmarkDocumentFixture(url)) return readFixture(url)
   // The profile test's home is a fixture here too, so its publish and reread never reach a live server.
   if (req.method === 'GET' && isProfileFixture(url)) return readFixture(url)
-  if (req.method === 'POST' && url.pathname === '/api/PublishBlobs') return publishReadFixture(req)
+  if (req.method === 'POST' && url.pathname === '/api/PublishBlobs') {
+    const published = await publishProfileFixture(req.clone())
+    if (published) return published
+  }
   for (const handler of [activity, vault]) {
     const res = await handler(req)
     if (res) return res
