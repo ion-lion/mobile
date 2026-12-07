@@ -463,10 +463,17 @@ component App
   action browserInbox
     nav = push(nav, path("activity"))
   action follow(url: string)
-    if trailVisible
-      trailParkFrame()
-    let href = readScopedHref(url, readContextServer)
-    nav = url.startsWith("/d/") and appSheetAt > 0 ? go(go(nav, appSheetUnder), href) : go(nav, href)
+    if url.startsWith("/web/") and trailVisible and trail.kind == "seed"
+      // Bind the tap now: a queued checkpoint/commit is fine, a departing reader is not.
+      if not trailLeaving and not failed(trailReply)
+        let entry = top(go(nav, url))
+        if entry.name == "web-page"
+          trailOpen("web", entry.params.address, "", "")
+    else
+      if trailVisible
+        trailParkFrame()
+      let href = readScopedHref(url, readContextServer)
+      nav = url.startsWith("/d/") and appSheetAt > 0 ? go(go(nav, appSheetUnder), href) : go(nav, href)
   action back
     if trailVisible and trail.canBack
       trailStep("back", trail.selected)

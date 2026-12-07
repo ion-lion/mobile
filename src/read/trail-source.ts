@@ -1,3 +1,4 @@
+import {webFrameSrc} from './web-url'
 import {TRAIL_LIMITS, TrailSession, type TrailCommand, type TrailFiles, type TrailIntent, type TrailResult} from './trails'
 
 // Source arguments are positional in Contract but arrive at the data module as a tuple.
@@ -49,7 +50,7 @@ class LiveFrame {
 
   mount(r: TrailResult) {
     this.id = r.intent?.target.kind === 'web' ? `frame:${tokenOf(r.intent)}` : ''
-    this.src = this.id ? r.intent!.target.url : ''
+    this.src = this.id ? webFrameSrc(r.intent!.target.url) : ''
     this.flight = 0
     this.entries.clear()
   }

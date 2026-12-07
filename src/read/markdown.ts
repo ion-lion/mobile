@@ -3,6 +3,7 @@
 // frontend/packages/client/src/comment.ts), so text is sliced by code point, not UTF-16 unit.
 
 import {linkTarget, mediaUrl, refFromUrl} from './ids'
+import {isTrailWebUrl} from './web-url'
 
 export type HMAnnotation = {type: string; starts?: number[]; ends?: number[]; link?: string; attributes?: any}
 export type HMBlock = {
@@ -106,6 +107,19 @@ function escapeUrl(u: string): string {
   return u.replace(/[()\\\s<>]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))
 }
 
+// Preserve Markdown quoting for ordinary web links that need it, but only after
+// the authority. Keep existing escapes and URL delimiters; never quote controls.
+function inlineTarget(link: string, server: string): string {
+  const dest = linkTarget(link, server)
+  if (dest) return dest
+  const authority = /^https?:\/\/[^/?#@\\\s]+(?=[/?#])/i.exec(link)?.[0]
+  if (!authority) return ''
+  const suffix = link.slice(authority.length)
+  if (!/[ \\]/.test(suffix)) return ''
+  const escaped = authority + suffix.replace(/[() \\]/g, escapeUrl)
+  return isTrailWebUrl(escaped) ? linkTarget(escaped, server) : ''
+}
+
 function spansOf(len: number, annotations: HMAnnotation[] | undefined): Span[] {
   const spans: Span[] = []
   for (const a of annotations ?? []) {
@@ -170,7 +184,7 @@ export function inlineMarkdown(text: string, annotations: HMAnnotation[] | undef
               right,
               rest.filter((m) => m.type !== 'Link' && m.type !== 'Embed'),
             )
-      const dest = linkTarget(mark.link, ctx.server)
+      const dest = inlineTarget(mark.link, ctx.server)
       body = dest ? `[${label}](${escapeUrl(dest)})` : label
     } else {
       const inner = render(left, right, rest)
