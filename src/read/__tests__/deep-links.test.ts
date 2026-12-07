@@ -1,6 +1,7 @@
 import {afterEach, expect, spyOn, test} from 'bun:test'
 import {hostOf, linkOfRef, linkTarget, siteUrlParts} from '../ids'
 import {loadDoc} from '../load'
+import {TRAIL_LIMITS} from '../trails'
 
 const uid = 'z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno'
 const other = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
@@ -41,6 +42,16 @@ test('site and gateway links stay native; an unrecognized site enters the web tr
     const url = `${scheme}://other.example:8080/hm/${uid}/a`
     expect(linkTarget(url, 'https://hyper.media')).toBe(`/d/${encodeURIComponent(url)}`)
   }
+})
+
+test('ordinary reader links that exceed trail capacity retain their original external href', () => {
+  const prefix = 'https://example.com/catalog?q='
+  const suffix = '%2f+%2B#part'
+  const atLimit = prefix + 'x'.repeat(TRAIL_LIMITS.url - prefix.length - suffix.length) + suffix
+  const overLimit = atLimit.replace('#part', '#parts')
+  expect(linkTarget(atLimit)).toBe(`/web/${encodeURIComponent(atLimit)}`)
+  expect(linkTarget(overLimit)).toBe(overLimit)
+  expect(linkTarget(overLimit.replace('example.com', 'x@example.com'))).toBe('')
 })
 
 test('direct addresses bypass registration; site and alias registration is scoped to the requested origin', async () => {
