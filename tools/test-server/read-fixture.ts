@@ -70,9 +70,12 @@ const glossaryIdnButton = {
   block: {id: 'browse-idn', type: 'Button', text: 'Open international site', link: 'https://bücher.example/catalog'},
 }
 // Real inline annotations (not buttons) for the reader → web → Back journey.
-const glossaryRawPaths = [
+const glossaryInlineLinks = [
   ['space', 'Open path with space', 'https://example.com/a b'],
   ['backslash', 'Open path with backslash', 'https://example.com/a)b\\c'],
+  ['query-space', 'Open query with space', 'https://example.com/search?q=two words'],
+  ['fragment-space', 'Open fragment with space', 'https://example.com/docs#two words'],
+  ['path-query-space', 'Open path and query with spaces', 'https://example.com/a b?q=two words'],
 ].map(([id, text, link]) => ({
   block: {id: `raw-${id}`, type: 'Paragraph', text, annotations: [{type: 'Link', starts: [0], ends: [text!.length], link}]},
 }))
@@ -169,7 +172,7 @@ export function readFixture(url: URL): Response {
           authors: [site],
           content: [
             {block: {id: 'intro', type: 'Paragraph', text: `Welcome to ${name}.`}},
-            ...(id === `${root}/glossary` ? [glossaryButton, glossaryIdnButton, glossaryEscapedButton, ...glossaryRawPaths] : []),
+            ...(id === `${root}/glossary` ? [glossaryButton, glossaryIdnButton, glossaryEscapedButton, ...glossaryInlineLinks] : []),
             ...(id === root ? [
               {block: {id: 'reading', type: 'Paragraph', text: 'Read the site.'}},
               {block: {id: 'directory', type: 'Paragraph', text: 'Browse the directory.'}},

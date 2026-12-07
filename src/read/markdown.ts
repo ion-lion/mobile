@@ -104,15 +104,16 @@ function escapeUrl(u: string): string {
   return u.replace(/[()\\\s<>]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))
 }
 
-// Raw path spaces and backslashes used to be quoted by Markdown before opening the link.
-// Quote them before route selection instead. Never let URL interpret a backslash as a slash.
+// Preserve Markdown quoting for ordinary web links that need it, but only after
+// the authority. Keep existing escapes and URL delimiters; never quote controls.
 function inlineTarget(link: string, server: string): string {
   const dest = linkTarget(link, server)
   if (dest) return dest
-  const match = /^(https?:\/\/[^/?#@\\\s]+)(\/[^?#]*)/i.exec(link)
-  if (!match || !/[ \\]/.test(match[2]!)) return ''
-  const path = match[2]!.replace(/[() \\]/g, escapeUrl)
-  const escaped = match[1] + path + link.slice(match[0].length)
+  const authority = /^https?:\/\/[^/?#@\\\s]+(?=[/?#])/i.exec(link)?.[0]
+  if (!authority) return ''
+  const suffix = link.slice(authority.length)
+  if (!/[ \\]/.test(suffix)) return ''
+  const escaped = authority + suffix.replace(/[() \\]/g, escapeUrl)
   return isTrailWebUrl(escaped) ? linkTarget(escaped, server) : ''
 }
 

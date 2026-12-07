@@ -55,8 +55,13 @@ test('web link routes survive Markdown parentheses and an already escaped backsl
   expect(md).toBe('[link](/web/https%3A%2F%2Fexample.com%2Fa%29b%255Cc)')
 })
 
-test('raw space and backslash in an inline path survive Markdown and one trail-route decode', () => {
+test('spaces and backslashes in an inline URL suffix survive Markdown and one trail-route decode', () => {
   for (const [link, wanted] of [
+    ['https://example.com/search?q=two words', 'https://example.com/search?q=two%20words'],
+    ['https://example.com/docs#two words', 'https://example.com/docs#two%20words'],
+    ['https://example.com/a b?q=two words', 'https://example.com/a%20b?q=two%20words'],
+    ['https://example.com?q=a b&v=%2f+z#c d', 'https://example.com?q=a%20b&v=%2f+z#c%20d'],
+    ['https://example.com#one\\two three', 'https://example.com#one%5Ctwo%20three'],
     ['https://example.com/a b', 'https://example.com/a%20b'],
     ['https://example.com/a)b\\c', 'https://example.com/a%29b%5Cc'],
     ['https://example.com/a b/%2f?q=%20#part', 'https://example.com/a%20b/%2f?q=%20#part'],
@@ -69,7 +74,15 @@ test('raw space and backslash in an inline path survive Markdown and one trail-r
 })
 
 test('path escaping does not repair a malformed authority, userinfo or a control character', () => {
-  for (const link of ['https://exa mple.com/a b', 'https://example.com\\other/a b', 'https://user@example.com/a b', 'https://example.com/a\tb c']) {
+  for (const link of [
+    'https://exa mple.com/a b',
+    'https://example.com\\other/a b',
+    'https://user@example.com/a b',
+    'https://example.com/a\tb c',
+    'https://@example.com?q=a b',
+    'https://example.com?q=x\ny z',
+    'https://example.com#x\u007fy z',
+  ]) {
     expect(html('link', [{type: 'Link', starts: [0], ends: [4], link}])).toBe('<p>link</p>')
   }
 })
