@@ -1,13 +1,17 @@
-// All writes use dev.hyper.media and the public BIP39 vector identity. Never a production write.
-test "profile: prefill, validate, publish and reread a public profile on dev"
+// Writes use the fixture server (never a live server) and the public BIP39 vector identity.
+// Start from an unpublished home. After creation the fixture only accepts a change that extends the current head.
+test "profile: prefill, validate, publish and reread a public profile"
   at "/me/id/z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/edit"
   epoch now
+  request POST "/profile-fixture/reset" { }
   clock settle
   clock data
   expect tree has "profile-load-error"
   tap "profile-server"
   clock settle
-  tap "me-server-dev"
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
   back
   clock settle
   clock data
@@ -19,11 +23,13 @@ test "profile: prefill, validate, publish and reread a public profile on dev"
   clock data
   clock settle
   clock data
-  expect state server == "https://dev.hyper.media"
+  expect state server == "http://127.0.0.1:4790"
   expect state currentAccount == "z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
   expect tree has "profile-form"
+  expect state profileData.fresh == true
   // B2: no error before the person edits the name.
   expect tree missing "profile-name-error"
+  type "profile-name" "x"
   type "profile-name" ""
   expect disabled "profile-save"
   expect text "profile-name-error" == "Enter a display name."
@@ -40,17 +46,18 @@ test "profile: prefill, validate, publish and reread a public profile on dev"
   expect disabled "profile-save"
   type "profile-name" "Exact profile updated"
   type "profile-summary" "Updated from the Exact profile editor."
-  fail fetch "https://dev.hyper.media/api/PublishBlobs"
+  fail fetch "http://127.0.0.1:4790/api/PublishBlobs"
   tap "profile-save"
   clock data
   expect tree has "profile-save-error"
   expect text "profile-name" == "Exact profile updated"
-  pass fetch "https://dev.hyper.media/api/PublishBlobs"
+  pass fetch "http://127.0.0.1:4790/api/PublishBlobs"
   tap "profile-save"
   clock data
   clock settle
   clock data
   expect tree has "profile-success"
+  request POST "/profile-fixture/assert-updated" { }
   expect state profileData.name == "Exact profile updated"
   expect state profileData.summary == "Updated from the Exact profile editor."
   expect text "profile-name" == "Exact profile updated"

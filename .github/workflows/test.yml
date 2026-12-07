@@ -2,6 +2,8 @@ name: Test
 
 on:
   pull_request:
+  # GitHub's merge queue tests each pull request together with the latest main before merging it.
+  merge_group:
   push:
     branches: [main]
   schedule:
