@@ -261,3 +261,26 @@ test('retry after a failed atomic write saves exactly one bookmark', async () =>
   await save()
   expect((await f.shelf('')).saved).toEqual([url])
 })
+
+test('a partial check reports fewer checked bookmarks than eligible ones, so Start does not claim nothing changed', async () => {
+  const f = fixture()
+  const other = `${home}/other`
+  const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const id = new URL(String(input)).searchParams.get('id')
+    if (id === other) throw new Error('offline')
+    return Response.json({
+      json: {type: 'document', id: {uid, path: ['page']}, version: 'head-1', activitySummary: {commentCount: 1, latestChangeTime: {seconds: '1'}}},
+    })
+  })
+  try {
+    await f.write(server, 'alice', 'toggle', url, 'Page', '', 0, 0, '', '', '')
+    await f.write(server, 'alice', 'toggle', other, 'Other', '', 0, 0, '', '', '')
+    const shelf = await f.shelf('alice')
+    expect(shelf.eligible).toHaveLength(2)
+    const counts = await f.counts(server, 'alice', shelf.eligible, shelf.seen, 1, shelf.items)
+    // One of two answered: not a complete comparison (app.contract requires checked == eligible.length).
+    expect(counts.checked).toBe(1)
+  } finally {
+    fetch.mockRestore()
+  }
+})

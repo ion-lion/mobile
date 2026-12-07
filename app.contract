@@ -61,8 +61,8 @@ shape BookmarkCounts
   owner: string
   epoch: number
   items: BookmarkItem[]
-  // How many bookmarks the server answered for. 0 means nothing was checked (every check failed), so Start must not
-  // say that nothing changed.
+  // How many bookmarks the server answered for. Start says "Nothing new" only when every eligible bookmark was checked
+  // (a complete comparison), never after a partial or failed check.
   checked: number
 
 shape Time
@@ -234,7 +234,7 @@ component App
   derive readShelfItems = readShelfReady ? (readLiveCounts ? readCounts.items : readShelf.items) : []
   // Change awareness: Seed bookmarks with something new since they were last opened, newest change first.
   derive readChangedItems = sortBy(readShelfItems.filter(b => b.kind == "Doc" and b.count > 0), b => 0 - b.changedAt)
-  derive readChangesChecked = readLiveCounts and readShelf.eligible.length > 0 and readCounts.checked > 0
+  derive readChangesChecked = readLiveCounts and readShelf.eligible.length > 0 and readCounts.checked == readShelf.eligible.length
   derive readAckPages = docs.filter(d => trailVisible and trail.lookup == "bookmark" and d.ref == trailLaunch and d.ref == `bookmark:${d.bookmarkUrl}` and d.error == "" and d.server == readLookupServer and d.version != "" and readSavedUrls.includes(d.bookmarkUrl))
   // Page details (Seed Browser step 3): the facts behind the visible Seed page's pill and its details sheet.
   derive readShownPages = trail.kind == "seed" ? docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error == "" and d.uid != "") : []

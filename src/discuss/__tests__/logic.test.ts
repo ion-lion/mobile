@@ -147,6 +147,15 @@ describe('quotedBlock (margin notes)', () => {
     ).toBe('x1')
   })
 
+  test('a dotted block id and an encoded path are read as the reader reads them', () => {
+    const doc = ['notes']
+    // A block id may contain dots: the whole id is the quoted block, not its first part.
+    expect(quotedBlock([embed(`hm://${UID}/notes?v=bafy2#a.b`)] as any, UID, doc)).toBe('a.b')
+    expect(quotedBlock([embed(`hm://${UID}/notes#a.b[3:9]`)] as any, UID, doc)).toBe('a.b')
+    // An encoded path segment is the same document.
+    expect(quotedBlock([embed(`hm://${UID}/no%74es#x`)] as any, UID, doc)).toBe('x')
+  })
+
   test('a quote of another document, a parent path or no block at all quotes nothing here', () => {
     const doc = ['projects', 'web-navigation-infrastructure']
     expect(quotedBlock([embed(`hm://${UID}/projects/other#Dd4ExCI6`)] as any, UID, doc)).toBe('')

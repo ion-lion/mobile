@@ -248,8 +248,8 @@ component MarginNote
 
 // Change awareness (Seed Browser step 7): Start's "Changed since you looked". Every Seed bookmark whose latest check
 // found new comments or a new version since you last opened it, newest change first (the grid above shows only four).
-// Opening one acknowledges it, so it leaves the list. `checked` means a check of at least one Seed bookmark succeeded;
-// until then, and on a shelf with no Seed bookmarks, the section is absent rather than claiming nothing changed.
+// Opening one acknowledges it, so it leaves the list. `checked` means every Seed bookmark was checked (a complete
+// comparison); until then, after any failed check, and on a shelf with no Seed bookmarks, "Nothing new" is not claimed.
 component StartChanges
   inject
     readNow: number
