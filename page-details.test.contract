@@ -156,7 +156,8 @@ test "details: a pinned text range keeps its selector in the address and in the 
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -174,3 +175,25 @@ test "details: a pinned text range keeps its selector in the address and in the 
   expect enabled "details-pin"
   tap "details-pin"
   expect text "details-pin" == "Link to this version copied"
+
+// Seed Browser, Page details: the address shows the version and the block, also for a page opened at latest.
+test "details: a page opened at latest with a block shows its version and block in the address"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture#wanted"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=latest-fixture#wanted"
