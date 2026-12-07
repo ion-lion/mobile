@@ -11,7 +11,7 @@ fn webDisplayable(s: string): bool = s != "" and s.length <= 259 and not s.split
 // Read one character beyond the limit: a clipped authority can never pass webDisplayable.
 fn webOriginLabel(scheme: string, authority: string): string = webDisplayable(authority) ? scheme + authority.toLowerCase() : ""
 fn webOriginFor(url: string, scheme: string): string = webOriginLabel(scheme, webAuthority(url.slice(scheme.length, scheme.length + 260)))
-fn webOrigin(url: string): string = url.startsWith("https://") ? webOriginFor(url, "https://") : (url.startsWith("http://") ? webOriginFor(url, "http://") : "")
+fn webOrigin(url: string): string = url.slice(0, 8).toLowerCase() == "https://" ? webOriginFor(url, "https://") : (url.slice(0, 7).toLowerCase() == "http://" ? webOriginFor(url, "http://") : "")
 
 // Owner, iframe ID and launch address belong to the physical mount, not the current trail entry.
 // Capture the native flight as well: the same owner may report many pushes before storage responds.
