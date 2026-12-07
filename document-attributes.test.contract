@@ -12,6 +12,7 @@ test "document attributes are visible without a writer and pinned versions offer
   clock data
   tap "page-details"
   tap "page-details-attributes"
+  clock settle
   clock data
   expect tree has "attributes-latest"
   expect tree missing "attributes-save"
@@ -20,6 +21,7 @@ test "document attributes are visible without a writer and pinned versions offer
   clock data
   tap "page-details"
   tap "page-details-attributes"
+  clock settle
   clock data
   expect tree has "attributes-title"
   expect tree missing "attributes-latest"
@@ -50,6 +52,7 @@ test "a writer retries a failed metadata save and returns to the unchanged body"
   expect text "doc-title" == "Attributes fixture"
   tap "page-details"
   tap "page-details-attributes"
+  clock settle
   clock data
   expect disabled "attributes-save"
   type "attributes-value-name" "Changed title"
@@ -69,3 +72,4 @@ test "a writer retries a failed metadata save and returns to the unchanged body"
   expect text "doc-title" == "Changed title"
   expect tree has "block-0"
   expect tree has "attributes-notice"
+  expect text "trail-proof" == "Seed · 127.0.0.1 · Version 2"

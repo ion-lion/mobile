@@ -388,6 +388,7 @@ export async function saveDocumentAttributes(
   input: AttributeEdit[],
   isCurrent: () => boolean,
   nowMs?: number,
+  assets: {cid: string; data: Uint8Array}[] = [],
 ): Promise<DocumentAttributesResult> {
   const owner = owners.get(session)
   if (!owner || session.version || !session.canWrite)
@@ -440,7 +441,7 @@ export async function saveDocumentAttributes(
         )
         pending = {
           cid: signed.version,
-          body: encode({blobs: signed.blobs}),
+          body: encode({blobs: [...assets, ...signed.blobs]}),
           base: snap.base.version,
           intent,
           capability: cap || undefined,

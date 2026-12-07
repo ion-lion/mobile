@@ -58,7 +58,8 @@ component TrailBar
     browserOpen: action
     browserAccountName: string
     trailCompact: bool
-  derive proof = trailProof(trail)
+    readAttributesVersionNumber: number
+  derive proof = trail.kind == "seed" and readAttributesVersionNumber > 0 ? `${trailProof(trail)} · Version ${readAttributesVersionNumber}` : trailProof(trail)
   view
     // Unfilled, so iOS runs the page under it with the system bar material and scroll edge effect.
     column padding="6px 8px 2px 8px" gap=2

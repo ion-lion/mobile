@@ -31,6 +31,8 @@ shape ReadAttributesResult
   ok: bool
   error: string
   notice: string
+  unresolved: bool
+  versionNumber: number
 
 fn readAttributeId(key: string[]): string = key.map(k => encodeURIComponent(k)).join("/")
 
@@ -52,6 +54,8 @@ component ReadAttributeField
         image field.preview aria-label=field.label width=64 height=64 object-fit="cover"
       if not writable or field.kind == "unknown" or field.kind == "group"
         text (edit.removed ? "Not set" : (field.kind == "group" ? "Group" : edit.value)) color="-exact-secondary-label"
+      else if edit.kind == "picked-image"
+        text "Image selected" color="-exact-secondary-label"
       else if field.kind == "boolean"
         input type="checkbox" switch checked=(edit.value == "true" and not edit.removed) change=toggle aria-label=field.label testId=`attributes-value-${field.id}`
         if edit.removed
@@ -71,6 +75,8 @@ component ReadAttributesScreen
     page: ReadAttributesPage
     loading: bool
     saving: bool
+    unresolved: bool
+    stageImage: action
     error: string
     signer: string
     sameSigner: bool
@@ -98,6 +104,22 @@ component ReadAttributesScreen
   derive others = rows.filter(r => not r.primary)
   derive emoji = ["😀 Smile", "😊 Happy", "❤️ Heart", "⭐ Star", "📄 Page", "📚 Books", "🌱 Seed", "🌿 Plant", "🏠 House", "🎉 Party", "📷 Camera", "🚀 Rocket"]
   derive valid = rows.filter(r => r.required).filter(r => match first(edits.filter(e => readAttributeId(e.key) == r.id)) { case some(e) => e.removed or e.value.trim() == "", case none => not r.present or r.value.trim() == "" }).length == 0
+  action pickIcon(files: Picked[])
+    match first(files)
+      case some(f)
+        stageImage("icon", f.path)
+      case none
+        choosingEmoji = false
+  action pickCover(files: Picked[])
+    match first(files)
+      case some(f)
+        stageImage("cover", f.path)
+      case none
+        choosingEmoji = false
+  action uploadIcon
+    showPicker("attributes-icon-picker")
+  action uploadCover
+    showPicker("attributes-cover-picker")
   action toggleEmoji
     choosingEmoji = not choosingEmoji
   action searchEmoji(value: string)
@@ -136,7 +158,7 @@ component ReadAttributesScreen
           button press=latest(page.latestUrl) testId="attributes-latest"
             text "Go to latest"
         if writable
-          button press=reset disabled=(not dirty or saving) testId="attributes-reset"
+          button press=reset disabled=(not dirty or saving or unresolved) testId="attributes-reset"
             text "Reset"
           button press=save disabled=(not dirty or not valid or saving) testId="attributes-save"
             text (saving ? "Saving…" : "Save")
@@ -161,10 +183,15 @@ component ReadAttributesScreen
                 StatusLine(message=error, retry=save)
           section
             for r in primary key=r.id
-              ReadAttributeField(field=r, edit=match first(edits.filter(x => readAttributeId(x.key) == r.id)) { case some(x) => x, case none => ReadAttributeEdit(key=r.key, kind=r.kind, value=r.value, removed=not r.present) }, writable=(writable and not saving), setValue=update, remove=remove)
-              if r.id == "icon" and writable and not saving
+              ReadAttributeField(field=r, edit=match first(edits.filter(x => readAttributeId(x.key) == r.id)) { case some(x) => x, case none => ReadAttributeEdit(key=r.key, kind=r.kind, value=r.value, removed=not r.present) }, writable=(writable and not saving and not unresolved), setValue=update, remove=remove)
+              if r.id == "cover" and writable and not saving and not unresolved
+                button press=uploadCover testId="attributes-upload-cover"
+                  text "Upload cover"
+              if r.id == "icon" and writable and not saving and not unresolved
                 button press=toggleEmoji testId="attributes-emoji"
                   text "Emoji"
+                button press=uploadIcon testId="attributes-upload-icon"
+                  text "Upload"
                 if choosingEmoji
                   input type="search" value=emojiQuery input=searchEmoji aria-label="Search emoji" testId="attributes-emoji-search"
                   for option in emoji.filter(s => s.toLowerCase().includes(emojiQuery.toLowerCase())) key=option
@@ -176,8 +203,8 @@ component ReadAttributesScreen
             if others.length == 0 and not writable
               text "No other attributes."
             for r in others key=r.id
-              ReadAttributeField(field=r, edit=match first(edits.filter(x => readAttributeId(x.key) == r.id)) { case some(x) => x, case none => ReadAttributeEdit(key=r.key, kind=r.kind, value=r.value, removed=not r.present) }, writable=(writable and not saving), setValue=update, remove=remove)
-            if writable and not saving
+              ReadAttributeField(field=r, edit=match first(edits.filter(x => readAttributeId(x.key) == r.id)) { case some(x) => x, case none => ReadAttributeEdit(key=r.key, kind=r.kind, value=r.value, removed=not r.present) }, writable=(writable and not saving and not unresolved), setValue=update, remove=remove)
+            if writable and not saving and not unresolved
               button press=toggleAdd testId="attributes-add"
                 text "Add attribute"
               if adding
@@ -195,6 +222,8 @@ component ReadAttributesScreen
                   text formError role="status"
                 button press=submitAdd testId="attributes-add-confirm"
                   text "Add"
+      input type="file" accept="image/*" id="attributes-icon-picker" display="none" change=pickIcon
+      input type="file" accept="image/*" id="attributes-cover-picker" display="none" change=pickCover
       dialog id="attributes-discard" role="alertdialog" aria-label="Discard your changes?"
         button press=discard commandfor="attributes-discard" command="close" destructive=true testId="attributes-discard-confirm"
           text "Discard"

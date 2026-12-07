@@ -29,14 +29,15 @@ export function attributeRows(session: DocumentAttributesSession): AttributeRow[
       const def = prop?.schema ?? prop?.value ?? prop
       const key = [...prefix, name]
       const label = (!prefix.length && primary.get(name)) || key.join(' › ')
-      const fmt = def?.format
-      const group = record(value) || (value === undefined && def?.type === 'struct')
+      const type = typeof def?.type === 'string' ? def.type.replace(/^hm:\/\/hyper\.media\/(?:schema\/)?/, '') : ''
+      const fmt = def?.format ?? type
+      const group = record(value) || (value === undefined && type === 'struct')
       const kind = reserved.has(name) ? 'unknown' : group ? 'group' :
         value === undefined && prefix.length === 0 && primary.has(name) ? 'text' :
-        def?.type === 'boolean' || typeof value === 'boolean' ? 'boolean' :
-        def?.type === 'integer' || Number.isSafeInteger(value) ? 'integer' :
+        type === 'boolean' || typeof value === 'boolean' ? 'boolean' :
+        type === 'integer' || Number.isSafeInteger(value) ? 'integer' :
         fmt === 'date' ? 'date' : ['url','hm-url','ipfs-url','hm-profile'].includes(fmt) ? 'link' :
-        typeof value === 'string' || (value === undefined && def?.type === 'string') ? 'text' : 'unknown'
+        typeof value === 'string' || (value === undefined && type === 'string') ? 'text' : 'unknown'
       const isPrimary = !prefix.length && primary.has(name)
       rows.push({id: attributeId(key), key, label, kind, value: group ? '' : value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value), present: value !== undefined, required: !!prop?.required || (!prefix.length && name === 'name'), primary: isPrimary, preview: isPrimary && ['icon','cover'].includes(name) && typeof value === 'string' ? mediaUrl(session.server, value, 'M') : ''})
       if (group && kind !== 'unknown') walk(record(value) ? value : {}, def, key)

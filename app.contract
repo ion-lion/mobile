@@ -135,6 +135,8 @@ component App
   state readAttrsEdits: ReadAttributeEdit[] = []
   state readAttrsAdded: ReadAttribute[] = []
   state readAttrsNotice = ""
+  state readAttributesVersionNumber = 0
+  derive readAttributesUnresolved = match readAttrsSaved { case some(r) => r.visit == readAttrsVisit and r.unresolved, case none => false }
   derive readAttrsVisit = top(nav).name == "read-attributes" ? top(nav).id : 0
   resource readAttrs = readLoadAttributes(readAttrsVisit, readAttrsServer, readAttrsUid, readAttrsPath, readAttrsAddress, readAttrsVersion, readAttrsSigner) as shape ReadAttributesPage else empty()
   mutation readAttrsSaved as shape ReadAttributesResult then readAttributesSaved
@@ -463,6 +465,9 @@ component App
   action readUpdateAttribute(field: ReadAttribute, value: string, removed: bool)
     let rest = readAttrsEdits.filter(e => readAttributeId(e.key) != field.id and (not removed or not readAttributeId(e.key).startsWith(`${field.id}/`)))
     readAttrsEdits = (removed and not field.present) or (not removed and field.present and field.value == value) ? rest : rest.concat([ReadAttributeEdit(key=field.key, kind=field.kind, value=value, removed=removed)])
+  action readStageAttributeImage(name: string, filePath: string)
+    if readAttrsCurrent and readAttrs.writable and readAttrsSigner == currentAccount and not pending(readAttrsSaved) and not readAttributesUnresolved
+      readAttrsEdits = readAttrsEdits.filter(e => readAttributeId(e.key) != name).concat([ReadAttributeEdit(key=[name], kind="picked-image", value=filePath, removed=false)])
   action readRemoveAttribute(field: ReadAttribute)
     readUpdateAttribute(field, "", true)
     readAttrsAdded = readAttrsAdded.filter(r => r.id != field.id)
@@ -475,6 +480,7 @@ component App
     match readAttrsSaved
       case some(r)
         if r.ok and r.visit == readAttrsVisit and readAttrsSigner == currentAccount
+          readAttributesVersionNumber = r.versionNumber
           readAttrsNotice = r.notice == "" ? "Attributes saved." : r.notice
           readDiscardAttributes()
           readRefresh()
@@ -498,6 +504,7 @@ component App
       case some(r)
         if r.token != trail.token or r.selected != trail.selected
           readAttrsNotice = ""
+          readAttributesVersionNumber = 0
           // Seed lookup and scroll restoration are frozen for this entry intent.
           // The web surface instead uses the independently owned frameId/frameSrc.
           trailLaunch = r.lookup == "bookmark" ? `bookmark:${r.url}` : (r.lookup == "scoped" ? `@read:${r.server}|${r.url}` : (r.lookup == "site" ? `@site:${r.url}` : r.url))
@@ -1137,6 +1144,7 @@ component App
     browserOpen
     browserAccountName = discussAccountName
     trailCompact
+    readAttributesVersionNumber
     trailWebSettled
     trailFrameHistory
     trailNativeOp
@@ -1183,7 +1191,7 @@ component App
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
               if e.name == "read-attributes"
-                ReadAttributesScreen(eid=`${e.id}`, page=readAttrs, loading=(not readAttrsCurrent or pending(readAttrs)), saving=pending(readAttrsSaved), error=readAttrsError, signer=discussAccountName, sameSigner=(readAttrsSigner == currentAccount), edits=readAttrsEdits, added=readAttrsAdded, update=readUpdateAttribute, remove=readRemoveAttribute, add=readAddAttribute, save=readSaveAttributes, reset=readResetAttributes, retry=readRetryAttributes, closeScreen=readCloseAttributes, discard=readDiscardAttributes, latest=readLatestAttributes)
+                ReadAttributesScreen(eid=`${e.id}`, unresolved=readAttributesUnresolved, stageImage=readStageAttributeImage, page=readAttrs, loading=(not readAttrsCurrent or pending(readAttrs)), saving=pending(readAttrsSaved), error=readAttrsError, signer=discussAccountName, sameSigner=(readAttrsSigner == currentAccount), edits=readAttrsEdits, added=readAttrsAdded, update=readUpdateAttribute, remove=readRemoveAttribute, add=readAddAttribute, save=readSaveAttributes, reset=readResetAttributes, retry=readRetryAttributes, closeScreen=readCloseAttributes, discard=readDiscardAttributes, latest=readLatestAttributes)
               if e.name == "bookmarks"
                 BookmarksScreen(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, selectedFilter=readBookmarkFilter, setFilter=readSetBookmarkFilter, open=readOpenBookmark, remove=readRemoveBookmark, back=back, refresh=readRefresh)
               if e.name == "open-site"
