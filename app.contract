@@ -1,3 +1,4 @@
+use InspectRow, InspectResult, InspectScreen, InspectVersion, InspectObject from "./inspect.contract"
 use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contract"
 // Seed on Exact: the root. Routes, tabs, and every resource/mutation (Exact allows them only here).
 // OWNERSHIP: the lead owns this file. Each package edits ONLY inside its own `// >>> pkg:<name>` … `// <<< pkg:<name>`
@@ -74,6 +75,9 @@ routes nav
     web-page "/web/:address"
     directory "/dir/:uid"
     author "/a/:uid"
+    inspect "/read/inspect"
+    inspect-version "/read/inspect/version"
+    inspect-object "/read/inspect/ipfs/:cid"
     // <<< pkg:read routes
     // >>> pkg:discuss routes
     thread "/c/:uid/:comment"
@@ -121,6 +125,23 @@ component App
   state currentAccount = "" persist
   resource time = exactTime() as shape Time
   // >>> pkg:read decl
+  state inspectEnabled = false persist
+  state inspectKind = ""
+  state inspectAddress = ""
+  state inspectRevision = ""
+  state inspectServer = ""
+  state inspectTab = "Document"
+  state inspectVisit = 0
+  state inspectObjectEpoch = 0
+  state inspectVersion = InspectRow(cid="", title="", subtitle="", json="", deps=[], version="")
+  state inspectCache: InspectResult[] = []
+  state inspectKeys: string[] = []
+  state inspectRequestedTab = ""
+  derive inspectEmpty = InspectResult(visit=0, error="", unavailable=false, json="", cids=[], rows=[])
+  mutation inspectLoaded as shape InspectResult then inspectArrived
+  derive inspectAnswer = match first(inspectCache.filter(r => inspectKeys.filter(k => k == `${r.visit}|${inspectTab}`).length > 0)) { case some(r) => r, case none => inspectEmpty }
+  derive inspectObjectCid = inspectEnabled and top(nav).name == "inspect-object" ? top(nav).params.cid : ""
+  resource inspectBlob = readInspect(inspectServer, "object", inspectObjectCid, "", "Document", inspectObjectEpoch) as shape InspectResult else empty()
   state trail = TrailView(frameId="", frameSrc="", liveBack="", liveForward="", token="", kind="", url="", server="", lookup="", title="", y=-1, tabs=[], selected=0, canBack=false, canForward=false, canUndo=false, error="")
   mutation trailReply as shape TrailView queue then trailApplied
   state trailLaunch = ""
@@ -391,16 +412,71 @@ component App
     if trailVisible
       pick(name)
   action follow(url: string)
-    if trailVisible
-      trailParkFrame()
-    let href = readScopedHref(url, readContextServer)
-    nav = url.startsWith("/d/") and nav.tab != "read" ? open(nav, href) : go(nav, href)
+    if url.toLowerCase().startsWith("ipfs://")
+      if inspectEnabled
+        inspectDirect(url.slice(7), readContextServer)
+    else
+      if trailVisible
+        trailParkFrame()
+      let href = readScopedHref(url, readContextServer)
+      nav = url.startsWith("/d/") and nav.tab != "read" ? open(nav, href) : go(nav, href)
   action back
     if trailVisible and trail.canBack
       trailStep("back", trail.selected)
     else
       nav = back(nav)
   // >>> pkg:read actions
+  action inspectToggle(checked: bool)
+    inspectEnabled = checked
+  action inspectDetails(kind: string, address: string, revision: string, context: string)
+    if inspectEnabled and context != "" and (kind == "comment" or revision != "")
+      inspectKind = kind
+      inspectAddress = address
+      inspectRevision = revision
+      inspectServer = context
+      inspectCache = []
+      inspectKeys = []
+      inspectTab = "Document"
+      nav = push(nav, path("inspect"))
+      inspectRequest(context, kind, address, revision, "Document")
+  action inspectRequest(context: string, kind: string, address: string, revision: string, tab: string)
+    let visit = inspectVisit + 1
+    inspectVisit = visit
+    inspectRequestedTab = tab
+    send inspectLoaded = readInspect(context, kind, address, revision, tab, visit)
+  action inspectArrived
+    match inspectLoaded
+      case some(reply)
+        if inspectEnabled and reply.visit == inspectVisit and (top(nav).name == "inspect" or top(nav).name == "inspect-version" or top(nav).name == "inspect-object")
+          inspectCache = inspectCache.concat([reply])
+          inspectKeys = inspectKeys.concat([`${reply.visit}|${inspectRequestedTab}`])
+      case none
+        inspectTab = inspectTab
+  action inspectSelect(name: string)
+    if name != inspectTab
+      inspectTab = name
+      if inspectKeys.filter(k => k.endsWith(`|${name}`)).length == 0
+        inspectRequest(inspectServer, inspectKind, inspectAddress, inspectRevision, name)
+  action inspectRetry
+    let old = inspectAnswer.visit
+    inspectCache = inspectCache.filter(r => r.visit != old)
+    inspectKeys = inspectKeys.filter(k => k != `${old}|${inspectTab}`)
+    inspectRequest(inspectServer, inspectKind, inspectAddress, inspectRevision, inspectTab)
+  action inspectPickVersion(row: InspectRow)
+    if inspectEnabled
+      inspectVersion = row
+      nav = push(nav, path("inspect-version"))
+  action inspectOpenObject(cid: string)
+    if inspectEnabled
+      inspectObjectEpoch = inspectObjectEpoch + 1
+      nav = push(nav, path("inspect-object", cid))
+  action inspectRetryObject
+    inspectObjectEpoch = inspectObjectEpoch + 1
+  action inspectDirect(cid: string, context: string)
+    if inspectEnabled
+      inspectServer = context
+      inspectObjectEpoch = inspectObjectEpoch + 1
+      nav = push(nav, path("inspect-object", cid) + "?direct=1")
   action trailRetryStore
     if failed(trailReply) and not pending(trailReply)
       trailResume()
@@ -532,7 +608,15 @@ component App
     readSiteDraft = v
     readSiteError = ""
   action readSubmitSite(asWeb: bool)
-    if not pending(readSiteOpened) and readSiteDraft.trim() != ""
+    if not asWeb and readSiteDraft.trim().toLowerCase().startsWith("ipfs://")
+      if inspectEnabled
+        let cid = readSiteDraft.trim().slice(7)
+        inspectServer = readLookupServer
+        inspectObjectEpoch = inspectObjectEpoch + 1
+        nav = push(back(nav), path("inspect-object", cid) + "?direct=1")
+      else
+        readSiteError = "Turn on Developer tools to inspect IPFS objects."
+    else if not pending(readSiteOpened) and readSiteDraft.trim() != ""
       readSiteRoute = `${top(nav).id}`
       readSiteAsWeb = asWeb
       readSiteSubmittedRevision = readSiteRevision
@@ -1055,6 +1139,8 @@ component App
     trailEndNative
     trailReload
     trailScrolled
+    inspectEnabled
+    inspectDetails
     readNow = time.epochAtZero + readTick
     readUtc = time.utcOffset
   // <<< pkg:discuss provide
@@ -1094,6 +1180,12 @@ component App
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
+              if e.name == "inspect"
+                InspectScreen(eid=`${e.id}`, active=(e.id == top(nav).id), kind=inspectKind, address=inspectAddress, version=inspectRevision, tab=inspectTab, busy=(inspectAnswer.visit == 0 and not failed(inspectLoaded)), error=(failed(inspectLoaded) and inspectAnswer.visit == 0 ? "Couldn't load this tab." : inspectAnswer.error), answer=inspectAnswer, selectTab=inspectSelect, retry=inspectRetry, close=back, openObject=inspectOpenObject, openVersion=inspectPickVersion)
+              if e.name == "inspect-version"
+                InspectVersion(eid=`${e.id}`, answer=inspectVersion, back=back, openObject=inspectOpenObject)
+              if e.name == "inspect-object"
+                InspectObject(eid=`${e.id}`, direct=(searchParam(e, "direct") == "1"), cid=e.params.cid, busy=(pending(inspectBlob) or inspectBlob.visit != inspectObjectEpoch) and not failed(inspectBlob), error=(failed(inspectBlob) or inspectBlob.error != ""), answer=inspectBlob, back=back, retry=inspectRetryObject, openObject=inspectOpenObject)
               if e.name == "bookmarks"
                 BookmarksScreen(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, selectedFilter=readBookmarkFilter, setFilter=readSetBookmarkFilter, open=readOpenBookmark, remove=readRemoveBookmark, back=back, refresh=readRefresh)
               if e.name == "open-site"
@@ -1110,7 +1202,7 @@ component App
               // <<< pkg:read view
               // >>> pkg:discuss view
               if e.name == "thread"
-                DiscussThreadScreen(toggleComment=readToggleComment, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), eid=`${e.id}`, id=`${e.params.uid}/${e.params.comment}`, active=(e.id == top(nav).id), threads=discussThreads, loading=pending(discussThreads), now=(time.epochAtZero + readTick), utc=time.utcOffset, signedIn=discussSignedIn, draft=discussDraft, replyTo=discussReplyTo, posting=pending(discussPosted), error=(pending(discussPosted) ? "" : discussPostError), edit=discussEdit, post=discussPost, setReply=discussSetReply, openCreate=discussOpenCreate, retry=discussRetry, refresh=discussRefresh)
+                DiscussThreadScreen(inspectServer=readContextServer, toggleComment=readToggleComment, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), eid=`${e.id}`, id=`${e.params.uid}/${e.params.comment}`, active=(e.id == top(nav).id), threads=discussThreads, loading=pending(discussThreads), now=(time.epochAtZero + readTick), utc=time.utcOffset, signedIn=discussSignedIn, draft=discussDraft, replyTo=discussReplyTo, posting=pending(discussPosted), error=(pending(discussPosted) ? "" : discussPostError), edit=discussEdit, post=discussPost, setReply=discussSetReply, openCreate=discussOpenCreate, retry=discussRetry, refresh=discussRefresh)
               if e.name == "comments"
                 DiscussAllScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:comments`), savedUrls=readSavedUrls, toggleBookmark=readToggleBookmark, eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), discussions=discussions, now=(time.epochAtZero + readTick), utc=time.utcOffset, loading=pending(discussions), refresh=discussRefresh)
               if e.name == "compose"
@@ -1215,7 +1307,7 @@ component App
                     text "Use mock agents"
               // <<< pkg:agents view
               if e.name == "me"
-                MeScreen(eid=`${e.id}`, title="Me", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, agentServer=agentServer, loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry)
+                MeScreen(developerTools=inspectEnabled, changeDeveloperTools=inspectToggle, eid=`${e.id}`, title="Me", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, agentServer=agentServer, loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry)
               // >>> pkg:me view
               if e.name == "identity"
                 MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport)

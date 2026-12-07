@@ -86,6 +86,7 @@ shape DirPage
   items: DirItem[]
 
 shape AuthorPage
+  version: string
   uid: string
   server: string
   name: string
@@ -278,6 +279,8 @@ component DocDiscussionSlot
 
 component DocScreen
   inject
+    inspectEnabled: bool
+    inspectDetails: action
     trailScrolled: action
     readShelfReady: bool
     readShelfItems: BookmarkItem[]
@@ -424,6 +427,10 @@ component DocScreen
 
       column id=`page-details-${eid}` popover="auto" role="menu"
         text page.bookmarkUrl
+        if page.version != ""
+          text `Revision: ${page.version}`
+        if inspectEnabled and loaded and page.version != ""
+          button "Inspect" press=inspectDetails("document", (page.path == "" ? `hm://${page.uid}` : `hm://${page.uid}/${page.path.split("/").map(segment => encodeURIComponent(segment)).join("/")}`), page.version, page.server) popovertarget=`page-details-${eid}` popovertargetaction="hide" testId=tid(active, "page-details-inspect")
         button press=toggleCurrent disabled=(not readShelfReady or not loaded or loading or page.bookmarkUrl == "") popovertarget=`page-details-${eid}` popovertargetaction="hide" testId=tid(active, "page-details-bookmark")
           text (readSavedUrls.includes(page.bookmarkUrl) ? "Remove bookmark" : "Bookmark")
 
@@ -495,6 +502,9 @@ component DirectoryScreen
 
 // An account's profile: avatar, name, short id, its home document and top-level documents.
 component AuthorScreen
+  inject
+    inspectEnabled: bool
+    inspectDetails: action
   props
     eid: string
     uid: string
@@ -508,11 +518,13 @@ component AuthorScreen
   derive profileUrl = savedAddress == "" ? `hm://${uid}/:profile` : savedAddress
   action toggleProfile
     toggleBookmark(profileUrl, p.name, "", 0, 0)
-  derive p = match first(authors.filter(a => a.uid == uid)) { case some(a) => a, case none => AuthorPage(uid="", server="", name="", avatar="", shortId="", summary="", homeHref="", error="", docs=[]) }
+  derive p = match first(authors.filter(a => a.uid == uid)) { case some(a) => a, case none => AuthorPage(uid="", version="", server="", name="", avatar="", shortId="", summary="", homeHref="", error="", docs=[]) }
   view
     column navigationKey=eid navigationScroll=`author-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
       header display="flex" align-items="center"
         text (p.name == "" ? "Profile" : p.name) role="heading" aria-level=2 flex=1 testId=tid(active, "author-title")
+        if p.uid == uid and p.error == ""
+          button "Page details" popovertarget=`author-details-${eid}` min-height=44 testId=tid(active, "page-details")
         BookmarkStar(saved=savedUrls.includes(profileUrl), enabled=(not loading and p.uid == uid and p.error == ""), reason="No profile is loaded.", toggle=toggleProfile, testId=tid(active, "profile-bookmark-star"))
       list id=`author-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
         if p.uid == ""
@@ -541,6 +553,10 @@ component AuthorScreen
                 text "Documents"
               for d, j in p.docs key=d.id
                 DocItemRow(item=d, testId=tid(active, `author-doc-${j}`))
+      column id=`author-details-${eid}` popover="auto" role="menu"
+        text profileUrl
+        if inspectEnabled and p.version != ""
+          button "Inspect" press=inspectDetails("profile", `hm://${uid}`, p.version, p.server) popovertarget=`author-details-${eid}` popovertargetaction="hide" testId=tid(active, "page-details-inspect")
 
 // Opening a URL is navigation, not a change to the account or the configured server.
 shape ReadOpenReply

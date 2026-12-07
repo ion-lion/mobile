@@ -151,6 +151,8 @@ export function isUnsupportedQualifier(address: SeedAddress) {
  * (`server`, when given); anything else is left as is.
  */
 export function linkTarget(url: string, server = ''): string {
+  // Only a bare object link uses inspector navigation. Media blocks use mediaUrl separately.
+  if (/^ipfs:\/\/[a-z0-9]+$/i.test(url)) return url
   const native = nativeViewHref(url)
   if (native) return native
   const address = parseSeedAddress(url)

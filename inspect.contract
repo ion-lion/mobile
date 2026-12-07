@@ -1,0 +1,184 @@
+// Read-only developer tools. Payloads are always text, never a web view.
+shape InspectRow
+  cid: string
+  title: string
+  subtitle: string
+  json: string
+  deps: string[]
+  version: string
+
+shape InspectResult
+  visit: number
+  error: string
+  unavailable: bool
+  json: string
+  cids: string[]
+  rows: InspectRow[]
+
+component InspectText
+  props
+    json: string
+    cids: string[]
+    openObject: action
+  action copy
+    copyText(json)
+  view
+    column gap=8
+      button "Copy" press=copy min-height=44 testId="inspect-copy"
+      text json user-select="text" font-family="monospace" white-space="pre-wrap" overflow-wrap="anywhere" testId="inspect-json"
+      for cid in cids key=cid
+        button press=openObject(cid) min-height=44 testId=`inspect-cid-${cid}`
+          text cid overflow-wrap="anywhere"
+
+component InspectScreen
+  props
+    eid: string
+    active: bool
+    kind: string
+    address: string
+    version: string
+    tab: string
+    busy: bool
+    error: string
+    answer: InspectResult
+    selectTab: action
+    retry: action
+    close: action
+    openObject: action
+    openVersion: action
+  state page = 0
+  state expanded = ""
+  derive graphRows = answer.rows.slice(0, (page + 1) * 25)
+  derive graphIds = graphRows.map(n => n.cid)
+  derive graphHeight = max(50, graphRows.length * 48)
+  action select(name: string)
+    if name != tab
+      page = 0
+      expanded = ""
+      selectTab(name)
+  action more
+    page = page + 1
+  action toggleRow(key: string)
+    expanded = expanded == key ? "" : key
+  view
+    column navigationKey=eid navigationPresentation="fullscreen" navigationScroll=`inspect-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header
+        button "Done" press=close testId=(active ? "inspect-done" : "")
+        text "Inspect" role="heading" aria-level=1 testId=(active ? "inspect-title" : "")
+      column padding="8px 16px" gap=4
+        text `${kind} · ${address}` overflow-wrap="anywhere" testId=(active ? "inspect-address" : "")
+        if version != ""
+          text `Revision: ${version}` overflow-wrap="anywhere" testId=(active ? "inspect-revision" : "")
+      row overflow-x="auto" role="tablist" gap=4 padding="0 8px"
+        for name in ["Document", "Changes", "Graph", "Comments", "Citations", "Children", "Authored", "Contacts", "Capabilities"] key=name
+          button press=select(name) role="tab" aria-selected=(tab == name) min-width=80 min-height=44 flex-shrink=0 testId=(active ? `inspect-tab-${name}` : "")
+            text name font-weight=(tab == name ? 700 : 400)
+      list id=`inspect-${eid}` appearance="none" flex=1 min-height=0
+        column padding="12px 16px" gap=12
+          if busy
+            progress aria-label="Loading" testId="inspect-loading"
+          else if error != ""
+            text error role="alert" testId="inspect-error"
+            button "Retry" press=retry min-height=44 testId="inspect-retry"
+          else if answer.unavailable
+            text "Not available for this resource" testId="inspect-unavailable"
+          else if answer.json != ""
+            InspectText(json=answer.json, cids=answer.cids, openObject=openObject)
+          else if answer.rows.length == 0
+            text `No ${tab.toLowerCase()}` testId="inspect-empty"
+          else
+            if tab == "Changes"
+              text "Open a change CID to read its published operations." color="-exact-secondary-label"
+            if tab == "Graph"
+              text "Version graph" role="heading" aria-level=2
+              text "Lines join each change to its dependencies."
+              column position="relative" height=graphHeight width=208 testId="inspect-graph"
+                svg width=208 height=graphHeight position="absolute" inset=0 aria-hidden=true
+                  for node, i in graphRows key=node.cid
+                    for dep in node.deps.filter(d => graphIds.includes(d)) key=dep
+                      path d=`M${24 + (i % 4) * 48} ${24 + i * 48} L${24 + (graphIds.indexOf(dep) % 4) * 48} ${24 + graphIds.indexOf(dep) * 48}` stroke="-exact-secondary-label" fill="none" stroke-width=1.5
+                for node, i in graphRows key=node.cid
+                  button press=openVersion(node) position="absolute" top=(i * 48 + 2) left=((i % 4) * 48 + 2) width=44 height=44 aria-label=node.title testId=`inspect-graph-node-${i}`
+                    text `${i + 1}` font-weight=700
+              text "Graph nodes" role="heading" aria-level=2
+            for item, i in answer.rows.slice(0, (page + 1) * 25) key=i
+              column gap=4 border-bottom="1px solid -exact-separator" padding-bottom=8
+                if tab == "Graph"
+                  button press=openVersion(item) min-height=44 testId=`inspect-node-${i}`
+                    column gap=4
+                      text `${i + 1}. ${item.title}` font-weight=700
+                      text item.subtitle overflow-wrap="anywhere"
+                      text (item.deps.length == 0 ? "No dependencies" : `↳ ${item.deps.join(" · ")}`) overflow-wrap="anywhere"
+                else
+                  text item.title font-weight=700
+                  if item.subtitle != ""
+                    text item.subtitle overflow-wrap="anywhere"
+                  if item.cid != ""
+                    button press=openObject(item.cid) min-height=44
+                      text item.cid overflow-wrap="anywhere"
+                  if item.json != ""
+                    button press=toggleRow(`${i}`) aria-expanded=(expanded == `${i}`) min-height=44 testId=`inspect-row-${i}`
+                      text (expanded == `${i}` ? "Hide raw data" : "Show raw data")
+                    if expanded == `${i}`
+                      text item.json user-select="text" font-family="monospace" white-space="pre-wrap" overflow-wrap="anywhere"
+            if answer.rows.length > (page + 1) * 25
+              button "Show more" press=more min-height=44 testId="inspect-more"
+            for cid in answer.cids key=cid
+              button press=openObject(cid) min-height=44 testId=`inspect-cid-${cid}`
+                text cid overflow-wrap="anywhere"
+
+component InspectVersion
+  props
+    eid: string
+    answer: InspectRow
+    back: action
+    openObject: action
+  view
+    column navigationKey=eid navigationScroll=`version-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header
+        button "Back" press=back testId="inspect-version-back"
+        text "Version details" role="heading" aria-level=1 testId="inspect-version-title"
+      list id=`version-${eid}` appearance="none" flex=1 min-height=0
+        column padding=16 gap=8
+          text answer.title
+          text answer.subtitle overflow-wrap="anywhere"
+          text `Exact version: ${answer.version}` overflow-wrap="anywhere" user-select="text"
+          text "IPFS object" role="heading" aria-level=2
+          for cid in answer.version.split(".").filter(s => s != "") key=cid
+            button press=openObject(cid) min-height=44 testId="inspect-version-object"
+              text cid overflow-wrap="anywhere"
+          text "Dependencies" role="heading" aria-level=2
+          if answer.deps.length == 0
+            text "None"
+          for dep in answer.deps key=dep
+            button press=openObject(dep) min-height=44
+              text dep overflow-wrap="anywhere"
+          if answer.json != ""
+            text answer.json user-select="text" font-family="monospace" white-space="pre-wrap" overflow-wrap="anywhere"
+
+component InspectObject
+  props
+    eid: string
+    direct: bool
+    cid: string
+    busy: bool
+    error: bool
+    answer: InspectResult
+    back: action
+    retry: action
+    openObject: action
+  view
+    column navigationKey=eid navigationPresentation=(direct ? "fullscreen" : "push") navigationScroll=`object-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header
+        button (direct ? "Done" : "Back") press=back testId="inspect-object-back"
+        text "IPFS object" role="heading" aria-level=1 testId="inspect-object-title"
+      list id=`object-${eid}` appearance="none" flex=1 min-height=0
+        column padding=16 gap=8
+          text cid overflow-wrap="anywhere" user-select="text" testId="inspect-object-cid"
+          if busy
+            progress aria-label="Loading" testId="inspect-object-loading"
+          else if error
+            text "Couldn't load this object." role="alert" testId="inspect-object-error"
+            button "Retry" press=retry min-height=44 testId="inspect-object-retry"
+          else
+            InspectText(json=answer.json, cids=answer.cids, openObject=openObject)

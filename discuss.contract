@@ -192,7 +192,11 @@ component DiscussComposer
 
 // A thread: the root large, then every reply under the comment it answers; Reply on any comment targets it.
 component DiscussThreadScreen
+  inject
+    inspectEnabled: bool
+    inspectDetails: action
   props
+    inspectServer: string
     toggleComment: action
     savedUrls: string[]
     savedAddress: string
@@ -234,6 +238,12 @@ component DiscussThreadScreen
     column navigationKey=eid navigationScroll=`thread-${eid}` interactive-widget="resizes-content" position="absolute" inset=0 display="flex" flex-direction="column" testId=dtid(active, "comment-thread")
       header display="flex" align-items="center"
         text "Thread" role="heading" aria-level=2 flex=1 testId=dtid(active, "thread-title")
+        if exactPresent
+          button "Page details" popovertarget=`thread-details-${eid}` min-height=44 testId=dtid(active, "page-details")
+      column id=`thread-details-${eid}` popover="auto" role="menu"
+        text `hm://${id}`
+        if inspectEnabled and exactPresent
+          button "Inspect" press=inspectDetails("comment", `hm://${id}`, "", inspectServer) popovertarget=`thread-details-${eid}` popovertargetaction="hide" testId=dtid(active, "page-details-inspect")
       list id=`thread-${eid}` appearance="none" refresh=refresh refreshing=(loading and page.id != "") flex=1 min-height=0
         column padding="8px 20px 24px 20px" gap=14 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
           if page.id == ""

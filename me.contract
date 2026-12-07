@@ -42,6 +42,8 @@ fn meHost(url: string): string = url.replaceAll("https://", "").replaceAll("http
 
 component MeScreen
   props
+    developerTools: bool
+    changeDeveloperTools: action
     eid: string
     title: string
     ids: MeIdentity[]
@@ -116,6 +118,12 @@ component MeScreen
             image "symbol:lock"
             text "Vault" flex=1
             image "symbol:forward-chevron"
+        section
+          header
+            text "Settings"
+          row
+            text "Developer tools" flex=1
+            input type="checkbox" switch checked=developerTools change=changeDeveloperTools aria-label="Developer tools" testId="developer-tools"
         section
           header
             text "About"

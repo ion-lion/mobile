@@ -1,0 +1,109 @@
+test "developer tools are opt-in, persist, and inspect a pinned document without an identity"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  tap "tab-read"
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/inspect-fixture?v=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku.bafyreifzfjxxmf4t5crvuvkpufpm4argcbv6wmjheun6xqojfukhbrwltq"
+  tap "site-url-open"
+  clock data
+  clock settle
+  expect text "doc-title" == "Inspector fixture"
+  tap "page-details"
+  expect tree missing "page-details-inspect"
+  tap "page-details"
+  tap "tab-me"
+  clock settle
+  back
+  clock settle
+  expect state currentAccount == ""
+  expect state inspectEnabled == false
+  tap "developer-tools"
+  expect state inspectEnabled == true
+  reload
+  clock data
+  clock settle
+  expect state inspectEnabled == true
+  tap "tab-read"
+  clock data
+  clock settle
+  tap "page-details"
+  tap "page-details-inspect"
+  clock data
+  clock settle
+  expect tree has "inspect-json"
+  expect tree has "inspect-copy"
+  expect tree has "inspect-revision"
+  tap "inspect-tab-Changes"
+  clock data
+  expect tree has "inspect-row-0"
+  tap "inspect-tab-Graph"
+  clock data
+  expect tree has "inspect-graph"
+  tap "inspect-node-0"
+  clock settle
+  expect tree has "inspect-version-title"
+  tap "inspect-version-object"
+  clock data
+  clock settle
+  expect tree has "inspect-object-title"
+  expect tree has "inspect-json"
+  tap "inspect-cid-bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+  clock data
+  clock settle
+  expect text "inspect-object-error" == "Couldn't load this object."
+  tap "inspect-object-retry"
+  clock data
+  expect text "inspect-object-cid" == "bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+  tap "inspect-object-back"
+  clock data
+  clock settle
+  tap "inspect-object-back"
+  clock settle
+  tap "inspect-version-back"
+  clock settle
+  expect tree has "inspect-graph"
+  tap "inspect-tab-Capabilities"
+  clock data
+  expect tree has "inspect-row-0"
+  tap "inspect-done"
+  clock settle
+  expect text "doc-title" == "Inspector fixture"
+  expect tree has "bookmark-star"
+  expect tree has "trail-share"
+
+
+test "direct IPFS navigation requires Developer tools and Done preserves the browser tab"
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "ipfs://bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+  tap "site-url-open"
+  expect tree has "site-url-error"
+  tap "open-site-cancel"
+  tap "tab-me"
+  clock settle
+  tap "developer-tools"
+  tap "tab-read"
+  clock settle
+  fail fetch "https:"
+  tap "open-site"
+  clock settle
+  type "site-url" "ipfs://bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+  tap "site-url-open"
+  clock data
+  clock settle
+  expect text "inspect-object-title" == "IPFS object"
+  tap "inspect-object-back"
+  clock settle
+  expect tree has "start-title"
+  tap "tab-me"
+  clock settle
+  tap "developer-tools"
+  expect state inspectEnabled == false

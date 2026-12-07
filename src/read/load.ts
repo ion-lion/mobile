@@ -75,6 +75,7 @@ export type DirItem = {
 }
 export type DirPage = {uid: string; server: string; title: string; error: string; items: DirItem[]}
 export type AuthorPage = {
+  version: string
   uid: string
   server: string
   name: string
@@ -749,6 +750,7 @@ export async function loadAuthor(server: string, uid: string): Promise<AuthorPag
   if (hit) return hit
   const started = generation(server)
   const base: AuthorPage = {
+    version: '',
     uid,
     server,
     name: shortId(uid),
@@ -767,6 +769,7 @@ export async function loadAuthor(server: string, uid: string): Promise<AuthorPag
     const names = await lookupNames(server, results)
     const page: AuthorPage = {
       ...base,
+      version: typeof a?.id?.version === 'string' ? a.id.version : '',
       name: String(a?.metadata?.name || shortId(uid)),
       avatar: mediaUrl(server, a?.metadata?.icon, 'S'),
       summary: String(a?.metadata?.summary ?? ''),
