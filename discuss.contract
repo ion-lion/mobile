@@ -11,6 +11,7 @@ shape DiscussComment
   name: string
   avatar: string
   authorHref: string
+  blockId: string
   at: number
   md: string
   depth: number
@@ -26,7 +27,21 @@ shape Discussion
   error: string
   threads: DiscussComment[]
 
+shape DiscussQuote
+  text: string
+  before: string
+  selected: string
+  after: string
+  href: string
+  versionHref: string
+  error: string
+  missing: bool
+  present: bool
+
+fn emptyDiscussQuote(): DiscussQuote = DiscussQuote(text="", before="", selected="", after="", href="", versionHref="", error="", missing=false, present=false)
+
 shape DiscussThread
+  quote: DiscussQuote
   targetUrl: string
   id: string
   ref: string
@@ -191,8 +206,23 @@ component DiscussComposer
             image "symbol:send"
 
 // A thread: the root large, then every reply under the comment it answers; Reply on any comment targets it.
+component DiscussQuoteText
+  props
+    quote: DiscussQuote
+    active: bool
+  view
+    column gap=4 padding="8px 12px" border-left-style="solid" border-left-width=3 border-color="-exact-separator" background-color="-exact-secondary-background" testId=dtid(active, "quote-text")
+      if quote.selected == ""
+        text quote.text font="-exact-body" color="-exact-label"
+      else
+        text font="-exact-body" color="-exact-label"
+          text quote.before font="-exact-body" color="-exact-label"
+          text quote.selected font-weight=700 aria-label=`Selected passage: ${quote.selected}` testId=dtid(active, "quote-selection")
+          text quote.after
+
 component DiscussThreadScreen
   props
+    openQuote: action
     toggleComment: action
     savedUrls: string[]
     savedAddress: string
@@ -215,12 +245,12 @@ component DiscussThreadScreen
     retry: action
     refresh: action
   derive found = threads.filter(t => t.id == id)
-  derive page = match first(found) { case some(x) => x, case none => DiscussThread(id="", ref="", targetUrl="", docTitle="", docHref="", error="", comments=[]) }
+  derive page = match first(found) { case some(x) => x, case none => DiscussThread(id="", ref="", targetUrl="", docTitle="", docHref="", error="", comments=[], quote=emptyDiscussQuote()) }
   derive rootId = match first(page.comments) { case some(c) => c.id, case none => "" }
   derive defaultParent = savedAddress != "" ? id : rootId
   derive selectedParent = replyTo == "" ? defaultParent : replyTo
   derive exactPresent = page.comments.filter(c => c.id == id).length > 0
-  derive target = match first(page.comments.filter(c => c.id == selectedParent and selectedParent != rootId)) { case some(c) => c, case none => DiscussComment(id="", href="", author="", name="", avatar="", authorHref="", at=0, md="", depth=0, replies=0, parentName="") }
+  derive target = match first(page.comments.filter(c => c.id == selectedParent and selectedParent != rootId)) { case some(c) => c, case none => DiscussComment(id="", href="", author="", name="", avatar="", authorHref="", blockId="", at=0, md="", depth=0, replies=0, parentName="") }
   // Cancelling a reply selects the root explicitly: "" would fall back to a bookmarked reply.
   action send
     post(page.ref, (target.id != "" ? target.id : (selectedParent == rootId ? rootId : defaultParent)))
@@ -248,6 +278,20 @@ component DiscussThreadScreen
                 link href=page.docHref display="flex" flex-direction="row" gap=6 align-items="center" min-height=44 text-decoration-line="none" testId=dtid(active, "thread-doc")
                   image "symbol:document" color="-exact-secondary-label" aria-label=""
                   text page.docTitle font="-exact-footnote" color="-exact-secondary-label" flex=1 min-width=0
+              if page.quote.present
+                if page.quote.href != ""
+                  button press=openQuote(page.quote.href) aria-label=`Open paragraph: ${page.quote.text}` testId=dtid(active, "thread-quote-open")
+                    DiscussQuoteText(quote=page.quote, active=active)
+                else
+                  if page.quote.text != ""
+                    DiscussQuoteText(quote=page.quote, active=active)
+                  if page.quote.missing
+                    text "The referenced block was not found in this version." testId=dtid(active, "thread-quote-missing")
+                  if page.quote.error != ""
+                    StatusLine(message=page.quote.error, retry=retry)
+                  if page.quote.versionHref != ""
+                    button press=openQuote(page.quote.versionHref) testId=dtid(active, "thread-quote-version")
+                      text "Open quoted version"
               for c, i in page.comments key=c.id
                 column gap=4 contextmenu=aim(c.id) contextPopover=`comment-bookmark-${eid}` testId=dtid(active, `thread-comment-${i}`)
                   DiscussBubble(c=c, now=now, utc=utc, big=(i == 0 or (savedAddress != "" and c.id == id)), testId=dtid(active, (i == 0 ? "thread-root" : `thread-reply-${i}`)))
@@ -266,6 +310,11 @@ component DiscussThreadScreen
 // The compose sheet: a new top-level comment on a document.
 component DiscussComposeScreen
   props
+    hasQuote: bool
+    quote: DiscussQuote
+    quoteLoading: bool
+    quoteFailed: bool
+    retryQuote: action
     eid: string
     target: string
     active: bool
@@ -283,13 +332,20 @@ component DiscussComposeScreen
   view
     column navigationKey=eid navigationPresentation="modal" position="absolute" inset=0 display="flex" flex-direction="column"
       header display="flex" align-items="center"
-        button id="back" press=cancel aria-label="Cancel" testId=dtid(active, "compose-cancel")
+        button id="back" press=cancel disabled=posting aria-label="Cancel" testId=dtid(active, "compose-cancel")
           text "Cancel"
         text "New comment" role="heading" aria-level=2 flex=1 testId=dtid(active, "compose-title")
         if signedIn
-          button press=send disabled=(draft.trim() == "" or posting) testId=dtid(active, "compose-post")
+          button press=send disabled=(draft.trim() == "" or posting or (hasQuote and (quoteLoading or quoteFailed or not quote.present or quote.error != ""))) testId=dtid(active, "compose-post")
             text (posting ? "Posting…" : "Post")
       column padding=20 gap=10 flex=1 min-height=0 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+        if hasQuote
+          if quoteLoading
+            text "Loading quote…" role="status" testId=dtid(active, "compose-quote-loading")
+          if not quoteLoading and (quoteFailed or not quote.present or quote.error != "")
+            StatusLine(message=(quote.error == "" ? "The quoted paragraph could not be loaded." : quote.error), retry=retryQuote)
+          if not quoteLoading and quote.present and quote.error == ""
+            DiscussQuoteText(quote=quote, active=active)
         if not signedIn
           column gap=12 align-items="center" padding-top=40
             image "symbol:person" color="-exact-secondary-label" aria-label=""
@@ -300,5 +356,5 @@ component DiscussComposeScreen
         else
           text `Commenting as ${accountName}` font="-exact-footnote" color="-exact-secondary-label" testId=dtid(active, "compose-as")
           if error != ""
-            text error font="-exact-footnote" color="-exact-system-red" testId=dtid(active, "compose-error")
+            text error role="alert" font="-exact-footnote" color="-exact-system-red" testId=dtid(active, "compose-error")
           textarea id="compose-text" value=draft input=edit placeholder="Write a comment…" aria-label="Comment" border="none" flex=1 min-height=160 font="-exact-body" testId=dtid(active, "compose-text")

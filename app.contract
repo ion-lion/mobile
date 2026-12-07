@@ -8,7 +8,7 @@ use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, Doc
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
-use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
+use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply, DiscussQuote, emptyDiscussQuote from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
 
@@ -79,6 +79,7 @@ routes nav
     thread "/c/:uid/:comment"
     comments "/comments/:ref"
     compose "/compose/:ref"
+    quote-reader "/quote-reader/:ref"
     // <<< pkg:discuss routes
   tab activity "/activity"
     // >>> pkg:activity routes
@@ -177,7 +178,7 @@ component App
   derive readLookupServer = trail.kind == "seed" ? trail.server : server
   derive readActivityContext = readStack.filter(e => e.name == "thread" and searchParam(e, "from") == "activity").length > 0
   derive readContextRef = readActivityContext ? "" : trailLaunch
-  derive readDetailServer = match first(readStack.slice(-1).filter(e => e.name == "directory" or e.name == "author" or e.name == "comments" or e.name == "thread")) { case some(e) => searchParam(e, "bookmarkServer"), case none => "" }
+  derive readDetailServer = match first(readStack.slice(-1).filter(e => e.name == "directory" or e.name == "author" or e.name == "comments" or e.name == "thread" or e.name == "quote-reader")) { case some(e) => searchParam(e, "bookmarkServer"), case none => "" }
   derive readContextServer = readActivityContext ? server : (webOrigin(readDetailServer) == readDetailServer and readDetailServer != "" ? readDetailServer : readLookupServer)
   // Do not request covered detail routes on the visible entry's server.
   derive readVisible = readStack.slice(-1)
@@ -218,6 +219,12 @@ component App
   state discussDraft = ""
   state discussComposeDraft = ""
   state discussReplyTo = ""
+  state discussPostEntry = ""
+  derive discussComposeEntry = match first(readStack.filter(e => e.name == "compose").slice(-1)) { case some(e) => searchParam(e, "quote"), case none => "" }
+  derive discussQuoteServer = match first(readStack.filter(e => e.name == "compose").slice(-1)) { case some(e) => searchParam(e, "bookmarkServer"), case none => "" }
+  resource discussQuotePreview = discussQuote((discussQuoteServer == "" ? readContextServer : discussQuoteServer), discussComposeEntry) with discussComposeEntry as shape DiscussQuote else empty()
+  derive discussReaderRef = match first(readVisible.filter(e => e.name == "quote-reader")) { case some(e) => e.params.ref, case none => "" }
+  resource discussReaderDocs = readDocs(readContextServer, (discussReaderRef == "" ? [] : [discussReaderRef]), readEpoch) with discussReaderRef as shape DocPage[] else empty()
   derive discussTargets = docs.filter(d => d.uid != "" and d.server == readContextServer).map(d => d.path == "" ? d.uid : `${d.uid}/${d.path}`).concat(readVisible.filter(e => e.name == "comments" or e.name == "compose").map(e => e.params.ref))
   derive discussThreadIds = readVisible.filter(e => e.name == "thread").map(e => `${e.params.uid}/${e.params.comment}`)
   derive discussSignedIn = currentAccount != "" and meIds.filter(i => i.accountId == currentAccount).length > 0
@@ -629,6 +636,17 @@ component App
         readBookmarkOpenedOwner = readBookmarkOpenedOwner
   // <<< pkg:read actions
   // >>> pkg:discuss actions
+  action discussOpenQuote(origin: string, target: string, quote: string)
+    if origin != "" and quote != "" and not pending(discussPosted)
+      discussComposeDraft = ""
+      nav = push(nav, path("compose", target) + `?quote=${encodeURIComponent(quote)}&bookmarkServer=${encodeURIComponent(origin)}`)
+  action discussOpenQuoteReader(href: string)
+    if href.startsWith("/quote-reader/")
+      nav = push(nav, href)
+  action discussRetryQuote
+    refresh discussQuotePreview
+  action discussReaderRetry
+    refresh discussReaderDocs
   action discussRefresh
     discussEpoch = discussEpoch + 1
   action discussRetry
@@ -642,16 +660,19 @@ component App
     focus("reply-composer")
   action discussPost(target: string, parent: string)
     let text = (parent == "" ? discussComposeDraft : discussDraft).trim()
-    if text != "" and discussSignedIn and not pending(discussPosted)
-      send discussPosted = discussPost(readContextServer, currentAccount, target, parent, text, time.epochAtZero + performanceNow())
+    let quote = parent == "" ? searchParam(top(nav), "quote") : ""
+    if text != "" and discussSignedIn and not pending(discussPosted) and (quote == "" or (quote == discussComposeEntry and not pending(discussQuotePreview) and not failed(discussQuotePreview) and discussQuotePreview.present and discussQuotePreview.error == ""))
+      discussPostEntry = `${top(nav).id}`
+      send discussPosted = discussPost((quote == "" ? readContextServer : discussQuoteServer), currentAccount, target, parent, text, time.epochAtZero + performanceNow(), quote)
   action discussAfterPost
     match discussPosted
       case some(r)
-        if r.ok
+        if r.ok and discussPostEntry == `${top(nav).id}`
           if top(nav).name == "compose"
             discussComposeDraft = ""
             let n = back(nav)
-            nav = go(n, r.value)
+            let context = searchParam(top(nav), "bookmarkServer")
+            nav = go(n, (context == "" ? r.value : r.value + "?bookmarkServer=" + encodeURIComponent(context)))
           else
             discussDraft = ""
             discussReplyTo = ""
@@ -659,7 +680,9 @@ component App
       case none
         discussDraft = discussDraft
   action discussCancelCompose
-    nav = back(nav)
+    if not pending(discussPosted)
+      discussComposeDraft = ""
+      nav = back(nav)
   action discussOpenCreate
     meName = ""
     meConfirmed = false
@@ -1043,6 +1066,8 @@ component App
     readShelfItems
     readSavedUrls
     discussions
+    discussOpenQuote = discussOpenQuote
+    discussViewer = currentAccount
     discussNow = time.epochAtZero + readTick
     discussUtc = time.utcOffset
     trail
@@ -1117,11 +1142,13 @@ component App
               // <<< pkg:read view
               // >>> pkg:discuss view
               if e.name == "thread"
-                DiscussThreadScreen(toggleComment=readToggleComment, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), eid=`${e.id}`, id=`${e.params.uid}/${e.params.comment}`, active=(e.id == top(nav).id), threads=discussThreads, loading=pending(discussThreads), now=(time.epochAtZero + readTick), utc=time.utcOffset, signedIn=discussSignedIn, draft=discussDraft, replyTo=discussReplyTo, posting=pending(discussPosted), error=(pending(discussPosted) ? "" : discussPostError), edit=discussEdit, post=discussPost, setReply=discussSetReply, openCreate=discussOpenCreate, retry=discussRetry, refresh=discussRefresh)
+                DiscussThreadScreen(openQuote=discussOpenQuoteReader, toggleComment=readToggleComment, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), eid=`${e.id}`, id=`${e.params.uid}/${e.params.comment}`, active=(e.id == top(nav).id), threads=discussThreads, loading=pending(discussThreads), now=(time.epochAtZero + readTick), utc=time.utcOffset, signedIn=discussSignedIn, draft=discussDraft, replyTo=discussReplyTo, posting=pending(discussPosted), error=(pending(discussPosted) or discussPostEntry != `${e.id}` ? "" : discussPostError), edit=discussEdit, post=discussPost, setReply=discussSetReply, openCreate=discussOpenCreate, retry=discussRetry, refresh=discussRefresh)
               if e.name == "comments"
                 DiscussAllScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:comments`), savedUrls=readSavedUrls, toggleBookmark=readToggleBookmark, eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), discussions=discussions, now=(time.epochAtZero + readTick), utc=time.utcOffset, loading=pending(discussions), refresh=discussRefresh)
+              if e.name == "quote-reader"
+                DocScreen(eid=`${e.id}`, token="", restoreY=0, ref=e.params.ref, home=false, active=(e.id == top(nav).id), docs=discussReaderDocs, loading=pending(discussReaderDocs), retry=discussReaderRetry, refresh=discussReaderRetry, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
               if e.name == "compose"
-                DiscussComposeScreen(eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), signedIn=discussSignedIn, accountName=discussAccountName, draft=discussComposeDraft, posting=pending(discussPosted), error=(pending(discussPosted) ? "" : discussPostError), edit=discussEditCompose, post=discussPost, cancel=discussCancelCompose, openCreate=discussOpenCreate)
+                DiscussComposeScreen(hasQuote=(searchParam(e, "quote") != ""), quote=(searchParam(e, "quote") == discussComposeEntry ? discussQuotePreview : emptyDiscussQuote()), quoteLoading=pending(discussQuotePreview), quoteFailed=failed(discussQuotePreview), retryQuote=discussRetryQuote, eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), signedIn=discussSignedIn, accountName=discussAccountName, draft=discussComposeDraft, posting=pending(discussPosted), error=(pending(discussPosted) or discussPostEntry != `${e.id}` ? "" : discussPostError), edit=discussEditCompose, post=discussPost, cancel=discussCancelCompose, openCreate=discussOpenCreate)
               // <<< pkg:discuss view
               // >>> pkg:activity view
               if e.name == "activity"

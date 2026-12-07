@@ -39,6 +39,9 @@ export type DocBlock = {
   marker: string // "•", "3.", "" ; list markers for list children
   quote: boolean
   md: string
+  commentUrl: string
+  selectionOffset: number // Source code-point offset; -1 when the rendered text cannot be mapped safely.
+  selectionSurrogates: number[] // UTF-16 indices of the second code unit of each astral character.
   level: number // heading: 0 = top level, 1+ = nested
   src: string
   caption: string
@@ -59,6 +62,7 @@ export type Ctx = {
   server: string
   /** Names for inline mentions (Embed annotations), keyed by their hm URL. */
   names?: Record<string, string>
+  comment?: {pinnedUrl: string; offset: number}
 }
 
 export function emptyBlock(id: string, kind: string, depth: number): DocBlock {
@@ -69,6 +73,9 @@ export function emptyBlock(id: string, kind: string, depth: number): DocBlock {
     marker: '',
     quote: false,
     md: '',
+    commentUrl: '',
+    selectionOffset: -1,
+    selectionSurrogates: [],
     level: 0,
     src: '',
     caption: '',
@@ -321,6 +328,19 @@ export function blocksToRows(content: HMBlockNode[], ctx: Ctx, pending?: Pending
           }
           row = emptyBlock(b.id, 'text', depth)
           row.md = inlineMarkdown(b.text ?? '', b.annotations, ctx)
+          if (ctx.comment && b.text?.trim() && /^[\w.-]+$/.test(b.id)) {
+            row.commentUrl = `${ctx.comment.pinnedUrl}#${b.id}`
+            // Exact reports offsets into rendered text, not Seed source. Only use a
+            // range when the Markdown is unchanged and cannot change its text layout.
+            if (row.md === b.text && b.text === b.text.trim() && !/[\r\n\t]/.test(b.text)) {
+              row.selectionOffset = ctx.comment.offset
+              let offset = 0
+              for (const char of b.text) {
+                if (char.length === 2) row.selectionSurrogates.push(offset + 1)
+                offset += char.length
+              }
+            }
+          }
           break
         case 'Slot':
           // An invisible container: its children are the list, shown where the Slot sits.

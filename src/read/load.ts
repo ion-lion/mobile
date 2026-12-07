@@ -506,6 +506,8 @@ async function buildPage(server: string, requested: string, link: string | undef
     }
   }
   let content = allContent
+  let commentOffset = 0
+  let canComment = true
   if (focus) {
     const pending = [...allContent].reverse()
     let match: HMBlockNode | undefined
@@ -516,6 +518,11 @@ async function buildPage(server: string, requested: string, link: string | undef
       for (let i = children.length - 1; i >= 0; i--) pending.push(children[i]!)
     }
     if (!match) throw new Error('This reader cannot find the requested block in this document version.')
+    if (focus.kind === 'range') {
+      // rangeBlock projects some non-Paragraphs onto a text row for display only.
+      canComment = match.block.type === 'Paragraph'
+      commentOffset = focus.start
+    }
     const block = focus.kind === 'range' ? rangeBlock(match.block, focus.start, focus.end) : match.block
     content = focus.kind === 'subtree' ? [match] : [{block}]
   }
@@ -536,7 +543,12 @@ async function buildPage(server: string, requested: string, link: string | undef
   )
 
   const pending: Pending = {embeds: new Map(), queries: new Map()}
-  const blocks = blocksToRows(content, {server, names}, pending)
+  const pinnedUrl = typeof doc.version === 'string' && doc.version ? `${hmUrl(ref)}?v=${encodeURIComponent(doc.version)}` : ''
+  const pinned = canComment && pinnedUrl ? parseSeedAddress(pinnedUrl) : null
+  const comment = pinned?.kind === 'seed' && pinned.target.version.kind === 'pinned'
+    ? {pinnedUrl, offset: commentOffset}
+    : undefined
+  const blocks = blocksToRows(content, {server, names, comment}, pending)
   const byId = new Map(blocks.map((b) => [b.id, b]))
   const work: Promise<unknown>[] = []
   for (const [id, link] of pending.embeds) {

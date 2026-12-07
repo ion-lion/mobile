@@ -1,7 +1,7 @@
 // pkg:discuss — the sources app.contract's discuss resources and mutation ask. `epoch` (discussEpoch + readEpoch)
 // drops the server's cached listings, so pull to refresh re-reads; a post drops its document's listing itself.
 import type {Sources} from '../../app.contract.d.ts'
-import {forget, loadDiscussions, loadThreads, postComment} from './load'
+import {forget, loadDiscussions, loadQuote, loadThreads, postComment} from './load'
 
 const epochs = new Map<string, number>()
 function epochSeen(server: string, epoch: number) {
@@ -20,6 +20,9 @@ export const sources: Partial<Sources> = {
     epochSeen(server, epoch)
     return loadThreads(server, ids)
   },
-  discussPost: async ([server, account, target, parent, text, nowMs], store) =>
-    postComment(store, server, account, target, parent, text, nowMs),
+  discussQuote: async ([server, url]) => loadQuote(server, url),
+  discussPost: async (
+    [server, account, target, parent, text, nowMs, quoteUrl]: [string, string, string, string, string, number, string?],
+    store,
+  ) => postComment(store, server, account, target, parent, text, nowMs, quoteUrl),
 }

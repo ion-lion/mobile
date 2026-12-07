@@ -1,5 +1,6 @@
 // pkg:discuss — pure logic: ListComments answers → summary and thread rows. No clock, no randomness, no fetch.
-import {blocksToRows, type HMBlockNode} from '../read/markdown'
+import {parseSeedAddress} from '../read/address'
+import {blocksToRows, type HMBlock, type HMBlockNode} from '../read/markdown'
 import {authorHref, docHref, hmUrl, mediaUrl, parseRef, refOf, shortId} from '../read/ids'
 
 export type RawComment = {
@@ -8,6 +9,7 @@ export type RawComment = {
   author: string
   targetAccount: string
   targetPath?: string
+  targetVersion?: string
   replyParent?: string
   replyParentVersion?: string
   threadRoot?: string
@@ -26,6 +28,7 @@ export type CommentRow = {
   name: string
   avatar: string
   authorHref: string
+  blockId: string
   at: number
   md: string
   depth: number
@@ -51,6 +54,100 @@ export type ThreadPage = {
   docHref: string
   error: string
   comments: CommentRow[]
+  quote: DiscussQuote
+}
+
+export type DiscussQuote = {
+  text: string
+  before: string
+  selected: string
+  after: string
+  href: string
+  versionHref: string
+  error: string
+  missing: boolean
+  present: boolean
+}
+
+export function emptyQuote(present = false): DiscussQuote {
+  return {text: '', before: '', selected: '', after: '', href: '', versionHref: '', error: '', missing: false, present}
+}
+
+export type QuoteAnchor = {
+  ref: string
+  version: string
+  blockId: string
+  range?: {start: number; end: number}
+}
+
+function quoteAddress(url: string) {
+  const address = parseSeedAddress(url)
+  if (
+    address.kind !== 'seed' ||
+    address.source.kind !== 'account' ||
+    !address.fragment ||
+    (address.target.kind !== 'publication' && address.target.kind !== 'resource')
+  ) {
+    return null
+  }
+  const {fragment, target} = address
+  const anchor: QuoteAnchor = {
+    ref: refOf(address.source.uid, target.path),
+    version: target.version.kind === 'latest' ? '' : target.version.value,
+    blockId: fragment.block,
+    ...(fragment.kind === 'range' ? {range: {start: fragment.start, end: fragment.end}} : {}),
+  }
+  return {anchor, address, version: target.version, fragment}
+}
+
+/** Compose takes a frozen account URL, never a latest, subtree or view selector. */
+export function parseQuoteUrl(url: string): QuoteAnchor | null {
+  const parsed = quoteAddress(url)
+  return parsed?.version.kind === 'pinned' && parsed.address.query.length === 1 && parsed.fragment.kind !== 'subtree'
+    ? parsed.anchor
+    : null
+}
+
+/** Desktop stores the post body inside a leading Embed of a block of its own document. */
+export function splitCommentQuote(comment: RawComment): {anchor: QuoteAnchor | null; body: HMBlockNode[]} {
+  const [first, ...rest] = comment.content ?? []
+  const parsed = first?.block?.type === 'Embed' && first.block.link ? quoteAddress(first.block.link) : null
+  if (!parsed || parsed.anchor.ref !== refOf(comment.targetAccount, pathSegments(comment.targetPath))) {
+    return {anchor: null, body: comment.content}
+  }
+  const {anchor} = parsed
+  // Older embeds may omit a version. Use the signed target version when available, never latest text.
+  const legacy = !anchor.version && comment.targetVersion
+    ? parseQuoteUrl(`${hmUrl(anchor.ref)}?v=${encodeURIComponent(comment.targetVersion)}#${anchor.blockId}`)
+    : null
+  return {anchor: {...anchor, version: anchor.version || legacy?.version || ''}, body: [...(first?.children ?? []), ...rest]}
+}
+
+export function findQuoteBlock(content: HMBlockNode[], blockId: string): HMBlock | undefined {
+  const pending = [...content].reverse()
+  while (pending.length) {
+    const node = pending.pop()!
+    if (node.block.id === blockId) return node.block
+    const children = node.children ?? []
+    for (let i = children.length - 1; i >= 0; i--) pending.push(children[i]!)
+  }
+}
+
+/** Operate on the signed text, not Markdown or UTF-16 selection offsets. */
+export function quoteText(
+  text: string,
+  range: QuoteAnchor['range'],
+): Pick<DiscussQuote, 'text' | 'before' | 'selected' | 'after'> | null {
+  if (!range) return {text, before: text, selected: '', after: ''}
+  const points = Array.from(text)
+  const {start, end} = range
+  if (start >= end || end > points.length) return null
+  return {
+    text,
+    before: points.slice(0, start).join(''),
+    selected: points.slice(start, end).join(''),
+    after: points.slice(end).join(''),
+  }
 }
 
 /** `author/tsid` → `/c/author/tsid` (the `thread` route). */
@@ -148,7 +245,9 @@ export function rowOf(
   replies = 0,
   parentName = '',
 ): CommentRow {
+  const {anchor, body} = splitCommentQuote(c)
   return {
+    blockId: anchor?.blockId ?? '',
     id: c.id,
     href: threadHref(c.id),
     author: c.author,
@@ -156,7 +255,7 @@ export function rowOf(
     avatar: mediaUrl(server, authors[c.author]?.metadata?.icon, 'S'),
     authorHref: authorHref(c.author),
     at: timeMs(c.createTime),
-    md: commentMarkdown(c.content, server),
+    md: commentMarkdown(body, server),
     depth,
     replies,
     parentName,

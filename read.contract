@@ -27,6 +27,9 @@ shape DocBlock
   marker: string
   quote: bool
   md: string
+  commentUrl: string
+  selectionOffset: number
+  selectionSurrogates: number[]
   level: number
   src: string
   caption: string
@@ -104,6 +107,9 @@ fn readWhen(at: number, date: string, now: number, utc: number): string = at == 
 // Two accounts may share a name (one person, two keys): list each name once.
 fn authorNames(ps: Person[]): string = ps.filter((p, i) => p.name != "" and ps.slice(0, i).filter(q => q.name == p.name).length == 0).map(p => p.name).join(", ")
 fn docRef(p: DocPage): string = (p.path == "" ? p.uid : `${p.uid}/${p.path}`)
+// Exact sends UTF-16 offsets; Seed stores half-open code-point ranges.
+fn quoteIndex(b: DocBlock, n: number): number = b.selectionOffset + n - b.selectionSurrogates.filter(i => i < n).length
+fn quoteSelection(b: DocBlock, s: Selection): string = (b.commentUrl == "" or b.selectionOffset < 0 or s.start < 0 or s.end <= s.start or s.end > b.md.length or b.selectionSurrogates.includes(s.start) or b.selectionSurrogates.includes(s.end) or b.md.slice(s.start, s.end) != s.text) ? "" : `${b.commentUrl}[${quoteIndex(b, s.start)}:${quoteIndex(b, s.end)}]`
 
 // pkg:cards — up to three overlapping author avatars and "+N" for the rest (RN DocumentCard's face pile).
 component FacePile
@@ -279,6 +285,8 @@ component DocDiscussionSlot
 component DocScreen
   inject
     trailScrolled: action
+    discussOpenQuote: action
+    discussViewer: string
     readShelfReady: bool
     readShelfItems: BookmarkItem[]
     readSavedUrls: string[]
@@ -307,13 +315,20 @@ component DocScreen
   derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
+  derive pageThreads = match first(discussions.filter(d => d.uid == page.uid and d.path == page.path)) { case some(d) => d.threads, case none => [] }
   derive commentCount = match first(discussions.filter(d => d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
   derive bookmarkComments = busyComments ? -1 : match first(discussions.filter(d => d.uid == page.uid and d.path == page.path and d.error == "")) { case some(d) => d.count, case none => -1 }
   action toggleCurrent
     toggleBookmark(page.bookmarkUrl, title, page.version, bookmarkComments, page.at)
   state aimedBlock = ""
-  action aimBlock(id: string)
-    aimedBlock = id
+  state aimedQuoteBase = ""
+  action aimBlock(b: DocBlock)
+    aimedBlock = b.id
+    aimedQuoteBase = b.commentUrl
+  derive canCommentBlock = active and loaded and aimedQuoteBase != "" and page.blocks.filter(b => b.id == aimedBlock and b.commentUrl == aimedQuoteBase).length > 0
+  action commentBlock
+    if canCommentBlock
+      discussOpenQuote(page.server, docRef(page), aimedQuoteBase)
   derive bookmarkBlockUrl = page.bookmarkUrl != "" and not page.bookmarkUrl.includes("#") ? `${page.bookmarkUrl}#${aimedBlock}` : ""
   action toggleBlock
     toggleBookmark(bookmarkBlockUrl, title, page.version, bookmarkComments, page.at)
@@ -406,8 +421,12 @@ component DocScreen
               text "This page is empty." color="-exact-secondary-label" testId=tid(active, "doc-empty")
           for b, i in page.blocks key=b.id
             column padding="6px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
-              column contextmenu=aimBlock(b.id) contextPopover=`block-bookmark-${eid}` testId=tid(active, `bookmark-block-${i}`)
+              column contextmenu=aimBlock(b) contextPopover=`block-bookmark-${eid}` testId=tid(active, `bookmark-block-${i}`)
                 DocBlockView(b=b, active=active, index=i)
+              for note in pageThreads.filter(t => t.blockId == b.id) key=note.id
+                link href=note.href display="flex" align-items="center" gap=8 min-height=44 color="brand" text-decoration-line="none" testId=tid(active, `margin-note-${note.id}`)
+                  text (discussViewer == note.author ? "You commented on this paragraph." : `${note.name} commented on this paragraph.`) font="-exact-footnote" color="-exact-secondary-label"
+                  text "Reply" font="-exact-footnote" color="brand"
           if page.children.length > 0
             column padding="24px 20px 0 20px" gap=4 max-width="40rem" width="100%" box-sizing="border-box" align-self="center" testId=tid(active, "doc-children")
               text "In this space" font="-exact-footnote" color="-exact-secondary-label" text-transform="uppercase"
@@ -421,6 +440,9 @@ component DocScreen
       column id=`block-bookmark-${eid}` popover="auto" role="menu"
         button press=toggleBlock disabled=(not readShelfReady or bookmarkBlockUrl == "") popovertarget=`block-bookmark-${eid}` popovertargetaction="hide" testId=tid(active, "block-bookmark-toggle")
           text (readSavedUrls.includes(bookmarkBlockUrl) ? "Remove bookmark" : "Bookmark block")
+        if canCommentBlock
+          button press=commentBlock popovertarget=`block-bookmark-${eid}` popovertargetaction="hide" testId=tid(active, "block-comment")
+            text "Comment"
 
       column id=`page-details-${eid}` popover="auto" role="menu"
         text page.bookmarkUrl

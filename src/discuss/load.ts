@@ -1,23 +1,34 @@
 // pkg:discuss — network: ListComments per document (cached per server+ref, in-flight deduped, failures never kept),
 // comment lookups (`Resource hm://author/tsid`), and publishing a signed comment (`POST /api/PublishBlobs`, DAG-CBOR).
+import {base32} from 'multiformats/bases/base32'
+import {CID} from 'multiformats/cid'
 import {api, SeedError} from '../read/client'
-import {hmUrl} from '../read/ids'
-import {createComment, commentRecordIdFromBlob, principalFromEd25519} from '../crypto/index'
+import {hmUrl, linkTarget} from '../read/ids'
+import type {HMBlockNode} from '../read/markdown'
+import {createComment, commentRecordIdFromBlob, principalFromEd25519, type QuotingTarget} from '../crypto/index'
 import {encode as cborEncode} from '../crypto/cbor'
 import {signerFor} from '../identity/index'
 import {
+  emptyQuote,
+  findQuoteBlock,
+  isPublic,
   pathSegments,
   paragraphContent,
+  parseQuoteUrl,
   parseRef,
+  quoteText,
   refOf,
   replyVersions,
+  splitCommentQuote,
   summarize,
   targetIdJson,
   threadRows,
   docHref,
   threadHref,
   type Authors,
+  type DiscussQuote,
   type Discussion,
+  type QuoteAnchor,
   type RawComment,
   type ThreadPage,
 } from './logic'
@@ -131,21 +142,103 @@ async function docTitle(server: string, ref: string): Promise<string> {
   }
 }
 
+const invalidQuote = 'Choose a paragraph from an exact document version to comment on.'
+const unavailableQuote = 'The quoted document version is unavailable.'
+
+function quoteDocUrl(ref: string, version: string) {
+  return hmUrl(ref) + (version ? `?v=${encodeURIComponent(version)}` : '')
+}
+
+// Compare head identities, not daemon serialization order or CID base.
+function sameQuoteVersion(expected: string, actual: string): boolean {
+  if (expected === actual) return true
+  const canonical = (v: string) => v.split('.').map((head) => CID.parse(head).toString(base32)).sort().join('.')
+  try {
+    return canonical(expected) === canonical(actual)
+  } catch {
+    return false
+  }
+}
+
+async function quoteDocument(server: string, ref: string, version: string): Promise<HMBlockNode[]> {
+  const res = await api(base(server), 'Resource', {id: quoteDocUrl(ref, version)})
+  const doc = res?.document
+  const {uid, path} = parseRef(ref)
+  if (
+    res?.type !== 'document' ||
+    !Array.isArray(doc?.content) ||
+    typeof doc.version !== 'string' || !doc.version ||
+    (doc.account !== undefined && doc.account !== uid) ||
+    (doc.path !== undefined && doc.path !== (path.length ? `/${path.join('/')}` : '')) ||
+    (version && !sameQuoteVersion(version, doc.version))
+  ) {
+    throw new SeedError(version ? unavailableQuote : 'The current document is unavailable.')
+  }
+  return doc.content
+}
+
+async function exactQuote(server: string, anchor: QuoteAnchor): Promise<DiscussQuote> {
+  const {ref, version, blockId, range} = anchor
+  const quote = emptyQuote(true)
+  if (!version) return {...quote, error: unavailableQuote}
+  quote.versionHref = linkTarget(`${quoteDocUrl(ref, version)}#${blockId}`, server).replace(/^\/d\//, "/quote-reader/")
+  try {
+    const block = findQuoteBlock(await quoteDocument(server, ref, version), blockId)
+    if (block?.type !== 'Paragraph' || typeof block.text !== 'string') {
+      return {...quote, error: 'The quoted paragraph was not found in this document version.'}
+    }
+    const text = quoteText(block.text, range)
+    return text ? {...quote, ...text} : {...quote, error: 'The quoted text range is not valid for this paragraph.'}
+  } catch (e) {
+    return {...quote, error: e instanceof SeedError ? e.message : unavailableQuote}
+  }
+}
+
+/** Exact compose preview: no request for the current document. */
+export async function loadQuote(server: string, url: string): Promise<DiscussQuote> {
+  if (!url) return emptyQuote()
+  const anchor = parseQuoteUrl(url)
+  return anchor ? exactQuote(server, anchor) : {...emptyQuote(true), error: invalidQuote}
+}
+
+async function threadQuote(server: string, anchor: QuoteAnchor): Promise<DiscussQuote> {
+  const quote = await exactQuote(server, anchor)
+  if (quote.error) return quote
+  try {
+    const current = await quoteDocument(server, anchor.ref, '')
+    if (!findQuoteBlock(current, anchor.blockId)) return {...quote, missing: true}
+    // The old offsets never travel to the current version, even if the block still exists.
+    return {...quote, href: linkTarget(`${hmUrl(anchor.ref)}#${anchor.blockId}`, server).replace(/^\/d\//, "/quote-reader/")}
+  } catch (e) {
+    return {...quote, error: e instanceof SeedError ? e.message : 'The current document is unavailable.'}
+  }
+}
+
 export async function loadThread(server: string, id: string): Promise<ThreadPage> {
   try {
     const c = await fetchComment(server, id)
     const ref = refOf(c.targetAccount, pathSegments(c.targetPath))
     const rootId = c.threadRoot || c.id
     const [{comments, authors}, title] = await Promise.all([listComments(server, ref), docTitle(server, ref)])
-    let rows = threadRows(rootId, comments, authors, base(server))
-    if (rows.length === 0) {
+    let members = comments
+    let root = comments.find((comment) => comment.id === rootId && isPublic(comment))
+    if (!root) {
       // The listing may lag a fresh comment: show what we can look up directly.
-      const root = rootId === c.id ? c : await fetchComment(server, rootId)
-      rows = threadRows(rootId, [root, ...(root.id === c.id ? [] : [c])], authors, base(server))
+      root = rootId === c.id ? c : await fetchComment(server, rootId)
+      members = [root, ...(root.id === c.id ? [] : [c])]
     }
-    return {id, ref, targetUrl: hmUrl(ref), docTitle: title, docHref: docHref(ref), error: '', comments: rows}
+    let quote = emptyQuote()
+    if (isPublic(root)) {
+      const {anchor, body} = splitCommentQuote(root)
+      if (anchor) {
+        members = members.map((member) => member === root ? {...member, content: body} : member)
+        quote = await threadQuote(server, anchor)
+      }
+    }
+    const rows = threadRows(rootId, members, authors, base(server))
+    return {id, ref, targetUrl: hmUrl(ref), docTitle: title, docHref: docHref(ref), error: '', comments: rows, quote}
   } catch (e) {
-    return {id, ref: '', targetUrl: '', docTitle: '', docHref: '', error: message(e), comments: []}
+    return {id, ref: '', targetUrl: '', docTitle: '', docHref: '', error: message(e), comments: [], quote: emptyQuote()}
   }
 }
 
@@ -157,7 +250,7 @@ export async function loadThreads(server: string, ids: string[]): Promise<Thread
 
 export type PostReply = {ok: boolean; error: string; value: string}
 
-/** Sign and publish a one-paragraph comment on `ref`, replying to `parentId` when given. */
+/** Sign and publish a one-paragraph comment, optionally a reply or a new anchored thread. */
 export async function postComment(
   store: any,
   server: string,
@@ -166,6 +259,7 @@ export async function postComment(
   parentId: string,
   text: string,
   nowMs: number,
+  quoteUrl = '',
 ): Promise<PostReply> {
   const body = text.trim()
   if (!body) return {ok: false, error: 'Write something first.', value: ''}
@@ -176,9 +270,22 @@ export async function postComment(
   try {
     const s = signerFor(store, account)
     if (!s) return {ok: false, error: 'This identity’s key is not on this device.', value: ''}
-    const res = await api(base(server), 'Resource', {id: hmUrl(ref)})
-    const version = res?.type === 'document' ? String(res.document?.version ?? '') : ''
-    if (!version) return {ok: false, error: 'The document could not be loaded to comment on.', value: ''}
+    let version: string
+    let quoting: QuotingTarget | undefined
+    if (quoteUrl) {
+      if (parentId) return {ok: false, error: 'A passage quote starts a new thread, not a reply.', value: ''}
+      const anchor = parseQuoteUrl(quoteUrl)
+      if (!anchor) return {ok: false, error: invalidQuote, value: ''}
+      if (anchor.ref !== ref) return {ok: false, error: 'The quoted paragraph belongs to a different document.', value: ''}
+      const quote = await exactQuote(server, anchor)
+      if (quote.error) return {ok: false, error: quote.error, value: ''}
+      version = anchor.version
+      quoting = {blockId: anchor.blockId, range: anchor.range}
+    } else {
+      const res = await api(base(server), 'Resource', {id: hmUrl(ref)})
+      version = res?.type === 'document' ? String(res.document?.version ?? '') : ''
+      if (!version) return {ok: false, error: 'The document could not be loaded to comment on.', value: ''}
+    }
     const parent = parentId ? await fetchComment(server, parentId) : null
     if (parent && (parent.targetAccount !== uid || pathSegments(parent.targetPath).join('/') !== path.join('/'))) {
       return {ok: false, error: 'The reply belongs to a different document. Open its thread to reply.', value: ''}
@@ -194,6 +301,7 @@ export async function postComment(
         docId: {uid, path},
         docVersion: version,
         content: paragraphContent(body) as any,
+        quoting,
         ...reply,
       },
       signer,
