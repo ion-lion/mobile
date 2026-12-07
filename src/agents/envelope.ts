@@ -90,3 +90,13 @@ export function safeAgentSecretTarget(base: string): boolean {
     (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
   )
 }
+
+/** A decoded Error reply, as opposed to losing the acknowledgement of a write. */
+export class AgentRequestRejection extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+  }
+}

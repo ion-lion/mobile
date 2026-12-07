@@ -305,3 +305,272 @@ test "timer waits show a countdown and budget pauses resume through SignalRun"
   clock settle
   tap "answer-run-budget-pause"
   clock until state agentsRuns.0 .label == "Done" within 15000
+
+test "agent settings shows confirmed values without writer controls to a reader"
+  request POST "/dev/reset" { }
+  request POST "/dev/seed-settings" { "role": "reader" }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "agent-settings"
+  clock settle
+  clock data
+  expect text "settings-server" == "Runs on 127.0.0.1:3068"
+  expect text "settings-model-value" == "gpt-5"
+  expect text "settings-reasoning-value" == "High"
+  expect text "settings-thoroughness-value" == "Normal"
+  expect tree missing "settings-model"
+  expect tree missing "settings-reasoning"
+  expect tree missing "settings-thoroughness"
+  expect tree missing "settings-saved"
+  tap "agents-settings-close"
+  clock settle
+  expect text "agent-title" == "Mock"
+  expect tree has "session-mock-session"
+  request POST "/dev/assert-settings" { "writes": 0, "modelReads": [] }
+
+test "writer settings can retry a failed read and retain the model without configured providers"
+  request POST "/dev/reset" { }
+  request POST "/dev/seed-settings" { "failSettingsOnce": true, "noProviders": true }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "agent-settings"
+  clock settle
+  clock data
+  expect tree has "settings-retry"
+  expect tree missing "settings-model-value"
+  tap "settings-retry"
+  clock data
+  expect text "settings-model-value" == "gpt-5"
+  tap "settings-model"
+  clock settle
+  expect tree has "settings-setup-provider"
+  expect tree missing "settings-provider-openai-fixture"
+  tap "agents-settings-close"
+  clock settle
+  expect text "settings-model-value" == "gpt-5"
+  request POST "/dev/assert-settings" { "writes": 0, "modelReads": [], "provider": "openai-fixture", "model": "gpt-5" }
+
+test "writer browses, retries and refreshes only the selected provider without saving"
+  request POST "/dev/reset" { }
+  request POST "/dev/seed-settings" { "exerciseCatalog": true }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "agent-settings"
+  clock settle
+  clock data
+  tap "settings-model"
+  clock settle
+  request POST "/dev/assert-settings" { "writes": 0, "modelReads": [] }
+  tap "settings-provider-openai-fixture"
+  clock settle
+  clock data
+  expect text "settings-pick-model-gpt-5" == "gpt-5"
+  expect tree missing "settings-pick-model-local-chat"
+  expect tree missing "settings-pick-model-gpt-4o"
+  tap "settings-models-refresh"
+  clock data
+  expect text "settings-pick-model-gpt-4o" == "gpt-4o"
+  tap "agents-settings-close"
+  clock settle
+  tap "settings-provider-local-fixture"
+  clock settle
+  clock data
+  expect tree has "settings-models-retry"
+  expect tree missing "settings-pick-model-gpt-5"
+  tap "settings-models-retry"
+  clock data
+  expect text "settings-empty-models" == "No models for this provider."
+  expect tree missing "settings-pick-model-gpt-5"
+  tap "settings-models-refresh"
+  clock data
+  expect text "settings-pick-model-local-chat" == "local-chat"
+  expect tree missing "settings-empty-models"
+  expect tree missing "settings-pick-model-gpt-4o"
+  tap "agents-settings-close"
+  clock settle
+  tap "agents-settings-close"
+  clock settle
+  expect text "settings-model-value" == "gpt-5"
+  expect tree missing "settings-saved"
+  request POST "/dev/assert-settings" { "writes": 0, "model": "gpt-5", "modelReads": [{ "provider": "openai-fixture", "refresh": false }, { "provider": "openai-fixture", "refresh": true }, { "provider": "local-fixture", "refresh": false }, { "provider": "local-fixture", "refresh": true }, { "provider": "local-fixture", "refresh": true }] }
+
+test "settings autosave, preserve compatible reasoning, clear incompatible reasoning and survive reopening"
+  request POST "/dev/reset" { }
+  request POST "/dev/seed-settings" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "agent-settings"
+  clock settle
+  clock data
+  expect text "settings-thoroughness-value" == "Normal"
+  tap "settings-thoroughness"
+  clock settle
+  tap "settings-pick-thoroughness-quick"
+  clock settle
+  clock data
+  expect text "settings-thoroughness-value" == "Quick"
+  expect text "settings-saved" == "Saved"
+  request POST "/dev/assert-settings" { "thoroughness": "quick", "writes": 1, "accepted": 1 }
+  tap "settings-thoroughness"
+  clock settle
+  tap "settings-pick-thoroughness-normal"
+  clock settle
+  clock data
+  expect text "settings-thoroughness-value" == "Normal"
+  request POST "/dev/assert-settings" { "thoroughness": "normal", "writes": 2, "accepted": 2 }
+  tap "settings-thoroughness"
+  clock settle
+  tap "settings-pick-thoroughness-deep"
+  clock settle
+  clock data
+  expect text "settings-thoroughness-value" == "Deep"
+  tap "settings-model"
+  clock settle
+  tap "settings-provider-openai-fixture"
+  clock settle
+  clock data
+  tap "settings-pick-model-gpt-5-mini"
+  clock settle
+  clock data
+  expect text "settings-model-value" == "gpt-5-mini"
+  expect text "settings-reasoning-value" == "High"
+  request POST "/dev/assert-settings" { "provider": "openai-fixture", "model": "gpt-5-mini", "reasoning": "high", "thoroughness": "deep", "writes": 4, "accepted": 4, "preserved": true }
+  tap "settings-reasoning"
+  clock settle
+  expect tree has "settings-pick-reasoning-"
+  expect tree missing "settings-pick-reasoning-xhigh"
+  tap "settings-pick-reasoning-minimal"
+  clock settle
+  clock data
+  expect text "settings-reasoning-value" == "Minimal"
+  tap "settings-model"
+  clock settle
+  tap "settings-provider-openai-fixture"
+  clock settle
+  clock data
+  tap "settings-pick-model-gpt-5.1"
+  clock settle
+  clock data
+  expect text "settings-model-value" == "gpt-5.1"
+  expect text "settings-reasoning-value" == "Reasoning off"
+  request POST "/dev/assert-settings" { "model": "gpt-5.1", "reasoning": null, "writes": 6, "accepted": 6, "preserved": true }
+  tap "settings-reasoning"
+  clock settle
+  expect tree missing "settings-pick-reasoning-minimal"
+  tap "settings-pick-reasoning-high"
+  clock settle
+  clock data
+  expect text "settings-reasoning-value" == "High"
+  tap "settings-model"
+  clock settle
+  tap "settings-provider-local-fixture"
+  clock settle
+  clock data
+  tap "settings-pick-model-local-chat"
+  clock settle
+  clock data
+  expect text "settings-saved" == "Saved"
+  expect text "settings-model-value" == "local-chat"
+  expect tree missing "settings-reasoning"
+  expect tree missing "settings-reasoning-value"
+  request POST "/dev/assert-settings" { "provider": "local-fixture", "model": "local-chat", "reasoning": null, "thoroughness": "deep", "writes": 8, "accepted": 8, "preserved": true }
+  tap "agents-settings-close"
+  clock settle
+  tap "agent-settings"
+  clock settle
+  clock data
+  expect text "settings-model-value" == "local-chat"
+  expect text "settings-thoroughness-value" == "Deep"
+  expect tree missing "settings-reasoning-value"
+
+test "a server-rejected write restores model and dependent reasoning and leaves chat unchanged"
+  request POST "/dev/reset" { }
+  request POST "/dev/seed-settings" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "agent-settings"
+  clock settle
+  clock data
+  request POST "/dev/reject-next-settings" { }
+  tap "settings-model"
+  clock settle
+  tap "settings-provider-local-fixture"
+  clock settle
+  clock data
+  tap "settings-pick-model-local-chat"
+  clock settle
+  clock data
+  expect text "settings-save-error" == "Settings save failed. Permission denied by the agent server."
+  expect tree missing "settings-saved"
+  expect text "settings-model-value" == "gpt-5"
+  expect text "settings-reasoning-value" == "High"
+  request POST "/dev/assert-settings" { "provider": "openai-fixture", "model": "gpt-5", "reasoning": "high", "writes": 1, "accepted": 0, "attemptedModel": "local-chat" }
+  tap "agents-settings-close"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock data
+  expect text "agents-chat-model" == "gpt-5"
+
+test "an inherited conversation uses the confirmed default for the next turn and an override stays pinned"
+  request POST "/dev/reset" { }
+  request POST "/dev/seed-settings" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock data
+  expect text "agents-chat-model" == "gpt-5"
+  back
+  clock settle
+  tap "session-settings-override"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock data
+  expect text "agents-chat-model" == "override-chat"
+  back
+  clock settle
+  tap "agent-settings"
+  clock settle
+  clock data
+  tap "settings-model"
+  clock settle
+  tap "settings-provider-openai-fixture"
+  clock settle
+  clock data
+  tap "settings-pick-model-gpt-5-mini"
+  clock settle
+  clock data
+  expect text "settings-saved" == "Saved"
+  tap "agents-settings-close"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock data
+  expect text "agents-chat-model" == "gpt-5-mini"
+  expect tree has "message-mock-session-17"
+  type "agents-composer" "Hello from the inherited conversation"
+  tap "agents-send"
+  clock data
+  request POST "/dev/assert-turn-model" { "session": "mock-session", "provider": "openai-fixture", "model": "gpt-5-mini" }
+  back
+  clock settle
+  tap "session-settings-override"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock data
+  expect text "agents-chat-model" == "override-chat"
+  type "agents-composer" "Hello from the pinned conversation"
+  tap "agents-send"
+  clock data
+  request POST "/dev/assert-turn-model" { "session": "settings-override", "provider": "local-fixture", "model": "override-chat" }

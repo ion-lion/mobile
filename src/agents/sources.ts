@@ -1,9 +1,11 @@
 import {PROVIDER_METADATA, PROVIDER_TYPE_ORDER, providerLabel, isModelProviderType} from './provider-registry'
 import {curateProviderModels, pickDefaultProviderModel, modelLabel} from './model-utils'
+import {settingsSources} from './settings'
 import {decode} from '../crypto/cbor'
 import type {Sources} from '../../app.contract.d.ts'
 import {signerFor} from '../identity/index'
 import {
+  AgentRequestRejection,
   agentEndpoint,
   agentSignerFromSeed,
   encodeAgentEnvelope,
@@ -84,6 +86,8 @@ async function request(
     // Proxies and the server's own 404 answer in text; report the status, not a CBOR error.
     throw new Error(`Agent server returned HTTP ${response.status}.`)
   }
+  if (reply?._ === 'Error' && response.status < 500 && response.status !== 408)
+    throw new AgentRequestRejection(reply.message || `Agent server returned HTTP ${response.status}.`, response.status)
   if (!response.ok || reply?._ === 'Error')
     throw new Error(reply?.message || `Agent server returned HTTP ${response.status}.`)
   return reply
@@ -122,6 +126,7 @@ function emptyThread(identity: string, sessionId: string) {
     agentId: '',
     title: 'Conversation',
     parentId: '',
+    modelOverride: '',
     rows: [] as ReturnType<typeof chatRows>,
     text: '',
     phase: '',
@@ -137,6 +142,18 @@ function streamOptions(map: (event: any, socket: any) => unknown): RequestInit {
 
 /** Agents sources own the protocol boundary; components receive shaped, presentation-ready records. */
 export const sources: Partial<Sources> = {
+  ...settingsSources(request),
+  agentsSessionModel: async ([base, account, agentId, now], store) => {
+    const scope = `${owner(base, account)}|${agentId}`
+    if (!account || !agentId) return {owner: scope, model: ''}
+    try {
+      const reply = await request(store, base, account, {_: 'GetAgent', agentId}, now)
+      const model = reply.agent?.id === agentId ? reply.agent.definition?.model : ''
+      return {owner: scope, model: typeof model === 'string' ? model : ''}
+    } catch {
+      return {owner: scope, model: ''}
+    }
+  },
   // Pinned Exact omits reserved facts during its build-time Markdown render. Actual hosts
   // intercept exactTime before this fallback; the build has no identity and makes no requests.
   ...{exactTime: () => ({epochAtZero: 0, utcOffset: 0})},
@@ -271,6 +288,7 @@ export const sources: Partial<Sources> = {
         title: result.session.title || 'Conversation',
         agentId: result.session.agentId,
         parentId: result.session.parentSessionId || '',
+        modelOverride: result.session.modelOverride?.model || '',
         status: result.session.status,
         rows: chatRows(result.events, result.triggerContext),
         connection: 'Loaded',
@@ -340,6 +358,7 @@ export const sources: Partial<Sources> = {
               ...state,
               status: frame.value.status,
               title: frame.value.title || state.title,
+              modelOverride: frame.value.modelOverride?.model || '',
               revision: state.revision + 1,
             }
         }

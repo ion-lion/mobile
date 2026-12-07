@@ -10,6 +10,7 @@ import * as dagCbor from '@ipld/dag-cbor'
 import {encode as encodeSigningPayload} from '../../src/crypto/cbor'
 import {ed25519} from '@noble/curves/ed25519.js'
 import {base58btc} from 'multiformats/bases/base58'
+import {isDeepStrictEqual} from 'node:util'
 import {MOCK_AGENTS_URL} from './settings'
 
 type AgentInfo = Record<string, any>
@@ -42,6 +43,20 @@ type MockSession = {
 }
 
 const AGENT_ID = 'mock-agent-1'
+const OPENAI_FIXTURE = 'openai-fixture'
+const LOCAL_FIXTURE = 'local-fixture'
+const SETTINGS_MODELS = [{id: 'gpt-5'}, {id: 'gpt-5-mini'}, {id: 'gpt-5.1'}]
+type SettingsFixture = {
+  role: 'writer' | 'reader'
+  noProviders: boolean
+  failSettingsOnce: boolean
+  exerciseCatalog: boolean
+  rejectNextWrite: boolean
+  modelReads: {provider: string; refresh: boolean}[]
+  writes: {definition: AgentInfo; accepted: boolean}[]
+  turnModels: Map<string, {provider: string; model: string}>
+}
+let settingsFixture: SettingsFixture | undefined
 const sessions = new Map<string, MockSession>()
 const runs = new Map<string, RunInfo>()
 const agents = new Map<string, AgentInfo>()
@@ -53,21 +68,54 @@ function agentFor(account: string, id = AGENT_ID): AgentInfo {
   if (agents.has(id)) return agents.get(id)!
   return {
     id: AGENT_ID,
-    account,
+    account: settingsFixture && id === AGENT_ID ? 'fixture-owner' : account,
     definition: {
       name: 'Mock',
       systemPrompt: 'A scripted agent used to demo the mobile UI without spending a model call.',
       modelProvider: 'Mock provider',
       model: 'mock-1',
       tools: ['search', 'web_search', 'execute', 'publish'],
+      ...(settingsFixture && id === AGENT_ID
+        ? {modelProvider: OPENAI_FIXTURE, model: 'gpt-5', reasoningLevel: 'high'}
+        : {}),
     },
     stateDir: '/tmp/mock-agent',
     status: 'idle',
     createdAt: BOOT_TIME,
     updatedAt: BOOT_TIME,
-    accessRole: 'owner',
+    accessRole: id === AGENT_ID ? settingsFixture?.role ?? 'owner' : 'owner',
   }
 }
+
+function seedSettings(options: Record<string, unknown>) {
+  settingsFixture = {
+    role: options.role === 'reader' ? 'reader' : 'writer',
+    noProviders: options.noProviders === true,
+    failSettingsOnce: options.failSettingsOnce === true,
+    exerciseCatalog: options.exerciseCatalog === true,
+    rejectNextWrite: false,
+    modelReads: [],
+    writes: [],
+    turnModels: new Map(),
+  }
+  const id = 'settings-override'
+  sessions.set(id, {
+    info: {
+      id,
+      title: 'Pinned model conversation',
+      account: 'fixture',
+      agentId: AGENT_ID,
+      status: 'idle',
+      createdAt: BOOT_TIME,
+      updatedAt: BOOT_TIME,
+      modelOverride: {provider: LOCAL_FIXTURE, model: 'override-chat'},
+    },
+    events: [],
+    seq: 0,
+  })
+}
+
+class FixtureRejection extends Error {}
 
 // ─── Broadcast ───────────────────────────────────────────────────────────────
 
@@ -312,7 +360,10 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
   }
   switch (action._) {
     case 'ListAgents':
-      return {_: 'ListAgentsResponse', agents: [agentFor(account), ...agents.values()]}
+      return {
+        _: 'ListAgentsResponse',
+        agents: [agentFor(account), ...[...agents.values()].filter((agent) => agent.id !== AGENT_ID)],
+      }
 
     case 'GetAgent':
       return {
@@ -322,6 +373,21 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
       }
 
     case 'ListModelProviders':
+      if (settingsFixture && action.agentId === AGENT_ID) {
+        if (settingsFixture.failSettingsOnce) {
+          settingsFixture.failSettingsOnce = false
+          return {_: 'Error', message: 'The fixture could not load settings.'}
+        }
+        return {
+          _: 'ListModelProvidersResponse',
+          providers: settingsFixture.noProviders
+            ? []
+            : [
+                {id: OPENAI_FIXTURE, name: OPENAI_FIXTURE, type: 'openai', hasSecrets: true},
+                {id: LOCAL_FIXTURE, name: LOCAL_FIXTURE, type: 'custom', hasSecrets: true},
+              ],
+        }
+      }
       return {
         _: 'ListModelProvidersResponse',
         providers: [
@@ -356,8 +422,43 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
       agents.set(id, {...agentFor(account), id, definition: action.definition})
       return {_: 'CreateAgentResponse', agentId: id}
     }
-    case 'ListProviderModels':
-      return {_: 'ListProviderModelsResponse', models: [{id: 'mock-1', name: 'Mock 1'}]}
+    case 'ListProviderModels': {
+      const fixture = settingsFixture
+      if (!fixture || action.agentId !== AGENT_ID)
+        return {_: 'ListProviderModelsResponse', models: [{id: 'mock-1', name: 'Mock 1'}]}
+      const {provider, refresh} = action
+      const previousLocalReads = fixture.modelReads.filter((read) => read.provider === LOCAL_FIXTURE).length
+      fixture.modelReads.push({provider, refresh})
+      if (fixture.noProviders) return {_: 'Error', message: 'No providers configured.'}
+      if (provider === OPENAI_FIXTURE) {
+        const models = refresh ? [...SETTINGS_MODELS, {id: 'gpt-4o'}] : SETTINGS_MODELS
+        return {_: 'ListProviderModelsResponse', models}
+      }
+      if (provider === LOCAL_FIXTURE) {
+        if (fixture.exerciseCatalog && previousLocalReads === 0)
+          return {_: 'Error', message: 'The fixture could not load models.'}
+        const models = fixture.exerciseCatalog && previousLocalReads === 1 ? [] : [{id: 'local-chat'}]
+        return {_: 'ListProviderModelsResponse', models}
+      }
+      return {_: 'Error', message: 'Unknown fixture provider.'}
+    }
+
+    case 'UpdateAgent': {
+      const current = agentFor(account, action.agentId)
+      if (current.id !== action.agentId || !action.definition) return {_: 'Error', message: 'Invalid agent update.'}
+      const fixture = action.agentId === AGENT_ID ? settingsFixture : undefined
+      const denied = current.accessRole === 'reader' || fixture?.rejectNextWrite === true
+      if (fixture) {
+        fixture.rejectNextWrite = false
+        fixture.writes.push({definition: action.definition, accepted: !denied})
+      }
+      if (denied) throw new FixtureRejection('The mock rejected this settings write.')
+      const agent = {...current, definition: action.definition, updatedAt: Date.now()}
+      agents.set(agent.id, agent)
+      const key = `agents/${agent.id}`
+      broadcast(key, {_: 'change', key, value: agent})
+      return {_: 'GetAgentResponse', agent}
+    }
 
     case 'ListSessions': {
       const all = [...sessions.values()]
@@ -431,6 +532,10 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
       const clientMessageId = parts.find((part) => part.type === 'text')?.clientMessageId
       append(session, {type: 'message', role: 'user', content: text, actor: 'user', clientMessageId})
       if (!session.info.title) session.info.title = text.slice(0, 60)
+      if (settingsFixture) {
+        const {modelProvider, model} = agentFor(account, session.info.agentId).definition
+        settingsFixture.turnModels.set(session.info.id, session.info.modelOverride ?? {provider: modelProvider, model})
+      }
       // Detached on purpose: the action returns immediately and the turn plays out over the socket,
       // which is the behaviour the client is written against.
       void runTurn(session, text, account)
@@ -706,6 +811,7 @@ function seedParity() {
 
 function reset() {
   rejectNextMessage = false
+  settingsFixture = undefined
   subscriptionCount = 0
   readCount = 0
   lastReadTimestamp = 0
@@ -755,6 +861,44 @@ const server = Bun.serve({
     if (url.pathname === '/dev/reset' && request.method === 'POST') {
       reset()
       return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/seed-settings' && request.method === 'POST') {
+      seedSettings((await request.json()) as Record<string, unknown>)
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/reject-next-settings' && request.method === 'POST' && settingsFixture) {
+      settingsFixture.rejectNextWrite = true
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/assert-settings' && request.method === 'POST' && settingsFixture) {
+      const wanted = (await request.json()) as Record<string, unknown>
+      const {modelProvider, model, reasoningLevel, thoroughness, name, systemPrompt, tools} = agentFor('fixture').definition
+      const {modelReads, writes} = settingsFixture
+      const lastWrite = writes.at(-1)?.definition
+      const actual = {
+        provider: modelProvider,
+        model,
+        reasoning: reasoningLevel ?? null,
+        thoroughness: thoroughness ?? 'normal',
+        modelReads,
+        writes: writes.length,
+        accepted: writes.filter((write) => write.accepted).length,
+        attemptedModel: lastWrite?.model,
+        preserved:
+          name === 'Mock' &&
+          systemPrompt === 'A scripted agent used to demo the mobile UI without spending a model call.' &&
+          isDeepStrictEqual(tools, ['search', 'web_search', 'execute', 'publish']),
+      }
+      const ok = Object.entries(wanted).every(([key, value]) =>
+        isDeepStrictEqual(actual[key as keyof typeof actual], value),
+      )
+      return Response.json({ok, actual}, {status: ok ? 200 : 409, headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/assert-turn-model' && request.method === 'POST' && settingsFixture) {
+      const {session, provider, model} = (await request.json()) as {session: string; provider: string; model: string}
+      const actual = settingsFixture.turnModels.get(session)
+      const ok = actual?.provider === provider && actual?.model === model
+      return Response.json({ok, actual}, {status: ok ? 200 : 409, headers: CORS_HEADERS})
     }
     if (url.pathname === '/dev/parity' && request.method === 'POST') {
       seedParity()
@@ -850,13 +994,16 @@ const server = Bun.serve({
       url.pathname === '/hm/api/agents/message'
     ) {
       let response: Record<string, unknown>
+      let status = 200
       try {
         const envelope = cbor.decode<any>(new Uint8Array(await request.arrayBuffer()))
         response = handleAction(envelope.action ?? {}, accountFromEnvelope(envelope))
       } catch (error) {
+        if (error instanceof FixtureRejection) status = 403
         response = {_: 'Error', message: String(error)}
       }
       return new Response(cbor.encode(response) as BodyInit, {
+        status,
         headers: {'Content-Type': 'application/cbor', ...CORS_HEADERS},
       })
     }

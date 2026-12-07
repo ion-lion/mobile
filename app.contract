@@ -7,7 +7,7 @@ use Avatar, StatusLine from "./ui.contract"
 use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
-use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
+use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentSettings, AgentSettingsModels, AgentSettingsScreen from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
@@ -88,6 +88,9 @@ routes nav
     // >>> pkg:agents routes
     new-agent "/agents/new"
     agent-server "/agents/server"
+    agent-settings "/agents/:id/settings"
+    agent-settings-pick "/agents/:id/settings/:mode"
+    agent-settings-models "/agents/:id/settings/models/:provider"
     agent "/agents/:id"
     session "/s/:id"
     providers "/providers"
@@ -114,6 +117,13 @@ shape CryptoSelfTest
   signatureHex: string
   commentCid: string
 // <<< pkg:crypto shapes
+
+// >>> pkg:agents shapes
+shape AgentSessionModel
+  owner: string
+  model: string
+
+// <<< pkg:agents shapes
 
 component App
   // Shared across packages (lead-owned).
@@ -313,6 +323,26 @@ component App
     every(60000, agentsRefreshReads)
   task agentsReconnect when agentsActive and ((top(nav).name == "session" and (agentsThread.connection == "Disconnected" or agentsLiveRuns.error != "")) or (top(nav).name == "agent" and agentsAgentLive.error != "")) key = agentsReconnectAttempt
     every(1000, agentsMaybeReconnect)
+  state agentsSettingsAt = 0
+  state agentsSettingsRefresh = 0
+  state agentsSettingsModelsAt = 0
+  derive agentsSettingsVisit = match stack(nav).filter(e => e.name == "agent-settings").at(-1) { case some(e) => e.id, case none => 0 }
+  derive agentsSettingsId = match stack(nav).filter(e => e.name == "agent-settings" or e.name == "agent-settings-pick" or e.name == "agent-settings-models").at(-1) { case some(e) => e.params.id, case none => "" }
+  derive agentsSettingsHost = agentServer
+  derive agentsSettingsProvider = match stack(nav).filter(e => e.name == "agent-settings-models").at(-1) { case some(e) => e.params.provider, case none => "" }
+  derive agentsSettingsOwner = `${agentsSettingsHost}|${agentsAccount}|${agentsSettingsId}|${agentsSettingsVisit}`
+  derive agentsSettingsAsk = agentsActive and (top(nav).name == "agent-settings" or top(nav).name == "agent-settings-pick" or top(nav).name == "agent-settings-models")
+  task agentsSettingsWake when agentsSettingsAsk key = agentsSettingsOwner
+    after(1, agentsSettingsRead)
+  resource agentsSettingsData = agentsLoadSettings((agentsSettingsAsk and agentsSettingsAt > 0 ? agentsSettingsId : ""), agentsAccount, agentsSettingsHost, agentsSettingsVisit) with time.epochAtZero + agentsSettingsAt as shape AgentSettings else empty()
+  resource agentsSettingsCatalog = agentsSettingsModels((agentsSettingsAsk and top(nav).name == "agent-settings-models" ? agentsSettingsProvider : ""), agentsAccount, agentsSettingsHost, agentsSettingsId, agentsSettingsVisit, agentsSettingsRefresh) with time.epochAtZero + agentsSettingsModelsAt as shape AgentSettingsModels else empty()
+  mutation agentsSettingsResult as shape AgentSettings then agentsAfterSettings
+  derive agentsSettingsReady = agentsSettingsData.owner == agentsSettingsOwner and agentsSettingsId != ""
+  derive agentsSettingsCurrent = match agentsSettingsResult { case some(r) => (r.owner == agentsSettingsOwner ? r : agentsSettingsData), case none => agentsSettingsData }
+  derive agentsSettingsSaved = not pending(agentsSettingsResult) and match agentsSettingsResult { case some(r) => r.owner == agentsSettingsOwner and r.error == "", case none => false }
+  derive agentsSettingsError = pending(agentsSettingsResult) ? "" : match agentsSettingsResult { case some(r) => (r.owner == agentsSettingsOwner ? r.error : ""), case none => "" }
+  resource agentsSessionModelData = agentsSessionModel(agentServer, agentsAccount, (agentsActive and top(nav).name == "session" and agentsThreadReady ? agentsThread.agentId : "")) with time.epochAtZero + agentsRequestTime as shape AgentSessionModel else empty()
+  derive agentsSessionModelLabel = not agentsThreadReady ? "" : agentsThread.modelOverride != "" ? agentsThread.modelOverride : agentsSessionModelData.owner == `${agentsOwner}|${agentsThread.agentId}` ? agentsSessionModelData.model : ""
   // <<< pkg:agents decl
   // >>> pkg:me decl
   state meName = ""
@@ -843,6 +873,48 @@ component App
           nav = back(nav)
       case none
         agentsProvider = agentsProvider
+  action agentsOpenSettings
+    agentsSettingsAt = 0
+    agentsSettingsResult = none
+    nav = push(nav, path("agent-settings", agentsAgentId))
+  action agentsSettingsRead
+    agentsSettingsAt = performanceNow()
+  action agentsSettingsRetry
+    if not pending(agentsSettingsResult)
+      agentsSettingsResult = none
+      agentsSettingsRead()
+  action agentsSettingsChoose(mode: string)
+    if agentsSettingsReady and agentsSettingsCurrent.canWrite and not pending(agentsSettingsResult)
+      nav = push(nav, path("agent-settings-pick", agentsSettingsId, mode))
+  action agentsSettingsPickProvider(provider: string)
+    agentsSettingsRefresh = 0
+    agentsSettingsModelsAt = performanceNow()
+    nav = push(nav, path("agent-settings-models", agentsSettingsId, provider))
+  action agentsSettingsRefreshModels
+    agentsSettingsRefresh = agentsSettingsRefresh + 1
+    agentsSettingsModelsAt = performanceNow()
+  action agentsSettingsSave(provider: string, model: string, reasoning: string, thoroughness: string)
+    if agentsSettingsReady and agentsSettingsCurrent.canWrite and not pending(agentsSettingsResult)
+      send agentsSettingsResult = agentsSaveSettings(agentsSettingsId, agentsAccount, agentsSettingsHost, agentsSettingsVisit, provider, model, reasoning, thoroughness, time.epochAtZero + performanceNow())
+      if top(nav).name == "agent-settings-models"
+        nav = back(back(nav))
+      else if top(nav).name == "agent-settings-pick"
+        nav = back(nav)
+  action agentsSettingsPickModel(model: string, reasoning: string)
+    agentsSettingsSave(agentsSettingsProvider, model, reasoning, agentsSettingsCurrent.thoroughness)
+  action agentsSettingsPickReasoning(reasoning: string)
+    agentsSettingsSave(agentsSettingsCurrent.provider, agentsSettingsCurrent.model, reasoning, agentsSettingsCurrent.thoroughness)
+  action agentsSettingsPickThoroughness(thoroughness: string)
+    agentsSettingsSave(agentsSettingsCurrent.provider, agentsSettingsCurrent.model, agentsSettingsCurrent.reasoning, thoroughness)
+  action agentsAfterSettings
+    match agentsSettingsResult
+      case some(r)
+        if r.owner == agentsSettingsOwner
+          agentsRefreshList()
+      case none
+        agentsSettingsAt = agentsSettingsAt
+  action agentsSettingsSetupProvider
+    nav = push(nav, path("providers"))
   // <<< pkg:agents actions
   // >>> pkg:me actions
   action meOpenCreate
@@ -1143,11 +1215,35 @@ component App
                   loading=pending(agentsData),
                   error=agentsError,
                   retry=agentsRefresh,
+                  settings=agentsOpenSettings,
                   create=agentsNewSession,
                   follow=agentsNavigate
                 )
+              if e.name == "agent-settings" or e.name == "agent-settings-pick" or e.name == "agent-settings-models"
+                AgentSettingsScreen(
+                  eid=`${e.id}`,
+                  data=agentsSettingsCurrent,
+                  ready=agentsSettingsReady,
+                  busy=pending(agentsSettingsResult),
+                  saved=agentsSettingsSaved,
+                  saveError=agentsSettingsError,
+                  mode=(e.name == "agent-settings-models" ? "model" : e.name == "agent-settings-pick" ? e.params.mode : ""),
+                  pickerProvider=agentsSettingsProvider,
+                  models=agentsSettingsCatalog,
+                  modelsReady=(agentsSettingsCatalog.owner == `${agentsSettingsOwner}|${agentsSettingsProvider}|${agentsSettingsRefresh}`),
+                  retry=agentsSettingsRetry,
+                  chooseMode=agentsSettingsChoose,
+                  chooseProvider=agentsSettingsPickProvider,
+                  refreshModels=agentsSettingsRefreshModels,
+                  pickModel=agentsSettingsPickModel,
+                  pickReasoning=agentsSettingsPickReasoning,
+                  pickThoroughness=agentsSettingsPickThoroughness,
+                  close=back,
+                  setupProvider=agentsSettingsSetupProvider
+                )
               if e.name == "session"
                 AgentSessionScreen(
+                  modelLabel=agentsSessionModelLabel,
                   now=time.epochAtZero + agentsLiveTick,
                   eid=`${e.id}`,
                   thread=agentsThread,
