@@ -163,6 +163,7 @@ export function readFixture(url: URL): Response {
       if (id === discussionRef || id === encodedDiscussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
+      if (id === `${root}/deleted-fixture`) return api({type: 'tombstone'})
       // Both bookmark spellings read one resource. A publication exposes its exact Share address on screen.
       if (id === `${root}/caf%C3%A9`)
         return api({type: 'document', document: {

@@ -524,8 +524,11 @@ component DocScreen
                 if readSavedUrls.includes(ref.slice(9)) and page.error == "This document doesn't exist on this server."
                   button press=removeBookmark(ref.slice(9)) testId=tid(active, "bookmark-failed-remove")
                     text "Remove bookmark"
-              StatusLine(message=page.error, retry=retry)
-              text (ref.startsWith("bookmark:") ? "Retry this address, or go back to your bookmarks." : (page.shareUrl != "" ? page.shareUrl : "Check your connection, then try again.")) font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere" text-align="center" align-self="stretch" testId=tid(active, "doc-error")
+              if page.error == "Document Deleted"
+                text "Document Deleted" role="heading" aria-level=2 testId=tid(active, "document-deleted")
+              else
+                StatusLine(message=page.error, retry=retry)
+                text (ref.startsWith("bookmark:") ? "Retry this address, or go back to your bookmarks." : (page.shareUrl != "" ? page.shareUrl : "Check your connection, then try again.")) font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere" text-align="center" align-self="stretch" testId=tid(active, "doc-error")
             else
               if active
                 progress aria-label="Loading" testId=tid(active, "doc-loading")

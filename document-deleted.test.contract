@@ -1,0 +1,21 @@
+// The tombstone comes from the disposable local reader fixture, never a live server.
+test "an explicit live tombstone is shown as Document Deleted"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/deleted-fixture"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "document-deleted" == "Document Deleted"
+  expect tree missing "page-details"
+  expect tree missing "block-0"
