@@ -1,3 +1,7 @@
+import {base64} from '@scure/base'
+import {signerFor} from '../identity'
+import {executePublishedTool, toolFields, toolOutput} from './tool-page'
+import {loadToolContext} from './load'
 import {recentVisits, saveRecent} from './recents'
 // pkg:read — the sources app.contract's read resources ask. `epoch` is bumped by pull to refresh: a new epoch drops
 // the module caches for that server, so the next answer is fresh (the old one stays on screen while it loads).
@@ -31,7 +35,68 @@ export function readBookmarkChanges([server, refs, _epoch]: [string, Bookmark[],
   return batch
 }
 
+const maxPickedBytes = 4 * 1024 * 1024
+const maxShareBytes = 16 * 1024 * 1024
+let latestFiles: {owner: string; files: ReturnType<typeof toolOutput>['files']} | undefined
+
 const readSources: Partial<Sources> = {
+  readSaveToolFile: async ([owner, index], _store, storage) => {
+    const file = latestFiles?.owner === owner ? latestFiles.files[index] : undefined
+    if (!file) return {owner, path: '', error: 'This file is no longer available.'}
+    const path = 'app:/tmp/tool-output/' + (file.name.split(/[/\\]/).pop() || '').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 96)
+    if (!/\/[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(path) || file.size > maxShareBytes)
+      return {owner, path: '', error: 'This file cannot be shared on this device.'}
+    try {
+      try { await storage.fs.mkdir('app:/tmp/tool-output') }
+      catch (cause) { if ((cause as {code?: string}).code !== 'EEXIST') throw cause }
+      await storage.fs.atomicWriteFile(path, base64.decode(file.data))
+      return {owner, path, error: ''}
+    } catch { return {owner, path: '', error: 'Could not prepare the file. Try Save again.'} }
+  },
+  readToolForm: async ([server, ref, version, live]) => {
+    const empty = {server, ref, version, live, fields: [], host: '', environment: '', error: '', schemaError: ''}
+    if (!ref) return empty
+    try {
+      const {doc, target} = await loadToolContext(server, ref, version, live)
+      const form = {...empty, host: target.server ? target.label : '', environment: target.server, error: target.error}
+      try { return {...form, fields: await toolFields(server, doc)} }
+      catch (cause) { return {...form, schemaError: cause instanceof Error ? cause.message : 'Could not load the tool input schema.'} }
+    } catch (cause) { return {...empty, error: cause instanceof Error ? cause.message : 'Could not load the tool context.'} }
+  },
+  readRunTool: async ([owner, server, ref, version, environment, account, edits, pickedFiles, now], store, storage) => {
+    latestFiles = undefined
+    const empty = {owner, errors: [], status: '', detail: '', duration: '', output: '', files: []}
+    try {
+      const signer = signerFor(store, account)
+      if (!signer) throw new Error('Choose an identity in Me before running a tool.')
+      const {doc, target} = await loadToolContext(server, ref, version, true)
+      if (target.error) throw new Error(target.error)
+      if (target.server !== environment) throw new Error('The host changed. Refresh this page before running it.')
+      const fields = await toolFields(server, doc)
+      const inputs = edits.filter(e => !pickedFiles.some(f => f.field === e.name))
+      let total = 0
+      for (const file of pickedFiles) {
+        if (!fields.some(f => f.name === file.field && f.kind === 'file') ||
+          !/^app:\/tmp\/picked\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)?$/.test(file.path))
+          return {...empty, errors: [`${file.field}: choose a file again.`]}
+        try {
+          const size = (await storage.fs.stat(file.path)).size
+          total += size
+          if (total > maxPickedBytes) return {...empty, errors: ['Selected files must total 4 MB or less.']}
+          const bytes = new Uint8Array(await storage.fs.readFile(file.path))
+          if (bytes.length !== size) throw new Error('File changed')
+          inputs.push({name: file.field, value: JSON.stringify({name: file.name, mimeType: file.type || 'application/octet-stream', data: base64.encode(bytes)})})
+        } catch { return {...empty, errors: [`${file.field}: could not read the selected file.`]} }
+      }
+      const {errors, result} = await executePublishedTool(target, doc, fields, inputs, signer, now)
+      if (!result) return {...empty, errors}
+      const {text, files} = toolOutput(result.output)
+      latestFiles = {owner, files}
+      return {...empty, status: result.error === undefined ? 'Succeeded' : 'Failed', detail: result.error ?? '',
+        duration: result.durationMs === undefined ? '' : `${result.durationMs} ms`, output: text,
+        files: files.map(({name, size}) => ({name, size}))}
+    } catch (cause) { return {...empty, detail: cause instanceof Error ? cause.message : 'Could not complete this run.'} }
+  },
   readRecentVisits: (_args, store) => recentVisits(store),
   readSaveRecent: ([kind, url, server, title], store) => saveRecent(store, kind, url, server, title),
   readOpenSite: async ([input, asWeb]) => {

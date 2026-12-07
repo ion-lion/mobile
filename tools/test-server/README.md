@@ -17,3 +17,14 @@ For standalone device evidence, run `bun tools/test-server/read15-serve.ts` inst
 `GET /_counts` on either fixture returns that origin's method, path, request and response-status counts without
 incrementing them. The fixtures serve only local config, account, resource, metadata, query and comment reads, never
 proxy, and reject writes. Counts describe traffic to those two origins only; they cannot detect activity elsewhere.
+
+## Published tool Run fixture (US-APPS-04)
+
+```sh
+./dev exact.mjs test web tool-run.test.contract
+./dev .tests/tool-run.mjs /tmp/tool-run.png  # after a web build; optional screenshot path
+```
+
+The Contract uses port 4790 and checks the exact sequence of signed CBOR actions, including zero calls before Run.
+The standalone walkthrough uses an ephemeral loopback port. Both use a public throwaway identity and synthetic
+Seed Resource/schema responses; the environment never executes tool code or connects to a hosted service.

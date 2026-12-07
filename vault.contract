@@ -20,6 +20,7 @@ shape VaultStatus
   ids: string[]
 
 shape VaultPage
+  canShareFiles: bool
   visibilityState: string
 
 fn vaultName(i: MeIdentity, profiles: MeProfile[]): string = profiles.filter(p => p.accountId == i.accountId and p.name != "").map(p => p.name).concat([i.keyName != "" ? i.keyName : i.shortId]).slice(0, 1).join("")
