@@ -58,6 +58,7 @@ component TrailBar
     browserOpen: action
     browserAccountName: string
     trailCompact: bool
+    agentsToolBrowser: bool
   derive proof = trailProof(trail)
   view
     // Unfilled, so iOS runs the page under it with the system bar material and scroll edge effect.
@@ -117,7 +118,7 @@ component TrailBar
           aria-label="Browser navigation"
           justify-content="space-around"
           button press=trailStep("back", trail.selected) aria-label="Back"
-            disabled=(trailBusy or not trail.canBack)
+            disabled=(not agentsToolBrowser and (trailBusy or not trail.canBack))
             min-width=44 min-height=44 testId=(active ? "trail-back" : "")
             image "symbol:back"
           button press=trailStep("forward", trail.selected) aria-label="Forward"

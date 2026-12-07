@@ -1,3 +1,4 @@
+import {seedToolCall} from './seed-tool-call'
 import {resolveToolRowSummary, toolCallAddress, toolRowSourceChip} from './tool-summary'
 
 /** Wire records retain their protocol fields until converted at the presentation boundary. */
@@ -16,6 +17,9 @@ export type ChatRow = {
   detail: string
   toolInput: string
   toolOutput: string
+  seedToolUrl: string
+  seedRunUrl: string
+  toolFiles: string[]
   url: string
   chip: string
   childSessionId: string
@@ -134,6 +138,9 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
     detail: '',
     toolInput: '',
     toolOutput: '',
+    seedToolUrl: '',
+    seedRunUrl: '',
+    toolFiles: [],
     url: '',
     chip: '',
     childSessionId: '',
@@ -156,8 +163,8 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
   function tool(id: string, at: number, e: Wire, result?: Wire, spawn?: Wire) {
     const name = e.name === 'execute_code' ? 'execute' : e.name || 'delegate'
     if (['plan', 'status'].includes(name)) return
-    const input = e.input ?? e.args
-    const output = result?.error ?? result?.output ?? e.rawOutput ?? e.result
+    const input = e.input === undefined ? e.args : e.input
+    const output = result?.error ?? (result?.output !== undefined ? result.output : e.rawOutput !== undefined ? e.rawOutput : e.result)
     const part = {name, args: input, rawOutput: output}
     const summary = resolveToolRowSummary(part)
     const address = toolCallAddress(part) || ''
@@ -172,11 +179,13 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
             : ''
     const child = spawn ?? e.child
     const failed = result?.error != null || e.isError === true
+    const seed = seedToolCall(name, input, output, failed)
+    const payload = (v: unknown) => v === undefined ? 'Not recorded' : detail(v)
     rows.push({
       ...base(id, at),
       kind: 'tool',
       title:
-        summary?.verb ||
+        seed?.title || summary?.verb ||
         (
           {
             read: 'Read',
@@ -193,13 +202,16 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
           } as Record<string, string>
         )[name] ||
         name,
-      text: summary?.label || input?.query || input?.description || child?.title || name,
+      text: seed ? 'Seed tool' : summary?.label || input?.query || input?.description || child?.title || name,
       mine: (result?.actor ?? e.actor) === 'user',
       status: failed ? 'Failed' : result || e.rawOutput !== undefined || e.result !== undefined ? 'Done' : 'Running',
-      toolInput: detail(input),
-      toolOutput: detail(output),
+      toolInput: seed ? payload(seed.input) : detail(input),
+      toolOutput: seed ? payload(failed ? output : seed.output) : detail(output),
+      seedToolUrl: seed?.toolUrl ?? '',
+      seedRunUrl: seed?.runUrl ?? '',
+      toolFiles: seed?.files ?? [],
       url,
-      chip: toolRowSourceChip(part) || '',
+      chip: seed ? '' : toolRowSourceChip(part) || '',
       childSessionId: child?.sessionId || '',
       childTitle: child?.title || 'Child conversation',
     })

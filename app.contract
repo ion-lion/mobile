@@ -255,6 +255,8 @@ component App
     every(60000, activityAsk)
   // <<< pkg:activity decl
   // >>> pkg:agents decl
+  state agentsToolBrowser = false
+  state agentsToolAnchor = ""
   state agentServer = "https://agentic.seed.hyper.media" persist
   state agentsTestAccount = ""
   state agentsDraft = ""
@@ -382,6 +384,8 @@ component App
   // <<< pkg:vault decl
 
   action pick(name: string)
+    if name != "read"
+      agentsToolBrowser = false
     if name != nav.tab and trailVisible
       trailParkFrame()
     nav = select(nav, name)
@@ -396,7 +400,9 @@ component App
     let href = readScopedHref(url, readContextServer)
     nav = url.startsWith("/d/") and nav.tab != "read" ? open(nav, href) : go(nav, href)
   action back
-    if trailVisible and trail.canBack
+    if trailVisible and agentsToolBrowser
+      agentsReturnFromTool()
+    else if trailVisible and trail.canBack
       trailStep("back", trail.selected)
     else
       nav = back(nav)
@@ -455,7 +461,9 @@ component App
     if trail.kind == "seed" and trailLiveY >= 0 and trailCommitted == trail.token
       send trailReply = readTrailCommand("position", trail.token, "", "", "", "", trail.selected, trailLiveY)
   action trailStep(op: string, id: number)
-    if not trailBusy and (trailVisible or top(nav).name == "trail-tabs")
+    if op == "back" and trailVisible and agentsToolBrowser
+      agentsReturnFromTool()
+    else if not trailBusy and (trailVisible or top(nav).name == "trail-tabs")
       if trailVisible and trail.frameId != "" and trail.frameId != trailParkedFrame and ((op == "back" and trailNativeBack and trail.liveBack != "") or (op == "forward" and trailNativeForward and trail.liveForward != ""))
         trailNativeOp = op
         traverseHistory(`web-guest-${trail.frameId}`, op == "back" ? -1 : 1)
@@ -710,6 +718,16 @@ component App
         activityEmail = activityEmail
   // <<< pkg:activity actions
   // >>> pkg:agents actions
+  action agentsOpenTool(url: string, id: string)
+    agentsToolBrowser = true
+    agentsToolAnchor = id
+    nav = open(nav, path("doc", url))
+  action agentsReturnFromTool
+    agentsToolBrowser = false
+    nav = select(nav, "agents")
+  action agentsClearToolAnchor(id: string)
+    if agentsToolAnchor == id
+      agentsToolAnchor = ""
   action agentsNavigate(url: string)
     agentsRequestTime = performanceNow()
     agentsReadTime = performanceNow()
@@ -1049,6 +1067,7 @@ component App
     browserOpen
     browserAccountName = discussAccountName
     trailCompact
+    agentsToolBrowser
     trailWebSettled
     trailFrameHistory
     trailNativeOp
@@ -1165,6 +1184,9 @@ component App
                   retryTurn=agentsRetryTurn,
                   cancel=agentsCancel,
                   signal=agentsSignal,
+                  openTool=agentsOpenTool,
+                  toolAnchor=agentsToolAnchor,
+                  clearToolAnchor=agentsClearToolAnchor,
                   follow=agentsNavigate
                 )
               if e.name == "new-agent"

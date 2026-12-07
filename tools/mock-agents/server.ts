@@ -568,6 +568,18 @@ function seedParity() {
     sessions.set(id, session)
     return session
   }
+  const tools = makeSession('parity-tools', 'Tool runs')
+  const forecast = 'hm://z6MktvG6kqNn52qjFnQNpZp731QrrY5hhKHLNu238b7QzaPK/apps/weather/forecast'
+  append(tools, {type: 'tool_call', id: 'forecast', name: 'call', input: {tool: forecast, input: null}})
+  append(tools, {type: 'tool_result', name: 'call', toolCallId: 'forecast', output: {
+    callId: 'seed-run-42', result: {name: 'forecast.csv', mimeType: 'text/csv', size: 42, attachment: 'attachment:fixture'},
+  }})
+  append(tools, {type: 'tool_call', id: 'failed', name: 'call', input: {tool: forecast}})
+  append(tools, {type: 'tool_result', name: 'call', toolCallId: 'failed', error: 'Fixture failed'})
+  append(tools, {type: 'tool_call', id: 'builtin', name: 'search', input: {query: forecast}})
+  append(tools, {type: 'tool_result', name: 'search', toolCallId: 'builtin', output: {}})
+  append(tools, {type: 'tool_call', id: 'mcp', name: 'call', input: {tool: 'mcp__weather', input: {url: forecast}}})
+  append(tools, {type: 'tool_result', name: 'call', toolCallId: 'mcp', output: {}})
   const parent = makeSession('parity-parent', 'Research plan')
   const child = makeSession('parity-child', 'Read the sources', {
     parentSessionId: parent.info.id,

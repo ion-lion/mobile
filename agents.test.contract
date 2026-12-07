@@ -305,3 +305,34 @@ test "timer waits show a countdown and budget pauses resume through SignalRun"
   clock settle
   tap "answer-run-budget-pause"
   clock until state agentsRuns.0 .label == "Done" within 15000
+
+test "Seed tool disclosures use exact event data and preserve builtin and MCP cards"
+  request POST "/dev/reset" { }
+  request POST "/dev/parity" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "session-parity-tools"
+  clock until state agentsThread.connection == "Live" within 15000
+  expect text "tool-status-parity-tools-1" == "Done"
+  tap "tool-parity-tools-1"
+  expect text "tool-input-parity-tools-1" == "null"
+  expect tree has "tool-open-parity-tools-1"
+  expect tree has "tool-files-parity-tools-1"
+  tap "tool-parity-tools-3"
+  expect text "tool-output-label-parity-tools-3" == "Error"
+  expect text "tool-run-state-parity-tools-3" == "No recorded run is available"
+  tap "tool-parity-tools-5"
+  expect tree has "tool-detail-parity-tools-5"
+  expect tree missing "tool-open-parity-tools-5"
+  tap "tool-parity-tools-7"
+  expect tree has "tool-detail-parity-tools-7"
+  expect tree missing "tool-open-parity-tools-7"
+  tap "tool-open-parity-tools-1"
+  clock settle
+  expect state nav.tab == "read"
+  back
+  clock until state agentsThread.connection == "Live" within 15000
+  expect text "agents-chat-title" == "Tool runs"
+  expect tree has "tool-detail-parity-tools-1"
