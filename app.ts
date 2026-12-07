@@ -24,6 +24,7 @@ export const grants = [
   'net.fetch http://127.0.0.1:4790', // pkg:activity local notify test server
   'secret.keep seed-keys',
   'secret.keep seed-read-recents',
+  'secret.keep seed-app-hosting-servers', // pkg:settings: only server names, never config values
   'fs.read app:/data/read-trails.json',
   'fs.write app:/data/read-trails.json',
   'net.fetch http://127.0.0.1:3058\nnet.fetch http:\nnet.websocket wss:\nnet.websocket ws:', // pkg:agents (+ local daemons)

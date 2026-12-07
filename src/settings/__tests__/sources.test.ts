@@ -34,7 +34,7 @@ type PrivateWrite = Parameters<SettingsDependencies['updatePrivate']>[0]
 type PublicWrite = Parameters<SettingsDependencies['publishPublic']>[0]
 type StatusRead = Parameters<SettingsDependencies['getPrivateKeys']>[0]
 
-function rig() {
+function rig(hosting?: SettingsDependencies["hosting"]) {
   const doc: Declarations = {
     kind: 'app',
     document: {
@@ -81,6 +81,7 @@ function rig() {
     },
   })
   const sources = createSettingsSources({
+    hosting,
     async loadDeclarations(origin, id) {
       calls.push(`declarations:${origin}:${id}`)
       return model.read ? model.read() : structuredClone(model.doc)
@@ -135,7 +136,9 @@ function rig() {
     section: string,
     edits: Args<'settingsSave'>[3],
   ) => sources.settingsSave([visit, token, section, edits, now + 1], store, storage)
-  return {doc, calls, load, save, model, persisted}
+  const host = (page: Result<"settingsLoad">, verb: string, target: string, edits: Args<"settingsHosting">[4] = []) =>
+    sources.settingsHosting([page.visit, page.token, verb, target, edits, now + 1], store, storage)
+  return {doc, calls, load, save, host, model, persisted}
 }
 
 const sendPrivate = (r: ReturnType<typeof rig>, p: Result<'settingsLoad'>) =>
@@ -629,4 +632,62 @@ test('an owner-shaped document from a link-selected gateway is read-only, even w
   expect(p.canEdit || p.canSecret).toBe(false)
   expect(await sendPrivate(r, p)).toMatchObject({ok: false})
   expect(r.calls.some(c => c.startsWith('read-private') || c.startsWith('write'))).toBe(false)
+})
+
+function hostingRig() {
+  let running = false
+  let keys: string[] = []
+  const calls: string[] = []
+  const r = rig({
+    normalizeHostingServer: (url) => url === destination ? url : '',
+    advertisedHostingServer: async () => '',
+    checkHosting: async () => ({running, keys, allowed: true, reason: ''}),
+    startHosting: async (input) => {
+      expect(input.isCurrent()).toBe(true)
+      calls.push('start')
+      running = true
+      keys = Object.keys(input.patch)
+    },
+    stopHosting: async () => {calls.push('stop'); running = false; keys = []},
+    updateAppHosting: async (input) => {
+      calls.push('private')
+      expect(Object.keys(input.patch)).toEqual(['apiKey'])
+    },
+    publishHostingServer: async () => {calls.push('publish')},
+  })
+  return {...r, runtimeCalls: calls}
+}
+
+test('hosting gates on latest published requirements and confirms start, patch, and stop without echoes', async () => {
+  const r = hostingRig()
+  const edits = [setting('apiKey', sentinel), setting('alreadySet', 'dummy-second')]
+  const page = await r.load()
+  expect(page.hosting.state).toBe('stopped')
+  delete r.doc.document.metadata.publicConfig!.a
+  expect(await r.host(page, 'start', destination, edits)).toMatchObject({ok: false})
+  r.doc.document.metadata.publicConfig!.a = 'restored'
+  expect(await r.host(page, 'start', destination, edits.slice(0, 1))).toMatchObject({ok: false})
+  expect(r.runtimeCalls).toEqual([])
+  expect(await r.host(page, 'start', destination, edits)).toMatchObject({ok: true})
+  const running = await r.load({epoch: 2})
+  expect(running.hosting).toMatchObject({state: 'running', keys: ['apiKey', 'alreadySet']})
+  expect(JSON.stringify(running)).not.toContain(sentinel)
+  expect(await r.host(running, 'private', destination, [setting('apiKey', sentinel)])).toMatchObject({ok: true})
+  expect(await r.host(running, 'stop', destination)).toMatchObject({ok: true})
+  expect((await r.load({epoch: 3})).hosting).toMatchObject({state: 'stopped', keys: []})
+  expect(r.runtimeCalls).toEqual(['start', 'private', 'stop'])
+})
+
+test('hosting fences duplicate taps and drops a write when the visit goes away during the fresh read', async () => {
+  const r = hostingRig()
+  const page = await r.load()
+  const pending = deferred<Declarations>()
+  r.model.read = () => pending.promise
+  const entries = [setting('apiKey', sentinel), setting('alreadySet', 'dummy-second')]
+  const flight = r.host(page, 'start', destination, entries)
+  expect(await r.host(page, 'start', destination, entries)).toMatchObject({ok: false, error: 'A settings save is already in progress.'})
+  await r.load({visit: '', epoch: 2})
+  pending.resolve(r.doc)
+  expect(await flight).toMatchObject({ok: false, stale: true})
+  expect(r.runtimeCalls).toEqual([])
 })

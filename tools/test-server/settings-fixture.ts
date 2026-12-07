@@ -25,6 +25,9 @@ const generation = 1
 const schemas = new Map<string, unknown>()
 function schema(name: string, description: string) {
   const value = {type: HM + 'struct', properties: {[name]: {required: true, description, value: {type: HM + 'string'}}}}
+  return fixtureSchema(value)
+}
+export function fixtureSchema(value: unknown) {
   const cid = cidFromBytes(strictEncode(value)).toString()
   schemas.set(cid, value)
   return `ipfs://${cid}`
@@ -40,8 +43,8 @@ function runtimePath(kind: 'app' | 'agent') {
 }
 
 // Resource responses materialize public document state, backed by real signed Change and Ref blobs.
-async function makeDoc(path: string, meta: Record<string, unknown>, content: {block: Record<string, string>}[] = []) {
-  const metadata = {...meta, ...(meta.type === HM + 'tool' ? {} : {publicConfig: {...baseConfig}})}
+export async function makeDoc(path: string, meta: Record<string, unknown>, content: {block: Record<string, string>}[] = [], docSigner = signer) {
+  const metadata: Record<string, unknown> = {...meta, ...(meta.type === HM + 'tool' ? {} : {publicConfig: {...baseConfig}})}
   const ops: DocumentOperation[] = Object.entries(metadata).map<DocumentOperation>(([name, value]) =>
     name === 'publicConfig'
       ? {type: 'SetAttributes', attrs: [{key: ['publicConfig', 'untouched'], value: baseConfig.untouched}]}
@@ -50,9 +53,9 @@ async function makeDoc(path: string, meta: Record<string, unknown>, content: {bl
   for (const {block} of content) {
     ops.push({type: 'MoveBlocks', blocks: [block.id!], parent: ''}, {type: 'ReplaceBlock', block})
   }
-  const change = await createChange(createChangeOps({timestampMs: initialTime, ops}).unsignedBytes, signer)
+  const change = await createChange(createChangeOps({timestampMs: initialTime, ops}).unsignedBytes, docSigner)
   const genesis = change.cid.toString()
-  const ref = await createVersionRef({space: settingsOwner, path, genesis, version: genesis, generation, timestampMs: initialTime}, signer)
+  const ref = await createVersionRef({space: settingsOwner, path, genesis, version: genesis, generation, timestampMs: initialTime}, docSigner)
   const blobs = new Map([[genesis, change.bytes], ...ref.blobs.map(({data}) => [cidFromBytes(data).toString(), data] as const)])
   return {
     genesis, initialBlobs: blobs, blobs: new Map(blobs), path, content, metadata, version: genesis, changes: [{id: genesis, deps: [] as string[]}],
@@ -106,6 +109,11 @@ export async function settingsFixture(req: Request, url: URL): Promise<Response>
       (keys(expect, Object.keys(counts)) && Object.entries(counts).every(([k, n]) => expect[k] === n)) ? 200 : 409})
   }
   if (url.pathname.startsWith(runtimeBase)) return runtime(req, url.pathname)
+  return readFixtureDocs(req, url, docs)
+}
+
+export type FixtureDoc = Awaited<ReturnType<typeof makeDoc>>
+export function readFixtureDocs(req: Request, url: URL, docs: FixtureDoc[]): Response {
   if (req.method !== 'GET') return empty(405)
   const id = url.searchParams.get('id')
   const doc = docs.find((d) => root + d.path === id)
@@ -142,7 +150,7 @@ export async function settingsFixture(req: Request, url: URL): Promise<Response>
       break
     }
     default: {
-      const bytes = url.pathname.startsWith('/ipfs/') ? blobAt(url.pathname.slice(6)) : undefined
+      const bytes = url.pathname.startsWith('/ipfs/') ? docs.find((d) => d.blobs.has(url.pathname.slice(6)))?.blobs.get(url.pathname.slice(6)) : undefined
       if (bytes) return new Response(bytes, {headers: {'Content-Type': 'application/vnd.ipld.dag-cbor'}})
     }
   }
@@ -150,7 +158,7 @@ export async function settingsFixture(req: Request, url: URL): Promise<Response>
 }
 
 // The only shared localhost write route. Let the existing read fixture see non-owned replies only.
-export async function publishSettingsFixture(req: Request): Promise<Response | null> {
+export async function publishSettingsFixture(req: Request, extra?: {doc: FixtureDoc; destinations: readonly string[]}): Promise<Response | null> {
   const bytes = new Uint8Array(await req.arrayBuffer())
   try {
     if (bytes.length > 64 * 1024) return empty(413)
@@ -169,7 +177,7 @@ export async function publishSettingsFixture(req: Request): Promise<Response | n
         !verifyBlob(blob.data)) return empty(422)
     }
     const [change, ref] = input.blobs.map(({data}: {data: Uint8Array}) => decode(data) as any)
-    const doc = hosts.find((d) => d.path === ref.path)
+    const doc = extra && ref.path === extra.doc.path ? extra.doc : hosts.find((d) => d.path === ref.path)
     if (!doc || principal(change.signer) !== settingsOwner || principal(ref.signer) !== settingsOwner ||
       !keys(change, ['type', 'body', 'signer', 'ts', 'sig', 'genesis', 'deps', 'depth']) ||
       !keys(ref, ['type', 'signer', 'ts', 'sig', 'genesisBlob', 'generation', 'path', 'heads']) ||
@@ -184,13 +192,17 @@ export async function publishSettingsFixture(req: Request): Promise<Response | n
     if (!keys(op, ['type', 'attrs']) || op.type !== 'SetAttributes' || !Array.isArray(op.attrs) || op.attrs.length !== 1)
       return empty(422)
     const [attr] = op.attrs
-    if (!keys(attr, ['key', 'value']) || JSON.stringify(attr.key) !== '["publicConfig","region"]' || attr.value !== 'north')
-      return empty(422)
+    if (!keys(attr, ['key', 'value'])) return empty(422)
+    const region = JSON.stringify(attr.key) === '["publicConfig","region"]' && attr.value === 'north'
+    const destination = extra && doc === extra.doc && JSON.stringify(attr.key) === '["appEnvironmentUrl"]' &&
+      extra.destinations.includes(attr.value)
+    if (!region && !destination) return empty(422)
     const version = input.blobs[0].cid
     for (const {data} of input.blobs) doc.blobs.set(cidFromBytes(data).toString(), new Uint8Array(data))
     doc.changes.push({id: version, deps: [doc.version]})
     doc.version = version
-    doc.region = 'north'
+    if (region) doc.region = 'north'
+    else doc.metadata.appEnvironmentUrl = attr.value
     doc.counts.publishes++
     return api({})
   } catch {
@@ -214,6 +226,11 @@ async function runtime(req: Request, path: string): Promise<Response> {
     if (type !== 'AgentsAction' || protocol !== 4 || !keys(rest, ['sig']) ||
       principal(signer) !== settingsOwner || principal(account) !== settingsOwner || !verifyBlob(bytes) ||
       action?.appId !== root + doc.path || !millis(action.ts)) return empty(422)
+    if (action._ === 'CheckAppRun' && doc === app && keys(action, ['_', 'appId', 'ts'])) {
+      return new Response(strictEncode({_: 'AppRunCheckResponse', allowed: true, run: null}), {
+        headers: {'Content-Type': 'application/cbor'},
+      })
+    }
     if (action._ === 'UpdateAppPrivateConfig') {
       // Never retain a body, an action, or a secret (not even a hash). Only track the key's presence.
       if (!keys(action, ['_', 'appId', 'ts', 'privateConfig']) || !keys(action.privateConfig, ['apiKey']) ||

@@ -192,7 +192,8 @@ function runtimeEndpoint(destination: string) {
 }
 
 type RuntimeAction =
-  | {_: 'GetAppRun'; appId: string}
+  | {_: 'GetAppRun' | 'CheckAppRun' | 'StopApp'; appId: string}
+  | {_: 'RunApp'; appId: string; privateConfig: Record<string, ConfigScalar>}
   | {_: 'UpdateAppPrivateConfig'; appId: string; privateConfig: Record<string, ConfigScalar>}
 
 function signedAction(key: Signer, action: RuntimeAction, now: number) {
@@ -224,42 +225,34 @@ function signedAction(key: Signer, action: RuntimeAction, now: number) {
 const RUNTIME_LIMIT = 128 * 1024
 const millis = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
 
-async function runResponse(
-  response: Response,
-  account: string,
-  hostId: string,
-  error: string,
-): Promise<{keys: string[]; createdAt: number; updatedAt: number}> {
+async function cborResult(response: Response, error: string): Promise<unknown> {
   ensure(
     response.status === 200 && response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() === CBOR,
     error,
   )
   const bytes = await responseBytes(response, RUNTIME_LIMIT, error)
   try {
-    const result: unknown = decode(bytes)
-    ensure(isMap(result) && Object.keys(result).length === 2 && result._ === 'AppRunResponse', error)
-    ensure(result.run !== null, error === RUNTIME_READ ? NOT_RUNNING : error)
-    const run = result.run
-    ensure(
-      isMap(run) &&
-        Object.keys(run).length === 6 &&
-        run.appId === hostId &&
-        run.spaceUid === account &&
-        run.startedBy === account &&
-        millis(run.createdAt) &&
-        millis(run.updatedAt) &&
-        run.updatedAt >= run.createdAt,
-      error === RUNTIME_READ ? NOT_RUNNING : error,
-    )
-    const keys = run.privateConfigKeys
-    ensure(
-      Array.isArray(keys) && keys.length <= 1024 && keys.every(keyName) && new Set(keys).size === keys.length,
-      error,
-    )
-    return {keys: [...keys], createdAt: run.createdAt, updatedAt: run.updatedAt}
+    return decode(bytes)
   } finally {
     bytes.fill(0)
   }
+}
+
+function verifiedRun(run: unknown, account: string, hostId: string, error: string) {
+  ensure(
+    isMap(run) && Object.keys(run).length === 6 && run.appId === hostId && run.spaceUid === account &&
+      run.startedBy === account && millis(run.createdAt) && millis(run.updatedAt) && run.updatedAt >= run.createdAt,
+    error === RUNTIME_READ ? NOT_RUNNING : error,
+  )
+  const keys = run.privateConfigKeys
+  ensure(Array.isArray(keys) && keys.length <= 1024 && keys.every(keyName) && new Set(keys).size === keys.length, error)
+  return {keys: keys.slice() as string[], createdAt: run.createdAt, updatedAt: run.updatedAt}
+}
+
+async function runResponse(response: Response, account: string, hostId: string, error: string) {
+  const result = await cborResult(response, error)
+  ensure(isMap(result) && Object.keys(result).length === 2 && result._ === 'AppRunResponse', error)
+  return verifiedRun(result.run, account, hostId, error)
 }
 
 async function readRun(input: Runtime, endpoint: string) {
@@ -321,6 +314,141 @@ export async function updatePrivate(input: Runtime & Save): Promise<string[]> {
     }
   } catch (error) {
     sanitize(error, sent ? PRIVATE_UNCONFIRMED : RUNTIME_READ)
+  }
+}
+
+const HOST_CHECK = 'Could not verify whether this server can host the app.'
+const HOST_DENIED = 'This server did not allow hosting for this app and account.'
+const HOST_UNCONFIRMED = 'The hosting change was not confirmed. Check the server before trying again.'
+const ADVERTISEMENT = 'Could not verify the hosting server advertised by this space.'
+
+function hostingBase(input: unknown): string {
+  const base = safeBase(input)
+  const host = new URL(base).hostname
+  // Reject malformed DNS names and numeric IPv4 aliases that URL would silently rewrite.
+  const literal = /^https?:\/\/(\[[^\]]+\]|[^/:]+)/.exec(input as string)?.[1]?.toLowerCase()
+  ensure(literal === host && (host.startsWith('[') || (host.length <= 253 && host.split('.').every(
+    label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label),
+  ))), TARGET)
+  return base
+}
+
+/** A bare hostname denotes the canonical Apps API; an explicit URL is the exact server base. */
+export function normalizeHostingServer(input: string): string {
+  try {
+    const text = input.trim()
+    if (/^https?:\/\//.test(text)) return hostingBase(text)
+    if (!/^(?:[a-z\d.-]+|\[[a-f\d:]+\])(?::\d+)?$/i.test(text)) return ''
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(text)
+    return hostingBase(`${local ? 'http' : 'https'}://${text}/hm/api/apps`)
+  } catch {
+    return ''
+  }
+}
+
+/** Discovery is unsigned. Never turn a read/validation failure into a suggestion to use a default server. */
+export async function advertisedHostingServer(server: string, account: string): Promise<string> {
+  try {
+    const root = `hm://${account}`
+    ensure(ownerPath(account, root) === '', ADVERTISEMENT)
+    const resource = await publicRead(hostingBase(server), 'Resource', {id: root}, 512 * 1024)
+    ensure(isMap(resource), ADVERTISEMENT)
+    if (resource.id !== undefined) checkResourceId(resource.id, root, account, '', ADVERTISEMENT)
+    if (resource.type === 'not-found') return ''
+    const doc = resource.document
+    ensure(resource.type === 'document' && isMap(doc) && doc.account === account && doc.path === '' && isMap(doc.metadata), ADVERTISEMENT)
+    const site = doc.metadata.siteUrl
+    if (site == null || site === '') return ''
+    const response = await request(hostingBase(site) + '/hm/api/config', 'application/json', 64 * 1024)
+    if (response.status === 404 && !response.redirected) return ''
+    ensure(response.status === 200 && response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() === 'application/json', ADVERTISEMENT)
+    const bytes = await responseBytes(response, 64 * 1024, ADVERTISEMENT)
+    const config: unknown = JSON.parse(new TextDecoder().decode(bytes))
+    ensure(isMap(config), ADVERTISEMENT)
+    const named = config.appEnvironmentUrl
+    const base = named == null || named === '' ? config.agentServerUrl : named
+    return base == null || base === '' ? '' : hostingBase(base)
+  } catch {
+    throw new SettingsError(ADVERTISEMENT)
+  }
+}
+
+async function hostingAction(input: Runtime, action: RuntimeAction, error: string) {
+  ownerPath(input.account, input.hostId)
+  const endpoint = runtimeEndpoint(hostingBase(input.destination))
+  const key = authorize(input, input.isCurrent)
+  const body = signedAction(key, action, input.now)
+  try {
+    const response = await request(endpoint, CBOR, RUNTIME_LIMIT, body)
+    const result = await cborResult(response, error)
+    ensure(!input.isCurrent || input.isCurrent() === true, STALE)
+    return result
+  } finally {
+    body.fill(0)
+  }
+}
+
+/** Never promote an unsupported or malformed check to permission, or display server-provided reasons. */
+export async function checkHosting(input: Runtime): Promise<{allowed: boolean; running: boolean; keys: string[]; reason: string}> {
+  try {
+    const args = {...input}
+    const result = await hostingAction(args, {_: 'CheckAppRun', appId: args.hostId}, HOST_CHECK)
+    ensure(isMap(result) && result._ === 'AppRunCheckResponse' && typeof result.allowed === 'boolean' &&
+      Object.keys(result).every(k => ['_', 'allowed', 'run', 'reason'].includes(k)) &&
+      (result.reason === undefined || typeof result.reason === 'string'), HOST_CHECK)
+    const run = result.run === null ? null : verifiedRun(result.run, args.account, args.hostId, HOST_CHECK)
+    return {allowed: result.allowed, running: !!run, keys: run?.keys ?? [], reason: result.allowed ? '' : HOST_DENIED}
+  } catch (error) {
+    sanitize(error, HOST_CHECK)
+  }
+}
+
+async function writeAppRun(input: Runtime & Save, updating: boolean): Promise<void> {
+  let sending = false
+  try {
+    const args = {...input}
+    ensure(typeof args.isCurrent === 'function', STALE)
+    ownerPath(args.account, args.hostId)
+    const empty = !updating && isMap(args.patch) && Object.keys(args.patch).length === 0
+    const entries = empty ? [] : snapshotPatch(args.patch, true)
+    const before = updating ? await readRun(args, runtimeEndpoint(hostingBase(args.destination))) : null
+    if (!updating) {
+      const check = await checkHosting(args)
+      ensure(check.allowed, HOST_DENIED)
+      ensure(!check.running, 'This app is already running. Reload before changing it.')
+    }
+    sending = true
+    const result = await hostingAction(args, {_: 'RunApp', appId: args.hostId, privateConfig: Object.fromEntries(entries)}, HOST_UNCONFIRMED)
+    ensure(isMap(result) && result._ === 'AppRunResponse' && Object.keys(result).length === 2, HOST_UNCONFIRMED)
+    const run = verifiedRun(result.run, args.account, args.hostId, HOST_UNCONFIRMED)
+    const expected = new Set([...(before?.keys ?? []), ...entries.map(([k]) => k)])
+    ensure((!before || (before.createdAt === run.createdAt && run.updatedAt >= before.updatedAt)) &&
+      run.keys.length === expected.size && run.keys.every(k => expected.has(k)), HOST_UNCONFIRMED)
+  } catch (error) {
+    sanitize(error, sending ? HOST_UNCONFIRMED : HOST_CHECK)
+  }
+}
+
+export function startHosting(input: Runtime & Save): Promise<void> {
+  return writeAppRun(input, false)
+}
+
+/** RunApp merges only the supplied fields. Its upsert has no run-id/version precondition: a stop
+ * after our live read can recreate the run. Check continuity afterwards; never retry the write. */
+export function updateAppHosting(input: Runtime & Save): Promise<void> {
+  return writeAppRun(input, true)
+}
+
+export async function stopHosting(input: Runtime & {isCurrent: () => boolean}): Promise<void> {
+  try {
+    const args = {...input}
+    ensure(typeof args.isCurrent === 'function', STALE)
+    const check = await checkHosting(args)
+    ensure(check.allowed && check.running, NOT_RUNNING)
+    const result = await hostingAction(args, {_: 'StopApp', appId: args.hostId}, HOST_UNCONFIRMED)
+    ensure(isMap(result) && Object.keys(result).length === 2 && result._ === 'AppRunResponse' && result.run === null, HOST_UNCONFIRMED)
+  } catch (error) {
+    sanitize(error, HOST_UNCONFIRMED)
   }
 }
 
@@ -390,31 +518,25 @@ async function publicRead(server: string, endpoint: string, params: Record<strin
   return decodeEnvelope(JSON.parse(new TextDecoder().decode(body))) as unknown
 }
 
+function checkResourceId(id: unknown, hostId: string, account: string, path: string, error: string) {
+  ensure(isMap(id) && id.id === hostId && id.uid === account && !id.version && !id.blockRef && !id.blockRange &&
+    JSON.stringify(id.path ?? []) === JSON.stringify(path ? path.slice(1).split('/') : []) &&
+    (!id.pageParams || (isMap(id.pageParams) && !Object.keys(id.pageParams).length)), error)
+}
+
 async function latestDocument(server: string, hostId: string, account: string, path: string) {
   const resource = await publicRead(server, 'Resource', {id: hostId}, 512 * 1024)
   ensure(
     isMap(resource) && resource.type === 'document' && isMap(resource.document) && isMap(resource.document.metadata),
     STALE,
   )
-  if (resource.id !== undefined) {
-    const id = resource.id
-    ensure(
-      isMap(id) &&
-        id.id === hostId &&
-        id.uid === account &&
-        !id.version &&
-        !id.blockRef &&
-        !id.blockRange &&
-        JSON.stringify(id.path ?? []) === JSON.stringify(path ? path.slice(1).split('/') : []) &&
-        (!id.pageParams || (isMap(id.pageParams) && !Object.keys(id.pageParams).length)),
-      STALE,
-    )
-  }
+  if (resource.id !== undefined) checkResourceId(resource.id, hostId, account, path, STALE)
   const state = docState(resource.document, account, path)
   return {
     ...state,
     visibility: visibility(resource.document.visibility),
     config: resource.document.metadata.publicConfig,
+    destination: resource.document.metadata.appEnvironmentUrl,
   }
 }
 
@@ -465,8 +587,18 @@ function nextDepth(history: unknown, genesis: string, version: string) {
   return 1 + Math.max(...heads.map((head) => depths.get(head)!))
 }
 
+type Publication = Authority & {server: string; document: unknown; isCurrent: () => boolean}
+
+export function publishPublic(input: Publication & Save): Promise<void> {
+  return publishAttributes(input, {kind: 'public', patch: input.patch})
+}
+
+export function publishHostingServer(input: Publication & {destination: string}): Promise<void> {
+  return publishAttributes(input, {kind: 'hosting', destination: input.destination})
+}
+
 /** Publish an owner-signed Change and Ref on the verified generation and heads. No bulk metadata replacement. */
-export async function publishPublic(input: Authority & Save & {server: string; document: unknown}): Promise<void> {
+async function publishAttributes(input: Publication, edit: {kind: 'public'; patch: Save['patch']} | {kind: 'hosting'; destination: string}): Promise<void> {
   let sent = false
   try {
     const args = {...input}
@@ -474,7 +606,10 @@ export async function publishPublic(input: Authority & Save & {server: string; d
     const path = ownerPath(args.account, args.hostId)
     const server = safeBase(args.server)
     const doc = docState(args.document, args.account, path)
-    const entries = snapshotPatch(args.patch, false)
+    ensure(edit.kind !== 'hosting' || doc.type === HM + 'app', STALE)
+    const entries: [string, ConfigScalar][] = edit.kind === 'hosting'
+      ? [['appEnvironmentUrl', hostingBase(edit.destination)]]
+      : snapshotPatch(edit.patch, false)
     authorize(args, args.isCurrent)
     const history = await publicRead(server, 'ListChanges', {targetId: args.hostId}, 1024 * 1024)
     const depth = nextDepth(history, doc.genesis, doc.version)
@@ -499,7 +634,9 @@ export async function publishPublic(input: Authority & Save & {server: string; d
       genesisCid: changeCID(doc.genesis),
       deps: doc.version.split('.').map(changeCID),
       depth,
-      ops: entries.map(([name, value]) => ({type: 'SetAttributes', attrs: [{key: ['publicConfig', name], value}]})),
+      ops: entries.map(([name, value]) => ({
+        type: 'SetAttributes', attrs: [{key: edit.kind === 'hosting' ? [name] : ['publicConfig', name], value}],
+      })),
     })
     const change = await createChange(unsigned.unsignedBytes, signer)
     const version = change.cid.toString()
@@ -531,6 +668,7 @@ export async function publishPublic(input: Authority & Save & {server: string; d
         confirmed.type === doc.type &&
         (config === undefined || isMap(config)) &&
         entries.every(([name, value]) => {
+          if (edit.kind === 'hosting') return confirmed.destination === value
           const actual = isMap(config) && own(config, name) ? config[name] : undefined
           return value === null ? actual == null : actual === value
         }),

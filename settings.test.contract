@@ -4,7 +4,7 @@
 epoch now
 fail fetch "https:"
 
-test "reader app settings save separately, retry a refused private patch, and discard stale drafts"
+test "reader app settings publish independently of hosting and discard stale drafts"
   at "/me/server"
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
@@ -13,7 +13,7 @@ test "reader app settings save separately, retry a refused private patch, and di
   clock settle
   tap "me-import"
   clock settle
-  request POST "/settings-fixture/control" { "kind": "app", "reset": true, "refusePrivate": true }
+  request POST "/settings-fixture/control" { "kind": "app", "reset": true }
   type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
   type "me-import-name" "fixture"
   clock data
@@ -40,11 +40,8 @@ test "reader app settings save separately, retry a refused private patch, and di
   expect state settingsReady == true
   expect text "settings-title" == "App settings"
   expect text "settings-missing-public" == "Public config: region"
-  expect text "settings-missing-private" == "Private config: apiKey"
   expect disabled "settings-save-public"
-  expect disabled "settings-save-private"
   type "settings-public-region" "north"
-  type "settings-private-apiKey" "dummy-not-a-credential"
   tap "settings-save-public"
   clock until state settingsPublicResult == "Public config saved" within 15000
   clock data
@@ -54,33 +51,7 @@ test "reader app settings save separately, retry a refused private patch, and di
   expect state settingsReady == true
   expect tree missing "settings-missing-public"
   expect disabled "settings-save-public"
-  expect enabled "settings-save-private"
-  expect text "settings-private-apiKey" == "•••"
   request POST "/settings-fixture/control" { "kind": "app", "expect": { "publishes": 1, "privateAttempts": 0, "privateWrites": 0, "unexpectedActions": 0 } }
-  tap "settings-save-private"
-  clock until state settingsPrivateRefused == true within 15000
-  clock data
-  clock +1
-  clock data
-  clock settle
-  expect state settingsReady == true
-  expect text "settings-missing-private" == "Private config: apiKey"
-  expect text "settings-private-apiKey" == "•••"
-  expect enabled "settings-save-private"
-  expect text "settings-private-result" == "The private update was not confirmed. Reload settings before trying again."
-  expect text "settings-save-private" == "Retry private save"
-  request POST "/settings-fixture/control" { "kind": "app", "expect": { "publishes": 1, "privateAttempts": 1, "privateWrites": 0, "unexpectedActions": 0 } }
-  tap "settings-save-private"
-  clock until state settingsPrivateResult == "Private config updated" within 15000
-  clock data
-  clock +1
-  clock data
-  clock settle
-  expect state settingsReady == true
-  expect text "settings-private-status-apiKey" == "Set on the server"
-  expect text "settings-private-apiKey" == ""
-  expect tree missing "settings-missing-private"
-  expect disabled "settings-save-private"
   tap "settings-done"
   clock settle
   expect state settingsLiveVisit == ""
@@ -92,15 +63,11 @@ test "reader app settings save separately, retry a refused private patch, and di
   clock settle
   expect state settingsReady == true
   expect text "settings-public-region" == "north"
-  expect text "settings-private-status-apiKey" == "Set on the server"
-  expect text "settings-private-apiKey" == ""
-  request POST "/settings-fixture/control" { "kind": "app", "expect": { "publishes": 1, "privateAttempts": 2, "privateWrites": 1, "unexpectedActions": 0 } }
+  request POST "/settings-fixture/control" { "kind": "app", "expect": { "publishes": 1, "privateAttempts": 0, "privateWrites": 0, "unexpectedActions": 0 } }
   // Move the loopback document back to its original signed version behind the open form.
-  // A save based on the now-stale region must not reach PublishBlobs or update private config.
+  // A save based on the now-stale region must not reach PublishBlobs.
   type "settings-public-region" "west"
-  type "settings-private-apiKey" "dummy-not-a-credential"
   expect enabled "settings-save-public"
-  expect enabled "settings-save-private"
   request POST "/settings-fixture/control" { "kind": "app", "reset": true }
   tap "settings-save-public"
   clock data
@@ -110,11 +77,8 @@ test "reader app settings save separately, retry a refused private patch, and di
   expect state settingsReady == true
   expect text "settings-public-result" == "Settings changed. Unsaved edits were discarded."
   expect text "settings-missing-public" == "Public config: region"
-  expect text "settings-missing-private" == "Private config: apiKey"
   expect text "settings-public-region" == ""
-  expect text "settings-private-apiKey" == ""
   expect disabled "settings-save-public"
-  expect disabled "settings-save-private"
   request POST "/settings-fixture/control" { "kind": "app", "expect": { "publishes": 0, "privateAttempts": 0, "privateWrites": 0, "unexpectedActions": 0 } }
 
 test "reader agent tool settings discard without writing, then save each section"

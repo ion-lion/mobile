@@ -1,0 +1,118 @@
+// US-APPS-09: needs the parent Hosting UI and combined loopback fixture.
+// The advertised loopback server is preselected; still press Check before Run.
+epoch now
+fail fetch "https:"
+
+test "owner publishes region, checks and runs, edits one secret, then stops"
+  at "/me/server"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "fixture"
+  clock data
+  type "me-import-name" key "Enter"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  request POST "/hosting-fixture/control" { "reset": true }
+  request POST "/hosting-fixture/control" { "expect": { "running": false, "privateConfigKeys": [], "runs": 0, "stops": 0, "checks": 0, "publishes": 0 } }
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/hosting-fixture"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect state readLookupServer == "http://localhost:4790"
+  expect text "doc-title" == "Hosting fixture app"
+  tap "doc-settings"
+  clock data
+  clock +1
+  clock data
+  clock settle
+  expect state settingsReady == true
+  expect text "hosting-status" == "App not yet running"
+  expect text "settings-public-region" == ""
+  expect text "settings-missing-public" == "Public config: region"
+  expect disabled "hosting-open-run"
+  type "settings-public-region" "north"
+  tap "settings-save-public"
+  clock until state settingsPublicResult == "Public config saved" within 15000
+  clock data
+  clock +1
+  clock data
+  clock settle
+  expect state settingsReady == true
+  expect text "settings-public-region" == "north"
+  expect tree missing "settings-missing-public"
+  expect enabled "hosting-open-run"
+  request POST "/hosting-fixture/control" { "expect": { "running": false, "privateConfigKeys": [], "runs": 0, "stops": 0, "publishes": 1 } }
+
+  tap "hosting-open-run"
+  clock settle
+  tap "hosting-check"
+  clock data
+  clock +1
+  clock data
+  clock settle
+  expect disabled "hosting-run-confirm"
+  type "hosting-private-apiKey" "dummy-hosting-api-key"
+  expect text "hosting-private-apiKey" == "•••"
+  expect disabled "hosting-run-confirm"
+  type "hosting-private-token" "dummy-hosting-token"
+  expect text "hosting-private-token" == "•••"
+  expect enabled "hosting-run-confirm"
+  expect tree missing "hosting-error"
+  request POST "/hosting-fixture/control" { "expect": { "running": false, "privateConfigKeys": [], "runs": 0, "stops": 0, "publishes": 1 } }
+  tap "hosting-run-confirm"
+  clock data
+  clock +1
+  clock data
+  clock settle
+  expect tree has "hosting-status"
+  expect enabled "hosting-open-private"
+  expect enabled "hosting-open-stop"
+  expect tree missing "hosting-error"
+  request POST "/hosting-fixture/control" { "expect": { "running": true, "privateConfigKeys": ["apiKey", "token"], "runs": 1, "updates": 0, "stops": 0, "publishes": 1 } }
+
+  tap "hosting-open-private"
+  clock settle
+  expect text "hosting-private-set-apiKey" == "Set on the server"
+  expect text "hosting-private-set-token" == "Set on the server"
+  expect text "hosting-private-apiKey" == ""
+  expect text "hosting-private-token" == ""
+  expect disabled "hosting-save-private"
+  type "hosting-private-apiKey" "dummy-hosting-replacement"
+  expect text "hosting-private-apiKey" == "•••"
+  expect text "hosting-private-token" == ""
+  tap "hosting-save-private"
+  clock data
+  clock +1
+  clock data
+  clock settle
+  expect tree missing "hosting-private-apiKey"
+  expect tree missing "hosting-error"
+  expect enabled "hosting-open-stop"
+  request POST "/hosting-fixture/control" { "expect": { "running": true, "privateConfigKeys": ["apiKey", "token"], "runs": 1, "updates": 1, "stops": 0, "publishes": 1 } }
+
+  tap "hosting-open-stop"
+  clock settle
+  request POST "/hosting-fixture/control" { "expect": { "running": true, "stops": 0 } }
+  tap "hosting-stop-confirm"
+  clock data
+  clock +1
+  clock data
+  clock settle
+  expect text "hosting-status" == "App not yet running"
+  expect enabled "hosting-open-run"
+  expect tree missing "hosting-open-private"
+  expect tree missing "hosting-error"
+  expect text "settings-public-region" == "north"
+  request POST "/hosting-fixture/control" { "expect": { "running": false, "privateConfigKeys": [], "runs": 1, "updates": 1, "stops": 1, "publishes": 1 } }

@@ -13,6 +13,8 @@ import {
 } from './declarations'
 import {getPrivateKeys, publishPublic, runtimeDestination, saveFailureMessage, trustedSettingsServer, updatePrivate} from './transport'
 
+import {blankHosting, hostingTransport, inspectHosting, rememberHostingServer, type HostingTransport} from './hosting'
+
 const LOAD_ERROR = 'Could not verify the published settings host.'
 const DECLARATION_ERROR = 'Could not verify the declarations for this section.'
 const UNSUPPORTED = 'These declarations cannot be edited on this device.'
@@ -23,6 +25,15 @@ const NOT_EDITABLE = 'This section cannot be edited until settings are verified.
 const INVALID = 'Enter a value matching the declared type.'
 const UNCONFIRMED = 'Could not confirm the save. Checking saved settings; your entries are still here.'
 
+function namedInvalid(declarations: Declarations, destination: string): boolean {
+  const m = declarations.document.metadata as Record<string, unknown>
+  return !destination && !!(m.appEnvironmentUrl || m.agentServerUrl)
+}
+
+function missingPublic(declarations: Declarations): boolean {
+  return declarations.publicFields.some((field) => field.required && isMissingPublic(field, declarations.document.metadata.publicConfig))
+}
+
 export type SettingsDependencies = {
   loadDeclarations: typeof loadDeclarations
   hasOwnerKey: (store: Store, account: string) => boolean
@@ -30,6 +41,7 @@ export type SettingsDependencies = {
   getPrivateKeys: typeof getPrivateKeys
   publishPublic: typeof publishPublic
   updatePrivate: typeof updatePrivate
+  hosting?: HostingTransport
 }
 
 type SettingsPage = Result<'settingsLoad'>
@@ -51,7 +63,7 @@ type Snapshot = {
   publicBaseline: ReadonlyMap<string, ConfigScalar>
   privateVerified: boolean
 }
-type Visit = {scope: Scope; loading: boolean; snapshot?: Snapshot; flight?: object}
+type Visit = {scope: Scope; loading: boolean; snapshot?: Snapshot; flight?: object; hosting?: SettingsPage["hosting"]}
 
 const own = (o: object, key: string) => Object.prototype.hasOwnProperty.call(o, key)
 const sameVisit = (a: Scope, b: Scope) =>
@@ -74,6 +86,7 @@ function blank({visit, server, hostId, account}: Scope, error = ''): SettingsPag
     statusError: '',
     publicFields: [],
     privateFields: [],
+    hosting: blankHosting(),
   }
 }
 
@@ -145,7 +158,7 @@ function editPatch(section: Section, edits: Args<'settingsSave'>[3], fields: Rea
 }
 
 /** One live visit per Exact data-module instance. Settings state here contains no secret drafts. */
-export function createSettingsSources(deps: SettingsDependencies): Pick<Sources, 'settingsLoad' | 'settingsSave'> {
+export function createSettingsSources(deps: SettingsDependencies): Pick<Sources, 'settingsLoad' | 'settingsSave' | 'settingsHosting'> {
   let active: Visit | undefined
   let tokenSerial = 0
 
@@ -208,7 +221,7 @@ export function createSettingsSources(deps: SettingsDependencies): Pick<Sources,
       const prior = previous?.binding.key === binding.key ? previous : undefined
       const values = publicValues(declarations, binding)
       const canCheckPrivate =
-        binding.owner && !!binding.destination && !binding.errors.private && binding.fields.private.size > 0
+        binding.owner && !(declarations.kind === "app" && deps.hosting) && !!binding.destination && !binding.errors.private && binding.fields.private.size > 0
       let confirmedKeys: Set<string> | undefined
       let statusError = trustedSettingsServer(server, configured) ? '' : 'Read only: open this document on your configured Seed server to edit settings.'
       if (canCheckPrivate) {
@@ -222,6 +235,13 @@ export function createSettingsSources(deps: SettingsDependencies): Pick<Sources,
         if (!isCurrent()) return blank(scope)
         if (!deps.hasOwnerKey(store, account)) throw new Error(LOAD_ERROR)
       }
+      const hosting = declarations.kind === 'app' && deps.hosting && binding.owner
+        ? await inspectHosting(deps.hosting, {store, account, hostId, now, isCurrent}, server,
+            binding.destination, namedInvalid(declarations, binding.destination))
+        : blankHosting()
+      if (!isCurrent()) return blank(scope)
+      hosting.keys = hosting.keys.filter((name) => binding.fields.private.has(name))
+      if (hosting.state === 'running') confirmedKeys = new Set(hosting.keys)
       const privateVerified = canCheckPrivate && (confirmedKeys !== undefined || prior?.privateVerified === true)
       // Both sections failing to resolve is not a live load. Show the section notices without
       // leaving a usable token (or restoring its candidate on a later retry).
@@ -235,7 +255,8 @@ export function createSettingsSources(deps: SettingsDependencies): Pick<Sources,
         token,
         kind: declarations.kind,
         destination: binding.destination,
-        statusError,
+        statusError: hosting.state ? "" : statusError,
+        hosting,
         canEdit: binding.owner && !binding.errors.public,
         // If a still-bound visit had verified status, keep its draft on a transient check failure.
         // Don't reuse the old badges; every private write still verifies a live run at the transport.
@@ -266,6 +287,7 @@ export function createSettingsSources(deps: SettingsDependencies): Pick<Sources,
           isSet: confirmedKeys?.has(name) ?? false,
         })),
       }
+      entry.hosting = hosting
       entry.snapshot = token
         ? {token, binding, publicBaseline: prior?.publicBaseline ?? values, privateVerified}
         : undefined
@@ -374,7 +396,86 @@ export function createSettingsSources(deps: SettingsDependencies): Pick<Sources,
     }
   }
 
-  return {settingsLoad, settingsSave}
+  async function settingsHosting(
+    [visit, token, verb, rawServer, edits, now]: Args<'settingsHosting'>, store: Store,
+  ): Promise<Result<'settingsHosting'>> {
+    const entry = active
+    const snapshot = entry?.snapshot
+    const hosting = entry?.hosting
+    const transport = deps.hosting
+    const refuse = (error: string, reload = false, stale = false) => ({visit, token, section: verb, ok: false, error, reload, stale})
+    if (!entry || entry.loading || entry.scope.visit !== visit || snapshot?.token !== token || !hosting?.state || !transport)
+      return refuse(CHANGED, true, true)
+    if (entry.flight) return refuse(BUSY)
+    if (!['remember', 'forget', 'start', 'stop', 'private'].includes(verb) || !Number.isFinite(now)) return refuse(INVALID)
+    const destination = transport.normalizeHostingServer(rawServer)
+    if (!destination) return refuse('Enter a valid server hostname or HTTPS address.')
+    const known = hosting.servers.find((item) => item.server === destination)
+    const {server, account, hostId} = entry.scope
+    const flight = {}
+    entry.flight = flight
+    const isCurrent = () => active === entry && entry.snapshot === snapshot && entry.flight === flight
+    const input = {store, account, hostId, now, destination, isCurrent}
+    const done = () => ({visit, token, section: verb, ok: true, error: '', reload: true, stale: false})
+    const changed = () => refuse(CHANGED, true, true)
+    const patch = (fields: Binding['fields']['private']) => edits.length ? editPatch('private', edits, fields) : new Map<string, ConfigScalar>()
+    try {
+      const latest = await deps.loadDeclarations(server, hostId)
+      if (!isCurrent()) return changed()
+      const fresh = bind(entry.scope, latest, store)
+      if (latest.kind !== 'app' || !fresh.owner || fresh.key !== snapshot.binding.key) return changed()
+      if (verb === 'remember' || verb === 'forget') {
+        if (verb === 'forget' && !known?.forgettable) return refuse('This server cannot be forgotten.')
+        rememberHostingServer(store, transport.normalizeHostingServer, destination, verb === 'forget')
+        return done()
+      }
+      const advertised = fresh.destination ? '' : await transport.advertisedHostingServer(server, account)
+      const current = fresh.destination || advertised
+      if (!isCurrent() || current !== hosting.destination || namedInvalid(latest, fresh.destination)) return changed()
+      if (verb !== 'start' && (destination !== current || hosting.state !== 'running')) return changed()
+      const check = await transport.checkHosting(input)
+      if (!isCurrent()) return changed()
+      if (!check.allowed) return refuse(check.reason || 'This server will not run this app.', true)
+      if (verb === 'stop') {
+        if (check.running) await transport.stopHosting(input)
+      } else if (verb === 'private') {
+        if (!check.running || fresh.errors.private) return changed()
+        const values = patch(fresh.fields.private)
+        if (!values.size) return refuse(INVALID)
+        await transport.updateAppHosting({...input, patch: Object.fromEntries(values)})
+      } else {
+        if (!known?.allowed || known.state !== 'ready' || hosting.state !== 'stopped') return changed()
+        if (check.running) return destination === current ? done() : changed()
+        if (fresh.errors.public || fresh.errors.private || missingPublic(latest))
+          return refuse('Fill in the required published public config and check the declarations first.', true)
+        const values = patch(fresh.fields.private)
+        if ([...fresh.fields.private.values()].some((field) => field.required && !values.has(field.name)))
+          return refuse('Fill in each required private value.')
+        if (destination !== fresh.destination) {
+          if (current && current !== destination) {
+            const existing = await transport.checkHosting({...input, destination: current})
+            if (!isCurrent() || existing.running || !existing.allowed) return changed()
+          }
+          await transport.publishHostingServer({...input, server, document: latest.document})
+          if (!isCurrent()) return changed()
+          const confirmed = await deps.loadDeclarations(server, hostId)
+          const bound = bind(entry.scope, confirmed, store)
+          if (!isCurrent() || confirmed.kind !== 'app' || !bound.owner || bound.destination !== destination ||
+              JSON.stringify(docGeneration(confirmed.document)) !== JSON.stringify(docGeneration(latest.document)) ||
+              bound.errors.public || bound.errors.private || missingPublic(confirmed) ||
+              JSON.stringify(fieldKey(fresh.fields.private)) !== JSON.stringify(fieldKey(bound.fields.private))) return changed()
+        }
+        await transport.startHosting({...input, patch: Object.fromEntries(values)})
+      }
+      return isCurrent() ? done() : changed()
+    } catch (error) {
+      return isCurrent() ? refuse(saveFailureMessage(error, 'Could not confirm the hosting action. Check the server before trying again.'), true) : changed()
+    } finally {
+      if (entry.flight === flight) entry.flight = undefined
+    }
+  }
+
+  return {settingsLoad, settingsSave, settingsHosting}
 }
 
 export const sources = createSettingsSources({
@@ -384,4 +485,5 @@ export const sources = createSettingsSources({
   getPrivateKeys,
   publishPublic,
   updatePrivate,
+  hosting: hostingTransport,
 })

@@ -1,3 +1,4 @@
+import {hostingFixture, hostingPublishTarget} from './hosting-fixture'
 import {isBookmarkDocumentFixture, publishReadFixture, readFixture} from './read-fixture'
 import {isSettingsFixture, publishSettingsFixture, settingsFixture} from './settings-fixture'
 import {MOCK_AGENTS_URL} from '../mock-agents/settings'
@@ -38,12 +39,14 @@ async function route(req: Request): Promise<Response> {
     console.log(`bookmark fixture DocumentInfo #${++bookmarkInfoReads}`)
   }
   // Owned fixture IDs and runtime/control routes never reach any package mock or upstream.
+  const hosting = await hostingFixture(req, url)
+  if (hosting) return hosting
   if (isSettingsFixture(url)) return settingsFixture(req, url)
   // Distinct loopback host: leave the existing 127.0.0.1 proxy and package mocks untouched.
   if (url.hostname === 'localhost') {
     if (req.method === 'GET') return readFixture(url)
     if (req.method === 'POST' && url.pathname === '/api/PublishBlobs')
-      return (await publishSettingsFixture(req.clone())) ?? publishReadFixture(req)
+      return (await publishSettingsFixture(req.clone(), hostingPublishTarget)) ?? publishReadFixture(req)
     return new Response(null, {status: 405})
   }
   // The native runner injects fetch faults only at concrete granted origins.

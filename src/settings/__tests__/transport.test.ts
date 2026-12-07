@@ -11,7 +11,10 @@ import {
   verifyBlob,
 } from '../../crypto/index'
 import {removeKey, saveKey, type SecretStore} from '../../identity'
-import {getPrivateKeys, publishPublic, runtimeDestination, updatePrivate} from '../transport'
+import {
+  advertisedHostingServer, checkHosting, getPrivateKeys, normalizeHostingServer, publishHostingServer,
+  publishPublic, runtimeDestination, startHosting, stopHosting, updateAppHosting, updatePrivate,
+} from '../transport'
 
 const now = 1_800_000_000_321
 const pair = keyPairFromPrivateKey(new Uint8Array(32).fill(17))
@@ -99,6 +102,132 @@ function runtimeFixture(handle: (name: string, request: any) => Response = () =>
 }
 
 const docMeta = (type: string, meta = {}) => ({metadata: {type, ...meta}})
+const checkBody = (r: unknown = null, allowed = true) => ({_: 'AppRunCheckResponse', run: r, allowed})
+const current = () => true
+
+test('hosting normalizes explicit bases and maps hostnames to the canonical API, never ambiguous targets', () => {
+  expect(normalizeHostingServer('App.example')).toBe('https://app.example/hm/api/apps')
+  expect(normalizeHostingServer(' localhost:4000 ')).toBe('http://localhost:4000/hm/api/apps')
+  expect(normalizeHostingServer('https://app.test/prefix/')).toBe('https://app.test/prefix')
+  for (const bad of ['https://', 'http://remote.test', 'https://a..b', 'https://a@b', 'http://127.1',
+    'ftp://bad.test', 'host/path', '//host.test', 'https://example.test/a/%2e%2e/b', 'https://host.test?secret'])
+    expect(normalizeHostingServer(bad)).toBe('')
+})
+
+test('advertisement reads the typed space root then its site config, never follows aliases or redirects', async () => {
+  let config: unknown = {appEnvironmentUrl: 'https://app.example/hm/api/apps/', agentServerUrl: 'https://legacy.test'}
+  const siteCalls: string[] = []
+  const site = serve(r => { siteCalls.push(r.url); return Response.json(config) })
+  const root = `hm://${account}`
+  const doc = {account, path: '', metadata: {siteUrl: site}}
+  let resource: unknown = {type: 'document', id: {id: root, uid: account, path: []}, document: doc}
+  const server = serve(req => new URL(req.url).searchParams.get('id') === root
+    ? Response.json(serialize(resource)) : new Response(null, {status: 400}))
+  expect(await advertisedHostingServer(server, account)).toBe('https://app.example/hm/api/apps')
+  config = {agentServerUrl: 'https://legacy.test'}
+  expect(await advertisedHostingServer(server, account)).toBe('https://legacy.test')
+  config = {}
+  expect(await advertisedHostingServer(server, account)).toBe('')
+  config = {appEnvironmentUrl: 'http://remote.test', agentServerUrl: 'https://legacy.test'}
+  await expect(advertisedHostingServer(server, account)).rejects.toThrow('verify')
+  for (const invalid of [{type: 'redirect', document: doc}, {type: 'document', document: {...doc, account: otherAccount}},
+    {type: 'document', document: {...doc, path: '/child'}}, {type: 'document', id: {id: hostId}, document: doc}]) {
+    resource = invalid
+    await expect(advertisedHostingServer(server, account)).rejects.toThrow('verify')
+  }
+  resource = {type: 'document', document: {...doc, metadata: {}}}
+  expect(await advertisedHostingServer(server, account)).toBe('')
+  const redirect = serve(() => Response.redirect(site + '/leak', 307))
+  resource = {type: 'document', document: {...doc, metadata: {siteUrl: redirect}}}
+  await expect(advertisedHostingServer(server, account)).rejects.toThrow('verify')
+  expect(siteCalls).toEqual(Array(4).fill(site + '/hm/api/config'))
+})
+
+test('signed hosting check reports scoped key names; refusal reason never copies server text', async () => {
+  const denied = runtimeFixture(() => cb({...checkBody(null, false), reason: dummySecret}))
+  const answer = await checkHosting(denied.args)
+  expect(answer.allowed).toBe(false)
+  expect(answer.reason).not.toContain(dummySecret)
+  const f = runtimeFixture(() => cb(checkBody(run)))
+  expect(await checkHosting(f.args)).toEqual({running: true, keys: ['existing'], allowed: true, reason: ''})
+  expect(f.calls.map(a => a._)).toEqual(['CheckAppRun'])
+  for (const malformed of [runBody(), checkBody({...run, spaceUid: otherAccount}), {...checkBody(), allowed: 'yes'},
+    {...checkBody(run), privateConfig: {token: dummySecret}}]) {
+    const bad = runtimeFixture(() => cb(malformed))
+    await expect(checkHosting(bad.args)).rejects.toThrow('verify')
+    expect(bad.calls).toHaveLength(1)
+  }
+})
+
+test('hosting start accepts empty config; private app updates send only the changed keys via RunApp', async () => {
+  const start = runtimeFixture(name => cb(name === 'CheckAppRun' ? checkBody() : runBody({...run, privateConfigKeys: []})))
+  await startHosting({...start.args, patch: {}, isCurrent: current})
+  expect(start.calls.map(a => a._)).toEqual(['CheckAppRun', 'RunApp'])
+  expect(start.calls[1].privateConfig).toEqual({})
+  const f = runtimeFixture(name => cb(runBody(name === 'GetAppRun' ? run : {...run, privateConfigKeys: ['existing', 'token']})))
+  await updateAppHosting({...f.args, patch: {token: dummySecret}, isCurrent: current})
+  expect(f.calls.map(a => a._)).toEqual(['GetAppRun', 'RunApp'])
+  expect(f.calls[1].privateConfig).toEqual({token: dummySecret})
+  expect(f.data()).not.toContain(dummySecret)
+})
+
+test('hosting mutations stop at a failed preflight or a missing owner key', async () => {
+  for (const check of [checkBody(run), checkBody(null, false), checkBody({...run, appId: hostId + '-other'})]) {
+    const f = runtimeFixture(() => cb(check))
+    await expect(startHosting({...f.args, patch: {token: dummySecret}, isCurrent: current})).rejects.toThrow()
+    expect(f.calls.map(a => a._)).toEqual(['CheckAppRun'])
+  }
+  const f = runtimeFixture(() => cb(checkBody(run)))
+  removeKey(f.args.store, account)
+  await expect(stopHosting({...f.args, isCurrent: current})).rejects.toThrow('owner')
+  expect(f.calls).toEqual([])
+})
+
+test('a redirected RunApp is unconfirmed, never forwarded or retried', async () => {
+  let received = 0
+  const target = serve(() => { received++; return cb(runBody()) })
+  const f = runtimeFixture(name => name === 'GetAppRun' ? cb(runBody()) : Response.redirect(target, 308))
+  await expect(updateAppHosting({...f.args, patch: {token: dummySecret}, isCurrent: current})).rejects.toThrow('not confirmed')
+  expect(received).toBe(0)
+  expect(f.calls.map(a => a._)).toEqual(['GetAppRun', 'RunApp'])
+})
+
+test('app update requires a live preflight and fresh authority before any secret send', async () => {
+  for (const preflight of [null, {...run, startedBy: otherAccount}, {...run, appId: `${hostId}-other`}]) {
+    const f = runtimeFixture(() => cb(runBody(preflight)))
+    await expect(updateAppHosting({...f.args, patch: {token: dummySecret}, isCurrent: current})).rejects.toThrow('active run')
+    expect(f.calls.map(a => a._)).toEqual(['GetAppRun'])
+  }
+  for (const loseKey of [true, false]) {
+    let active = true
+    const f = runtimeFixture(() => {
+      if (loseKey) removeKey(f.args.store, account)
+      else active = false
+      return cb(runBody())
+    })
+    await expect(updateAppHosting({...f.args, patch: {token: dummySecret}, isCurrent: () => active})).rejects.toThrow(loseKey ? 'owner' : 'changed')
+    expect(f.calls.map(a => a._)).toEqual(['GetAppRun'])
+  }
+})
+
+test('app update never retries ambiguous or refused RunApp and checks run continuity and merged keys', async () => {
+  for (const reply of [cb(runBody({...run, createdAt: now, updatedAt: now, privateConfigKeys: ['existing', 'token']})),
+    cb(runBody({...run, privateConfigKeys: ['token']})), cb(runBody()), cb({error: dummySecret}, 403), new Response(dummySecret)]) {
+    const f = runtimeFixture(name => name === 'GetAppRun' ? cb(runBody()) : reply)
+    await expect(updateAppHosting({...f.args, patch: {token: dummySecret}, isCurrent: current})).rejects.toThrow('not confirmed')
+    expect(f.calls.map(a => a._)).toEqual(['GetAppRun', 'RunApp'])
+  }
+})
+
+test('stop requires exactly {_: AppRunResponse, run: null}', async () => {
+  for (const reply of [runBody(null), runBody(run), {_: 'AppRunResponse'}, {run: null}, {...runBody(null), reason: dummySecret}]) {
+    const f = runtimeFixture(name => cb(name === 'CheckAppRun' ? checkBody(run) : reply))
+    const attempt = stopHosting({...f.args, isCurrent: current})
+    if (Object.keys(reply).length === 2 && reply.run === null) await expect(attempt).resolves.toBeUndefined()
+    else await expect(attempt).rejects.toThrow('not confirmed')
+    expect(f.calls.map(a => a._)).toEqual(['CheckAppRun', 'StopApp'])
+  }
+})
 
 test('transport uses only explicit metadata, desktop precedence and the correct host kind', () => {
   expect(
@@ -270,6 +399,7 @@ async function publicFixture(
   options: {
     visibility?: string
     badHistory?: boolean
+    hostingDestination?: string
     confirm?: 'stale' | 'wrongPath' | 'wrongVisibility' | 'wrongValue'
     reject?: boolean
   } = {},
@@ -343,6 +473,7 @@ async function publicFixture(
                       version: published,
                       metadata: {
                         ...document.metadata,
+                        ...(options.hostingDestination ? {appEnvironmentUrl: options.hostingDestination} : {}),
                         publicConfig: {units: options.confirm === 'wrongValue' ? 'F' : 'C', preserved: true, on: false},
                       },
                     }
@@ -394,6 +525,22 @@ async function publicFixture(
     },
   }
 }
+
+test('hosting publishes only appEnvironmentUrl and verifies its value before reporting success', async () => {
+  const destination = 'https://app.example/node/hm/api/apps'
+  const f = await publicFixture({hostingDestination: destination})
+  await publishHostingServer({...f.args, destination})
+  expect(f.errors).toEqual([])
+  expect(f.calls).toEqual(['/api/ListChanges', '/api/Resource', '/api/PublishBlobs', '/api/Resource'])
+  expect(f.blobs[0].body).toEqual({opCount: 1, ops: [{type: 'SetAttributes', attrs: [{key: ['appEnvironmentUrl'], value: destination}]}]})
+  expect(f.blobs[1].visibility).toBe('Private')
+  const wrong = await publicFixture({hostingDestination: 'https://different.example'})
+  await expect(publishHostingServer({...wrong.args, destination})).rejects.toThrow('not confirmed')
+  const no = await publicFixture()
+  await expect(publishHostingServer({...no.args, destination, document: {...no.args.document, metadata: {type: agent}}})).rejects.toThrow('changed')
+  await expect(publishHostingServer({...no.args, destination: 'http://remote.test'})).rejects.toThrow('verified')
+  expect(no.calls).toEqual([])
+})
 
 test('transport signs only exact publicConfig operations, preserves heads, generation and visibility, and verifies the published document', async () => {
   for (const isPrivate of [true, false]) {

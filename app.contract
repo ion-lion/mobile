@@ -21,7 +21,7 @@ use VaultScreen, VaultConnectScreen, VaultStatus, VaultPage from "./vault.contra
 // <<< pkg:vault imports
 
 // >>> pkg:settings imports
-use SettingsScreen, SettingsPage, SettingEdit, SettingsReply from "./settings.contract"
+use SettingsScreen, SettingsPage, SettingEdit, SettingsReply, HostingInfo, HostingSheet from "./settings.contract"
 // <<< pkg:settings imports
 
 // Scope generated lookup refs only. Leave original addresses and already-scoped content refs alone.
@@ -386,6 +386,16 @@ component App
   // <<< pkg:vault decl
 
   // >>> pkg:settings decl
+  state hostingMode = ""
+  state hostingSelected = ""
+  state hostingToken = ""
+  state hostingBusy = ""
+  state hostingError = ""
+  state hostingAttempt = 0
+  state hostingDraft = 0
+  mutation hostingWritten as shape SettingsReply then hostingAfter
+  task hostingFailed when settingsLiveVisit != "" and hostingBusy != "" and not pending(hostingWritten) and failed(hostingWritten) key = hostingAttempt
+    after(1, hostingUnconfirmed)
   state settingsSerial = 0
   state settingsVisit = ""
   state settingsSource = ""
@@ -395,7 +405,7 @@ component App
   state settingsAskAt = 0
   state settingsEpoch = 0
   state settingsAcceptedEpoch = -1
-  state settingsOpenPage = SettingsPage(visit="", token="", kind="", hostId="", server="", account="", destination="", canEdit=false, canSecret=false, error="", publicError="", privateError="", statusError="", publicFields=[], privateFields=[])
+  state settingsOpenPage = SettingsPage(visit="", token="", kind="", hostId="", server="", account="", destination="", canEdit=false, canSecret=false, error="", publicError="", privateError="", statusError="", publicFields=[], privateFields=[], hosting=HostingInfo(state="", reason="", destination="", servers=[], keys=[]))
   state settingsPublicOwner = ""
   state settingsPrivateOwner = ""
   state settingsPublicDirty = false
@@ -422,7 +432,7 @@ component App
   derive settingsShown = settingsLiveVisit != "" and settingsOpenPage.visit == settingsLiveVisit
   derive settingsLoading = settingsLiveVisit != "" and (pending(settingsData) or (settingsSettled and settingsAcceptedEpoch != settingsEpoch))
   derive settingsLoadFailed = settingsLiveVisit != "" and not pending(settingsData) and (failed(settingsData) or not settingsMatches)
-  derive settingsReady = settingsShown and settingsSettled and settingsAcceptedEpoch == settingsEpoch and settingsOpenPage.error == "" and settingsOpenPage.token != "" and settingsOpenPage.token == settingsData.token and not settingsLeavePending and settingsSending == ""
+  derive settingsReady = settingsShown and settingsSettled and settingsAcceptedEpoch == settingsEpoch and settingsOpenPage.error == "" and settingsOpenPage.token != "" and settingsOpenPage.token == settingsData.token and not settingsLeavePending and settingsSending == "" and hostingBusy == ""
   task settingsAbandoned when settingsVisit != "" and settingsLiveVisit == "" key = settingsVisit
     after(1, settingsDismiss)
   task settingsLoaded when settingsSettled and settingsAcceptedEpoch != settingsEpoch key = `${settingsLiveVisit}|${settingsEpoch}`
@@ -1096,6 +1106,59 @@ component App
   // <<< pkg:vault actions
 
   // >>> pkg:settings actions
+  action hostingOpen(mode: string, target: string)
+    if settingsReady and hostingMode == "" and settingsOpenPage.kind == "app" and (mode == "run" or mode == "private" or mode == "stop")
+      hostingMode = mode
+      hostingToken = settingsOpenPage.token
+      let firstServer = match first(settingsOpenPage.hosting.servers) { case some(s) => s.server, case none => "" }
+      hostingSelected = target != "" ? target : firstServer
+      hostingDraft = hostingDraft + 1
+      hostingError = ""
+      showModal("app-hosting")
+  action hostingSelect(target: string)
+    if settingsReady and hostingMode == "run" and target != hostingSelected
+      hostingSelected = target
+      hostingError = ""
+      hostingDraft = hostingDraft + 1
+  action hostingSubmit(verb: string, target: string, edits: SettingEdit[])
+    if settingsReady and hostingMode != "" and hostingToken == settingsOpenPage.token
+      hostingError = ""
+      hostingBusy = verb
+      hostingAttempt = hostingAttempt + 1
+      send hostingWritten = settingsHosting(settingsLiveVisit, hostingToken, verb, target, edits, time.epochAtZero + performanceNow())
+  action hostingAfter
+    match hostingWritten
+      case some(reply)
+        if settingsLiveVisit != "" and hostingMode != "" and reply.visit == settingsLiveVisit and reply.token == hostingToken and reply.section == hostingBusy
+          hostingBusy = ""
+          if reply.ok
+            if reply.section == "remember" or reply.section == "forget"
+              hostingDraft = hostingDraft + 1
+            else
+              hostingClose()
+          else
+            hostingError = reply.error
+            if reply.stale
+              hostingDraft = hostingDraft + 1
+          if reply.reload
+            settingsRefresh()
+      case none
+        hostingUnconfirmed()
+  action hostingUnconfirmed
+    if settingsLiveVisit != "" and hostingBusy != ""
+      hostingBusy = ""
+      hostingError = "Could not confirm the hosting action. Check the server before trying again."
+      settingsRefresh()
+  action hostingClose
+    close("app-hosting")
+    hostingClosed()
+  action hostingClosed
+    hostingMode = ""
+    hostingSelected = ""
+    hostingToken = ""
+    hostingBusy = ""
+    hostingError = ""
+    hostingDraft = hostingDraft + 1
   action settingsOpen(targetServer: string, hostId: string)
     if settingsVisit == "" and targetServer != "" and hostId != "" and vaultPage.visibilityState != "hidden" and ((nav.tab == "read" and top(nav).name == "read" and not trailLeaving) or (nav.tab == "agents" and top(nav).name == "agent"))
       let stamp = time.epochAtZero + performanceNow()
@@ -1142,6 +1205,23 @@ component App
         if hadPrivate
           settingsPrivateResult = "Settings changed. Unsaved secret edits were discarded."
           settingsPrivateRefused = true
+      if hostingMode != ""
+        let mode = hostingMode
+        let target = hostingSelected
+        let tokenChanged = hostingToken != settingsData.token or settingsData.token == ""
+        let keepRun = mode == "run" and hostingError != "" and settingsData.token != "" and settingsData.hosting.state == "stopped"
+        if tokenChanged and not keepRun
+          hostingClose()
+        else if tokenChanged
+          hostingDraft = hostingDraft + 1
+          hostingToken = settingsData.token
+          hostingSelected = settingsData.hosting.destination
+        else if mode == "run" and settingsData.hosting.servers.filter(s => s.server == target).length == 0
+          let firstServer = match first(settingsData.hosting.servers) { case some(s) => s.server, case none => "" }
+          let next = settingsData.hosting.destination != "" ? settingsData.hosting.destination : firstServer
+          if target != next
+            hostingSelected = next
+            hostingDraft = hostingDraft + 1
       settingsOpenPage = settingsData
       settingsAcceptedEpoch = settingsEpoch
   action settingsDraftChanged(section: string, visit: string, token: string, dirty: bool)
@@ -1247,6 +1327,8 @@ component App
     if settingsVisit != ""
       settingsReset()
   action settingsReset
+    if hostingMode != ""
+      hostingClose()
     settingsVisit = ""
     settingsHost = ""
     settingsServer = ""
@@ -1529,7 +1611,11 @@ component App
       // >>> pkg:settings view
       dialog id="host-settings" closedby=((settingsPublicDirty or settingsPrivateDirty or settingsLeavePending) ? "none" : "closerequest") close=settingsNativeClosed aria-label="Settings" width="100%" max-width="40rem" box-sizing="border-box"
         if settingsLiveVisit != ""
-          SettingsScreen(page=settingsOpenPage, shown=settingsShown, loading=settingsLoading, blocked=settingsLeavePending, ready=settingsReady, loadFailed=settingsLoadFailed, sending=settingsSending, publicGeneration=settingsPublicGeneration, privateGeneration=settingsPrivateGeneration, publicResult=settingsPublicResult, privateResult=settingsPrivateResult, publicRefused=settingsPublicRefused, privateRefused=settingsPrivateRefused, draftChanged=settingsDraftChanged, save=settingsSave, retry=settingsRetry, done=settingsDone)
+          SettingsScreen(page=settingsOpenPage, shown=settingsShown, loading=settingsLoading, blocked=settingsLeavePending, ready=settingsReady, loadFailed=settingsLoadFailed, sending=settingsSending, publicGeneration=settingsPublicGeneration, privateGeneration=settingsPrivateGeneration, publicResult=settingsPublicResult, privateResult=settingsPrivateResult, publicRefused=settingsPublicRefused, privateRefused=settingsPrivateRefused, draftChanged=settingsDraftChanged, save=settingsSave, retry=settingsRetry, done=settingsDone, hostingOpen=hostingOpen)
+      dialog id="app-hosting" close=hostingClosed closedby="none" aria-label="App hosting" width="100%" max-width="40rem"
+        if hostingMode != "" and settingsLiveVisit != ""
+          for generation in [hostingDraft] key=generation
+            HostingSheet(page=settingsOpenPage, mode=hostingMode, selected=hostingSelected, busy=hostingBusy, ready=(settingsReady and hostingToken == settingsOpenPage.token), error=hostingError, select=hostingSelect, submit=hostingSubmit, retry=settingsRetry, cancel=hostingClose)
       dialog id="settings-discard" role="alertdialog" aria-label="Discard unsaved settings?" close=settingsKeepEditing
         text "Unsaved entries will be cleared. If a save already started, check the confirmed values when you reopen Settings."
         button command="close" commandfor="settings-discard" testId="settings-keep-editing"

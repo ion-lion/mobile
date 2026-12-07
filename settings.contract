@@ -12,6 +12,20 @@ shape SettingEdit
   name: string
   text: string
 
+shape HostingServer
+  server: string
+  state: string
+  reason: string
+  allowed: bool
+  forgettable: bool
+
+shape HostingInfo
+  state: string
+  reason: string
+  destination: string
+  servers: HostingServer[]
+  keys: string[]
+
 shape SettingsPage
   visit: string
   token: string
@@ -28,6 +42,7 @@ shape SettingsPage
   statusError: string
   publicFields: SettingField[]
   privateFields: SettingField[]
+  hosting: HostingInfo
 
 shape SettingsReply
   visit: string
@@ -202,8 +217,9 @@ component SettingsScreen
     save: action
     retry: action
     done: action
+    hostingOpen: action
   derive publicMissing = page.publicFields.filter(f => f.required and f.missing)
-  derive privateMissing = page.statusError == "" ? page.privateFields.filter(f => f.required and f.missing and not f.isSet) : []
+  derive privateMissing = page.kind != "app" and page.statusError == "" ? page.privateFields.filter(f => f.required and f.missing and not f.isSet) : []
   view
     column width="100%" min-height=0 height="80vh" box-sizing="border-box"
       row align-items="center" padding="8px 16px" gap=12
@@ -235,11 +251,163 @@ component SettingsScreen
               if privateMissing.length > 0
                 row
                   text `${settingsPrivateTitle(page.kind)}: ${privateMissing.map(f => f.name).join(", ")}` role="status" color="-exact-system-red" testId="settings-missing-private"
-          if page.kind == "app"
-            section
-              header
-                text "Hosting" role="heading" aria-level=2
+          if page.kind == "app" and page.hosting.state != ""
+            HostingRows(page=page, ready=ready, loading=loading, open=hostingOpen, retry=retry)
           for generation in [publicGeneration] key=generation
             SettingsPublicSection(page=page, ready=ready, saving=(sending == "public"), result=publicResult, refused=publicRefused, draftChanged=draftChanged("public", page.visit, page.token), save=save("public", page.visit, page.token))
           for generation in [privateGeneration] key=generation
-            SettingsPrivateSection(page=page, ready=ready, saving=(sending == "private"), result=privateResult, refused=privateRefused, draftChanged=draftChanged("private", page.visit, page.token), save=save("private", page.visit, page.token))
+            if page.kind != "app"
+              SettingsPrivateSection(page=page, ready=ready, saving=(sending == "private"), result=privateResult, refused=privateRefused, draftChanged=draftChanged("private", page.visit, page.token), save=save("private", page.visit, page.token))
+
+component HostingRows
+  props
+    page: SettingsPage
+    ready: bool
+    loading: bool
+    open: action
+    retry: action
+  derive h = page.hosting
+  derive pub = page.publicFields.filter(f => f.required and f.missing)
+  derive priv = h.state == "running" and page.privateError == "" ? page.privateFields.filter(f => f.required and not h.keys.includes(f.name)) : []
+  derive missing = pub.length > 0 or priv.length > 0
+  view
+    section
+      header
+        text "Hosting" role="heading" aria-level=2
+      row
+        column gap=6 flex=1 min-width=0
+          text (loading ? "Checking…" : (h.state == "running" ? (missing ? `Running on ${h.destination}, with config missing` : `Running on ${h.destination}`) : (h.state == "stopped" ? "App not yet running" : (h.state == "unreachable" ? `Not reachable (${h.destination})` : (h.state == "refused" ? "This server will not run this app" : "Could not verify the app server"))))) role="status" testId="hosting-status" color=(not loading and h.state == "running" ? (missing ? "-exact-system-red" : "-exact-system-green") : "-exact-label")
+          if not loading and h.state == "stopped"
+            text (h.destination == "" ? "Choose a server to run it" : `Runs on ${h.destination}`) font="-exact-footnote"
+          if not loading and h.state == "refused" and h.reason != ""
+            text h.reason role="alert"
+          if not loading and h.state == "running" and missing
+            text `Not set: ${pub.map(f => f.name).concat(priv.map(f => f.name)).join(", ")}`
+            text "Fill in the missing values under Public config or Private config. Tools that need them cannot run yet." font="-exact-footnote"
+      if h.state == "stopped"
+        row
+          column gap=6 flex=1
+            if pub.length > 0 or page.publicError != "" or page.privateError != ""
+              text "Fill in the required public config and check the declarations first." font="-exact-footnote"
+            button press=open("run", h.destination) disabled=(not ready or pub.length > 0 or page.publicError != "" or page.privateError != "") testId="hosting-open-run"
+              text "Run App"
+      if h.state == "running"
+        row
+          button press=open("private", h.destination) disabled=(not ready or page.privateError != "" or page.privateFields.length == 0) testId="hosting-open-private"
+            text "Private config"
+          button press=open("stop", h.destination) disabled=(not ready) destructive=true testId="hosting-open-stop"
+            text "Stop"
+      if h.state != "stopped" and h.state != "running" and not loading
+        row
+          button press=retry disabled=(not ready) testId="hosting-retry"
+            text "Retry"
+
+component HostingSheet
+  props
+    page: SettingsPage
+    mode: string
+    selected: string
+    busy: string
+    ready: bool
+    error: string
+    select: action
+    submit: action
+    retry: action
+    cancel: action
+  state host = ""
+  state entries: SettingEdit[] = []
+  derive h = page.hosting
+  derive candidate = match first(h.servers.filter(s => s.server == selected)) { case some(s) => s, case none => HostingServer(server="", state="", reason="", allowed=false, forgettable=false) }
+  derive edit = mode == "private"
+  derive fieldsReady = page.privateFields.filter(f => (f.required and not edit and entries.filter(e => e.name == f.name).length == 0) or entries.filter(e => e.name == f.name and not settingsScalarValid(e.text, f.type)).length > 0).length == 0
+  derive canRun = mode == "run" and h.state == "stopped" and candidate.allowed and candidate.state == "ready" and page.publicError == "" and page.privateError == "" and page.publicFields.filter(f => f.required and f.missing).length == 0
+  action setHost(text: string)
+    host = text
+  action addHost
+    if ready and host != ""
+      submit("remember", host, [])
+  action setSecret(name: string, text: string)
+    if ready
+      let rest = entries.filter(e => e.name != name)
+      entries = text == "" ? rest : rest.concat([SettingEdit(name=name, text=text)])
+  action confirm
+    if ready and mode == "stop" and h.state == "running"
+      submit("stop", selected, [])
+    if ready and fieldsReady and canRun
+      submit("start", selected, entries)
+    if ready and fieldsReady and edit and entries.length > 0 and h.state == "running"
+      submit("private", selected, entries)
+  view
+    column width="100%" min-height=0 height="75vh"
+      row align-items="center" padding="8px 16px" gap=12
+        text (mode == "run" ? "Run app" : (edit ? "Private config" : "Stop app?")) role="heading" aria-level=1 flex=1
+        button press=cancel disabled=(busy != "") min-width=44 min-height=44 testId="hosting-cancel"
+          text "Cancel"
+      list id="hosting-sheet-list" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        if error != ""
+          section
+            row
+              text error role="alert" testId="hosting-error"
+        if mode == "stop"
+          section
+            row
+              text `Stop this app on ${selected}? Its tools and triggers will no longer run, and this server will forget its private config.`
+            row
+              button press=confirm disabled=(not ready or h.state != "running") destructive=true testId="hosting-stop-confirm"
+                text (busy == "stop" ? "Stopping…" : "Stop")
+        else
+          if mode == "run"
+            section
+              header
+                text "Server" role="heading" aria-level=2
+              row
+                text "Anyone can call its tools once it runs."
+              for s in h.servers key=s.server
+                row
+                  column gap=4 min-width=0 flex=1
+                    button press=select(s.server) disabled=(not ready) testId=`hosting-server-${encodeURIComponent(s.server)}`
+                      text (s.server == selected ? `${s.server} (selected)` : s.server)
+                    text (not ready and busy == "" ? "Checking…" : (s.state == "ready" ? "Ready to run this app" : (s.state == "running" ? "Already running here" : (s.state == "refused" ? "This server will not run this app" : "Not reachable")))) role="status"
+                    if s.reason != "" and s.state == "refused"
+                      text s.reason
+                    if s.forgettable and s.server == selected
+                      button press=submit("forget", s.server, []) disabled=(not ready) testId="hosting-forget"
+                        text "Forget this server"
+              row
+                column gap=8 flex=1
+                  input value=host input=setHost submit=addHost disabled=(not ready) autocapitalize="none" spellcheck=false aria-label="Another server" placeholder="hyper.media" testId="hosting-manual"
+                  button press=addHost disabled=(not ready or host == "") testId="hosting-add-server"
+                    text "Add server"
+                  button press=retry disabled=(not ready) testId="hosting-check"
+                    text "Check servers again"
+          section
+            header
+              text "Private config" role="heading" aria-level=2
+            row
+              column gap=6 flex=1
+                if selected != ""
+                  text `Server: ${selected}`
+                text "Kept by the app server, never published and never shown again."
+                if edit
+                  text "Leave a field blank to keep its current value." font="-exact-footnote"
+            if page.privateError != ""
+              row
+                text page.privateError role="alert"
+            else if page.privateFields.length == 0
+              row
+                text "No private config."
+            for f in page.privateFields key=f.name
+              row
+                column gap=6 flex=1 min-width=0
+                  SettingsFieldLabel(field=f)
+                  if edit and h.keys.includes(f.name)
+                    text "Set on the server" role="status" testId=`hosting-private-set-${encodeURIComponent(f.name)}`
+                  input type="password" input=setSecret(f.name) disabled=(not ready) placeholder=(edit and h.keys.includes(f.name) ? "(unchanged)" : "") autocomplete="off" autocapitalize="none" spellcheck=false aria-label=settingsFieldLabel(f) testId=`hosting-private-${encodeURIComponent(f.name)}`
+            if mode == "run"
+              row
+                button press=confirm disabled=(not ready or not canRun or not fieldsReady) buttonStyle="bordered" testId="hosting-run-confirm"
+                  text (busy == "start" ? "Starting…" : "Run App")
+            if edit
+              row
+                button press=confirm disabled=(not ready or not fieldsReady or entries.length == 0 or h.state != "running") buttonStyle="bordered" testId="hosting-save-private"
+                  text (busy == "private" ? "Saving…" : "Save")
