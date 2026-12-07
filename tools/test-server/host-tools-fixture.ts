@@ -25,7 +25,7 @@ export function isHostToolFixture(url: URL): boolean {
   if (url.pathname === '/api/Query') {
     try {
       const [include] = JSON.parse(url.searchParams.get('includes') ?? '[]')
-      return hosts.some((host) => include?.space === uid && include.path === host.path && include.mode === 'Children')
+      return hosts.some((host) => include?.space === uid && (include.path === host.path || include.path === `${host.path}/${host.listed}` || include.path === `${host.path}/${host.unlisted}`) && include.mode === 'Children')
     } catch { return false }
   }
   if (!['/api/Resource', '/api/DocumentInfo', '/api/ResourceMetadata'].includes(url.pathname)) return false
@@ -39,7 +39,7 @@ export function readHostToolFixture(url: URL): Response {
   if (url.pathname === '/api/Query') {
     const [include] = JSON.parse(url.searchParams.get('includes') ?? '[]')
     const host = hosts.find((h) => include?.space === uid && include.path === h.path && include.mode === 'Children')
-    if (!host) return new Response('Unknown host', {status: 404})
+    if (!host) return api({results: []})
     return api({results: [
       {id: {uid, path: [host.path.slice(1), host.listed]}, metadata: {type: toolType, name: host.listed === 'forecast' ? 'Forecast tool' : 'Lookup tool', summary: 'Signed listed tool'}},
       {id: {uid, path: [host.path.slice(1), host.unlisted]}, metadata: {type: toolType, name: 'Unlisted companion', summary: 'Public but not declared by card'}},
