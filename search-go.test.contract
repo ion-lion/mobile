@@ -382,6 +382,51 @@ test "search: every address form keeps Open and Browse and is never searched; wo
   expect tree has "search-network"
   expect tree has "search-hit-0"
 
+// Ion's review of #13 at a1a5705: a single-label host with a bare path, and an internationalized single-label host
+// with a path, keep Open and Browse and never reach Search; one word stays searchable.
+test "search: single-label and internationalized hosts with a path keep Open and Browse and are never searched"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  type "site-url" "fixture/"
+  clock data
+  clock settle
+  expect state readSearch.kind == "address"
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "bücher/fixture?x=1"
+  clock data
+  clock settle
+  expect state readSearch.kind == "address"
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "bücher#fixture"
+  clock data
+  clock settle
+  expect state readSearch.kind == "address"
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "fixture"
+  clock data
+  clock settle
+  expect state readSearch.kind == "words"
+  expect tree has "search-hit-0"
+
 // Ion's review of #13 at c18b8c8: a schemeless address with spaces in its path is an address by the shared rule
 // (src/read/input-kind.ts), so it keeps Open and Browse and nothing of it reaches Search.
 test "search: a schemeless address with spaces in its path is never searched"

@@ -1,6 +1,7 @@
 import {afterEach, expect, spyOn, test} from 'bun:test'
 import {loadSearchGo, looksAddress, searchHits, searchText} from '../search-go'
 import {openSite} from '../open-site'
+import {inputKind} from '../input-kind'
 
 const server = 'https://search.test'
 const site = 'z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3'
@@ -127,17 +128,68 @@ const inputForms: [input: string, address: boolean, searched: boolean][] = [
   ['example.com/a b?x#y', true, false], // spaces after a dotted host: still an address, nothing of it searched
   ['intranet/a b c', true, false], // spaces after a single-label host and path
   ['what is c#?', false, true], // a question with a hash in it is words
+  ['intranet/', true, false], // a single-label host and a bare path
+  ['bücher/katalog?q=1', true, false], // an internationalized single-label host with a path and query
+  ['bücher#teil', true, false], // an internationalized single-label host with a fragment
+  ['bücher', false, true], // one word, even a non-ASCII one, is words
   ['how to use a/b tests', false, true], // a slash after words is words
 ]
 
 test.each(inputForms)('%p: address %p, searched %p, and no request unless searched', async (input, address, searched) => {
   expect(looksAddress(input)).toBe(address)
-  // The submission path uses the same rule: words are never accepted as a web page.
+  // The submission path uses the same rule: words are never accepted as a web page, and every schemeless address is
+  // (Browse keeps working for it).
   if (!address) expect(openSite(input, true).url).toBe('')
+  else if (!input.includes('://') && !input.toLowerCase().startsWith('hm:')) expect(openSite(input, true).error).toBe('')
   expect(searchText(input) !== '').toBe(searched)
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({json: {entities: []}}))
   await loadSearchGo(server, input)
   expect(fetchSpy.mock.calls.length).toBe(searched ? 1 : 0)
+  fetchSpy.mockRestore()
+  fetchSpy = undefined
+})
+
+// Ion's review of #13 at a1a5705: no regression against main's Browse validator. main's openWebAddress, as it was:
+function mainOpenWebAddress(input: string) {
+  const invalid = {url: '', error: 'Enter an HTTP or HTTPS web address without credentials.'}
+  const value = input.trim()
+  if (/^hm:/i.test(value)) return {url: '', error: 'Use Open for an hm:// document link.'}
+  if (/[\x00-\x1f\x7f\\]/.test(value)) return invalid
+  const hasScheme = /^[a-z][a-z\d+.-]*:/i.test(value)
+  const hostPort = /^(?:localhost|[\w.-]+\.[\w-]+):\d+(?:[/?#]|$)/i.test(value)
+  const address = hasScheme && !hostPort ? value : `https://${value}`
+  const authority = /^https?:\/\/([^/?#]+)/i.exec(address)?.[1]
+  if (!authority || authority.includes('@')) return invalid
+  try {
+    const url = new URL(address)
+    if (!url.hostname || url.username || url.password) return invalid
+    return {url: url.href, error: ''}
+  } catch {
+    return invalid
+  }
+}
+
+// Every schemeless form main's Browse accepted keeps Browse (and Open) and never reaches Search, except the two
+// intentional ones: one plain word ("protocol", "bücher"), and a word ending in a bare "?" or "#" ("what?", "c#"),
+// which are text to search.
+const schemelessForms = [
+  'intranet/', 'intranet/notes', 'intranet/a b c', 'intranet?q=1', 'intranet#top', 'intranet/x?y#z',
+  'bücher/', 'bücher/katalog', 'bücher/katalog?q=1', 'bücher#teil', 'bücher?q=1', 'café/menu du jour',
+  'hyper.media', 'hyper.media/', 'hyper.media/a b?x#y', 'example.com?q=secret', 'a.b#frag', 'xn--bcher-kva.example/x',
+  'localhost:4790', 'localhost:4790/', 'localhost:4790/page?q=1', 'example.com:8080/x', 'bücher.example/katalog',
+  'protocol', 'bücher', 'what?', 'c#', 'intranet?', 'intranet#',
+]
+const intentionalWords = new Set(['protocol', 'bücher', 'what?', 'c#', 'intranet?', 'intranet#'])
+
+test.each(schemelessForms)('%p: Browse as on main, never searched unless it is plain text', async (input) => {
+  const onMain = mainOpenWebAddress(input).error === ''
+  expect(onMain).toBe(true) // every row here was accepted by main's Browse
+  const words = intentionalWords.has(input)
+  expect(looksAddress(input)).toBe(!words || input.includes('.'))
+  if (!words) expect(openSite(input, true).url).toBe(mainOpenWebAddress(input).url)
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({json: {entities: []}}))
+  await loadSearchGo(server, input)
+  expect(fetchSpy.mock.calls.length).toBe(words || inputKind(input) === 'host' ? 1 : 0)
   fetchSpy.mockRestore()
   fetchSpy = undefined
 })

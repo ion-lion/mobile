@@ -25,7 +25,8 @@ fn sgTid(active: bool, name: string): string = active ? name : ""
 fn sgLabelChars(text: string): bool = text != "" and text.toLowerCase().split("").filter(c => not "abcdefghijklmnopqrstuvwxyz0123456789-_".includes(c)).length == 0
 fn sgCutAt(text: string, c: string): number = text.indexOf(c) < 0 ? text.length : text.indexOf(c)
 fn sgCut(text: string): number = min(min(sgCutAt(text, "/"), sgCutAt(text, "?")), sgCutAt(text, "#"))
-fn sgHostKind(text: string, host: string, cut: number): string = host == "" or host.includes(" ") ? "words" : ((host.includes(".") or host.includes(":")) ? (cut == text.length and not host.includes(":") ? "host" : "address") : (cut < text.length - 1 and sgLabelChars(host) ? "address" : "words"))
+// (Its label check is ASCII only; an internationalized label waits for the shared function's answer.)
+fn sgHostKind(text: string, host: string, cut: number): string = host == "" or host.includes(" ") ? "words" : ((host.includes(".") or host.includes(":")) ? (cut == text.length and not host.includes(":") ? "host" : "address") : (cut < text.length and (text.slice(cut, cut + 1) == "/" or cut < text.length - 1) and sgLabelChars(host) ? "address" : "words"))
 fn sgKind(text: string): string = text == "" ? "" : ((text.includes("://") or text.toLowerCase().startsWith("hm:")) ? "link" : sgHostKind(text, text.slice(0, sgCut(text)), sgCut(text)))
 fn sgIcon(kind: string): string = kind == "Person" ? "symbol:person" : (kind == "Comment" ? "symbol:messages" : "symbol:document")
 // The web search a person can choose. It is never run on Enter.
