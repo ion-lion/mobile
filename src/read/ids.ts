@@ -1,6 +1,8 @@
 // pkg:read — Hypermedia ids ↔ in-app refs and routes. Pure; no clock, no randomness.
 // Lookup refs are `uid/path`; address routes carry the original link and, for content taps, optional reader context.
 import {parseSeedAddress, type SeedAddress} from './address'
+import {TRAIL_LIMITS} from './trails'
+import {trailWebLaunch} from './web-url'
 
 export type ParsedRef = {uid: string; path: string[]}
 
@@ -151,8 +153,8 @@ export function isUnsupportedQualifier(address: SeedAddress) {
 }
 
 /**
- * Where a link in a document goes: an hm link stays in the app, and so does a page of the current server's site
- * (`server`, when given); anything else is left as is.
+ * Keep recognized Seed selectors native. For other HTTP(S) links, encode the original spelling
+ * as one route parameter so Exact delivers the tap in-app rather than launching the system browser.
  */
 export function linkTarget(url: string, server = ''): string {
   const native = nativeViewHref(url)
@@ -177,7 +179,10 @@ export function linkTarget(url: string, server = ''): string {
     siteUrlParts(url)
   )
     return docHref(url)
-  return /^(https?:\/\/|mailto:|tel:|\/[^/]|#)/i.test(url) ? url : ''
+  // Leave valid links to Exact’s external handler if the trail cannot store or display them.
+  const launch = trailWebLaunch(url)
+  if (launch !== null) return launch && url.length <= TRAIL_LIMITS.url ? `/web/${encodeURIComponent(url)}` : url
+  return /^(mailto:|tel:|\/[^/]|#)/i.test(url) ? url : ''
 }
 
 function parseWebOrigin(server: string): string {

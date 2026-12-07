@@ -156,3 +156,39 @@ test('a reader request cannot adopt another visit or server’s settled page', a
   expect(await read(['visit-2', b, ref, 0])).toMatchObject({server: b, pages: [{title: 'Page 3'}]})
   expect(requests).toEqual([a, a, b])
 })
+
+// A directory title or path can suggest the wrong kind. Only the returned Resource identifies the publication.
+for (const [type, kind] of [
+  ['hm://hyper.media/app', 'App'],
+  ['hm://hyper.media/agent', 'Agent'],
+  ['hm://other.example/app', ''],
+  [undefined, ''],
+] as const) {
+  test(`reader identifies ${type ?? 'untyped document'} from its metadata on the opened site`, async () => {
+    const server = 'https://reader.example:8443'
+    forgetAll('https://default.example')
+    const origins = new Set<string>()
+    fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = new URL(String(input))
+      origins.add(url.origin)
+      if (url.pathname === '/api/Resource') {
+        return json({type: 'document', document: {
+          metadata: {name: 'Agent', type},
+          content: [{block: {id: 'body', type: 'Paragraph', text: 'Publication body'}}],
+          authors: ['alice'],
+        }})
+      }
+      if (url.pathname === '/api/Account') return json({metadata: {name: 'Alice'}})
+      return json({results: []})
+    })
+    const address = `${server}/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/agent%20app`
+    const page = await loadDoc('https://default.example', address)
+    expect(page.error).toBe('')
+    expect(page.publicationKind).toBe(kind)
+    expect(page.shareUrl).toBe(address)
+    expect([page.uid, page.path]).toEqual(['z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW', 'agent app'])
+    expect(page.blocks[0]?.md).toBe('Publication body')
+    expect(page.authors[0]?.href).toBe('/a/alice')
+    expect([...origins]).toEqual([server])
+  })
+}

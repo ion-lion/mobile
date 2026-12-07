@@ -3,6 +3,7 @@ import {bareSiteOrigin} from './open-site'
 
 // Device-local browsing state, not the Exact route stack or WebKit's back/forward list.
 // No renderer, network request, credential or guest bridge is owned by this module.
+import {isTrailWebUrl} from './web-url'
 
 /** Hard bounds apply both to new commands and untrusted snapshots. */
 export const TRAIL_LIMITS = {tabs: 8, entries: 32, url: 4096, title: 256, position: 256, bytes: 4 * 1024 * 1024}
@@ -70,25 +71,11 @@ const record = (v: unknown): v is Record<string, any> => !!v && typeof v === 'ob
 const id = (v: unknown): v is number =>
   Number.isSafeInteger(v) && (v as number) > 0 && (v as number) < Number.MAX_SAFE_INTEGER - 1024
 const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max
-function webURL(value: string): boolean {
-  try {
-    const u = new URL(value)
-    return (
-      /^https?:\/\//.test(value) &&
-      !!u.hostname &&
-      !u.username &&
-      !u.password &&
-      !/[\s\\\u0000-\u001f\u007f]/.test(value)
-    )
-  } catch {
-    return false
-  }
-}
 function target(value: unknown): TrailTarget | null {
   if (!record(value) || !text(value.url, TRAIL_LIMITS.url) || !text(value.server, TRAIL_LIMITS.url)) return null
   const {kind, url, server, lookup} = value
-  if (kind === 'web') return lookup === undefined && webURL(url) && server === '' ? {kind, url, server} : null
-  if (kind !== 'seed' || !webURL(server)) return null
+  if (kind === 'web') return lookup === undefined && isTrailWebUrl(url) && server === '' ? {kind, url, server} : null
+  if (kind !== 'seed' || !isTrailWebUrl(server)) return null
   const service = new URL(server)
   if (service.origin !== server) return null // Explicit origin, not a path or credential container.
   if (lookup !== undefined && lookup !== 'bookmark' && lookup !== 'scoped' && lookup !== 'site') return null
@@ -99,7 +86,7 @@ function target(value: unknown): TrailTarget | null {
     return {kind, url, server: bareOrigin, lookup: 'site'}
   }
   // Address resolution/read coverage belongs to READ-14. Never reinterpret an unknown view here.
-  if (!webURL(url) && !/^hm:\/\/[^/?#\s\\@]+(?:[/?#][^\s\\\u0000-\u001f\u007f]*)?$/.test(url)) return null
+  if (!isTrailWebUrl(url) && !/^hm:\/\/[^/?#\s\\@]+(?:[/?#][^\s\\\u0000-\u001f\u007f]*)?$/.test(url)) return null
   // Freeze the actual lookup origin when the visit is created (also normalize old
   // saved entries). An explicit alias/site/gateway wins over a caller's fallback.
   const address = parseSeedAddress(url)
