@@ -59,6 +59,9 @@ export type DocPage = {
   bookmarkUrl: string
   version: string
   shareUrl: string
+  appId: string
+  appPinned: boolean
+  appSettings: boolean
   appPages: boolean
   unlistedPages: DocItem[]
 }
@@ -462,6 +465,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   let version: string | undefined
   let focus: Fragment | null = null
   let appPages = false
+  let appSettings = false
   if (link !== undefined) {
     const plan = await resolveAddress(link)
     if (plan.kind !== 'read') {
@@ -471,7 +475,8 @@ async function buildPage(server: string, requested: string, link: string | undef
     const {target, fragment} = plan.address
     appPages = target.kind === 'view' && target.view.name === 'app' && target.view.args[0] === 'pages' &&
       target.version.kind === 'latest' && !fragment
-    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages)
+    appSettings = target.kind === 'view' && target.view.name === 'app' && target.view.args.length === 1 && target.view.args[0] === 'settings' && !fragment
+    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages && !appSettings)
       throw new Error(`This reader cannot display the requested ${target.kind}.`)
     focus = fragment
     server = plan.origin ?? server
@@ -482,9 +487,10 @@ async function buildPage(server: string, requested: string, link: string | undef
     requestedRef = requested === '' ? await siteHomeUid(server) : refOf(uid, path)
     if (!requestedRef) throw new Error('This link is not a document.')
   }
-  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || requested.startsWith('bookmark:'))
+  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || appSettings || requested.startsWith('bookmark:'))
   const {uid, path} = parseRef(ref)
   const allContent: HMBlockNode[] = doc.content ?? []
+  if (appSettings && doc.metadata?.type !== 'hm://hyper.media/app') throw new Error('This address does not point to an app.')
   if (appPages) {
     if (doc.metadata?.type !== 'hm://hyper.media/app') throw new Error('This address does not point to an app.')
     const {listed, unlisted} = await loadAppPages(server, uid, path, allContent)
@@ -494,7 +500,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', shareUrl: link!,
-      appPages: true, unlistedPages: unlisted,
+      appId: '', appPinned: false, appSettings: false, appPages: true, unlistedPages: unlisted,
     }
   }
   let content = allContent
@@ -582,6 +588,9 @@ async function buildPage(server: string, requested: string, link: string | undef
     dirHref: directoryHref(uid),
     bookmarkUrl: ref === requestedRef ? address ?? '' : '',
     version: typeof doc.version === 'string' ? doc.version : '',
+    appId: !focus && doc.metadata?.type === 'hm://hyper.media/app' ? hmUrl(ref) : '',
+    appPinned: !!version,
+    appSettings,
     appPages: false,
     unlistedPages: [],
     shareUrl: link || `${server}/hm/${hmUrl(ref).slice(5)}`,
@@ -612,6 +621,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
     dirHref: uid ? directoryHref(uid) : '',
     bookmarkUrl: '',
     version: '',
+    appId: '', appPinned: false, appSettings: false,
     appPages: false,
     unlistedPages: [],
     shareUrl: address && address.kind !== 'invalid' ? link ?? '' : '',

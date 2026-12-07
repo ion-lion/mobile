@@ -5,6 +5,7 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 use BookmarkItem, BookmarksScreen, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
 use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
+use AppSettingsView, AppSettingsSaveView, AppConfigRow from "./app-settings.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
@@ -186,6 +187,18 @@ component App
   derive readCurrent = match first(docs.filter(d => d.ref == readContextRef)) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
   resource docs = readDocs(readLookupServer, readRefs, readEpoch) with trail.token as shape DocPage[] else empty()
   // Record only the visible, completed Seed load, never validation or covered responses.
+  derive appSettingsTarget = match first(docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.appId != "" and d.version != "" and d.error == "")) { case some(d) => trailVisible and not trailLeaving ? `${d.server}|${d.appId}|${d.version}|${d.appPinned ? "pinned" : "live"}|${currentAccount}|${trail.token}|${readEpoch}` : "", case none => "" }
+  state appSettingsEpoch = 0
+  state appSettingsAt = 0
+  state appSettingsReadTarget = ""
+  task appSettingsOpen when appSettingsTarget != "" key = appSettingsTarget
+    after(1, readAppSettingsOpen)
+  resource appSettingsData = readAppSettingsData(appSettingsTarget != "" and appSettingsReadTarget == appSettingsTarget ? appSettingsTarget : "", discussAccountName, appSettingsEpoch, appSettingsAt) as shape AppSettingsView else empty()
+  derive appSettingsBusy = pending(appSettingsData)
+  derive appSettingsReply = appSettingsData.target != "" ? some(appSettingsData) : none
+  mutation appSettingsWrite as shape AppSettingsSaveView then readAppSettingsAfterSave
+  derive appSettingsSaved = appSettingsWrite
+  derive appSettingsSaveBusy = pending(appSettingsWrite)
   derive readRecentPages = docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.uid != "" and d.error == "")
   task readRecentLoaded when trailVisible and trail.kind == "seed" and not pending(docs) and not failed(docs) and readRecentPages.length > 0 key = `${trail.token}|${readLookupServer}|${readContextRef}`
     after(1, readRememberDoc)
@@ -401,6 +414,20 @@ component App
     else
       nav = back(nav)
   // >>> pkg:read actions
+  action readAppSettingsOpen
+    appSettingsReadTarget = appSettingsTarget
+    appSettingsAt = time.epochAtZero + performanceNow()
+  action readAppSettingsReload(target: string)
+    if target != "" and target == appSettingsTarget and not pending(appSettingsWrite)
+      appSettingsEpoch = appSettingsEpoch + 1
+      readAppSettingsOpen()
+  action readAppSettingsSave(target: string, base: string, name: string, summary: string, publicRows: AppConfigRow[], privateRows: AppConfigRow[])
+    if target != "" and target == appSettingsTarget and not pending(appSettingsWrite)
+      send appSettingsWrite = readAppSettingsPublish(target, discussAccountName, base, name, summary, publicRows, privateRows, time.epochAtZero + performanceNow())
+  action readAppSettingsAfterSave
+    let refreshPublished = match appSettingsWrite { case some(r) => r.target == appSettingsTarget and r.version != "" and (match r.page { case some(p) => true, case none => false }), case none => false }
+    if refreshPublished
+      readRefresh()
   action trailRetryStore
     if failed(trailReply) and not pending(trailReply)
       trailResume()
@@ -1032,6 +1059,10 @@ component App
 
   // >>> pkg:discuss provide (read's DocDiscussionSlot injects these)
   provide
+    appSettingsReply = appSettingsReply
+    appSettingsBusy = appSettingsBusy
+    appSettingsSaveBusy = appSettingsSaveBusy
+    appSettingsSaved = appSettingsSaved
     readShelfReady
     readShelfItems
     readSavedUrls
@@ -1090,7 +1121,7 @@ component App
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
                   if trail.kind == "seed"
-                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
+                    DocScreen(eid=`${e.id}`, settingsTarget=appSettingsTarget, loadSettings=readAppSettingsReload, saveSettings=readAppSettingsSave, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view

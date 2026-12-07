@@ -1,3 +1,4 @@
+use AppSettingsPanel from "./app-settings.contract"
 use TrailBar from "./trail-browser.contract"
 use BookmarkStar, BookmarkItem, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
@@ -65,6 +66,9 @@ shape DocPage
   bookmarkUrl: string
   version: string
   shareUrl: string
+  appId: string
+  appPinned: bool
+  appSettings: bool
   appPages: bool
   unlistedPages: DocItem[]
 
@@ -287,6 +291,9 @@ component DocScreen
   props
     eid: string
     ref: string
+    settingsTarget: string
+    loadSettings: action
+    saveSettings: action
     home: bool
     active: bool
     docs: DocPage[]
@@ -303,7 +310,7 @@ component DocScreen
     restoreY: number
     busyComments: bool
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
+  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appId="", appPinned=false, appSettings=false, appPages=false, unlistedPages=[]) }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
   derive commentCount = match first(discussions.filter(d => d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
@@ -374,8 +381,10 @@ component DocScreen
                 button press=follow(c.href) min-height=44
                   text c.title
         else
+          if page.appId != ""
+            AppSettingsPanel(target=settingsTarget, active=active, initialSettings=page.appSettings, load=loadSettings, save=saveSettings, refreshDoc=refresh)
           column padding="8px 20px 0 20px" gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
-            if page.summary != ""
+            if page.summary != "" and page.appId == ""
               // L10: the summary is the page's lead, in the label colour; the byline below is secondary, not tertiary.
               text page.summary font="-exact-callout" color="-exact-label" testId=tid(active, "doc-summary")
             if page.authors.length > 0

@@ -1,3 +1,4 @@
+import {publishSettingsFixture} from './app-settings-fixture'
 import {decode} from '../../src/crypto/cbor'
 
 // Fixed API responses for the four home-navigation cases in read.test.contract.
@@ -43,16 +44,17 @@ const discussionReply = {
 export async function publishReadFixture(req: Request): Promise<Response> {
   try {
     const envelope = decode(new Uint8Array(await req.arrayBuffer())) as {blobs?: {data: Uint8Array}[]}
+    if (Array.isArray(envelope.blobs) && envelope.blobs.length > 1) return publishSettingsFixture(envelope.blobs)
     if (envelope.blobs?.length !== 1) return Response.json({error: 'Expected one reply blob'}, {status: 400})
     const signed = decode(envelope.blobs[0]!.data) as Record<string, unknown>
     if (
-      signed.path === discussionPath &&
+      signed.type === 'Comment' && signed.path === discussionPath &&
       String(signed.version) === discussionVersion &&
       String(signed.replyParent) === replyVersion &&
       String(signed.threadRoot) === discussionVersion
     ) return api({})
   } catch {
-    return Response.json({error: 'Invalid reply blob'}, {status: 400})
+    return Response.json({error: 'Invalid fixture publication'}, {status: 400})
   }
   return Response.json({error: 'Reply was not addressed to the saved comment'}, {status: 422})
 }

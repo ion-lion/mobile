@@ -1,0 +1,317 @@
+// App settings publication scenarios use only the disposable loopback fixture.
+// Keep requests relative: the Exact runner sends them to 127.0.0.1:4790.
+// The synthetic owner is the standard disposable Me fixture identity.
+// Expected controls: reset clears state/faults; fault toggles one mode without resetting
+// the document; assert returns 200 only when the accepted publish count matches.
+
+test "App Settings publishes declarations and updates Home only after Save"
+  at "/me/server"
+  epoch "2026-01-01T12:00:00Z"
+  fail fetch "https:"
+  request POST "/app-settings-fixture/reset" {} expect 200
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "Fixture owner"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  tap "tab-read"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/settings-app"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Weather app"
+  tap "app-settings-open"
+  clock settle
+  clock data
+  expect enabled "app-settings-name"
+  expect disabled "app-settings-save"
+  type "app-settings-name" "Edited fixture app"
+  type "app-settings-summary" "Edited fixture description"
+  tap "app-settings-fields"
+  clock settle
+  tap "app-fields-add-public"
+  clock settle
+  type "app-fields-public-1-name" "region"
+  type "app-fields-public-1-description" "Region to use for forecasts"
+  tap "app-fields-add-private"
+  clock settle
+  type "app-fields-private-1-name" "providerToken"
+  type "app-fields-private-1-description" "Provider access token"
+  tap "app-fields-done"
+  clock settle
+  expect text "doc-title" == "Weather app"
+  expect text "app-missing-public" == "Missing public fields: city"
+  expect text "app-missing-private" == "Missing private fields: token"
+  expect text "app-host-status" == "Not running"
+  expect enabled "app-settings-save"
+  tap "app-settings-save"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "app-settings-error"
+  expect text "doc-title" == "Edited fixture app"
+  tap "app-settings-home"
+  clock settle
+  expect text "app-home-summary" == "Edited fixture description"
+  expect text "app-missing-public" == "Missing public fields: city, region"
+  expect text "app-missing-private" == "Missing private fields: token, providerToken"
+  expect text "app-host-status" == "Not running"
+  request POST "/app-settings-fixture/assert" {"publishes":1} expect 200
+
+test "App Settings validates field names and separates Cancel, Keep editing and Discard"
+  at "/me/server"
+  epoch "2026-01-01T12:00:00Z"
+  fail fetch "https:"
+  request POST "/app-settings-fixture/reset" {} expect 200
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "Fixture owner"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  tap "tab-read"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/settings-app"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Weather app"
+  tap "app-settings-open"
+  clock settle
+  clock data
+  expect enabled "app-settings-name"
+  expect disabled "app-settings-save"
+  type "app-settings-summary" "Never published"
+  tap "app-settings-fields"
+  clock settle
+  tap "app-fields-add-public"
+  clock settle
+  type "app-fields-public-1-name" "9bad"
+  expect tree has "app-fields-public-1-error"
+  expect disabled "app-fields-done"
+  type "app-fields-public-1-name" "draftField"
+  tap "app-fields-add-private"
+  clock settle
+  type "app-fields-private-1-name" "draftField"
+  expect tree has "app-fields-private-1-error"
+  expect disabled "app-fields-done"
+  tap "app-fields-private-1-remove"
+  clock settle
+  expect enabled "app-fields-done"
+  tap "app-fields-cancel"
+  clock settle
+  expect enabled "app-settings-save"
+  tap "app-settings-fields"
+  clock settle
+  expect tree missing "app-fields-public-1-name"
+  tap "app-fields-done"
+  clock settle
+  tap "app-settings-home"
+  clock settle
+  tap "app-settings-keep"
+  clock settle
+  expect enabled "app-settings-save"
+  tap "app-settings-home"
+  clock settle
+  tap "app-settings-discard"
+  clock settle
+  expect text "doc-title" == "Weather app"
+  expect text "app-home-summary" == "Forecasts"
+  request POST "/app-settings-fixture/assert" {"publishes":0} expect 200
+  tap "app-settings-open"
+  clock settle
+  expect disabled "app-settings-save"
+
+test "App Settings keeps the draft on publish failure and Retry sends it"
+  at "/me/server"
+  epoch "2026-01-01T12:00:00Z"
+  fail fetch "https:"
+  request POST "/app-settings-fixture/reset" {} expect 200
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "Fixture owner"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  tap "tab-read"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/settings-app"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Weather app"
+  tap "app-settings-open"
+  clock settle
+  clock data
+  expect enabled "app-settings-name"
+  expect disabled "app-settings-save"
+  type "app-settings-name" "Retried fixture app"
+  request POST "/app-settings-fixture/fault" {"publish":true} expect 200
+  tap "app-settings-save"
+  clock data
+  clock settle
+  expect tree has "app-settings-error"
+  expect text "app-settings-save" == "Retry"
+  expect text "doc-title" == "Weather app"
+  request POST "/app-settings-fixture/assert" {"publishes":0} expect 200
+  request POST "/app-settings-fixture/fault" {"publish":false} expect 200
+  tap "app-settings-save"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "app-settings-error"
+  expect text "doc-title" == "Retried fixture app"
+  request POST "/app-settings-fixture/assert" {"publishes":1} expect 200
+
+test "An unsigned reader can see App Settings but cannot edit"
+  at "/me/server"
+  epoch "2026-01-01T12:00:00Z"
+  fail fetch "https:"
+  request POST "/app-settings-fixture/reset" {} expect 200
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  tap "tab-read"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/settings-app"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Weather app"
+  tap "app-settings-open"
+  clock settle
+  clock data
+  expect tree has "app-settings-access"
+  expect tree missing "app-settings-name"
+  expect tree missing "app-settings-save"
+
+test "App Settings does not turn an unreadable schema into an empty draft"
+  at "/me/server"
+  epoch "2026-01-01T12:00:00Z"
+  fail fetch "https:"
+  request POST "/app-settings-fixture/reset" {} expect 200
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "Fixture owner"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  request POST "/app-settings-fixture/fault" {"schema":true} expect 200
+  tap "tab-read"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/settings-app"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect tree has "app-settings-read-retry"
+  expect tree missing "app-settings-name"
+  expect tree missing "app-settings-save"
+  request POST "/app-settings-fixture/fault" {"schema":false} expect 200
+  tap "app-settings-read-retry"
+  clock data
+  clock settle
+  tap "app-settings-open"
+  clock settle
+  expect enabled "app-settings-name"
+  expect disabled "app-settings-save"
+  tap "app-settings-fields"
+  clock settle
+  expect tree has "app-fields-public-0-name"
+  expect tree has "app-fields-private-0-name"
+
+test "App Settings refreshes an acknowledged Save without publishing again"
+  at "/me/server"
+  epoch "2026-01-01T12:00:00Z"
+  fail fetch "https:"
+  request POST "/app-settings-fixture/reset" {} expect 200
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "Fixture owner"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  tap "tab-read"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/settings-app"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "app-settings-open"
+  clock settle
+  type "app-settings-name" "Acknowledged fixture app"
+  request POST "/app-settings-fixture/fault" {"afterPublishRead":true} expect 200
+  tap "app-settings-save"
+  clock data
+  clock settle
+  expect tree has "app-settings-refresh"
+  expect tree missing "app-settings-save"
+  expect tree missing "app-settings-error"
+  request POST "/app-settings-fixture/assert" {"publishes":1} expect 200
+  request POST "/app-settings-fixture/fault" {"afterPublishRead":false} expect 200
+  tap "app-settings-refresh"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "app-settings-refresh"
+  expect text "doc-title" == "Acknowledged fixture app"
+  request POST "/app-settings-fixture/assert" {"publishes":1} expect 200

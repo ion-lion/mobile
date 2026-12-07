@@ -1,3 +1,4 @@
+import {readSettingsFixture, settingsControl, settingsHost} from './app-settings-fixture'
 import {isBookmarkDocumentFixture, publishReadFixture, readFixture} from './read-fixture'
 import {MOCK_AGENTS_URL} from '../mock-agents/settings'
 import {handle as activity} from '../mock-notify/routes'
@@ -28,6 +29,7 @@ let bookmarkInfoReads = 0
 
 async function route(req: Request): Promise<Response> {
   const url = new URL(req.url)
+  if (url.pathname.startsWith('/app-settings-fixture/')) return settingsControl(req, url)
   if (req.method === 'POST' && url.pathname === '/bookmark-fixture/reads') {
     const {reset, expected} = await req.json()
     if (reset) bookmarkInfoReads = 0
@@ -38,7 +40,8 @@ async function route(req: Request): Promise<Response> {
   }
   // Distinct loopback host: leave the existing 127.0.0.1 proxy and package mocks untouched.
   if (url.hostname === 'localhost') {
-    if (req.method === 'GET') return readFixture(url)
+    if (req.method === 'GET') return readSettingsFixture(url) ?? readFixture(url)
+    if (req.method === 'POST' && url.pathname === '/api/message') return settingsHost(req)
     if (req.method === 'POST' && url.pathname === '/api/PublishBlobs') return publishReadFixture(req)
     return new Response(null, {status: 405})
   }
