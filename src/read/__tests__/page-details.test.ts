@@ -1,5 +1,5 @@
 import {afterEach, expect, spyOn, test} from 'bun:test'
-import {loadPageDetails, orderChanges} from '../page-details'
+import {loadPageDetails, orderChanges, pinAddress} from '../page-details'
 
 const uid = 'z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno'
 const other = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
@@ -64,4 +64,21 @@ test('a failed summary shows no invented counts and says so', async () => {
   expect(d.comments).toBe(-1)
   expect(d.number).toBe(2)
   expect(d.error).toBe('Some details of this page could not be loaded.')
+})
+
+test('pinning keeps the block or text range and other qualifiers, and sets only the version', () => {
+  const doc = `hm://${uid}/notes`
+  expect(pinAddress(`${doc}?v=old#blk[3:9]`, 'b')).toBe(`${doc}?v=b#blk[3:9]`)
+  expect(pinAddress(`${doc}#blk`, 'c.d')).toBe(`${doc}?v=c.d#blk`)
+  expect(pinAddress(`${doc}?l&panel=comments#blk[0:4]`, 'b')).toBe(`${doc}?v=b&panel=comments#blk[0:4]`)
+  expect(pinAddress(doc, 'b')).toBe(`${doc}?v=b`)
+})
+
+test('the pin link is derived from the exact address the reader opened', async () => {
+  transport()
+  const d = await loadPageDetails(server, `${uid}/notes`, 'b', `hm://${uid}/notes?v=b#blk[3:9]`)
+  expect(d.address).toBe(`hm://${uid}/notes?v=b#blk[3:9]`)
+  expect(d.pinUrl).toBe(`${server}/hm/${uid}/notes?v=b#blk[3:9]`)
+  const latest = await loadPageDetails(server, `${uid}/notes`, 'c.d', `hm://${uid}/notes#blk`)
+  expect(latest.pinUrl).toBe(`${server}/hm/${uid}/notes?v=c.d#blk`)
 })

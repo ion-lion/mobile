@@ -21,15 +21,17 @@ export type PageDetails = {
   citations: number
   comments: number
   history: PageVersion[]
+  address: string
   pinUrl: string
   pageUrl: string
   error: string
 }
 
-const empty = (ref: string, server: string, version: string): PageDetails => ({
+const empty = (ref: string, server: string, version: string, address: string): PageDetails => ({
   ref,
   server,
   version,
+  address,
   signer: '',
   signerUid: '',
   number: 0,
@@ -41,6 +43,23 @@ const empty = (ref: string, server: string, version: string): PageDetails => ({
   pageUrl: '',
   error: '',
 })
+
+/**
+ * The reader's exact address `address` ("hm://uid/path?…#…", as it was opened) pinned to `version`: `v` is set to the
+ * shown version and `l` (follow latest) is dropped, while the block or text range and every other qualifier are kept
+ * as they were written.
+ */
+export function pinAddress(address: string, version: string): string {
+  const hash = address.indexOf('#')
+  const fragment = hash < 0 ? '' : address.slice(hash)
+  const head = hash < 0 ? address : address.slice(0, hash)
+  const q = head.indexOf('?')
+  const base = q < 0 ? head : head.slice(0, q)
+  const params = (q < 0 ? '' : head.slice(q + 1))
+    .split('&')
+    .filter((p) => p !== '' && !['v', 'l'].includes(p.split('=', 1)[0]!))
+  return `${base}?${[`v=${encodeURIComponent(version)}`, ...params].join('&')}${fragment}`
+}
 
 type Change = {id?: string; author?: string; deps?: string[]; createTime?: string}
 
@@ -66,10 +85,16 @@ export function orderChanges(changes: Change[]): Change[] {
 
 /**
  * Loads Page details for the document `ref` ("uid/path") on `server` at `version` (the version the reader shows; a
- * compound version names several heads, and the newest of them is the one counted).
+ * compound version names several heads, and the newest of them is the one counted). `address` is the exact hm:// address
+ * the reader opened, with its block or text range; the pin link is derived from it, else from `ref` alone.
  */
-export async function loadPageDetails(server: string, ref: string, version: string): Promise<PageDetails> {
-  const out = empty(ref, server, version)
+export async function loadPageDetails(
+  server: string,
+  ref: string,
+  version: string,
+  address = '',
+): Promise<PageDetails> {
+  const out = empty(ref, server, version, address)
   if (!ref) return out
   const {uid, path} = parseRef(ref)
   const id = hmUrl(ref)
@@ -113,7 +138,8 @@ export async function loadPageDetails(server: string, ref: string, version: stri
   }
   if (out.citations < 0 || out.comments < 0 || changes.status === 'rejected')
     out.error = 'Some details of this page could not be loaded.'
-  out.pageUrl = `${server.replace(/\/+$/, '')}/hm/${[uid, ...path].map(encodeURIComponent).join('/')}`
-  if (version) out.pinUrl = `${out.pageUrl}?v=${encodeURIComponent(version)}`
+  const gateway = `${server.replace(/\/+$/, '')}/hm/`
+  out.pageUrl = `${gateway}${[uid, ...path].map(encodeURIComponent).join('/')}`
+  if (version) out.pinUrl = `${gateway}${pinAddress(address || hmUrl(ref), version).slice('hm://'.length)}`
   return out
 }

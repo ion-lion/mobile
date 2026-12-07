@@ -61,7 +61,7 @@ const readSources: Partial<Sources> = {
     epochSeen(server, epoch)
     return loadAuthors(server, uids)
   },
-  readPageDetails: async ([server, ref, version, _epoch]) => loadPageDetails(server, ref, version),
+  readPageDetails: async ([server, ref, version, address, _epoch]) => loadPageDetails(server, ref, version, address),
 }
 
 // The reserved-source workaround (comment above): typed outside `Sources`, which has no `exactTime` key.
