@@ -25,6 +25,7 @@ shape PageDetails
   address: string
   pinUrl: string
   pageUrl: string
+  shown: string
   error: string
 
 fn pdTid(active: bool, name: string): string = active ? name : ""
@@ -74,8 +75,10 @@ component PageDetailsScreen
   // A page that failed to load has no id: its address is the one the reader asked for, not an empty "hm://".
   // App Pages opens only at latest, so its view address is shown without a version.
   derive heldAddress = page.exactUrl != "" ? page.exactUrl : pdAddress(uid, path, "")
-  derive address = uid == "" ? trail.url : (page.appPages ? heldAddress : pdPinned(heldAddress, version))
   derive ready = details.ref != "" and details.version == version and version != "" and details.address == page.exactUrl
+  // Once loaded, the version mode decides (src/read/page-details.ts shownAddress): a pinned address as written, one that
+  // follows latest (`v` with `l`, or no `v`) with the loaded version.
+  derive address = uid == "" ? trail.url : (page.appPages ? heldAddress : (ready and details.shown != "" ? details.shown : pdPinned(heldAddress, version)))
   derive https = url.toLowerCase().startsWith("https://")
   derive bookmarkUrl = kind == "web" ? (https ? url : "") : page.bookmarkUrl
   derive saved = bookmarkUrl != "" and readSavedUrls.includes(bookmarkUrl)

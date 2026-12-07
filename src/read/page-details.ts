@@ -25,6 +25,8 @@ export type PageDetails = {
   address: string
   pinUrl: string
   pageUrl: string
+  /** The Address row: `address` with the version mode and loaded version applied (shownAddress). */
+  shown: string
   error: string
 }
 
@@ -42,6 +44,7 @@ const empty = (ref: string, server: string, version: string, address: string): P
   history: [],
   pinUrl: '',
   pageUrl: '',
+  shown: '',
   error: '',
 })
 
@@ -78,6 +81,32 @@ export function pinAddress(address: string, version: string): string {
     return ''
   }
   return `${base}?${[`v=${encodeURIComponent(version)}`, ...fields].join('&')}${fragment}`
+}
+
+/**
+ * The Address row for the reader's exact address `address` with `version` loaded, following the parsed version mode:
+ * a pinned address (a `v` and no `l`) is shown as written; one that follows latest (no `v`, or `v` with `l`) shows the
+ * version actually loaded, its `v` replaced and its `l` kept. The block or range and every other field keep their
+ * spelling. A view (App Pages) opens only at latest and is shown as written.
+ */
+export function shownAddress(address: string, version: string): string {
+  const parsed = parseSeedAddress(address)
+  if (!version || (parsed.kind === 'seed' && parsed.target.kind !== 'publication')) return address
+  const hash = address.indexOf('#')
+  const fragment = hash < 0 ? '' : address.slice(hash)
+  const head = hash < 0 ? address : address.slice(0, hash)
+  const q = head.indexOf('?')
+  const base = q < 0 ? head : head.slice(0, q)
+  let fields: {key: string; raw: string}[]
+  try {
+    fields = parseQuery(q < 0 ? null : head.slice(q + 1)).filter((f) => f.raw !== '')
+  } catch {
+    return address
+  }
+  const pinned = fields.some((f) => f.key === 'v') && !fields.some((f) => f.key === 'l')
+  if (pinned) return address
+  const rest = fields.filter((f) => f.key !== 'v').map((f) => f.raw)
+  return `${base}?${[`v=${encodeURIComponent(version)}`, ...rest].join('&')}${fragment}`
 }
 
 type Change = {id?: string; author?: string; deps?: string[]; createTime?: string}
@@ -140,11 +169,15 @@ export async function loadPageDetails(
     }
     // A compound version has several heads: every distinct signer of them is shown, newest first, so the sheet's
     // "Signed by" never attributes the whole version to one of them.
+    // When the history lacks a head, or a head lacks its author, the known names are not the whole answer: the
+    // sheet says so rather than presenting the subset as complete.
     const headAuthors = [...new Set(shown.map(({c}) => c.author ?? '').filter(Boolean).reverse())]
+    const partial = shown.length < heads.length || shown.some(({c}) => !c.author)
     if (headAuthors.length) {
       out.signerUid = headAuthors[0]!
-      out.signer = (await Promise.all(headAuthors.map(nameOf))).join(', ')
-    }
+      const names = (await Promise.all(headAuthors.map(nameOf))).join(', ')
+      out.signer = partial ? `${names}, and signers not in the loaded history` : names
+    } else if (partial && heads.length) out.signer = 'Not in the loaded history'
     const recent = ordered
       .map((c, i) => ({c, n: i + 1}))
       .slice(-8)
@@ -162,6 +195,7 @@ export async function loadPageDetails(
     out.error = 'Some details of this page could not be loaded.'
   const gateway = `${server.replace(/\/+$/, '')}/hm/`
   out.pageUrl = `${gateway}${[uid, ...path].map(encodeURIComponent).join('/')}`
+  out.shown = shownAddress(address || hmUrl(ref), version)
   const pin = version ? pinAddress(address || hmUrl(ref), version) : ''
   if (pin) out.pinUrl = `${gateway}${pin.slice('hm://'.length)}`
   return out

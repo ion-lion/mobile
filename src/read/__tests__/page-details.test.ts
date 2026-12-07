@@ -1,5 +1,5 @@
 import {afterEach, expect, spyOn, test} from 'bun:test'
-import {loadPageDetails, orderChanges, pinAddress} from '../page-details'
+import {loadPageDetails, orderChanges, pinAddress, shownAddress} from '../page-details'
 
 const uid = 'z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno'
 const other = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
@@ -104,4 +104,27 @@ test('the pin link is derived from the exact address the reader opened', async (
   expect(d.pinUrl).toBe(`${server}/hm/${uid}/notes?v=b#blk[3:9]`)
   const latest = await loadPageDetails(server, `${uid}/notes`, 'c.d', `hm://${uid}/notes#blk`)
   expect(latest.pinUrl).toBe(`${server}/hm/${uid}/notes?v=c.d#blk`)
+})
+
+
+// Ion's review of #13 at 6e986da: the Address row follows the parsed version mode and the version loaded.
+test('the Address row: a pinned address as written; one that follows latest shows the loaded version', () => {
+  const doc = `hm://${uid}/notes`
+  expect(shownAddress(`${doc}?v=a#blk[3:9]`, 'a')).toBe(`${doc}?v=a#blk[3:9]`) // pinned
+  expect(shownAddress(`${doc}#blk`, 'c.d')).toBe(`${doc}?v=c.d#blk`) // latest: the loaded version
+  expect(shownAddress(`${doc}?v=a&l#blk[0:4]`, 'c.d')).toBe(`${doc}?v=c.d&l#blk[0:4]`) // v + l follows latest
+  expect(shownAddress(`${doc}?%76=a&%6c&tag=x#blk`, 'c.d')).toBe(`${doc}?v=c.d&%6c&tag=x#blk`) // encoded keys
+  expect(shownAddress(`${doc}?tag=a%2fb&tag=a+b`, 'b')).toBe(`${doc}?v=b&tag=a%2fb&tag=a+b`) // unrelated fields kept as spelled
+  expect(shownAddress(`${doc}/:app/pages`, 'b')).toBe(`${doc}/:app/pages`) // a view opens only at latest
+})
+
+test('compound "Signed by" says when the loaded history is partial', async () => {
+  transport()
+  // Head "z" is not in the history: the known signer is not the whole answer.
+  const partial = await loadPageDetails(server, `${uid}/notes`, 'c.z')
+  expect(partial.signer).toBe('Ada, and signers not in the loaded history')
+  const none = await loadPageDetails(server, `${uid}/notes`, 'y.z')
+  expect(none.signer).toBe('Not in the loaded history')
+  const complete = await loadPageDetails(server, `${uid}/notes`, 'c.d')
+  expect(complete.signer).toBe('Grace, Ada')
 })
