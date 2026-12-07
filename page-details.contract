@@ -66,7 +66,8 @@ component PageDetailsScreen
   derive path = page.path
   derive shareUrl = page.shareUrl
   // The exact address the reader opened, with its version, block or text range and other qualifiers as written.
-  derive address = pdPinned((page.bookmarkUrl != "" ? page.bookmarkUrl : pdAddress(uid, path, "")), version)
+  // A page that failed to load has no id: its address is the one the reader asked for, not an empty "hm://".
+  derive address = uid == "" ? trail.url : pdPinned((page.bookmarkUrl != "" ? page.bookmarkUrl : pdAddress(uid, path, "")), version)
   derive ready = details.ref != "" and details.version == version and version != "" and details.address == page.bookmarkUrl
   derive https = url.toLowerCase().startsWith("https://")
   derive bookmarkUrl = kind == "web" ? (https ? url : "") : page.bookmarkUrl
@@ -139,7 +140,7 @@ component PageDetailsScreen
                 testId=pdTid(active, "details-signer")
             column gap=2
               text "Address"
-              text address font="-exact-footnote"
+              text address font="-exact-footnote" overflow-wrap="anywhere" user-select="text"
                 color="-exact-secondary-label"
                 testId=pdTid(active, "details-address")
             row justify-content="space-between" gap=12
