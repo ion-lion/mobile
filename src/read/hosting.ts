@@ -1,4 +1,4 @@
-import {z} from 'zod'
+import {z} from 'zod/v3'
 
 // Wire contract shared with the desktop and web hosting clients. This client
 // handles hosting only; it never signs or publishes space metadata.
@@ -21,6 +21,40 @@ const auth = z.discriminatedUnion('status', [
 ])
 const domain = z.object({status: z.enum(['WaitingForDNS', 'Initializing', 'Error', 'Active'])})
 
+const httpsSiteUrl = z.string().url().refine(value => new URL(value).protocol === "https:")
+const site = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  url: httpsSiteUrl,
+  activeConfig: z.object({registeredAccountUid: z.string().optional()}).nullable(),
+  customDomains: z.array(z.string()).default([]),
+  services: z.array(
+    z.object({
+      serviceEnd: z.string().nullable(),
+      plan: z.object({dedicatedServerType: z.string().nullable().optional()}),
+    }),
+  ),
+})
+const siteList = z.array(site)
+const siteCreated = z.object({
+  subdomain: z.string(),
+  host: z.string().min(1),
+  registrationSecret: z.string().min(1),
+  setupUrl: httpsSiteUrl,
+})
+const domainCreated = z.object({hostname: z.string(), domainId: z.string().min(1)})
+const domains = z.array(z.object({hostname: z.string()}))
+const siteRenamed = site.pick({id: true, name: true, url: true})
+const siteTransferred = z.object({success: z.literal(true), email: z.string()})
+
+export type HostedSite = z.infer<typeof site>
+
+function idSegment(id: string, kind: 'site' | 'domain'): string {
+  // Reject dot segments before URL parsing can normalize the request path.
+  if (!id || id === '.' || id === '..') throw new Error(`Invalid hosting ${kind} ID.`)
+  return encodeURIComponent(id)
+}
+
 export class HostingError extends Error {
   constructor(readonly status: number, message: string) {
     super(message)
@@ -34,15 +68,17 @@ export function hostingClient(origin: string, request: typeof fetch = fetch) {
     throw new Error('Invalid Seed Hosting origin.')
   }
 
-  async function send<T>(
-    schema: z.ZodType<T>,
+  async function send<S extends z.ZodTypeAny>(
+    schema: S,
     path: string,
-    options: {body?: object; token?: string; signal?: AbortSignal} = {},
-  ): Promise<T> {
-    const {body, token, signal} = options
+    options: {body?: object; method?: 'PATCH'; token?: string; signal?: AbortSignal} = {},
+  ): Promise<z.output<S>> {
+    const {body, method, token, signal} = options
+    if (token !== undefined && !token.trim()) throw new HostingError(401, 'Sign in to Seed Hosting first.')
     const response = await request(`${base.origin}/api/${path}`, {
-      method: body ? 'POST' : 'GET',
+      method: method ?? (body ? 'POST' : 'GET'),
       redirect: 'error',
+      credentials: 'omit',
       headers: {
         ...(body ? {'Content-Type': 'application/json'} : {}),
         ...(token ? {Authorization: `Bearer ${token}`} : {}),
@@ -75,10 +111,16 @@ export function hostingClient(origin: string, request: typeof fetch = fetch) {
         },
       )
     },
-    domainStatus: (token: string, id: string, signal?: AbortSignal) => {
-      // Reject dot segments before URL parsing can normalize the request path.
-      if (!id || id === '.' || id === '..') throw new Error('Invalid hosting domain ID.')
-      return send(domain, `domains/${encodeURIComponent(id)}`, {token, signal})
-    },
+    sites: (token: string) => send(siteList, 'sites', {token}),
+    createSite: (token: string, subdomain: string) => send(siteCreated, 'sites', {token, body: {subdomain}}),
+    createDomain: (token: string, hostname: string, currentSiteUrl: string) =>
+      send(domainCreated, 'domains', {token, body: {hostname, currentSiteUrl}}),
+    siteDomains: (token: string, id: string) => send(domains, `sites/${idSegment(id, 'site')}/domains`, {token}),
+    renameSite: (token: string, id: string, name: string, currentName: string) =>
+      send(siteRenamed, `sites/${idSegment(id, 'site')}`, {token, method: 'PATCH', body: {name, currentName}}),
+    transferSite: (token: string, id: string, email: string, currentName: string) =>
+      send(siteTransferred, `sites/${idSegment(id, 'site')}/transfer`, {token, body: {email, currentName}}),
+    domainStatus: (token: string, id: string, signal?: AbortSignal) =>
+      send(domain, `domains/${idSegment(id, 'domain')}`, {token, signal}),
   }
 }

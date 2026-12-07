@@ -1,0 +1,30 @@
+// This public-reader fixture is unsigned. No test sends email or contacts Seed Hosting.
+test "space home opens read-only web domain settings on the current trail"
+  clock settle
+  request POST "/read15/start" { }
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4791/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "page-details"
+  tap "space-settings"
+  clock settle
+  tap "space-web-domain"
+  clock settle
+  clock data
+  expect tree has "web-domain-settings"
+  expect text "web-domain-read-only" == "Only editors of the space can change its web domain."
+  expect tree missing "web-domain-publish"
+  expect tree missing "web-domain-manage"
+  expect tree missing "web-domain-remove"
+  back
+  clock settle
+  expect tree has "space-web-domain"
+  back
+  clock settle
+  clock data
+  expect tree has "doc-title"
+  expect state readContextServer == "http://127.0.0.1:4791"
+  request POST "/read15/assert-read-only" { }

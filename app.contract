@@ -4,6 +4,7 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 // blocks (there is one in the component's declarations, one in actions, one in the view's route switch).
 use BookmarkItem, BookmarksScreen, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
+use SpaceSettingsScreen, WebDomainScreen, WebDomainForm, WebDomainPage from "./web-domain.contract"
 use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
@@ -74,6 +75,9 @@ routes nav
     web-page "/web/:address"
     directory "/dir/:uid"
     author "/a/:uid"
+    space-settings "/space/:uid/settings"
+    web-domain "/space/:uid/domain"
+    web-domain-form "/space/:uid/domain/publish"
     // <<< pkg:read routes
     // >>> pkg:discuss routes
     thread "/c/:uid/:comment"
@@ -345,6 +349,17 @@ component App
   derive meRenameError = match meRenamed { case some(r) => r.error, case none => "" }
   derive meExportText = match meExported { case some(r) => r.text, case none => "" }
   // <<< pkg:me decl
+  // Web publication is scoped to both the active signing identity and the selected space.
+  derive domainRoute = top(nav).name == "web-domain" or top(nav).name == "web-domain-form"
+  derive domainUid = domainRoute ? top(nav).params.uid : ""
+  derive domainServer = currentAccount == domainUid ? server : readLookupServer
+  resource domainLoaded = domainLoad(domainServer, domainUid, currentAccount, top(nav).id) as shape WebDomainPage else empty()
+  mutation domainChanged as shape WebDomainPage then domainApplied
+  state domainVisit = 0
+  derive domainPage = match domainChanged { case some(r) => (r.uid == domainUid and r.server == domainServer and r.current == currentAccount and domainVisit == top(nav).id ? r : domainLoaded), case none => domainLoaded }
+  derive domainReady = domainPage.uid == domainUid and domainPage.server == domainServer and domainPage.current == currentAccount and not pending(domainLoaded)
+  task domainPoll when top(nav).name == "web-domain-form" and vaultPage.visibilityState != "hidden"
+    every(10000, domainPollTick)
   // >>> pkg:profile decl
   derive profileUid = top(nav).name == "profile-edit" ? top(nav).params.uid : ""
   resource profileData = profileLoad(server, profileUid, top(nav).id) as shape ProfilePage else empty()
@@ -972,6 +987,27 @@ component App
   action meRetry
     refresh meIds
   // <<< pkg:me actions
+  action spaceSettings(uid: string)
+    nav = push(nav, path("space-settings", uid))
+  action domainOpen(uid: string)
+    nav = push(nav, path("web-domain", uid))
+  action domainForm
+    if domainReady and domainPage.canEdit
+      nav = push(nav, path("web-domain-form", domainUid))
+  action domainRunAction(verb: string, input: string)
+    if domainRoute and domainReady and not pending(domainChanged) and (domainPage.canEdit or verb == "retry")
+      domainVisit = top(nav).id
+      send domainChanged = domainRun(domainServer, domainUid, currentAccount, verb, input, time.epochAtZero + performanceNow())
+  action domainPollTick
+    if domainReady and domainPage.error == "" and domainPage.step == "pending" and (domainPage.status == "waiting-dns" or domainPage.status == "initializing" or domainPage.status == "publishing")
+      domainRunAction("status", "")
+  action domainApplied
+    match domainChanged
+      case some(r)
+        if r.error == "" and r.address != domainLoaded.address
+          readRefresh()
+      case none
+        refresh domainLoaded
   // >>> pkg:profile actions
   action profileClose
     nav = go(back(nav), path("me"))
@@ -1097,10 +1133,17 @@ component App
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
                   if trail.kind == "seed"
-                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
+                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, openSettings=spaceSettings, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
+              if e.name == "space-settings"
+                SpaceSettingsScreen(eid=`${e.id}`, open=domainOpen(e.params.uid), close=back)
+              if e.name == "web-domain"
+                WebDomainScreen(eid=`${e.id}`, page=domainPage, loading=(not domainReady), busy=pending(domainChanged), close=back, open=domainForm, run=domainRunAction)
+              if e.name == "web-domain-form" and e.id == top(nav).id
+                for stage in [`${domainPage.step}:${currentAccount}`] key=stage
+                  WebDomainForm(eid=`${e.id}`, page=domainPage, loading=(not domainReady), busy=pending(domainChanged), close=back, run=domainRunAction)
               if e.name == "bookmarks"
                 BookmarksScreen(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, selectedFilter=readBookmarkFilter, setFilter=readSetBookmarkFilter, open=readOpenBookmark, remove=readRemoveBookmark, back=back, refresh=readRefresh)
               if e.name == "open-site"

@@ -170,6 +170,7 @@ export async function loadBookmarkChanges(
 const docCache = new Map<string, DocPage>()
 const inflight = new Map<string, Promise<DocPage>>()
 const homeCache = new Map<string, string>()
+const publicationOrigins = new Map<string, Promise<string>>()
 const metaCache = new Map<string, {name: string; icon: string}>()
 const generations = new Map<string, number>()
 const generation = (server: string) => generations.get(server) ?? 0
@@ -177,7 +178,7 @@ const generation = (server: string) => generations.get(server) ?? 0
 /** Drop everything cached for a server (pull to refresh). */
 export function forget(server: string) {
   generations.set(server, generation(server) + 1)
-  for (const m of [docCache, metaCache, inflight] as Map<string, unknown>[])
+  for (const m of [docCache, metaCache, inflight, publicationOrigins] as Map<string, unknown>[])
     for (const k of [...m.keys()]) if (k.startsWith(server + '|')) m.delete(k)
   homeCache.delete(server)
 }
@@ -303,7 +304,7 @@ async function fetchDocument(
   version?: string,
   visited = new Set<string>(),
   exact = false,
-): Promise<{ref: string; doc: any}> {
+): Promise<{ref: string; doc: any; republished?: true}> {
   if (visited.has(ref) || visited.size >= 10)
     throw new Error('This document has a redirect loop or too many redirects.')
   visited.add(ref)
@@ -330,7 +331,7 @@ async function fetchDocument(
       throw new Error('This redirect target is not a plain document.')
     const resolved = await fetchDocument(server, refOf(next.uid, next.address.target.path), version, visited, exact)
     // Display a republished body at the mirror. The target identity and version were checked at its own hop.
-    return republish ? {ref, doc: resolved.doc} : resolved
+    return republish ? {ref, doc: resolved.doc, republished: true} : resolved
   }
   if (res?.type !== 'document') {
     const what =
@@ -465,11 +466,54 @@ async function loadAppPages(server: string, uid: string, path: string[], content
   return {listed, unlisted: [...remaining.values()]}
 }
 
+/** Only a bare HTTPS origin on the latest root is a publication address. */
+function publicationOrigin(value: unknown): string {
+  if (typeof value !== 'string' || !/^https:\/\/[^/?#\s\\@%]+\/?$/i.test(value)) return ''
+  try {
+    return new URL(value).origin
+  } catch {
+    return ''
+  }
+}
+
+function rootPublicationOrigin(server: string, uid: string): Promise<string> {
+  const key = `${server}|${uid}`
+  let answer = publicationOrigins.get(key)
+  if (!answer) {
+    answer = api(server, 'DocumentInfo', {id: hmUrl(uid)}).then(
+      (info) => {
+        if (
+          info?.type !== 'document' || info.redirectInfo || !isPublic(info) ||
+          info.id?.uid !== uid || !Array.isArray(info.id.path) || info.id.path.length
+        ) return ''
+        return publicationOrigin(info.metadata?.siteUrl)
+      },
+      () => '',
+    )
+    // Coalesce concurrent child reads and cache negative answers until the next reader refresh.
+    publicationOrigins.set(key, answer)
+  }
+  return answer
+}
+
+function publishedDocumentUrl(origin: string, uid: string, path: string[]): string {
+  if (!origin) return ''
+  const url = `${origin}${path.length ? '/' + path.map(encodeURIComponent).join('/') : ''}`
+  // The site namespace has reserved routes and views that a gateway/lookup ref need not have.
+  const plan = planSeedRead(parseSeedAddress(url), {origin, uid})
+  if (plan.kind !== 'read' || plan.address.source.kind !== 'site') return ''
+  const {target} = plan.address
+  return (target.kind === 'publication' || target.kind === 'resource') &&
+    path.length === target.path.length && path.every((part, i) => target.path[i] === part) ? url : ''
+}
+
 async function buildPage(server: string, requested: string, link: string | undefined): Promise<DocPage> {
+  const started = generation(server)
   let requestedRef: string
   let version: string | undefined
   let focus: Fragment | null = null
   let appPages = false
+  let ordinary = link === undefined
   if (link !== undefined) {
     const plan = await resolveAddress(link)
     if (plan.kind !== 'read') {
@@ -485,12 +529,16 @@ async function buildPage(server: string, requested: string, link: string | undef
     server = plan.origin ?? server
     requestedRef = refOf(plan.uid, target.path)
     version = target.version.kind === 'pinned' ? target.version.value : undefined
+    // Keep saved/qualified addresses and explicit web origins byte-for-byte. Canonical, unqualified
+    // account URLs are also how the app opens ordinary documents in the reader trail.
+    ordinary = !requested.startsWith('bookmark:') && plan.address.source.kind === 'account' &&
+      target.version.kind === 'latest' && plan.address.rawQuery === null && !fragment && link === hmUrl(requestedRef)
   } else {
     const {uid, path} = parseRef(requested)
     requestedRef = requested === '' ? await siteHomeUid(server) : refOf(uid, path)
     if (!requestedRef) throw new Error('This link is not a document.')
   }
-  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || requested.startsWith('bookmark:'))
+  const {ref, doc, republished} = await fetchDocument(server, requestedRef, version, new Set(), appPages || requested.startsWith('bookmark:'))
   const {uid, path} = parseRef(ref)
   const allContent: HMBlockNode[] = doc.content ?? []
   if (appPages) {
@@ -518,6 +566,18 @@ async function buildPage(server: string, requested: string, link: string | undef
     if (!match) throw new Error('This reader cannot find the requested block in this document version.')
     const block = focus.kind === 'range' ? rangeBlock(match.block, focus.start, focus.end) : match.block
     content = focus.kind === 'subtree' ? [match] : [{block}]
+  }
+
+  const kind = publicationKind(doc.metadata?.type)
+  let shareOrigin: Promise<string> | string = ''
+  // The app/agent reader also presents shareUrl as its publication address; leave that view intact.
+  if (ordinary && !kind && isPublic(doc) && generation(server) === started && (link === undefined || ref === requestedRef)) {
+    if (path.length) {
+      shareOrigin = rootPublicationOrigin(server, uid)
+    } else if (!republished) {
+      shareOrigin = publicationOrigin(doc.metadata?.siteUrl)
+      publicationOrigins.set(`${server}|${uid}`, Promise.resolve(shareOrigin))
+    }
   }
 
   const names: Record<string, string> = {}
@@ -573,8 +633,10 @@ async function buildPage(server: string, requested: string, link: string | undef
   const address = link
     ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
     : canonicalBookmarkUrl(hmUrl(requestedRef))
+  const origin = await shareOrigin
+  const publishedUrl = generation(server) === started ? publishedDocumentUrl(origin, uid, path) : ''
   return {
-    publicationKind: publicationKind(doc.metadata?.type),
+    publicationKind: kind,
     ref: requested,
     server,
     uid,
@@ -593,7 +655,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     version: typeof doc.version === 'string' ? doc.version : '',
     appPages: false,
     unlistedPages: [],
-    shareUrl: link || `${server}/hm/${hmUrl(ref).slice(5)}`,
+    shareUrl: publishedUrl || link || `${server}/hm/${hmUrl(ref).slice(5)}`,
   }
 }
 

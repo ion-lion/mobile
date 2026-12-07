@@ -76,7 +76,7 @@ export function createRead15Fixture(label = 'primary') {
         },
         children: [],
       })
-    return {account: data.uid, path: path ? `/${path}` : '', metadata: spec.metadata, content, authors: []}
+    return {account: data.uid, version: 'fixture-version', path: path ? `/${path}` : '', metadata: spec.metadata, content, authors: []}
   }
   const rows = Object.entries(specs)
     .filter(([path]) => path)

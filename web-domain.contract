@@ -1,0 +1,211 @@
+shape WebDomainPage
+  server: string
+  uid: string
+  current: string
+  address: string
+  canEdit: bool
+  error: string
+  step: string
+  email: string
+  hostDomain: string
+  pendingHost: string
+  dnsTarget: string
+  canManage: bool
+  status: string
+  mode: string
+  canFree: bool
+
+component SpaceSettingsScreen
+  props
+    eid: string
+    open: action
+    close: action
+  view
+    column navigationKey=eid position="absolute" inset=0 display="flex" flex-direction="column"
+      header
+        button id="back" press=close
+          text "Back"
+        text "Space settings" role="heading" aria-level=1
+      list appearance="auto" listStyle="inset-grouped" flex=1
+        section
+          button press=open testId="space-web-domain" min-height=44
+            text "Web domain"
+
+component WebDomainScreen
+  props
+    eid: string
+    page: WebDomainPage
+    loading: bool
+    busy: bool
+    close: action
+    open: action
+    run: action
+  state askRemove = false
+  action confirmRemove
+    askRemove = false
+    run("remove", "")
+  action openAddress
+    openURL(page.address)
+  action shareAddress
+    share(title="Web domain", url=page.address)
+  view
+    column navigationKey=eid position="absolute" inset=0 display="flex" flex-direction="column"
+      header
+        button id="back" press=close
+          text "Back"
+        text "Web domain" role="heading" aria-level=1
+      list appearance="auto" listStyle="inset-grouped" flex=1 testId="web-domain-settings"
+        section
+          if loading
+            progress aria-label="Loading web domain" testId="web-domain-loading"
+          else
+            if page.error != ""
+              text page.error role="alert" testId="web-domain-error"
+              button press=run("retry", "") disabled=busy testId="web-domain-retry"
+                text "Retry"
+            if page.address != ""
+              text (page.error != "" ? "Last confirmed address" : "Published at") role="heading" aria-level=2
+              text page.address testId="web-domain-address" overflow-wrap="anywhere" user-select="text"
+              button press=openAddress testId="web-domain-open"
+                text "Open"
+              button press=shareAddress testId="web-domain-share"
+                text "Share"
+            else if page.error == ""
+              text "This space is not published to a web domain yet. Publish it to make it available to anyone with a browser."
+            if not page.canEdit and page.error == ""
+              text "Only editors of the space can change its web domain." testId="web-domain-read-only"
+            if page.canEdit and page.error == ""
+              if page.pendingHost != "" or page.address == ""
+                button press=open disabled=busy testId="web-domain-publish"
+                  text (page.pendingHost != "" ? "Resume" : "Publish to web domain")
+              else
+                button press=open disabled=busy testId="web-domain-manage"
+                  text "Hosting settings"
+              if page.address != ""
+                button press=showRemove destructive=true disabled=busy testId="web-domain-remove"
+                  text "Remove domain"
+        if askRemove and page.canEdit and page.address != ""
+          section
+            text "The space stays on the Hypermedia network. It is no longer available at this domain."
+            button press=confirmRemove destructive=true disabled=busy testId="web-domain-remove-confirm"
+              text "Remove domain from publication"
+            button press=cancelRemove testId="web-domain-remove-cancel"
+              text "Cancel"
+  action showRemove
+    askRemove = true
+  action cancelRemove
+    askRemove = false
+
+component WebDomainForm
+  props
+    eid: string
+    page: WebDomainPage
+    loading: bool
+    busy: bool
+    close: action
+    run: action
+  state draft = ""
+  state management = ""
+  action edit(value: string)
+    draft = value
+  action submit(verb: string)
+    run(verb, draft)
+  action pickManagement(verb: string)
+    management = verb
+    draft = ""
+  action copyDNS
+    copyText(page.dnsTarget)
+    haptic("success")
+  action guide
+    openURL("https://hyper.media/hm/z6Mko5npVz4Bx9Rf4vkRUf2swvb568SDbhLwStaha3HzgrLS/resources/self-host-seed")
+  view
+    column navigationKey=eid navigationPresentation="modal" navigationScroll=`web-domain-form-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header
+        button id="back" press=close testId="web-domain-close"
+          text "Close"
+        text "Publish to the web" role="heading" aria-level=1
+      list id=`web-domain-form-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        section
+          if loading or busy
+            progress aria-label="Contacting Seed Hosting" testId="web-domain-busy"
+          if page.error != ""
+            text page.error role="alert" testId="web-domain-form-error"
+          if not loading and not page.canEdit
+            text "Only editors of the space can change its web domain."
+          if not loading and page.canEdit
+            if page.step == "email"
+              text "Log in to Seed Hosting" role="heading" aria-level=2
+              input type="email" autocomplete="email" input=edit value=draft disabled=busy aria-label="Email address" testId="web-domain-email"
+              button press=submit("email") disabled=(busy or draft.trim() == "") testId="web-domain-send-code"
+                text "Send code"
+            else if page.step == "verify"
+              text "Check your inbox" role="heading" aria-level=2
+              text `We sent a 4-digit code to ${page.email}.`
+              input type="text" inputmode="numeric" autocomplete="one-time-code" maxlength=4 input=edit value=draft disabled=busy aria-label="Four-digit verification code" testId="web-domain-code" font-variant-numeric="tabular-nums"
+              row gap=8 aria-hidden="true"
+                for i in [0, 1, 2, 3] key=i
+                  text draft.slice(i, i + 1) min-width="2.25rem" min-height="2.25rem" text-align="center" border-width=1 border-style="solid" border-color="-exact-separator" border-radius=6
+              button press=submit("verify") disabled=(busy or draft.length != 4) testId="web-domain-verify"
+                text "Verify"
+              button press=run("login", "") disabled=busy
+                text "Use a different email"
+              button press=run("resend", "") disabled=busy testId="web-domain-resend"
+                text "Send a new code"
+            else if page.step == "subdomain"
+              text "Choose your subdomain" role="heading" aria-level=2
+              if page.mode == "custom"
+                text "Set up a free hosted address first. Then you can connect the domain you own."
+              input type="text" autocapitalize="none" input=edit value=draft disabled=busy aria-label="Subdomain" testId="web-domain-subdomain"
+              text `The space will be available at ${draft.trim() == "" ? "your-name" : draft.trim()}.${page.hostDomain}.`
+              button press=submit("subdomain") disabled=(busy or draft.trim() == "") testId="web-domain-create-site"
+                text "Publish space"
+            else if page.step == "hostname"
+              text "Enter your custom domain" role="heading" aria-level=2
+              input type="text" inputmode="url" autocapitalize="none" input=edit value=draft disabled=busy placeholder="example.com" aria-label="Custom domain" testId="web-domain-hostname"
+              button press=submit("hostname") disabled=(busy or draft.trim() == "") testId="web-domain-create-domain"
+                text "Publish space"
+            else if page.step == "pending"
+              if page.dnsTarget != ""
+                text `At your DNS provider, point ${page.pendingHost} to:` role="heading" aria-level=2
+                text page.dnsTarget overflow-wrap="anywhere" user-select="text"
+                button press=copyDNS aria-label="Copy DNS target" testId="web-domain-copy-dns"
+                  text "Copy"
+              if page.status == "initializing" and page.dnsTarget != ""
+                text "DNS is connected. Seed is preparing the secure connection for your domain." role="status"
+              else if page.status == "publishing" and page.mode == "custom"
+                text "The secure connection is ready. Updating your space’s web address…" role="status"
+              else if page.status == "registering"
+                text "Waiting for Seed Hosting to receive your space…" role="status"
+              else if page.error == ""
+                text "Checking for updates…" role="status"
+              text "You can close this dialog and keep using the app."
+              button press=run("status", "") disabled=busy testId="web-domain-check"
+                text (page.error == "" ? "Check now" : "Retry")
+            else
+              text "Where should this space be available?" role="heading" aria-level=2
+              if page.address == "" and page.canFree
+                button press=run("free", "") disabled=busy testId="web-domain-free"
+                  column align-items="start"
+                    text "Free hyper.media domain"
+                    text "A subdomain of your choice, hosted by Seed Hypermedia." font="-exact-footnote"
+              button press=run("custom", "") disabled=busy testId="web-domain-custom"
+                column align-items="start"
+                  text "Custom domain"
+                  text "A domain that you own." font="-exact-footnote"
+              if page.address != "" and not page.canManage
+                button press=run("login", "") disabled=busy testId="web-domain-sign-in"
+                  text "Sign in to manage hosting"
+              if page.canManage
+                button press=pickManagement("rename") disabled=busy testId="web-domain-rename"
+                  text "Change space address"
+                button press=pickManagement("transfer") disabled=busy testId="web-domain-transfer"
+                  text "Transfer hosting"
+                if management != ""
+                  text (management == "rename" ? "New subdomain" : "The recipient must have signed in to Seed Hosting. You will lose hosting controls for this space.")
+                  input type=(management == "transfer" ? "email" : "text") input=edit value=draft disabled=busy aria-label=(management == "transfer" ? "Recipient email" : "New subdomain") testId="web-domain-manage-input"
+                  button press=submit(management) disabled=(busy or draft.trim() == "") testId="web-domain-manage-submit"
+                    text (management == "transfer" ? "Confirm transfer" : "Change address")
+                  button press=pickManagement("") disabled=busy
+                    text "Cancel"
+              button press=guide testId="web-domain-self-hosting"
+                text "Self-hosting guide"
