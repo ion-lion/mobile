@@ -1,0 +1,57 @@
+epoch now
+at "/agents-test"
+
+test "contextual Ask captures the visible Seed page before presenting agent choice"
+  request POST "/dev/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "tab-read"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/glossary"
+  type "site-url" key "Enter"
+  clock data
+  clock settle
+  expect text "doc-title" == "Glossary"
+  tap "trail-ask"
+  clock data
+  clock settle
+  expect state agentsAskLabel == "About: Glossary"
+  tap "agents-ask-cancel"
+  clock settle
+  expect text "doc-title" == "Glossary"
+  tap "page-details"
+  tap "page-details-ask"
+  clock data
+  clock settle
+  expect state agentsAskLabel == "About: Glossary"
+  tap "agents-ask-cancel"
+  clock settle
+  expect text "doc-title" == "Glossary"
+  tap "trail-ask"
+  clock data
+  clock settle
+  tap "ask-agent-mock-agent-1"
+  clock until state agentsThread.connection == "Live" within 15000
+  expect tree has "agents-page-context-chip"
+  expect disabled "agents-send"
+  type "agents-composer" "What is this page about?"
+  tap "agents-send"
+  clock until state agentsThread.status == "idle" within 15000
+  clock data
+  clock settle
+  expect tree missing "agents-page-context-chip"
+  expect text "agents-composer" == ""
+  tap "agents-context-back"
+  clock settle
+  expect text "doc-title" == "Glossary"
+  tap "trail-ask"
+  clock data
+  clock settle
+  tap "ask-agent-mock-agent-1"
+  clock until state agentsThread.connection == "Live" within 15000
+  type "agents-composer" "Say hello"
+  tap "agents-remove-page-context"
+  expect tree missing "agents-page-context-chip"
+  expect text "agents-composer" == "Say hello"

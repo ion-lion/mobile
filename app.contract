@@ -7,7 +7,7 @@ use Avatar, StatusLine from "./ui.contract"
 use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
-use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
+use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentAskContext, AgentAskPicker from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
@@ -68,6 +68,8 @@ routes nav
   tab read "/"
     doc "/d/:ref"
     // >>> pkg:read routes
+    ask-picker "/read/ask"
+    ask-session "/read/ask/:id"
     trail-tabs "/read/tabs"
     bookmarks "/bookmarks"
     open-site "/open-site"
@@ -142,7 +144,7 @@ component App
   derive trailError = failed(trailReply) ? "Could not load or save browser tabs on this device." : trail.error
   derive trailVisible = nav.tab == "read" and top(nav).name == "read"
   // Never accept an event from an invalidated lifetime, even after the same tab/URL is visible again.
-  task trailHidden when not trailVisible and trail.frameId != "" key = trail.frameId
+  task trailHidden when not trailVisible and top(nav).name != "ask-picker" and top(nav).name != "ask-session" and trail.frameId != "" key = trail.frameId
     after(1, trailParkFrame)
   task trailReenter when trailVisible and trail.kind == "web" and trailParkedFrame == trail.frameId and not trailBusy key = trail.token
     after(1, trailReopenFrame)
@@ -258,6 +260,28 @@ component App
   state agentServer = "https://agentic.seed.hyper.media" persist
   state agentsTestAccount = ""
   state agentsDraft = ""
+  state agentsAskOwner = ""
+  state agentsAskSession = ""
+  state agentsAskEpoch = 0
+  state agentsAskSpace = ""
+  state agentsAskReadServer = ""
+  state agentsAskLabel = ""
+  state agentsAskPayload = ""
+  state agentsAskUnknown = ""
+  state agentsAskLast = "" persist
+  state agentsAskLastOwner = "" persist
+  mutation agentsAskPrepared as shape AgentAskContext then agentsApplyAsk
+  mutation agentsAskCreated as shape AgentReply then agentsAfterAskCreate
+  derive agentsAskPicking = top(nav).name == "ask-picker"
+  derive agentsAskChat = top(nav).name == "ask-session"
+  derive agentsInChat = agentsAskChat or (nav.tab == "agents" and top(nav).name == "session")
+  derive agentsAskBound = agentsAskChat and agentsSessionId == agentsAskSession and agentsOwner == agentsAskOwner
+  task agentsAskConfirmed when agentsAskBound and agentsAskUnknown != "" and agentsThreadData.owner == agentsOwner and agentsThreadData.sessionId == agentsSessionId and agentsThreadData.delivered.includes(agentsAskUnknown)
+    after(1, agentsResolveAskSend)
+  task agentsAskOwnerChanged when agentsAskOwner != "" and agentsOwner != agentsAskOwner
+    after(1, agentsInvalidateAsk)
+  task agentsAskLeft when agentsAskOwner != "" and not agentsAskChat and not agentsAskPicking
+    after(1, agentsInvalidateAsk)
   state agentsOptimistic = ""
   state agentsName = ""
   state agentsPrompt = "You are a helpful assistant working inside Seed Hypermedia."
@@ -274,15 +298,15 @@ component App
   state agentsOptimisticAfter = 0
   derive agentsAccount = agentsTestAccount != "" ? agentsTestAccount : currentAccount
   derive agentsOwner = `${agentServer}|${agentsAccount}`
-  derive agentsActive = nav.tab == "agents"
+  derive agentsActive = nav.tab == "agents" or agentsAskPicking or agentsAskChat
   derive agentsAgentId = match stack(nav).filter(e => e.name == "agent").at(-1) { case some(e) => e.params.id, case none => "" }
-  derive agentsSessionId = match stack(nav).filter(e => e.name == "session").at(-1) { case some(e) => e.params.id, case none => "" }
-  resource agentsData = agentsOverview(agentServer, agentsAccount, agentsAgentId, agentsActive, agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentsOverview else empty()
+  derive agentsSessionId = match stack(nav).filter(e => e.name == "session" or e.name == "ask-session").at(-1) { case some(e) => e.params.id, case none => "" }
+  resource agentsData = agentsOverview(agentServer, agentsAccount, agentsAgentId, agentsActive, agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0), (agentsAskPicking and agentsAskOwner == agentsOwner ? agentsAskReadServer : ""), (agentsAskPicking and agentsAskOwner == agentsOwner ? agentsAskSpace : "")) as shape AgentsOverview else empty()
   resource agentsModelData = agentsModels(agentServer, agentsAccount, agentsProvider, top(nav).name == "new-agent", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentModels else empty()
-  resource agentsThreadData = agentsSession(agentServer, agentsAccount, agentsSessionId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentThread else empty()
-  resource agentsThread = agentsSessionStream(agentServer, agentsAccount, agentsSessionId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0), agentsThreadData) as shape AgentThread else empty()
-  resource agentsRunData = agentsLoadRuns(agentServer, agentsAccount, agentsSessionId, agentsThread.revision, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentRuns else empty()
-  resource agentsLiveRuns = agentsRunStream(agentServer, agentsAccount, agentsRunData.rootId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentRuns else empty()
+  resource agentsThreadData = agentsSession(agentServer, agentsAccount, agentsSessionId, agentsInChat, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentThread else empty()
+  resource agentsThread = agentsSessionStream(agentServer, agentsAccount, agentsSessionId, agentsInChat, (agentsActive ? time.epochAtZero + agentsRequestTime : 0), agentsThreadData) as shape AgentThread else empty()
+  resource agentsRunData = agentsLoadRuns(agentServer, agentsAccount, agentsSessionId, agentsThread.revision, agentsInChat, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentRuns else empty()
+  resource agentsLiveRuns = agentsRunStream(agentServer, agentsAccount, agentsRunData.rootId, agentsInChat, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentRuns else empty()
   resource agentsAgentLive = agentsAgentStream(agentServer, agentsAccount, agentsAgentId, agentsActive and top(nav).name == "agent", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentLive else empty()
   derive agentsVisibleOptimistic = agentsThread.rows.slice(agentsOptimisticAfter).filter(r => r.mine and r.text == agentsOptimistic).length > 0 ? "" : agentsOptimistic
   derive agentsRuns = not (agentsRunData.owner == agentsOwner and agentsRunData.sessionId == agentsSessionId) ? [] : agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.rootId == agentsRunData.rootId and agentsLiveRuns.version >= agentsRunData.version and agentsLiveRuns.rows.length > 0 ? agentsRunData.rows.filter(r => r.id != agentsRunData.rootId).concat(agentsLiveRuns.rows) : agentsRunData.rows
@@ -311,7 +335,7 @@ component App
     after(1, agentsRefreshList)
   task agentsHealth when agentsActive
     every(60000, agentsRefreshReads)
-  task agentsReconnect when agentsActive and ((top(nav).name == "session" and (agentsThread.connection == "Disconnected" or agentsLiveRuns.error != "")) or (top(nav).name == "agent" and agentsAgentLive.error != "")) key = agentsReconnectAttempt
+  task agentsReconnect when agentsActive and ((agentsInChat and (agentsThread.connection == "Disconnected" or agentsLiveRuns.error != "")) or (top(nav).name == "agent" and agentsAgentLive.error != "")) key = agentsReconnectAttempt
     every(1000, agentsMaybeReconnect)
   // <<< pkg:agents decl
   // >>> pkg:me decl
@@ -710,6 +734,65 @@ component App
         activityEmail = activityEmail
   // <<< pkg:activity actions
   // >>> pkg:agents actions
+  action agentsAsk(kind: string, url: string, title: string, space: string, block: string, blockLabel: string, raw: string, selected: string, start: number, end: number)
+    if trailVisible and not trailLeaving
+      if agentsAccount == ""
+        browserOpen("me")
+      else
+        let epoch = agentsAskEpoch + 1
+        agentsAskEpoch = epoch
+        agentsAskOwner = agentsOwner
+        agentsAskSession = ""
+        agentsAskSpace = space
+        agentsAskReadServer = readLookupServer
+        agentsAskLabel = ""
+        agentsAskPayload = ""
+        agentsAskUnknown = ""
+        agentsDraft = ""
+        agentsOptimistic = ""
+        agentsChanged = none
+        send agentsAskPrepared = agentsPrepareAsk(kind, url, title, block, blockLabel, raw, selected, start, end, epoch)
+        nav = push(nav, path("ask-picker"))
+  action agentsApplyAsk
+    match agentsAskPrepared
+      case some(r)
+        if agentsAskPicking and agentsAskOwner == agentsOwner and agentsAskEpoch == r.epoch
+          agentsAskLabel = r.label
+          agentsAskPayload = r.payload
+      case none
+        agentsAskLabel = ""
+  action agentsInvalidateAsk
+    agentsAskOwner = ""
+    agentsAskSession = ""
+    agentsAskLabel = ""
+    agentsAskPayload = ""
+    agentsAskUnknown = ""
+    agentsDraft = ""
+  action agentsResolveAskSend
+    agentsAskUnknown = ""
+    agentsChanged = none
+    agentsDraft = ""
+    agentsAskLabel = ""
+    agentsAskPayload = ""
+  action agentsRemoveContext
+    agentsAskLabel = ""
+    agentsAskPayload = ""
+    focus("agents-composer")
+  action agentsChooseAsk(id: string)
+    if agentsAskPicking and agentsAskOwner == agentsOwner and not pending(agentsAskCreated) and not pending(agentsAskPrepared)
+      send agentsAskCreated = agentsCommand(agentServer, agentsAccount, "create-ask-session", id, `${agentsAskEpoch}`, "", "", "", time.epochAtZero + performanceNow())
+  action agentsAfterAskCreate
+    match agentsAskCreated
+      case some(r)
+        if r.error == "" and agentsAskPicking and agentsAskOwner == agentsOwner and r.command == `create-ask-session:${agentsAskEpoch}`
+          agentsAskSession = r.id
+          agentsAskLastOwner = agentsOwner
+          agentsAskLast = r.agentId
+          nav = replace(nav, path("ask-session", r.id))
+      case none
+        agentsAskSession = ""
+  action agentsAskSetup
+    pick("agents")
   action agentsNavigate(url: string)
     agentsRequestTime = performanceNow()
     agentsReadTime = performanceNow()
@@ -805,10 +888,10 @@ component App
   action agentsEdit(v: string)
     agentsDraft = v
   action agentsSend
-    if agentsDraft.trim() != "" and not pending(agentsChanged)
+    if agentsDraft.trim() != "" and not pending(agentsChanged) and (not agentsAskChat or (agentsAskBound and agentsAskUnknown == ""))
       agentsOptimistic = agentsDraft.trim()
       agentsOptimisticAfter = agentsThread.rows.length
-      send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow())
+      send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), (agentsAskBound ? agentsAskPayload : ""), (agentsAskBound ? `${agentsAskEpoch}` : ""), "", time.epochAtZero + performanceNow())
     focus("agents-composer")
   action agentsStop
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "stop", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
@@ -822,14 +905,23 @@ component App
     agentsOptimistic = ""
     match agentsChanged
       case some(r)
-        if r.error == ""
+        if r.askEpoch > 0 and agentsAskBound and r.askEpoch == agentsAskEpoch and r.unknownId != ""
+          agentsAskUnknown = r.unknownId
+          refresh agentsThreadData
+        if r.error == "" and (r.askEpoch == 0 or (agentsAskBound and r.askEpoch == agentsAskEpoch))
           if r.command == "create-agent"
             nav = replace(nav, path("agent", r.id))
           if r.command == "create-session"
             nav = go(nav, path("session", r.id))
           if r.command == "send"
             agentsDraft = ""
-            if r.id != agentsSessionId
+            if agentsAskBound
+              agentsAskLabel = ""
+              agentsAskPayload = ""
+              agentsAskSession = r.id
+              if r.id != agentsSessionId
+                nav = replace(nav, path("ask-session", r.id))
+            else if r.id != agentsSessionId and not agentsAskChat
               nav = replace(nav, path("session", r.id))
             scrollIntoView("agents-transcript", match agentsThread.rows.at(-1) { case some(m) => m.id, case none => "" }, block="end")
       case none
@@ -1049,6 +1141,7 @@ component App
     browserOpen
     browserAccountName = discussAccountName
     trailCompact
+    agentsAsk
     trailWebSettled
     trailFrameHistory
     trailNativeOp
@@ -1088,7 +1181,7 @@ component App
                               text visit.title
                           button "Clear recent visits" press=readClearRecents min-height=44
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
-                      TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
+                      TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite, ask=browserOpen("agents"))
                   if trail.kind == "seed"
                     DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
                   if trail.kind == "web"
@@ -1146,7 +1239,9 @@ component App
                   create=agentsNewSession,
                   follow=agentsNavigate
                 )
-              if e.name == "session"
+              if e.name == "ask-picker"
+                AgentAskPicker(firstInSpace=(agentsReady ? agentsData.firstInSpace : ""), eid=`${e.id}`, rows=(agentsReady ? agentsData.agents : []), preferred=(agentsAskOwner == agentsAskLastOwner ? agentsAskLast : ""), loading=(pending(agentsData) or not agentsReady), busy=(pending(agentsAskCreated) or pending(agentsAskPrepared)), error=(agentsReady ? agentsData.error : ""), createError=match agentsAskCreated { case some(r) => r.command == `create-ask-session:${agentsAskEpoch}` ? r.error : "", case none => "" }, retry=agentsRefresh, choose=agentsChooseAsk, close=back, setup=agentsAskSetup)
+              if e.name == "session" or e.name == "ask-session"
                 AgentSessionScreen(
                   now=time.epochAtZero + agentsLiveTick,
                   eid=`${e.id}`,
@@ -1156,6 +1251,11 @@ component App
                   runs=agentsRuns,
                   error=(agentsError != "" ? agentsError : agentsRunError),
                   draft=agentsDraft,
+                  contextLabel=(agentsAskBound and e.name == "ask-session" ? agentsAskLabel : ""),
+                  removeContext=agentsRemoveContext,
+                  contextual=(e.name == "ask-session"),
+                  sendLocked=(e.name == "ask-session" and (not agentsAskBound or agentsAskUnknown != "")),
+                  close=back,
                   optimistic=agentsVisibleOptimistic,
                   sending=pending(agentsChanged),
                   edit=agentsEdit,

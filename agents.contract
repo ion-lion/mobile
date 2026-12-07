@@ -34,6 +34,7 @@ shape AgentsOverview
   owner: string
   agentId: string
   agents: AgentListRow[]
+  firstInSpace: string
   providers: AgentProvider[]
   providerOptions: AgentProviderOption[]
   safeSecrets: bool
@@ -68,6 +69,7 @@ shape AgentChatRow
   chip: string
   childSessionId: string
   childTitle: string
+  pageContext: string
 shape AgentThread
   owner: string
   sessionId: string
@@ -75,6 +77,7 @@ shape AgentThread
   title: string
   parentId: string
   rows: AgentChatRow[]
+  delivered: string[]
   text: string
   phase: string
   status: string
@@ -131,6 +134,9 @@ shape AgentReply
   id: string
   command: string
   error: string
+  agentId: string
+  unknownId: string
+  askEpoch: number
 shape AgentSettingReply
   id: string
   url: string
@@ -467,6 +473,24 @@ component AgentRunCard
           button press=follow(`/s/${run.sessionId}`)
             text "Open conversation"
 
+component AgentPageContextInfo
+  props
+    id: string
+    address: string
+  state expanded = false
+  action toggle
+    expanded = not expanded
+  view
+    column align-items="flex-end" padding="0 16px" gap=4
+      button press=toggle aria-expanded=expanded min-height=44 testId=`page-context-info-${id}`
+        text "Info" font="-exact-footnote"
+      if expanded
+        column padding=12 gap=4 border-radius=12 max-width="100%"
+          background-color="-exact-secondary-background"
+          testId=`page-context-detail-${id}`
+          text "Page context" role="heading" aria-level=3 font="-exact-subheadline"
+          text address font="-exact-footnote" overflow-wrap="break-word"
+
 component AgentSessionScreen
   props
     now: number
@@ -477,6 +501,11 @@ component AgentSessionScreen
     runs: AgentRun[]
     error: string
     draft: string
+    contextual: bool
+    sendLocked: bool
+    close: action
+    contextLabel: string
+    removeContext: action
     optimistic: string
     sending: bool
     edit: action
@@ -496,12 +525,12 @@ component AgentSessionScreen
     follow(e.href)
   derive retryableId = match thread.rows.at(-1) { case some(lastRow) => lastRow.id, case none => "" }
   derive messageRows = thread.rows.map(m => AgentTimeline(id=m.id, at=m.at, message=some(m), run=none))
-  derive pendingRows = optimistic == "" ? [] : [AgentTimeline(id="optimistic", at=9007199254740990, message=some(AgentChatRow(id="optimistic", at=9007199254740990, kind="message", text=optimistic, mine=true, title="", status="", detail="", toolInput="", toolOutput="", url="", chip="", childSessionId="", childTitle="")), run=none)]
-  derive streamingRows = thread.text == "" ? [] : [AgentTimeline(id="streaming", at=9007199254740991, message=some(AgentChatRow(id="streaming", at=9007199254740991, kind="message", text=thread.text, mine=false, title="", status="", detail="", toolInput="", toolOutput="", url="", chip="", childSessionId="", childTitle="")), run=none)]
+  derive pendingRows = optimistic == "" ? [] : [AgentTimeline(id="optimistic", at=9007199254740990, message=some(AgentChatRow(id="optimistic", at=9007199254740990, kind="message", text=optimistic, mine=true, title="", status="", detail="", toolInput="", toolOutput="", url="", chip="", childSessionId="", childTitle="", pageContext="")), run=none)]
+  derive streamingRows = thread.text == "" ? [] : [AgentTimeline(id="streaming", at=9007199254740991, message=some(AgentChatRow(id="streaming", at=9007199254740991, kind="message", text=thread.text, mine=false, title="", status="", detail="", toolInput="", toolOutput="", url="", chip="", childSessionId="", childTitle="", pageContext="")), run=none)]
   derive failure = (error != "" ? error : thread.error)
   derive statusText = (thread.phase == "responding" ? "Replying…" : thread.phase == "tool" ? "Running a tool…" : "Thinking…")
   // Runs and status belong in the transcript so they remain reachable with the keyboard open.
-  derive tailRows = runs.filter(r => r.pinned).map(r => AgentTimeline(id=r.id, at=r.at, message=none, run=some(r))).concat(failure == "" ? [] : [AgentTimeline(id="tail-error", at=0, message=some(AgentChatRow(id="tail-error", at=0, kind="tail-error", text=failure, mine=false, title="", status="", detail="", toolInput="", toolOutput="", url="", chip="", childSessionId="", childTitle="")), run=none)]).concat(thread.status != "streaming" ? [] : [AgentTimeline(id="tail-status", at=0, message=some(AgentChatRow(id="tail-status", at=0, kind="tail-status", text=statusText, mine=false, title="", status="", detail="", toolInput="", toolOutput="", url="", chip="", childSessionId="", childTitle="")), run=none)])
+  derive tailRows = runs.filter(r => r.pinned).map(r => AgentTimeline(id=r.id, at=r.at, message=none, run=some(r))).concat(failure == "" ? [] : [AgentTimeline(id="tail-error", at=0, message=some(AgentChatRow(id="tail-error", at=0, kind="tail-error", text=failure, mine=false, title="", status="", detail="", toolInput="", toolOutput="", url="", chip="", childSessionId="", childTitle="", pageContext="")), run=none)]).concat(thread.status != "streaming" ? [] : [AgentTimeline(id="tail-status", at=0, message=some(AgentChatRow(id="tail-status", at=0, kind="tail-status", text=statusText, mine=false, title="", status="", detail="", toolInput="", toolOutput="", url="", chip="", childSessionId="", childTitle="", pageContext="")), run=none)])
   derive timeline = sortBy(messageRows.concat(pendingRows).concat(streamingRows).concat(runs.filter(r => not r.pinned).map(r => AgentTimeline(id=r.id, at=r.at, message=none, run=some(r)))), r => r.at)
   derive transcript = timeline.concat(tailRows)
   view
@@ -511,11 +540,14 @@ component AgentSessionScreen
       inset=0
       interactive-widget="resizes-content"
       header display="flex" align-items="center" gap=8
+        if contextual
+          button id="back" press=close testId="agents-context-back"
+            text "Back"
         text thread.title role="heading" aria-level=2 flex=1 testId="agents-chat-title"
         button press=retry aria-label="Reconnect" testId="agents-reconnect"
           image "symbol:refresh"
       if loading and not ready
-        text "Loading conversation…" padding=16 color="-exact-secondary-label" flex=1
+        text "Loading conversation…" aria-live="polite" padding=16 color="-exact-secondary-label" flex=1
       if ready
         // Keep the transcript inside the space between the native navigation bar and composer.
         column flex=1 min-height=0 overflow="hidden"
@@ -588,6 +620,8 @@ component AgentSessionScreen
                             background-color=(m.mine ? "brand.fill" : "-exact-secondary-background")
                             color=(m.mine ? "ink.on-brand" : "-exact-label")
                             testId=`message-${m.id}`
+                        if m.pageContext != ""
+                          AgentPageContextInfo(id=m.id, address=m.pageContext)
                     case none
                       match item.run
                         case some(r)
@@ -599,6 +633,16 @@ component AgentSessionScreen
             text "Driven by a parent conversation. Open it to intervene." font="-exact-footnote"
         else
           column flex-shrink=0 background-color="-exact-background" testId="agents-composer-bar"
+            if contextLabel != ""
+              row margin="6px 12px 0" padding="0 4px 0 12px" gap=8 align-items="center"
+                border-radius=16
+                background-color="-exact-secondary-background"
+                testId="agents-page-context-chip"
+                text contextLabel flex=1 min-width=0 font="-exact-footnote" overflow-wrap="break-word"
+                button press=removeContext disabled=sending min-width=44 min-height=44 retainFocus=true
+                  aria-label="Remove page context"
+                  testId="agents-remove-page-context"
+                  image "symbol:close"
             row align-items="flex-end"
               margin="6px 12px"
               padding="0 4px 0 12px"
@@ -624,7 +668,7 @@ component AgentSessionScreen
                 outline="none"
                 background-color="transparent"
               button press=send
-                disabled=(draft.trim() == "" or sending)
+                disabled=(draft.trim() == "" or sending or sendLocked)
                 buttonStyle="filled"
                 margin="4px 0"
                 retainFocus=true
@@ -851,3 +895,45 @@ component AgentServerScreen
         if error != ""
           section
             text error color="-exact-system-red" testId="agents-server-error"
+
+shape AgentAskContext
+  epoch: number
+  label: string
+  payload: string
+
+component AgentAskPicker
+  props
+    eid: string
+    rows: AgentListRow[]
+    firstInSpace: string
+    preferred: string
+    loading: bool
+    busy: bool
+    error: string
+    createError: string
+    retry: action
+    choose: action
+    close: action
+    setup: action
+  derive ordered = rows.filter(a => a.id == firstInSpace).concat(rows.filter(a => a.id == preferred and a.id != firstInSpace)).concat(rows.filter(a => a.id != preferred and a.id != firstInSpace))
+  view
+    column navigationKey=eid navigationPresentation="modal" navigationScroll=`ask-picker-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header
+        button id="back" press=close testId="agents-ask-cancel"
+          text "Cancel"
+        text "Ask an agent" role="heading" aria-level=2
+      if loading
+        text "Finding agents…" role="status" aria-live="polite" padding=16
+      else if error != ""
+        AgentError(message="Couldn’t load agents", retry=retry)
+      else if ordered.length == 0
+        text "No agents are available." padding=16
+        button "Set up an agent" press=setup min-height=44
+      else
+        if createError != ""
+          text createError role="alert" padding=16
+        list id=`ask-picker-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+          section
+            for a in ordered key=a.id
+              button press=choose(a.id) disabled=busy min-height=44 testId=`ask-agent-${a.id}`
+                text a.name

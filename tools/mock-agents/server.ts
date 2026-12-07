@@ -429,7 +429,8 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
         .map((part) => part.text)
         .join('\n')
       const clientMessageId = parts.find((part) => part.type === 'text')?.clientMessageId
-      append(session, {type: 'message', role: 'user', content: text, actor: 'user', clientMessageId})
+      const contextLines = parts.filter((part) => part.type === 'context').flatMap((part) => part.lines)
+      append(session, {type: 'message', role: 'user', content: text, actor: 'user', clientMessageId, contextLines})
       if (!session.info.title) session.info.title = text.slice(0, 60)
       // Detached on purpose: the action returns immediately and the turn plays out over the socket,
       // which is the behaviour the client is written against.

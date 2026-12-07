@@ -11,6 +11,9 @@ import {
   safeAgentSecretTarget,
   type AgentSigner,
 } from './envelope'
+import {discoverAskAgentIds} from './ask-discovery'
+import {prepareAskContext} from './ask-context'
+import {pageContextPart} from './page-context-wire'
 import {chatRows, relativeTime, runRow, upsertEvent, type SessionEvent, type Wire} from './model'
 
 /** Exact's test-server discovery reads this literal from the imported data module. */
@@ -60,6 +63,8 @@ function parseFrame(data: unknown): Wire {
     return {}
   }
 }
+class AgentRejection extends Error {}
+
 async function request(
   store: any,
   base: string,
@@ -84,8 +89,8 @@ async function request(
     // Proxies and the server's own 404 answer in text; report the status, not a CBOR error.
     throw new Error(`Agent server returned HTTP ${response.status}.`)
   }
-  if (!response.ok || reply?._ === 'Error')
-    throw new Error(reply?.message || `Agent server returned HTTP ${response.status}.`)
+  if (reply?._ === 'Error') throw new AgentRejection(reply.message || 'The agent rejected the request.')
+  if (!response.ok) throw new Error(`Agent server returned HTTP ${response.status}.`)
   return reply
 }
 function nonce(): string {
@@ -96,6 +101,7 @@ function emptyOverview(identity: string, agentId: string) {
     owner: identity,
     agentId,
     agents: [],
+    firstInSpace: '',
     providerOptions: PROVIDER_TYPE_ORDER.map((type) => ({
       type,
       label: PROVIDER_METADATA[type].label,
@@ -123,6 +129,7 @@ function emptyThread(identity: string, sessionId: string) {
     title: 'Conversation',
     parentId: '',
     rows: [] as ReturnType<typeof chatRows>,
+    delivered: [] as string[],
     text: '',
     phase: '',
     status: 'idle',
@@ -130,6 +137,9 @@ function emptyThread(identity: string, sessionId: string) {
     error: '',
     revision: 0,
   }
+}
+function deliveredMessageIds(events: SessionEvent[]): string[] {
+  return events.flatMap(({event}) => event.type === 'message' && event.role === 'user' && typeof event.clientMessageId === 'string' ? [event.clientMessageId] : [])
 }
 function streamOptions(map: (event: any, socket: any) => unknown): RequestInit {
   return {exactStream: map} as RequestInit
@@ -152,20 +162,21 @@ export const sources: Partial<Sources> = {
       return {id: '', url: '', error: message(error)}
     }
   },
-  agentsOverview: async ([base, account, agentId, enabled, pages, now], store) => {
+  agentsOverview: async ([base, account, agentId, enabled, pages, now, readServer, space], store) => {
     const empty = emptyOverview(owner(base, account), agentId)
     if (!enabled || !account || !base) return empty
     try {
       signer(store, base, account)
       const healthResponse = await fetch(agentEndpoint(base, 'health'))
       if (!healthResponse.ok) throw new Error(`Agent server health failed: HTTP ${healthResponse.status}`)
-      const [list, providers, detail, sessions] = await Promise.all([
+      const [list, providers, detail, sessions, mounted] = await Promise.all([
         request(store, base, account, {_: 'ListAgents'}, now),
         request(store, base, account, {_: 'ListModelProviders'}, now),
         agentId ? request(store, base, account, {_: 'GetAgent', agentId}, now) : Promise.resolve({}),
         agentId
           ? request(store, base, account, {_: 'ListSessions', agentId, includeChildren: false, limit: 50}, now)
           : Promise.resolve({}),
+        discoverAskAgentIds(readServer, space, base),
       ])
       for (const provider of providers.providers)
         providerTypes.set(`${owner(base, account)}|${provider.name}`, provider.type)
@@ -183,11 +194,27 @@ export const sources: Partial<Sources> = {
         listed.push(...next.sessions)
         cursor = next.nextCursor
       }
+      const listedAgents: Wire[] = list.agents
+      let firstInSpace = ''
+      for (const id of mounted) {
+        if (!listedAgents.some((a) => a.id === id)) {
+          try {
+            const {agent} = await request(store, base, account, {_: 'GetAgent', agentId: id}, now)
+            if (agent?.id !== id || !agent.definition) continue
+            listedAgents.push(agent)
+          } catch {
+            continue // Not visible to the selected identity.
+          }
+        }
+        firstInSpace = id
+        break
+      }
       const d = (detail as Wire).agent?.definition
       return {
         ...empty,
         health: 'Online',
-        agents: list.agents.map((a: Wire) => ({
+        firstInSpace,
+        agents: listedAgents.map((a: Wire) => ({
           id: a.id,
           name: a.definition.name || 'Untitled agent',
           model: a.definition.model || '',
@@ -273,6 +300,7 @@ export const sources: Partial<Sources> = {
         parentId: result.session.parentSessionId || '',
         status: result.session.status,
         rows: chatRows(result.events, result.triggerContext),
+        delivered: deliveredMessageIds(result.events),
         connection: 'Loaded',
       }
     } catch (error) {
@@ -457,19 +485,29 @@ export const sources: Partial<Sources> = {
       }),
     ) as any
   },
+  agentsPrepareAsk: (args) => prepareAskContext(...args),
   agentsCommand: async ([base, account, command, id, text, provider, model, prompt, now], store) => {
+    const resultCommand = command === 'create-ask-session' ? `${command}:${text}` : command
+    const agentId = command === 'create-ask-session' ? id : ''
+    const contextual = command === 'send' && model !== ''
+    const result = {id, command: resultCommand, agentId, error: '', unknownId: '', askEpoch: contextual ? Number(model) : 0}
+    const clientRequestId = nonce()
+    let attempted = false
     try {
-      const clientRequestId = nonce()
       let action: Wire
       if (command === 'send') {
         if (!text.trim()) throw new Error('Write a message first.')
+        const context = pageContextPart(provider) // The second text slot is context only for send.
         action = {
           _: 'MessageSession',
           sessionId: id,
           clientMessageId: clientRequestId,
-          content: [{type: 'text', text: text.trim(), clientMessageId: clientRequestId}],
+          content: [
+            ...(context ? [context] : []),
+            {type: 'text', text: text.trim(), clientMessageId: clientRequestId},
+          ],
         }
-      } else if (command === 'create-session') action = {_: 'CreateSession', agentId: id, clientRequestId}
+      } else if (command === 'create-session' || command === 'create-ask-session') action = {_: 'CreateSession', agentId: id, clientRequestId}
       else if (command === 'create-agent') {
         if (!text.trim() || !provider || !model) throw new Error('Choose a name, provider, and model.')
         action = {
@@ -488,10 +526,14 @@ export const sources: Partial<Sources> = {
       else if (command === 'cancel') action = {_: 'CancelRun', runId: id}
       else if (command === 'signal') action = {_: 'SignalRun', runId: id, signal: text}
       else throw new Error('Unknown agents action.')
+      attempted = true
       const reply = await request(store, base, account, action, now, 'command')
-      return {id: reply.continuedToSessionId || reply.sessionId || reply.agentId || id, command, error: ''}
+      return {...result, id: reply.continuedToSessionId || reply.sessionId || reply.agentId || id}
     } catch (error) {
-      return {id, command, error: message(error)}
+      if (contextual && attempted && !(error instanceof AgentRejection)) {
+        return {...result, unknownId: clientRequestId, error: 'Delivery is uncertain. Reconnect to check this conversation before sending again.'}
+      }
+      return {...result, error: message(error)}
     }
   },
   agentsSaveProvider: async ([base, account, type, name, apiKey, baseUrl, now], store) => {
@@ -537,9 +579,9 @@ export const sources: Partial<Sources> = {
         now,
         'command',
       )
-      return {id: label, command: 'provider', error: ''}
+      return {id: label, command: 'provider', agentId: '', unknownId: '', askEpoch: 0, error: ''}
     } catch (error) {
-      return {id: '', command: 'provider', error: message(error)}
+      return {id: '', command: 'provider', agentId: '', unknownId: '', askEpoch: 0, error: message(error)}
     }
   },
 }

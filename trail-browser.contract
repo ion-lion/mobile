@@ -46,6 +46,7 @@ component TrailBar
     active: bool
     canShare: bool
     share: action
+    ask: action
   inject
     trail: TrailView
     trailError: string
@@ -128,7 +129,7 @@ component TrailBar
             disabled=(not canShare)
             min-width=44 min-height=44 testId=(active ? "trail-share" : "")
             image "symbol:share"
-          button press=browserOpen("agents") aria-label="Ask an agent"
+          button press=ask aria-label="Ask an agent"
             min-width=44 min-height=44 testId=(active ? "trail-ask" : "")
             image "symbol:sparkles"
 

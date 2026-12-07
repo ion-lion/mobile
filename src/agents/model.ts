@@ -1,3 +1,4 @@
+import {pageContextInfo} from './page-context-wire'
 import {resolveToolRowSummary, toolCallAddress, toolRowSourceChip} from './tool-summary'
 
 /** Wire records retain their protocol fields until converted at the presentation boundary. */
@@ -20,6 +21,7 @@ export type ChatRow = {
   chip: string
   childSessionId: string
   childTitle: string
+  pageContext: string
 }
 /** A descendant shown beneath its owning plan step, or beneath the plan when unassigned. */
 export type ChildRun = {id: string; title: string; label: string; sessionId: string; depth: number}
@@ -138,6 +140,7 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
     chip: '',
     childSessionId: '',
     childTitle: '',
+    pageContext: '',
   })
   let triggerInstructionsRead = false
   let trigger: ChatRow | undefined
@@ -204,7 +207,7 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
       childTitle: child?.title || 'Child conversation',
     })
   }
-  function textRow(id: string, at: number, text: string, e: Wire) {
+  function textRow(id: string, at: number, text: string, e: Wire, pageContext = '') {
     const actor = e.actor ?? (e.role === 'user' ? 'user' : 'agent')
     if (actor === 'system' && text.trimStart().startsWith('<session_continuation>')) {
       const predecessor = /<predecessor\b[^>]*session="([^"]*)"/.exec(text)?.[1] || ''
@@ -236,17 +239,22 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
         .trimEnd()
     }
     if (text)
-      rows.push({...base(id, at), text, mine: actor === 'user', kind: actor === 'system' ? 'system' : 'message'})
+      rows.push({...base(id, at), text, mine: actor === 'user', kind: actor === 'system' ? 'system' : 'message', pageContext})
   }
   for (const {id, createdAt: at, event: e} of [...events].sort((a, b) => a.seq - b.seq)) {
     if (e.type === 'message') {
+      const pageContext = e.role === 'user' && (e.actor ?? 'user') === 'user' ? pageContextInfo(e.contextLines) : ''
+      let hasPageContext = false
       const parts: Wire[] | undefined =
         Array.isArray(e.parts) && e.parts.length ? e.parts : Array.isArray(e.content) ? e.content : undefined
       if (parts) {
         parts.forEach((p, i) => {
           const partId = i === 0 ? id : `${id}-part-${i}`
-          if (p.type === 'text') textRow(partId, at, typeof p.text === 'string' ? p.text : '', e)
-          else if (['tool', 'tool_call', 'tool-call', 'tool_use'].includes(p.type))
+          if (p.type === 'text') {
+            const text = typeof p.text === 'string' ? p.text : ''
+            textRow(partId, at, text, e, hasPageContext ? '' : pageContext)
+            if (text && pageContext) hasPageContext = true
+          } else if (['tool', 'tool_call', 'tool-call', 'tool_use'].includes(p.type))
             tool(partId, at, {...p, actor: p.actor ?? e.actor}, results.get(p.id), spawns.get(p.id))
           else rows.push({...base(partId, at), kind: 'raw', title: p.type || 'Message part', detail: detail(p)})
         })
@@ -255,7 +263,9 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
           const result = (e.toolResults ?? []).find((r: Wire) => (r.toolCallId ?? r.id) === call.id)
           tool(`${id}-tool-${i}`, at, call, result && {output: result.result ?? result.output, error: result.error})
         }
-        textRow(id, at, messageText(e), e)
+        const text = messageText(e)
+        textRow(id, at, text, e, pageContext)
+        hasPageContext = Boolean(text && pageContext)
       }
       if (e.errorMessage) rows.push({...base(`${id}-error`, at), kind: 'message-error', text: String(e.errorMessage)})
       if (Array.isArray(e.blocks) && e.blocks.length && !messageText(e))
@@ -265,7 +275,7 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
       const context = Array.isArray(e.contextLines)
         ? e.contextLines.filter((line: unknown) => typeof line === 'string')
         : []
-      if (context.length)
+      if (context.length && !hasPageContext)
         rows.push({...base(`${id}-context`, at), kind: 'raw', title: 'Message context', detail: context.join('\n')})
       for (const attachment of Array.isArray(e.attachments) ? e.attachments : [])
         rows.push({

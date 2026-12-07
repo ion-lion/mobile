@@ -32,6 +32,7 @@ component WebPageScreen
     trailNativeOp: string
     trailEndNative: action
     trailReload: action
+    agentsAsk: action
   state attempted = ""
   state committed = ""
   state flight = 0
@@ -160,6 +161,8 @@ component WebPageScreen
   action sharePage
     if active and hasPage and not loading
       share(url=committed)
+  action askPage
+    agentsAsk("web", (hasPage and not loading ? committed : ""), "", "", "", "", "", "", 0, 0)
   view
     column navigationKey=eid position="absolute" inset=0 display="flex" flex-direction="column"
       header
@@ -182,4 +185,4 @@ component WebPageScreen
             button "Retry" press=retryPage disabled=(not canRetry) min-height=44 min-width=44 testId=tid(active, "web-retry")
           else
             button "Reload" press=refreshPage disabled=(not hasPage) min-height=44 min-width=44 testId=tid(active, "web-reload")
-      TrailBar(active=active, canShare=(hasPage and not loading), share=sharePage)
+      TrailBar(active=active, canShare=(hasPage and not loading), share=sharePage, ask=askPage)
