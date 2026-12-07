@@ -191,9 +191,16 @@ test('acknowledging a fixed block checkpoints the latest summary without changin
     comments = 4
     seconds = '3'
     expect(await count(1)).toMatchObject({count: 3, countLabel: '2 new comments, new version', changedAt: 3000})
+    const checked = async (epoch: number) => {
+      const shelf = await f.shelf('alice')
+      return (await f.counts(server, 'alice', shelf.eligible, shelf.seen, epoch, shelf.items)).checked
+    }
+    expect(await checked(10)).toBe(1)
     await f.write(server, 'alice', 'ack', address, 'New title must not replace this', old, 1, 1000, '', '', '')
     expect(await count(2)).toMatchObject({url: address, title: 'Archived', count: 0})
     fetch.mockRejectedValue(new Error('offline'))
+    // Every check failed: nothing was checked, so Start must not say "Nothing new since you looked".
+    expect(await checked(11)).toBe(0)
     await f.write(server, 'alice', 'ack', address, 'Archived', old, 1, 1000, '', '', '')
     expect((await f.shelf('alice')).seen).toEqual([{url: address, version: 'head-2', comments: 4, changeTime: 3000}])
     expect((await f.shelf('')).seen).toEqual([])

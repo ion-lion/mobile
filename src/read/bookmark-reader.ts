@@ -54,6 +54,7 @@ async function bookmarkCounts(
     server,
     owner,
     epoch,
+    checked: results.filter((r) => r.ok).length,
     items: rows.map((item) => {
       const s = baseline.get(item.url),
         r = checks.get(item.url)
