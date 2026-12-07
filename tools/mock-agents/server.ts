@@ -6,7 +6,7 @@
  * Run from mobile-exact: bun tools/mock-agents/server.ts (127.0.0.1:3068).
  */
 
-import {toolCallsAction} from '../test-server/tool-calls-fixture'
+import {linkedCallId, linkedTool, toolCallsAction} from '../test-server/tool-calls-fixture'
 import * as dagCbor from '@ipld/dag-cbor'
 import {encode as encodeSigningPayload} from '../../src/crypto/cbor'
 import {ed25519} from '@noble/curves/ed25519.js'
@@ -574,10 +574,10 @@ function seedParity() {
     return session
   }
   const tools = makeSession('parity-tools', 'Tool runs')
-  const forecast = 'hm://z6MktvG6kqNn52qjFnQNpZp731QrrY5hhKHLNu238b7QzaPK/apps/weather/forecast'
+  const forecast = linkedTool
   append(tools, {type: 'tool_call', id: 'forecast', name: 'call', input: {tool: forecast, input: null}})
   append(tools, {type: 'tool_result', name: 'call', toolCallId: 'forecast', output: {
-    callId: 'seed-run-42', result: {name: 'forecast.csv', mimeType: 'text/csv', size: 42, attachment: 'attachment:fixture'},
+    callId: linkedCallId, result: {name: 'forecast.csv', mimeType: 'text/csv', size: 42, attachment: 'attachment:fixture'},
   }})
   append(tools, {type: 'tool_call', id: 'failed', name: 'call', input: {tool: forecast}})
   append(tools, {type: 'tool_result', name: 'call', toolCallId: 'failed', error: 'Fixture failed'})

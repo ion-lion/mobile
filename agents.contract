@@ -372,9 +372,13 @@ component AgentToolRow
               text "Files" font="-exact-caption1"
               text item.toolFiles.join("\n") white-space="pre-wrap" overflow-wrap="anywhere"
           if item.seedToolUrl != ""
-            button press=openTool(item.seedToolUrl, item.id) min-height=44 testId=`tool-open-${item.id}`
+            button press=openTool(item.seedToolUrl, item.seedToolUrl, item.id) min-height=44 testId=`tool-open-${item.id}`
               text "Open tool"
-            text (item.status == "Running" ? "Run not recorded yet" : item.seedRunUrl == "" ? "No recorded run is available" : "Recorded run cannot be opened in this version") font="-exact-caption1" testId=`tool-run-state-${item.id}`
+            if item.seedRunUrl != ""
+              button press=openTool(item.seedRunUrl, item.seedToolUrl, item.id) min-height=44 testId=`tool-run-open-${item.id}`
+                text "Open run"
+            else
+              text (item.status == "Running" ? "Run not recorded yet" : "No recorded run is available") font="-exact-caption1" testId=`tool-run-state-${item.id}`
         if item.seedToolUrl == "" and item.url != ""
           button press=follow(item.url)
             text "Open source"

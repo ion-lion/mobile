@@ -1,4 +1,4 @@
-import {toolCallsResource} from './tool-calls-fixture'
+import {toolCallsResource, toolFixtureAccount} from './tool-calls-fixture'
 import {decode} from '../../src/crypto/cbor'
 
 // Fixed API responses for the local reader and bookmark Contracts.
@@ -106,6 +106,7 @@ export function readFixture(url: URL): Response {
     case '/hm/api/config':
       return Response.json({registeredAccountUid: site})
     case '/api/Account':
+      if (id === toolFixtureAccount) return api({type: 'account', metadata: {name: 'Forecast agent'}})
       if (id === site) return api({type: 'account', metadata: {name: 'Hypermedia'}})
       break
     case '/api/DocumentInfo':

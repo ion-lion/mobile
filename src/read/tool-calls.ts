@@ -30,6 +30,7 @@ type Options = {
   callId: string
   now: number
   parentHref: string
+  callerName?: (uid: string) => Promise<string>
 }
 
 type Call = {
@@ -161,6 +162,8 @@ export async function loadToolCalls(opts: Options): Promise<ToolCalls> {
       const call = reply.call
       const version = call.toolVersion ?? ''
       const failed = call.error !== undefined
+      const callerHref = /^z[1-9A-HJ-NP-Za-km-z]{20,}$/.test(call.caller) ? authorHref(call.caller) : ''
+      const callerName = callerHref ? await opts.callerName?.(call.caller) : ''
       return {
         ...state,
         detail: {
@@ -169,8 +172,8 @@ export async function loadToolCalls(opts: Options): Promise<ToolCalls> {
           duration: call.durationMs === undefined ? '' : `${call.durationMs} ms`,
           version,
           versionHref: version ? versionHref(parentHref, version) : '',
-          caller: call.caller ? 'Account' : '',
-          callerHref: /^z[1-9A-HJ-NP-Za-km-z]{20,}$/.test(call.caller) ? authorHref(call.caller) : '',
+          caller: callerName || (call.caller ? 'Account' : ''),
+          callerHref,
           input: payloadText(call.input, 2),
           result: failed ? call.error || '""' : payloadText(call.output, 2),
           resultTitle: failed ? 'Error' : 'Result',

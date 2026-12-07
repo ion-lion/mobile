@@ -191,10 +191,15 @@ component App
   derive readToolId = match first(readCallPages) { case some(p) => p.toolId, case none => "" }
   derive readCallId = match first(readCallPages) { case some(p) => p.callId, case none => "" }
   derive readToolHref = match first(readCallPages) { case some(p) => p.toolHref, case none => "" }
-  derive readCallsKey = trailVisible and readToolId != "" ? `${trail.token}|${currentAccount}|${agentServer}|${readEpoch}|${readCallsRevision}` : ""
+  // An addressed call from a conversation was recorded by that session's server, not
+  // necessarily by the server declared by the tool's publication parent (linked tools).
+  derive readCallsFromAgent = agentsToolBrowser and readToolId != "" and readToolId == agentsToolTarget
+  derive readCallsOrigin = readCallsFromAgent ? agentsToolOrigin : ""
+  derive readCallsAccount = currentAccount
+  derive readCallsKey = trailVisible and readToolId != "" ? `${trail.token}|${readCallsAccount}|${agentServer}|${readCallsOrigin}|${readEpoch}|${readCallsRevision}` : ""
   task readCallsVisit when readCallsKey != "" key = readCallsKey
     after(1, readCallsStart)
-  resource readCalls = readToolCalls((readCallsStarted == readCallsKey ? readCallsKey : ""), readLookupServer, agentServer, readToolId, readCallId, readToolHref, currentAccount, readCallsNow) as shape ReadToolCalls else empty()
+  resource readCalls = readToolCalls((readCallsStarted == readCallsKey ? readCallsKey : ""), readLookupServer, agentServer, readCallsOrigin, readToolId, readCallId, readToolHref, readCallsAccount, readCallsNow) as shape ReadToolCalls else empty()
   state readCallsStarted = ""
   // Record only the visible, completed Seed load, never validation or covered responses.
   derive readRecentPages = docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.uid != "" and d.error == "")
@@ -268,6 +273,8 @@ component App
   // >>> pkg:agents decl
   state agentsToolBrowser = false
   state agentsToolAnchor = ""
+  state agentsToolOrigin = ""
+  state agentsToolTarget = ""
   state agentServer = "https://agentic.seed.hyper.media" persist
   state agentsTestAccount = ""
   state agentsDraft = ""
@@ -429,7 +436,7 @@ component App
     readCallsStarted = readCallsKey
     readCallsNow = time.epochAtZero + performanceNow()
   action readCallsParent(href: string)
-    if readToolId != "" and trail.previousTool == readToolId
+    if not agentsToolBrowser and readToolId != "" and trail.previousTool == readToolId
       back()
     else
       follow(`/d/${encodeURIComponent(href)}`)
@@ -746,7 +753,10 @@ component App
         activityEmail = activityEmail
   // <<< pkg:activity actions
   // >>> pkg:agents actions
-  action agentsOpenTool(url: string, id: string)
+  action agentsOpenTool(url: string, tool: string, id: string)
+    agentsToolOrigin = agentServer
+    let unpinned = match first(tool.split("?")) { case some(target) => target, case none => "" }
+    agentsToolTarget = match first(unpinned.split("#")) { case some(target) => target, case none => "" }
     agentsToolBrowser = true
     agentsToolAnchor = id
     nav = open(nav, path("doc", url))

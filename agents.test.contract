@@ -311,6 +311,25 @@ test "Seed tool disclosures use exact event data and preserve builtin and MCP ca
   request POST "/dev/parity" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
+  tap "tab-me"
+  clock settle
+  tap "me-server"
+  clock settle
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "Calls-reader"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "tab-agents"
+  clock until state agentsData.health == "Online" within 15000
   tap "agent-mock-agent-1"
   clock settle
   tap "session-parity-tools"
@@ -329,10 +348,32 @@ test "Seed tool disclosures use exact event data and preserve builtin and MCP ca
   tap "tool-parity-tools-7"
   expect tree has "tool-detail-parity-tools-7"
   expect tree missing "tool-open-parity-tools-7"
+  expect tree has "tool-run-open-parity-tools-1"
+  fail fetch "http://127.0.0.1:3068/api/message"
+  tap "tool-run-open-parity-tools-1"
+  clock settle
+  clock data
+  expect tree has "tool-calls-error"
+  pass fetch "http://127.0.0.1:3068/api/message"
+  tap "Retry"
+  clock settle
+  clock data
+  expect text "tool-call-result" == "false"
+  expect text "tool-call-caller" == "Triggered by: Forecast agent"
+  tap "trail-back"
+  clock until state agentsThread.connection == "Live" within 15000
+  expect tree has "tool-detail-parity-tools-1"
   tap "tool-open-parity-tools-1"
   clock settle
+  clock data
+  expect text "doc-title" == "Linked forecast"
+  tap "tool-call-df66213b-50ef-4adf-9c5c-d5f473497273"
+  clock settle
+  clock data
+  expect text "tool-call-result" == "false"
+  expect text "tool-call-caller" == "Triggered by: Forecast agent"
   expect state nav.tab == "read"
-  back
+  tap "trail-back"
   clock until state agentsThread.connection == "Live" within 15000
   expect text "agents-chat-title" == "Tool runs"
   expect tree has "tool-detail-parity-tools-1"

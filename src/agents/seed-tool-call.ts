@@ -46,14 +46,15 @@ export function seedToolCall(verb: string, input: unknown, result: unknown, fail
   const requested = toolAddress(args?.tool)
   if (!requested) return
   const receipt = failed ? undefined : record(result)
-  const hasRun = typeof receipt?.callId === 'string' && receipt.callId.trim() !== ''
+  const id = receipt?.callId
+  const hasRun = typeof id === 'string' && /^[A-Za-z0-9_-]+$/.test(id)
   const resolved = (hasRun ? toolAddress(receipt?.toolId) : undefined) ?? requested
   const base = resolved.requested.split(/[?#]/, 1)[0]!.replace(/\/+$/, '')
   const version = hasRun && typeof receipt?.toolVersion === 'string' ? receipt.toolVersion : ''
   return {
     title: resolved.target.path.at(-1) || 'Seed tool',
     toolUrl: version ? `${base}?v=${encodeURIComponent(version)}` : resolved.requested,
-    runUrl: hasRun ? `${base}/:call/${encodeURIComponent(receipt!.callId as string)}` : '',
+    runUrl: hasRun ? `${base}/:call/${encodeURIComponent(id)}` : '',
     input: args?.input,
     output: receipt?.result,
     files: returnedFiles(receipt?.result),
