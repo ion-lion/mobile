@@ -19,8 +19,6 @@ export type PageDetails = {
   signerUid: string
   number: number
   versions: number
-  citations: number
-  comments: number
   history: PageVersion[]
   address: string
   pinUrl: string
@@ -39,8 +37,6 @@ const empty = (ref: string, server: string, version: string, address: string): P
   signerUid: '',
   number: 0,
   versions: 0,
-  citations: 0,
-  comments: 0,
   history: [],
   pinUrl: '',
   pageUrl: '',
@@ -146,15 +142,9 @@ export async function loadPageDetails(
   if (!ref) return out
   const {uid, path} = parseRef(ref)
   const id = hmUrl(ref)
-  const [changes, summary] = await Promise.allSettled([
-    api(server, 'ListChanges', {targetId: id}),
-    api(server, 'InteractionSummary', {
-      id: {id, uid, path, version: null, blockRef: null, blockRange: null, hostname: null, scheme: null, latest: true},
-    }),
-  ])
-  const count = (n: unknown) => (typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : -1)
-  out.citations = summary.status === 'fulfilled' ? count(summary.value?.citations) : -1
-  out.comments = summary.status === 'fulfilled' ? count(summary.value?.comments) : -1
+  // Citation and comment counts are not read here: the reader's `readInteractions` answer (load.ts loadInteractions)
+  // is shared with the sheet, so opening it, or not, never requests the summary again.
+  const [changes] = await Promise.allSettled([api(server, 'ListChanges', {targetId: id})])
   if (changes.status === 'fulfilled') {
     const ordered = orderChanges(Array.isArray(changes.value?.changes) ? changes.value.changes : [])
     out.versions = ordered.length
@@ -191,7 +181,7 @@ export async function loadPageDetails(
         signer: c.author ? await nameOf(c.author) : '',
       })
   }
-  if (out.citations < 0 || out.comments < 0 || changes.status === 'rejected')
+  if (changes.status === 'rejected')
     out.error = 'Some details of this page could not be loaded.'
   const gateway = `${server.replace(/\/+$/, '')}/hm/`
   out.pageUrl = `${gateway}${[uid, ...path].map(encodeURIComponent).join('/')}`

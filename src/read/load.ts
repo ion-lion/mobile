@@ -587,17 +587,8 @@ async function buildPage(server: string, requested: string, link: string | undef
       ),
     )
   }
-  // Reading polish: a small count on each block other documents cite. A failed summary shows no counts, never a guess.
-  // A saved block or range is a single quoted block, read without the page's interactions.
-  if (!focus)
-    work.push(
-      blockCitations(server, uid, path).then(
-        (cites) => {
-          for (const b of blocks) b.cites = cites.get(b.id) ?? 0
-        },
-        () => undefined,
-      ),
-    )
+  // Citation counts are not read here: the body never waits for them (loadInteractions, the `readInteractions`
+  // resource, loads them beside it and is shared with Page details).
   const authorUids: string[] = Array.isArray(doc.authors) ? [...new Set<string>(doc.authors)] : []
   const [children, authors, site] = await Promise.all([
     focus ? Promise.resolve([]) : childItems(server, uid, path, content),
@@ -635,6 +626,39 @@ async function buildPage(server: string, requested: string, link: string | undef
     exactUrl: ref === requestedRef ? exactUrl : '',
     shareUrl: link || `${server}/hm/${hmUrl(ref).slice(5)}`,
   }
+}
+
+/** One document's interaction counts, shared by the reader's per-block counts and Page details. -1 is unknown. */
+export type Interactions = {
+  server: string
+  ref: string
+  citations: number
+  comments: number
+  blocks: {id: string; cites: number}[]
+  error: string
+}
+
+/**
+ * Loads `ref`'s InteractionSummary once for the reader and Page details. It is a separate request from the document,
+ * so the body is readable while this is pending or after it fails (counts are then unknown, never guessed).
+ */
+export async function loadInteractions(server: string, ref: string): Promise<Interactions> {
+  const out: Interactions = {server, ref, citations: -1, comments: -1, blocks: [], error: ''}
+  if (!ref) return out
+  const {uid, path} = parseRef(ref)
+  try {
+    const id = hmUrl(refOf(uid, path))
+    const summary = await api(server, 'InteractionSummary', {
+      id: {id, uid, path, version: null, blockRef: null, blockRange: null, hostname: null, scheme: null, latest: true},
+    })
+    const count = (n: unknown) => (typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : -1)
+    out.citations = count(summary?.citations)
+    out.comments = count(summary?.comments)
+    out.blocks = [...citationCounts(summary?.blocks)].map(([id, cites]) => ({id, cites}))
+  } catch (e) {
+    out.error = e instanceof Error ? e.message : String(e)
+  }
+  return out
 }
 
 /** Per-block citation counts of the latest version of `uid/path`, from the server's InteractionSummary. */

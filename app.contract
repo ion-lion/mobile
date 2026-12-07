@@ -4,7 +4,7 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 // blocks (there is one in the component's declarations, one in actions, one in the view's route switch).
 use BookmarkItem, BookmarksScreen, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
-use ReadOpenReply, StartChanges, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
+use ReadOpenReply, StartChanges, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, Interactions, BlockCites from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use PageDetailsScreen, PageDetails from "./page-details.contract"
 use SearchGoScreen, SearchGo from "./search-go.contract"
@@ -243,6 +243,10 @@ component App
   derive readDetailsVersion = match first(readShownPages) { case some(d) => d.version, case none => "" }
   // The exact address the reader opened (with its block or text range, also from an HTTP gateway), which the pin link keeps.
   derive readDetailsAddress = match first(readShownPages) { case some(d) => d.exactUrl, case none => "" }
+  // Interaction counts load beside the document, never before its body: per-block citations in the reader and the
+  // counts in Page details come from this one answer.
+  resource readInteractions = readInteractions(readLookupServer, readDetailsRef, readEpoch) as shape Interactions else empty()
+  derive readBlockCites = readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions.blocks : []
   resource readDetails = readPageDetails(readLookupServer, readDetailsRef, readDetailsVersion, readDetailsAddress, readEpoch) as shape PageDetails else empty()
   derive trailVersion = readDetailsRef != "" and readDetails.ref == readDetailsRef and readDetails.server == readLookupServer and readDetails.version == readDetailsVersion ? readDetails.number : 0
   task readLoadedBookmark when readBookmarkAckEntry == trail.token and not trailLeaving and readBookmarkOpenedOwner == currentAccount and not pending(docs) and readAckPages.length > 0 key = `${trail.token}|${readEpoch}`

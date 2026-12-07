@@ -165,3 +165,42 @@ for (const [type, kind] of [
     expect([...origins]).toEqual([server])
   })
 }
+
+// Ion's review of #13 at c18b8c8: citation counts are optional, so the body never waits for the InteractionSummary.
+test('a document is readable while its interaction summary is still pending', async () => {
+  const server = 'https://read-summary-pending.test'
+  const summary = deferred<Response>()
+  const asked: string[] = []
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(String(input))
+    asked.push(url.pathname)
+    if (url.pathname === '/api/InteractionSummary') return summary.promise
+    if (url.pathname === '/api/Resource')
+      return json({
+        type: 'document',
+        document: {metadata: {name: 'Readable'}, content: [{block: {id: 'p1', type: 'Paragraph', text: 'Body text'}}], authors: []},
+      })
+    return json({results: []})
+  })
+  try {
+    const page = await loadDoc(server, 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/readable')
+    expect(page.error).toBe('')
+    expect(page.blocks.map((b) => b.md)).toContain('Body text')
+    // The document load does not ask for the summary at all: the shared readInteractions answer does.
+    expect(asked).not.toContain('/api/InteractionSummary')
+    const interactions = sources.readInteractions!(
+      [server, 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/readable', 0] as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    ) as Promise<any>
+    let settled = false
+    interactions.then(() => (settled = true))
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    summary.resolve(json({citations: 1, comments: 0, blocks: {p1: {citations: 1}}}))
+    expect(await interactions).toMatchObject({citations: 1, blocks: [{id: 'p1', cites: 1}]})
+  } finally {
+    summary.resolve(json({}))
+  }
+})

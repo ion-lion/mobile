@@ -1,5 +1,5 @@
 use TrailView, trailHost from "./trail-browser.contract"
-use DocPage from "./read.contract"
+use DocPage, Interactions from "./read.contract"
 // pkg:read — Page details (Seed Browser direction, step 3): the sheet behind the address pill. It answers "what
 // exactly am I looking at". A Seed page shows its signer, exact address, version, citations, comments and recent
 // history; a web page shows its origin, its connection and "not signed", and nothing it cannot prove.
@@ -19,8 +19,6 @@ shape PageDetails
   signerUid: string
   number: number
   versions: number
-  citations: number
-  comments: number
   history: PageVersion[]
   address: string
   pinUrl: string
@@ -83,6 +81,7 @@ component PageDetailsScreen
   // A page that failed to load has no id: its address is the one the reader asked for, not an empty "hm://".
   // App Pages opens only at latest, so its view address is shown without a version.
   derive heldAddress = page.exactUrl != "" ? page.exactUrl : pdAddress(uid, path, "")
+  derive countsReady = counts.ref != "" and counts.ref == details.ref
   derive ready = details.ref != "" and details.version == version and version != "" and details.address == page.exactUrl
   // Once loaded, the version mode decides (src/read/page-details.ts shownAddress): a pinned address as written, one that
   // follows latest (`v` with `l`, or no `v`) with the loaded version.
@@ -186,11 +185,11 @@ component PageDetailsScreen
                   testId=pdTid(active, "details-version")
               row justify-content="space-between" gap=12
                 text "Cited by"
-                text (ready and details.citations >= 0 ? pdPlural(details.citations, "page", "pages") : (loading ? "Loading…" : "Unknown")) font-variant-numeric="tabular-nums"
+                text (countsReady and counts.citations >= 0 ? pdPlural(counts.citations, "page", "pages") : (countsLoading ? "Loading…" : "Unknown")) font-variant-numeric="tabular-nums"
                   testId=pdTid(active, "details-citations")
               row justify-content="space-between" gap=12
                 text "Comments"
-                text (ready and details.comments >= 0 ? `${details.comments}` : (loading ? "Loading…" : "Unknown")) font-variant-numeric="tabular-nums"
+                text (countsReady and counts.comments >= 0 ? `${counts.comments}` : (countsLoading ? "Loading…" : "Unknown")) font-variant-numeric="tabular-nums"
                   testId=pdTid(active, "details-comments")
               if details.error != "" and not loading
                 text details.error role="alert" testId=pdTid(active, "details-error")

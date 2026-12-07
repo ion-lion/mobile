@@ -6,7 +6,7 @@ import {parseSeedAddress} from './address'
 import {openSite} from './open-site'
 import type {Sources} from '../../app.contract.d.ts'
 import {nativeViewHref} from './ids'
-import {forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadDocs} from './load'
+import {forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadDocs, loadInteractions} from './load'
 import {loadPageDetails} from './page-details'
 import {loadSearchGo} from './search-go'
 
@@ -63,6 +63,7 @@ const readSources: Partial<Sources> = {
     return loadAuthors(server, uids)
   },
   readPageDetails: async ([server, ref, version, address, _epoch]) => loadPageDetails(server, ref, version, address),
+  readInteractions: async ([server, ref, _epoch]) => loadInteractions(server, ref),
   readSearchGo: async ([server, query]) => loadSearchGo(server, query),
 }
 

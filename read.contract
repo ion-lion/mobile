@@ -8,6 +8,20 @@ use DiscussSection, Discussion, DiscussComment from "./discuss.contract"
 // is the visible one (`active`): only then do its nodes carry the plain testIds tests use ("doc-title", "block-0"…),
 // so covered screens on the stack never collide with the top one.
 
+// A document's interaction counts (src/read/load.ts loadInteractions): one request shared by the reader's per-block
+// counts and Page details. -1 is unknown.
+shape BlockCites
+  id: string
+  cites: number
+
+shape Interactions
+  server: string
+  ref: string
+  citations: number
+  comments: number
+  blocks: BlockCites[]
+  error: string
+
 shape DocItem
   id: string
   href: string
@@ -277,6 +291,9 @@ component StartChanges
 
 // One block of a document.
 component DocBlockView
+  inject
+    // Per-block citation counts, loaded beside the document (app.contract's readInteractions).
+    readBlockCites: BlockCites[]
   props
     b: DocBlock
     active: bool
@@ -351,7 +368,7 @@ component DocBlockView
               text b.title font="-exact-callout" color="-exact-label"
               text b.summary font="-exact-footnote" color="-exact-secondary-label"
         // After the block's content of any kind, so a cited heading, image or embed shows its count below it.
-        CiteCount(count=b.cites, testId=tid(active, `block-cites-${index}`))
+        CiteCount(count=match first(readBlockCites.filter(c => c.id == b.id)) { case some(c) => c.cites, case none => 0 }, testId=tid(active, `block-cites-${index}`))
 
 // Filled by pkg discuss: the discussion under a document.
 component DocDiscussionSlot

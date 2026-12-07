@@ -1,5 +1,6 @@
 import {afterEach, expect, spyOn, test} from 'bun:test'
 import {loadPageDetails, orderChanges, pinAddress, shownAddress} from '../page-details'
+import {loadInteractions} from '../load'
 
 const uid = 'z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno'
 const other = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
@@ -39,7 +40,7 @@ test('versions are numbered from the first change by their dependencies, then ti
 test('a pinned version gets its own number and signer; the history strip is newest first', async () => {
   transport()
   const d = await loadPageDetails(server, `${uid}/notes`, 'b')
-  expect(d).toMatchObject({number: 2, versions: 4, signer: 'Ada', signerUid: uid, citations: 7, comments: 2, error: ''})
+  expect(d).toMatchObject({number: 2, versions: 4, signer: 'Ada', signerUid: uid, error: ''})
   expect(d.history.map((h) => [h.n, h.id, h.signer])).toEqual([
     [4, 'd', 'Grace'],
     [3, 'c', 'Ada'],
@@ -65,13 +66,25 @@ test('a view the reader decodes (an encoded App Pages view) gets no pin link', (
   expect(pinAddress(`${app}#blk`, 'b')).toBe(`${app}?v=b#blk`)
 })
 
-test('a failed summary shows no invented counts and says so', async () => {
+test('Page details never requests the interaction summary: the shared reader answer supplies its counts', async () => {
   transport({summaryFails: true})
   const d = await loadPageDetails(server, `${uid}/notes`, 'b')
-  expect(d.citations).toBe(-1)
-  expect(d.comments).toBe(-1)
   expect(d.number).toBe(2)
-  expect(d.error).toBe('Some details of this page could not be loaded.')
+  expect(d.error).toBe('')
+  const paths = fetchSpy.mock.calls.map(([r]) => new URL(String(r)).pathname)
+  expect(paths).not.toContain('/api/InteractionSummary')
+})
+
+test('the shared interactions answer: counts and per-block citations, unknown (-1) when the summary fails', async () => {
+  transport()
+  const ok = await loadInteractions(server, `${uid}/notes`)
+  expect(ok).toMatchObject({citations: 7, comments: 2, blocks: [], error: ''})
+  fetchSpy.mockRestore()
+  transport({summaryFails: true})
+  const failed = await loadInteractions(server, `${uid}/notes`)
+  expect(failed.citations).toBe(-1)
+  expect(failed.comments).toBe(-1)
+  expect(failed.error).not.toBe('')
 })
 
 test('pinning keeps the block or text range and other qualifiers, and sets only the version', () => {

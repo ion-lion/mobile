@@ -135,7 +135,7 @@ test "details: a web page shows its origin, connection and not signed, and nothi
   expect tree missing "details-pin"
   expect tree missing "details-directory"
   expect disabled "details-bookmark"
-  expect tree has "details-share"
+  expect enabled "details-share"
 
 test "details: Start's pill still opens Search, not Page details"
   clock data
