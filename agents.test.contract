@@ -341,7 +341,8 @@ test "a send reply clears only the draft it sent"
   expect text "agents-composer" == "And then summarize it"
 
 // Ion's review of #13: signed Agents reads run only while an Agents screen is visible, not while another screen covers it.
-test "Agents stops its signed reads while another screen covers it"
+// Web only: the case covers Agents with a deep link, which iOS does not present over an open sheet.
+test "Agents stops its signed reads while another screen covers it" on web
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
