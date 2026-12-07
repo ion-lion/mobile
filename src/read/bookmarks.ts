@@ -1,5 +1,5 @@
 import {hmUrl, refFromUrl, siteUrlParts} from './ids'
-import {openSite} from './open-site'
+import {bareSiteOrigin, openSite} from './open-site'
 
 /** Desktop Bookmarks-v001 shape; mobile also accepts committed HTTPS pages. */
 export type Bookmark = {url: string; title?: string; commentId?: string; targetUrl?: string; authorAccountId?: string}
@@ -18,7 +18,9 @@ export const bookmarkExamples: readonly Bookmark[] = [
 
 /** Normalize at the save boundary. Keep the escaped path, query and fragment, not just the lookup ref. */
 export function canonicalBookmarkUrl(input: string, site?: BookmarkSite): string | null {
-  return bookmarkAddress(input, site, true)
+  // Only a reader-confirmed site binding can turn a bare Share address into a Seed bookmark.
+  const address = site && bareSiteOrigin(input) === site.origin ? `https://${input}` : input
+  return bookmarkAddress(address, site, true)
 }
 
 function bookmarkAddress(input: string, site: BookmarkSite | undefined, resolveSeedLinks: boolean): string | null {

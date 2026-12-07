@@ -1,5 +1,6 @@
 import {expect, spyOn, test} from 'bun:test'
 import type {Storage, Store} from '../../../app.contract.d.ts'
+import {canonicalBookmarkUrl} from '../bookmarks'
 import {sources} from '../sources'
 import {createTrailSource} from '../trail-source'
 import {TRAIL_FILE, type TrailFiles, type TrailSnapshot} from '../trails'
@@ -270,7 +271,9 @@ test('explicit gateway origin belongs to its visit, including bookmark and resto
 test.each(['Submit', 'legacy @site:'])('%s keeps bare spelling through Seed lookup, Share, and cold restore', async (ingress) => {
   const f = fixture()
   const host = ingress === 'Submit' ? 'Submit.Example' : 'Legacy.Example'
-  const raw = `${host}:443/caf%C3%A9?tag=a%2fb&tag=a%2Fb#part`
+  const version = 'bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su'
+  const suffix = `/caf%C3%A9?v=${version}&tag=a%2fb&tag=a%2Fb#part[0:2]`
+  const raw = `${host}:443${suffix}`
   const origin = `https://${host.toLowerCase()}`
   const uid = 'z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno'
   const recents = new Map<string, string>()
@@ -292,7 +295,7 @@ test.each(['Submit', 'legacy @site:'])('%s keeps bare spelling through Seed look
     if (url.pathname !== '/api/Resource') return Response.json({json: {results: []}})
     reads.push(url.searchParams.get('id')!)
     return Response.json({json: {type: 'document', document: {
-      metadata: {name: 'Bare site'}, content: [{block: {id: 'part', type: 'Paragraph', text: 'Body'}}], authors: [],
+      version, metadata: {name: 'Bare site'}, content: [{block: {id: 'part', type: 'Paragraph', text: 'Body'}}], authors: [],
     }}})
   })
   try {
@@ -310,7 +313,12 @@ test.each(['Submit', 'legacy @site:'])('%s keeps bare spelling through Seed look
     const restored = await f.cmd('resume')
     expect(restored).toMatchObject({...target, title: 'Bare site', error: ''})
     await read(restored)
-    expect(reads).toEqual(Array(2).fill(`hm://${uid}/caf%C3%A9`))
+    expect(page.bookmarkUrl).toBe(`hm://${uid}${suffix}`)
+    expect(canonicalBookmarkUrl(raw)).toBeNull()
+    expect(canonicalBookmarkUrl(raw, {origin: 'https://other.example', uid})).toBeNull()
+    const reopened = await sources.readDocs!(['saved', origin, `bookmark:${page.bookmarkUrl}`, 0], store, storage)
+    expect(reopened.pages[0]).toMatchObject({error: '', version, blocks: [expect.objectContaining({id: 'part', md: 'Bo'})]})
+    expect(reads).toEqual(Array(3).fill(`hm://${uid}/caf%C3%A9?v=${version}`))
 
     const recent = {kind: 'seed', url: raw, server: origin, title: page.title}
     await sources.readSaveRecent!([recent.kind, recent.url, recent.server, recent.title], store, storage)
