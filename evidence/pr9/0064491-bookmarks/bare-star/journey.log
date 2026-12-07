@@ -1,0 +1,9 @@
+Source commit: 0064491a04efd7ababc1b82793908ebd17333d3c
+Exact checkout: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed executable SHA-256: 1b46d750c3e0860f3f7a1ddf5ce39821209b7e2e436ed7f41d790526a0a6fd33
+before-reader: selected Mobile
+before: 189 bytes sha256=9ac4cacb4bf2c8907d613d586536cf3bf893444d15d73e8c711e7b8a35c44281 match=True
+reopened-reader: selected Mobile
+after: 177 bytes sha256=6a1061de17902d96c5ec45ee74db83a411888ce2e9914be0d1a642454684c9b4 match=True
+PASS: bare-star

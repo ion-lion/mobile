@@ -1,0 +1,9 @@
+Source commit: 0064491a04efd7ababc1b82793908ebd17333d3c
+Exact checkout: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed executable SHA-256: 1b46d750c3e0860f3f7a1ddf5ce39821209b7e2e436ed7f41d790526a0a6fd33
+before-reader: selected obile
+before: 197 bytes sha256=953946ceff12aceb1c79ffcc4f013f4d6a91bea8df108b028cecedd831948f9d match=True
+reopened-reader: selected obile
+after: 177 bytes sha256=31d732aad14285eae0c8c9272d7e308da82d4ab76ee12e6f91d02fca494000c3 match=True
+PASS: https-details
