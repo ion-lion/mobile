@@ -1277,7 +1277,7 @@ component App
               if e.name == "bookmarks"
                 BookmarksScreen(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, selectedFilter=readBookmarkFilter, setFilter=readSetBookmarkFilter, open=readOpenBookmark, remove=readRemoveBookmark, back=back, refresh=readRefresh)
               if e.name == "open-site"
-                SearchGoScreen(eid=`${e.id}`, active=(e.id == top(nav).id), draft=readSiteDraft, error=readSiteError, busy=pending(readSiteOpened), result=(readSearchCurrent ? readSearch : SearchGo(server="", query="", hits=[], error="")), loading=pending(readSearch), bookmarks=readSearchBookmarks, edit=readEditSite, submit=readSubmitSite, openHit=readSearchOpen, openBookmark=readSearchBookmark, ask=readSearchAsk, openWeb=readSearchWeb, close=back)
+                SearchGoScreen(eid=`${e.id}`, active=(e.id == top(nav).id), draft=readSiteDraft, error=readSiteError, busy=pending(readSiteOpened), result=(readSearchCurrent ? readSearch : SearchGo(server="", query="", kind="", hits=[], error="")), loading=pending(readSearch), bookmarks=readSearchBookmarks, edit=readEditSite, submit=readSubmitSite, openHit=readSearchOpen, openBookmark=readSearchBookmark, ask=readSearchAsk, openWeb=readSearchWeb, close=back)
               if e.name == "doc" or e.name == "web-page"
                 column navigationKey=`${e.id}` position="absolute" inset=0
                   text "Opening address…" role="status"

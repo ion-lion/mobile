@@ -2,54 +2,32 @@
 // Addresses open through the existing exact-address path (open-site.ts) and never reach search. Typed words ask the
 // Seed server's Search API; bookmarks and Ask are matched in the view, which already holds them.
 import {api} from './client'
+import {inputKind, isAddressKind, isSearchedKind, type InputKind} from './input-kind'
 
 /** One Seed network result: where it opens and how its row reads. */
 export type SearchHit = {kind: 'Doc' | 'Person' | 'Comment'; url: string; title: string; detail: string}
 
 /** The answer for one (server, query): the Seed network results for typed words. */
-export type SearchGo = {server: string; query: string; hits: SearchHit[]; error: string}
+/** `kind` is the query's InputKind (input-kind.ts), which the sheet's view uses for Open, Browse and Search. */
+export type SearchGo = {server: string; query: string; kind: InputKind; hits: SearchHit[]; error: string}
 
 /** The fewest characters of typed text that start a network search. */
 export const MIN_QUERY = 2
 const MAX_HITS = 8
 
-/** A single-label host followed only by a non-empty query or fragment: intranet?q=1, wiki#intro (sgLabelQualified). */
-function labelQualified(value: string): boolean {
-  const at = Math.min(...['?', '#'].map((c) => value.indexOf(c)).filter((i) => i >= 0), value.length)
-  return at > 0 && at < value.length - 1 && /^[a-z0-9_-]+$/i.test(value.slice(0, at))
-}
-
-/**
- * Whether typed text reads as an address (search-go.contract's sgLooksAddress, the same rule): one word with a scheme,
- * a dot, a slash or a colon, which includes a single-label host with a port or path (localhost:4790/page), or a
- * single-label host followed only by a query or fragment (intranet?q=1, wiki#intro).
- */
+/** Whether typed text is offered Open: one shared rule, input-kind.ts. */
 export function looksAddress(value: string): boolean {
-  return (
-    value !== '' &&
-    !value.includes(' ') &&
-    (value.includes('://') ||
-      value.toLowerCase().startsWith('hm:') ||
-      ['.', '/', ':'].some((c) => value.includes(c)) ||
-      labelQualified(value))
-  )
-}
-
-/** A bare dotted hostname (hyper.media): an address that is also searched as words (sgBareHost). */
-function bareHost(value: string): boolean {
-  return value.includes('.') && !['/', '?', '#', ':'].some((c) => value.includes(c))
+  return isAddressKind(inputKind(value))
 }
 
 /**
- * The text a search runs for (search-go.contract's sgTyped): typed words, or a bare hostname. A link with a scheme,
- * path, query, fragment or port is never searched, so nothing of it reaches the server before the person opens it.
+ * The text a search runs for: typed words, or a bare dotted host (input-kind.ts). A link, or a schemeless address with a
+ * path, query, fragment or port (spaces after its host included), is never searched, so nothing of it reaches the
+ * server before the person opens it.
  */
 export function searchText(input: string): string {
   const value = input.trim()
-  if (value.length < MIN_QUERY) return ''
-  // A link with a scheme is never searched, even with spaces in it (sgTyped's same rule).
-  if (value.includes('://') || value.toLowerCase().startsWith('hm:')) return ''
-  return !looksAddress(value) || bareHost(value) ? value : ''
+  return value.length >= MIN_QUERY && isSearchedKind(inputKind(value)) ? value : ''
 }
 
 function hmUrl(id: any): string {
@@ -88,7 +66,7 @@ export function searchHits(entities: any[]): SearchHit[] {
 
 /** Answer the Search and go field for one server and text. Only typed words reach the network. */
 export async function loadSearchGo(server: string, query: string): Promise<SearchGo> {
-  const base = {server, query, hits: [] as SearchHit[], error: ''}
+  const base = {server, query, kind: inputKind(query), hits: [] as SearchHit[], error: ''}
   const text = searchText(query)
   if (!text || server === '') return base
   try {

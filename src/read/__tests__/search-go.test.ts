@@ -1,5 +1,6 @@
 import {afterEach, expect, spyOn, test} from 'bun:test'
 import {loadSearchGo, looksAddress, searchHits, searchText} from '../search-go'
+import {openSite} from '../open-site'
 
 const server = 'https://search.test'
 const site = 'z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3'
@@ -45,7 +46,7 @@ test('a schemeless address, single-label hosts included, is searched only as a b
   for (const link of ['hyper.media/protocol/documents', 'example.com?q=secret', 'hyper.media/x?v=1#blk[0:4]', 'a.b#frag', 'localhost:4790/page?q=1', 'intranet/notes#x', 'myhost:8080', 'https://not a url']) {
     expect(searchText(link)).toBe('')
     fetchSpy = spyOn(globalThis, 'fetch')
-    expect(await loadSearchGo(server, link)).toEqual({server, query: link, hits: [], error: ''})
+    expect(await loadSearchGo(server, link)).toMatchObject({server, query: link, hits: [], error: ''})
     expect(fetchSpy).not.toHaveBeenCalled()
     fetchSpy.mockRestore()
     fetchSpy = undefined
@@ -90,6 +91,7 @@ test('a link never reaches the network, and a failed search says so without resu
   expect(await loadSearchGo(server, 'https://hyper.media/protocol')).toEqual({
     server,
     query: 'https://hyper.media/protocol',
+    kind: 'link',
     hits: [],
     error: '',
   })
@@ -101,8 +103,8 @@ test('a link never reaches the network, and a failed search says so without resu
 })
 
 
-// Every input form Search and go classifies, in one table (search-go.contract's sgLooksAddress and sgTyped use the
-// same rule): whether it is offered Open/Browse (address) and whether any of it reaches Search (searched).
+// Every input form Search and go classifies, in one table: src/read/input-kind.ts is the one rule for the request,
+// the submission path and the view (search-go.contract's sgKind mirrors it until the answer arrives): whether it is offered Open/Browse (address) and whether any of it reaches Search (searched).
 const inputForms: [input: string, address: boolean, searched: boolean][] = [
   ['seed browser', false, true], // words
   ['protocol', false, true], // one word
@@ -121,11 +123,17 @@ const inputForms: [input: string, address: boolean, searched: boolean][] = [
   ['wiki?q=1#intro', true, false], // single-label host + query and fragment
   ['https://hyper.media/x', true, false], // a link with a scheme
   ['hm://z6Mk/doc', true, false], // a Seed link
-  ['https://not a url', false, false], // a scheme with spaces is a link to Open (and refuse), never searched
+  ['https://not a url', true, false], // a scheme with spaces is a link to Open (and refuse), never searched
+  ['example.com/a b?x#y', true, false], // spaces after a dotted host: still an address, nothing of it searched
+  ['intranet/a b c', true, false], // spaces after a single-label host and path
+  ['what is c#?', false, true], // a question with a hash in it is words
+  ['how to use a/b tests', false, true], // a slash after words is words
 ]
 
 test.each(inputForms)('%p: address %p, searched %p, and no request unless searched', async (input, address, searched) => {
   expect(looksAddress(input)).toBe(address)
+  // The submission path uses the same rule: words are never accepted as a web page.
+  if (!address) expect(openSite(input, true).url).toBe('')
   expect(searchText(input) !== '').toBe(searched)
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({json: {entities: []}}))
   await loadSearchGo(server, input)

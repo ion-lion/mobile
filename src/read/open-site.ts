@@ -1,12 +1,15 @@
 // Validate only on explicit submission; typing never starts a request.
 import {parseSeedAddress} from './address'
 import {isUnsupportedQualifier, siteUrlParts} from './ids'
+import {inputKind} from './input-kind'
 
 // A web target is not a Seed document ref. Keep the WHATWG serialization, path, query and fragment.
 function openWebAddress(input: string) {
   const invalid = {url: '', error: 'Enter an HTTP or HTTPS web address without credentials.'}
   const value = input.trim()
   if (/^hm:/i.test(value)) return {url: '', error: 'Use Open for an hm:// document link.'}
+  // The same rule as Search and go's rows (input-kind.ts): words are searched, never opened as a web page.
+  if (inputKind(value) === 'words') return invalid
   if (/[\x00-\x1f\x7f\\]/.test(value)) return invalid
 
   // Allow a bare host with a port without interpreting an arbitrary scheme as HTTPS.
