@@ -842,8 +842,7 @@ component App
       agentsResetFiles()
     agentsDraft = v
   action agentsResetFiles
-    agentsTempGarbage = agentsTempGarbage.concat(agentsDraftFiles.filter(f => f.status != "uploading").map(f => f.path)).concat(agentsPreview.path == "" ? [] : [agentsPreview.path])
-    agentsTempGarbage = agentsTempGarbage.concat(agentsThumbnails.filter(t => t.path != "").map(t => t.path))
+    agentsTempGarbage = agentsTempGarbage.concat(agentsDraftFiles.filter(f => f.status != "uploading").map(f => f.path)).concat(agentsPreview.path == "" ? [] : [agentsPreview.path]).concat(agentsThumbnails.filter(t => t.path != "").map(t => t.path))
     agentsThumbnails = []
     agentsDraftFiles = []
     agentsDraft = ""

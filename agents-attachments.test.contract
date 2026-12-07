@@ -17,7 +17,7 @@ test "a retried upload reaches the agent and a lost acknowledgement does not dup
   clock +1
   clock until state agentsDraftFiles.0 .status == "failed" within 15000
   expect tree has "agents-attachment-tray"
-  expect text "agents-file-error" == "The mock interrupted this upload. Please retry."
+  expect text "agents-file-error" == "Error: The mock interrupted this upload. Please retry."
   expect disabled "agents-send"
   tap "agents-file-retry"
   clock +1
