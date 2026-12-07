@@ -1198,7 +1198,7 @@ component App
                         text "New tab" role="heading" aria-level=1 testId=(e.id == top(nav).id ? "start-title" : "")
                         button press=browserOpen("activity") aria-label="Inbox" min-width=44 min-height=44 testId=(e.id == top(nav).id ? "start-inbox" : "")
                           image "symbol:notifications"
-                        button press=readShowOpenSite disabled=trailBusy aria-label="Search or enter address" min-width=44 min-height=44 testId=(e.id == top(nav).id ? "open-site" : "")
+                        button press=readShowOpenSite disabled=trailBusy aria-label="Search" min-width=44 min-height=44 testId=(e.id == top(nav).id ? "open-site" : "")
                           image "symbol:search"
                       list appearance="none" flex=1 min-height=0
                         BookmarksGrid(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, open=readOpenBookmark, remove=readRemoveBookmark, all=readAllBookmarks)
