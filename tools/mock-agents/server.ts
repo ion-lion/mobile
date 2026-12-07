@@ -10,6 +10,7 @@ import * as dagCbor from '@ipld/dag-cbor'
 import {encode as encodeSigningPayload} from '../../src/crypto/cbor'
 import {ed25519} from '@noble/curves/ed25519.js'
 import {base58btc} from 'multiformats/bases/base58'
+import {createPeopleFixture} from './people-fixture'
 import {MOCK_AGENTS_URL} from './settings'
 
 type AgentInfo = Record<string, any>
@@ -29,7 +30,8 @@ const cbor = {
   encode: (value: any) => dagCbor.encode(clean(value)),
   decode: <T>(bytes: Uint8Array) => dagCbor.decode(bytes) as T,
 }
-const PORT = Number(new URL(MOCK_AGENTS_URL).port)
+// Focused tests use port 0 so they never take the Contract runner's port.
+const PORT = Number(Bun.env.MOCK_AGENTS_PORT ?? new URL(MOCK_AGENTS_URL).port)
 const BOOT_TIME = Date.now()
 
 // ─── State ───────────────────────────────────────────────────────────────────
@@ -305,7 +307,11 @@ let lastReadTimestamp = 0
 let readCount = 0
 let checkpoint = {subscriptions: 0, timestamp: 0, reads: 0}
 
+let peopleFixture: ReturnType<typeof createPeopleFixture>
+
 function handleAction(action: Record<string, any>, account: string): Record<string, unknown> {
+  const peopleResponse = peopleFixture.handle(action, account)
+  if (peopleResponse) return peopleResponse
   if (['ListAgents', 'GetAgent', 'GetSession', 'ListRuns'].includes(action._)) {
     lastReadTimestamp = action.ts
     readCount++
@@ -705,6 +711,7 @@ function seedParity() {
 }
 
 function reset() {
+  peopleFixture = createPeopleFixture()
   rejectNextMessage = false
   subscriptionCount = 0
   readCount = 0

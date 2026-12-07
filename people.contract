@@ -86,10 +86,10 @@ component PeoplePanel
   derive scopedDocument = peopleData.agentId.slice(5).includes("/")
   derive canSend = editable and peopleSheet and not grantPending and not memberConfirmed and peopleUid != "" and (peopleRole == "reader" or peopleRole == "writer")
   derive publicReadHelp = "Signed-in people with the link can read agent settings, memory, tools and sessions when Public access is on."
-  derive chatHelp = peopleData.publicRead ? "Eligible signed-in people outside the roster can chat, not edit. Invited readers stay readers." : "Turn on Public access before enabling Public chat."
+  derive chatHelp = not peopleData.publicRead ? "Turn on Public access before enabling Public chat." : (peopleData.publicChat ? "Anyone signed in can start sessions and send messages. Only collaborators can change settings, memory, tools, or triggers. Invited readers stay readers." : "Only the owner and collaborators with chat access can start sessions or send messages.")
   derive confirmVerb = confirmOp == "remove" ? "Remove member" : (confirmOp == "cancel" ? "Cancel invitation" : (confirmOp == "role" ? "Change role" : (confirmOp == "read" ? (confirmValue ? "Turn on Public access" : "Turn off Public access") : (confirmValue ? "Turn on Public chat" : "Turn off Public chat"))))
   derive confirmTitle = confirmUid == "" ? `${confirmVerb}?` : (confirmOp == "role" ? `Change ${confirmName} to ${peopleRoleLabel(confirmRole)}?` : (confirmOp == "remove" ? `Remove ${confirmName}?` : `Cancel the invitation for ${confirmName}?`))
-  derive confirmCopy = confirmOp == "read" ? (confirmValue ? publicReadHelp : "This also turns off Public chat. Existing collaborator access is unchanged.") : (confirmOp == "chat" ? (confirmValue ? chatHelp : "Eligible outsiders will no longer be able to chat. Existing collaborator access is unchanged.") : (confirmOp == "role" and confirmRole == "writer" ? peopleEditorCopy(peopleData.spaceOwner, scopedDocument) : "This changes agent access. It does not revoke independent document write access."))
+  derive confirmCopy = confirmOp == "read" ? (confirmValue ? publicReadHelp : "This also turns off Public chat. Existing collaborator access is unchanged.") : (confirmOp == "chat" ? (confirmValue ? "Eligible signed-in people outside the roster can chat, not edit. Invited readers stay readers." : "Eligible outsiders will no longer be able to chat. Existing collaborator access is unchanged.") : (confirmOp == "role" and confirmRole == "writer" ? peopleEditorCopy(peopleData.spaceOwner, scopedDocument) : "This changes agent access. It does not revoke independent document write access."))
 
   action openInvite(uid: string, name: string, role: string)
     if editable and not peopleSheet
@@ -117,6 +117,7 @@ component PeoplePanel
       ask("chat", "", "", "", value)
   action confirmChange
     if editable and not peopleSheet
+      close("agents-people-confirm")
       peopleChange(confirmOp, confirmUid, confirmRole, confirmValue)
   action retryGrant(uid: string)
     if editable and uid != "" and uid == peopleData.retryUid
@@ -160,7 +161,7 @@ component PeoplePanel
                     text peopleDisplayName(member.uid, member.name) id=`agents-people-member-${member.uid}` tabindex=-1 font="-exact-headline" overflow-wrap="anywhere"
                     if member.uid != ""
                       text member.uid font="-exact-caption1" color="-exact-secondary-label" overflow-wrap="anywhere"
-                    text (member.role == "document" ? "Document writer · Can edit the agent’s instructions" : peopleRoleLabel(member.role)) color="-exact-secondary-label"
+                    text (member.role == "document" ? "Writer in this space: can edit its instructions" : peopleRoleLabel(member.role)) color="-exact-secondary-label"
                     if member.pending
                       text "Pending" font="-exact-footnote" testId=`agents-people-pending-${member.uid}`
                     if member.documentWriter and member.role != "document"
@@ -183,7 +184,7 @@ component PeoplePanel
               row gap=8 align-items="center" min-height=44
                 text (peopleData.publicRead ? "Public access · On" : "Public access · Off") flex=1 min-width=0 overflow-wrap="anywhere" aria-hidden=true
                 input type="checkbox" switch checked=peopleData.publicRead change=requestPublicRead disabled=(not editable or peopleSheet) min-height=44 min-width=44 aria-label="Public access" aria-describedby="agents-people-public-access-help" testId="agents-people-public-access"
-              text publicReadHelp id="agents-people-public-access-help" font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere"
+              text (peopleData.publicRead ? "This agent is public: anyone signed in with a link can view its settings, memory, tools, and sessions." : "This agent is private: only the owner and collaborators can view it.") id="agents-people-public-access-help" font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere"
             column gap=4 min-width=0
               row gap=8 align-items="center" min-height=44
                 text (peopleData.publicRead and peopleData.publicChat ? "Public chat · On" : "Public chat · Off") flex=1 min-width=0 overflow-wrap="anywhere" aria-hidden=true
@@ -257,9 +258,9 @@ component PeoplePanel
               button "Send invitation" press=sendInvite disabled=(not canSend) min-height=44 testId="agents-people-send"
             button press=peopleClose disabled=peopleBusy min-height=44 testId="agents-people-sheet-close"
               text (grantPending or memberConfirmed ? "Close" : "Cancel")
-      dialog id="agents-people-confirm" role="alertdialog" aria-label=confirmTitle
+      dialog id="agents-people-confirm" aria-label=confirmTitle
         text confirmCopy overflow-wrap="anywhere"
         button command="close" commandfor="agents-people-confirm" min-height=44 testId="agents-people-confirm-back"
           text "Cancel"
-        button press=confirmChange disabled=(not editable) command="close" commandfor="agents-people-confirm" destructive=(confirmOp == "remove" or confirmOp == "cancel") min-height=44 testId="agents-people-confirm-apply"
+        button press=confirmChange disabled=(not editable) destructive=(confirmOp == "remove" or confirmOp == "cancel") min-height=44 testId="agents-people-confirm-apply"
           text confirmVerb

@@ -1,0 +1,123 @@
+// The owner imports the same public 0x07 test vector as me.test.contract. All reads and
+// signed runtime mutations below use the two loopback fixtures, never a hosted agent.
+epoch now
+at "/me/server"
+
+test "People without an identity reveals neither the roster nor owner controls"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  expect state server == "http://localhost:4790"
+  tap "tab-read"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z/people-fixture"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect state readLookupServer == "http://localhost:4790"
+  expect text "doc-title" == "People fixture"
+  tap "agent-page-tab-access"
+  clock settle
+  clock data
+  expect text "agents-people-unavailable" == "Choose an identity in Me to see people."
+  expect tree missing "agents-people-row-z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z"
+  expect tree missing "agents-people-invite"
+  expect tree missing "agents-people-public-access"
+  expect tree missing "agents-people-public-chat"
+
+test "signed owner confirms invitations, roles, removal and linked public settings"
+  fail fetch "https:"
+  request POST "/dev/reset" { }
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  type "me-import-name" "people-owner"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect text "me-current-name" == "Fixture owner"
+  tap "me-agent-server"
+  clock settle
+  type "agents-server-input" "http://127.0.0.1:3068"
+  tap "agents-server-save"
+  clock data
+  clock settle
+  tap "tab-read"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z/people-fixture"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "agent-page-tab-access"
+  clock settle
+  clock data
+  expect tree has "agents-people-row-z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z"
+  expect tree missing "agents-people-remove-z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z"
+  expect text "agents-people-write-scope" == "No confirmed write access to this document."
+  expect disabled "agents-people-public-chat"
+
+  tap "agents-people-invite"
+  clock settle
+  expect disabled "agents-people-send"
+  type "agents-people-search" "Aster"
+  clock +300
+  clock data
+  tap "agents-people-match-z6MkiqzFtpX6mvoCBP6h2zAZkziagtwwC1sf1YEacysxUskL"
+  expect text "agents-people-selected" == "Aster Reed"
+  tap "agents-people-send"
+  clock data
+  expect text "agents-people-note" == "Invitation sent"
+  expect tree has "agents-people-pending-z6MkiqzFtpX6mvoCBP6h2zAZkziagtwwC1sf1YEacysxUskL"
+  tap "agents-people-cancel-z6MkiqzFtpX6mvoCBP6h2zAZkziagtwwC1sf1YEacysxUskL"
+  tap "agents-people-confirm-back"
+  expect tree has "agents-people-pending-z6MkiqzFtpX6mvoCBP6h2zAZkziagtwwC1sf1YEacysxUskL"
+  tap "agents-people-cancel-z6MkiqzFtpX6mvoCBP6h2zAZkziagtwwC1sf1YEacysxUskL"
+  tap "agents-people-confirm-apply"
+  clock data
+  clock settle
+  expect text "agents-people-note" == "Invitation canceled"
+  expect tree missing "agents-people-row-z6MkiqzFtpX6mvoCBP6h2zAZkziagtwwC1sf1YEacysxUskL"
+
+  tap "agents-people-public-access"
+  tap "agents-people-confirm-apply"
+  clock data
+  clock settle
+  expect state peopleData.publicRead == true
+  expect enabled "agents-people-public-chat"
+  tap "agents-people-public-chat"
+  tap "agents-people-confirm-apply"
+  clock data
+  clock settle
+  expect state peopleData.publicChat == true
+  tap "agents-people-public-access"
+  tap "agents-people-confirm-apply"
+  clock data
+  clock settle
+  expect state peopleData.publicRead == false
+  expect state peopleData.publicChat == false
+  expect disabled "agents-people-public-chat"
+
+  tap "agents-people-role-z6MkiyprBRT7xXPeTZbhuapQLkG7BDNLY9FJ8MZtjjy9yYPk"
+  tap "agents-people-confirm-apply"
+  clock data
+  clock settle
+  expect text "agents-people-note" == "Role changed"
+  expect state peopleData.rows.1 .uid == "z6MkiyprBRT7xXPeTZbhuapQLkG7BDNLY9FJ8MZtjjy9yYPk"
+  expect state peopleData.rows.1 .role == "reader"
+  tap "agents-people-remove-z6MkiyprBRT7xXPeTZbhuapQLkG7BDNLY9FJ8MZtjjy9yYPk"
+  tap "agents-people-confirm-apply"
+  clock data
+  clock settle
+  expect text "agents-people-note" == "Member removed"
+  expect tree missing "agents-people-row-z6MkiyprBRT7xXPeTZbhuapQLkG7BDNLY9FJ8MZtjjy9yYPk"

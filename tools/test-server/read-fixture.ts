@@ -1,3 +1,4 @@
+import {MOCK_AGENTS_URL} from '../mock-agents/settings'
 import {decode} from '../../src/crypto/cbor'
 
 // Fixed API responses for the four home-navigation cases in read.test.contract.
@@ -8,6 +9,15 @@ const root = `hm://${site}`
 const bookmarkUid = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
 const bookmarkRef = `hm://${bookmarkUid}/bookmark-fixture`
 const agentRef = `hm://${bookmarkUid}/agent-fixture`
+// Local document API for the signed People runtime fixture. Never served by the live proxy.
+const peopleOwner = 'z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z'
+const peoplePath = '/people-fixture'
+const peopleRef = `hm://${peopleOwner}${peoplePath}`
+const peopleNames = new Map([
+  [peopleOwner, 'Fixture owner'],
+  ['z6MkiqzFtpX6mvoCBP6h2zAZkziagtwwC1sf1YEacysxUskL', 'Aster Reed'],
+  ['z6MkiyprBRT7xXPeTZbhuapQLkG7BDNLY9FJ8MZtjjy9yYPk', 'Finch Gray'],
+])
 const oldVersion = 'bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su'
 const discussionVersion = 'bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku'
 const replyVersion = 'bafyreifzfjxxmf4t5crvuvkpufpm4argcbv6wmjheun6xqojfukhbrwltq'
@@ -69,7 +79,7 @@ const api = (json: unknown) => Response.json({json})
 export function isBookmarkDocumentFixture(url: URL): boolean {
   if (url.pathname === '/api/Query') {
     const [include] = JSON.parse(url.searchParams.get('includes') ?? '[]')
-    return include?.space === bookmarkUid && include.path === appPath && include.mode === 'Children'
+    return include?.space === bookmarkUid && [appPath, '/agent-fixture'].includes(include.path) && include.mode === 'Children'
   }
   if (url.pathname !== '/api/Resource' && url.pathname !== '/api/DocumentInfo') return false
   const id = url.searchParams.get('id')
@@ -81,7 +91,17 @@ export function readFixture(url: URL): Response {
   switch (url.pathname) {
     case '/hm/api/config':
       return Response.json({registeredAccountUid: site})
+    case '/api/ListCapabilities':
+      if (url.searchParams.get('targetId') === peopleRef) return api({capabilities: []})
+      break
+    case '/api/MentionCandidates': {
+      if (url.searchParams.get('mode') !== 'account') break
+      const query = url.searchParams.get('query')?.trim().toLowerCase()
+      return api([...peopleNames].filter(([uid, name]) => query && `${uid} ${name}`.toLowerCase().includes(query))
+        .map(([uid, title]) => ({type: 'account', id: {uid}, title})))
+    }
     case '/api/Account':
+      if (id && peopleNames.has(id)) return api({type: 'account', metadata: {name: peopleNames.get(id)}})
       if (id === site) return api({type: 'account', metadata: {name: 'Hypermedia'}})
       break
     case '/api/DocumentInfo':
@@ -99,6 +119,12 @@ export function readFixture(url: URL): Response {
       if (id === discussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
+      if (id === peopleRef)
+        return api({type: 'document', document: {
+          account: peopleOwner, path: peoplePath, version: oldVersion, authors: [peopleOwner],
+          metadata: {type: 'hm://hyper.media/agent', name: 'People fixture', agentServerUrl: MOCK_AGENTS_URL},
+          content: [],
+        }})
       if (id === agentRef)
         return api({type: 'document', document: {
           account: bookmarkUid, path: '/agent-fixture', version: oldVersion,
@@ -161,6 +187,8 @@ export function readFixture(url: URL): Response {
       const [include] = JSON.parse(url.searchParams.get('includes') ?? '[]')
       if (include?.space === bookmarkUid && include.path === '' && include.mode === 'AllDescendants')
         return api({results: [{path: ['bookmark-fixture'], metadata: {name: 'Latest fixture'}}]})
+      if (include?.space === peopleOwner && include.path === peoplePath && include.mode === 'Children') return api({results: []})
+      if (include?.space === bookmarkUid && include.path === '/agent-fixture' && include.mode === 'Children') return api({results: []})
       if (include?.space === bookmarkUid && include.path === appPath && include.mode === 'Children')
         return api({results: [appTool, appPage]})
       if (include?.space === bookmarkUid && [discussionPath, encodedDiscussionPath, '/bookmark-fixture'].includes(include.path) && include.mode === 'Children')
