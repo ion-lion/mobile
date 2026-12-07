@@ -10,6 +10,7 @@ import {
 } from './bookmarks'
 import {CID} from 'multiformats/cid'
 import {parseSeedAddress, planSeedRead, type Fragment, type ReadPlan} from './address'
+import {hostToolRefs} from './host-tools'
 import {api, siteConfig} from './client'
 import {
   addressRouteOfRef,
@@ -59,6 +60,9 @@ export type DocPage = {
   bookmarkUrl: string
   version: string
   shareUrl: string
+  hostKind: string
+  hostPinned: boolean
+  toolRefs: string[]
   appPages: boolean
   unlistedPages: DocItem[]
 }
@@ -289,7 +293,7 @@ function sameVersion(requested: string, returned: unknown): boolean {
   }
 }
 
-async function fetchDocument(
+export async function fetchDocument(
   server: string,
   ref: string,
   version?: string,
@@ -494,7 +498,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', shareUrl: link!,
-      appPages: true, unlistedPages: unlisted,
+      appPages: true, unlistedPages: unlisted, hostKind: '', hostPinned: false, toolRefs: [],
     }
   }
   let content = allContent
@@ -565,7 +569,13 @@ async function buildPage(server: string, requested: string, link: string | undef
   const address = link
     ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
     : canonicalBookmarkUrl(hmUrl(requestedRef))
+  const hostKind = !focus && isPublic(doc) && ['hm://hyper.media/app', 'hm://hyper.media/agent'].includes(doc.metadata?.type)
+    ? doc.metadata.type === 'hm://hyper.media/app' ? 'app' : 'agent'
+    : ''
   return {
+    hostKind,
+    hostPinned: !!version,
+    toolRefs: hostKind ? hostToolRefs(allContent) : [],
     ref: requested,
     server,
     uid,
@@ -612,6 +622,9 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
     dirHref: uid ? directoryHref(uid) : '',
     bookmarkUrl: '',
     version: '',
+    hostKind: '',
+    hostPinned: false,
+    toolRefs: [],
     appPages: false,
     unlistedPages: [],
     shareUrl: address && address.kind !== 'invalid' ? link ?? '' : '',

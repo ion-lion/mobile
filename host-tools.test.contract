@@ -1,0 +1,79 @@
+// Signed documents, not the Agents runtime tab, are the host entry points.
+// localhost serves the synthetic signed host and child documents without a
+// writer grant. HTTPS is blocked to ensure no public fallback supplies a row.
+test "signed app Tools lists declared pins, a retryable failure and public unlisted children"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/tools-fixture-app"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Signed weather app"
+  expect tree has "host-tools-tab"
+  tap "host-tools-tab"
+  clock settle
+  clock data
+  expect text "host-tool-name-0" == "Forecast tool (pinned)"
+  expect text "host-tool-status-0" == "Pinned to an earlier version. A newer one is published."
+  expect tree has "host-tool-open-0"
+  expect tree has "host-tool-retry-1"
+  expect tree has "host-tools-unlisted"
+  expect tree missing "host-tools-new"
+  expect tree missing "host-tools-add"
+  tap "host-tool-retry-1"
+  clock data
+  expect tree has "host-tool-retry-1"
+  expect text "host-tool-name-0" == "Forecast tool (pinned)"
+  tap "host-tool-open-0"
+  clock settle
+  clock data
+  clock settle
+  clock data
+  expect tree missing "doc-loading"
+  expect tree missing "doc-error"
+  expect text "doc-title" == "Forecast tool (pinned)"
+  tap "host-tools-back"
+  clock settle
+  clock data
+  expect text "doc-title" == "Signed weather app"
+
+test "signed agent Settings opens its public tool inventory without native Agent Settings"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/tools-fixture-agent"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect tree has "host-settings-tab"
+  tap "host-settings-tab"
+  clock settle
+  clock data
+  expect tree has "host-tools-entry"
+  tap "host-tools-entry"
+  clock settle
+  clock data
+  expect text "host-tool-name-0" == "Lookup tool (pinned)"
+  expect text "host-tool-status-0" == "Pinned to an earlier version. A newer one is published."
+  expect tree has "host-tools-unlisted"
+  expect tree missing "host-tools-new"
+  expect tree missing "host-tools-add"
+  tap "host-tools-back"
+  clock settle
+  clock data
+  expect tree has "host-tools-entry"

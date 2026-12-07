@@ -9,6 +9,7 @@ shape TrailView
   liveBack: string
   liveForward: string
   token: string
+  entry: string
   kind: string
   url: string
   server: string

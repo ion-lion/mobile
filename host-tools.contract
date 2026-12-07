@@ -1,0 +1,97 @@
+shape HostToolRow
+  url: string
+  title: string
+  summary: string
+  origin: string
+  status: string
+  error: string
+  latestError: bool
+  tool: bool
+
+shape HostTools
+  token: string
+  listed: HostToolRow[]
+  unlisted: HostToolRow[]
+  directoryError: bool
+
+shape HostToolPatch
+  token: string
+  row: HostToolRow
+
+shape HostToolsWriter
+  token: string
+  account: string
+  allowed: bool
+
+shape HostToolsVisit
+  token: string
+  pane: string
+  parent: string
+
+component HostToolListRow
+  props
+    item: HostToolRow
+    index: string
+    busy: bool
+    open: action
+    retry: action
+  view
+    column gap=4
+      if item.error == ""
+        button press=open(item.url) min-height=44 disabled=busy testId=`host-tool-open-${index}`
+          row gap=8 align-items="start"
+            image "icon.host-tool-wrench" aria-label=""
+            column flex=1 min-width=0 gap=4
+              text item.title font="-exact-headline" overflow-wrap="anywhere" testId=`host-tool-name-${index}`
+              if item.summary != ""
+                text item.summary font="-exact-subheadline" overflow-wrap="anywhere"
+              if item.origin != ""
+                text `Lives in ${item.origin}` font="-exact-footnote" overflow-wrap="anywhere"
+              if item.status != ""
+                text item.status font="-exact-footnote" testId=`host-tool-status-${index}`
+      else
+        text item.url font="-exact-subheadline" overflow-wrap="anywhere" testId=`host-tool-address-${index}`
+        text item.error role="status"
+      if item.error != "" or item.latestError
+        button press=retry(item) disabled=busy min-height=44 aria-label=`Retry ${item.title}` testId=`host-tool-retry-${index}`
+          text "Retry"
+
+component HostToolList
+  props
+    kind: string
+    listed: HostToolRow[]
+    unlisted: HostToolRow[]
+    loading: bool
+    failed: bool
+    directoryError: bool
+    writer: bool
+    busy: bool
+    open: action
+    retry: action
+    refresh: action
+  view
+    column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+      text "Tools" role="heading" aria-level=2
+      if writer
+        row gap=8 flex-wrap="wrap"
+          button "New tool" disabled=true testId="host-tools-new"
+          button "Add existing tool" disabled=true testId="host-tools-add"
+        text "Creating or adding tools is not available here yet." font="-exact-footnote" color="-exact-secondary-label"
+      if failed
+        text "Could not load the tools list." role="alert"
+        button "Retry" press=refresh min-height=44
+      else if loading
+        progress aria-label="Loading tools"
+      else
+        if listed.length == 0
+          text `A tool is one function of this ${kind}: what it takes, what it returns, and its code.` testId="host-tools-empty"
+        for item, i in listed key=item.url
+          HostToolListRow(item=item, index=`${i}`, busy=busy, open=open, retry=retry)
+        if directoryError
+          text "Could not load unlisted tools." role="status"
+          button "Retry unlisted tools" press=refresh min-height=44
+        if unlisted.length > 0
+          text `Not in this ${kind}` role="heading" aria-level=3 testId="host-tools-unlisted"
+          text `These are under this ${kind} but it does not list them, so it does not use them.` font="-exact-footnote"
+          for item, i in unlisted key=item.url
+            HostToolListRow(item=item, index=`unlisted-${i}`, busy=busy, open=open, retry=retry)

@@ -1,3 +1,4 @@
+use HostToolRow, HostToolList from "./host-tools.contract"
 use TrailBar from "./trail-browser.contract"
 use BookmarkStar, BookmarkItem, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
@@ -65,6 +66,9 @@ shape DocPage
   bookmarkUrl: string
   version: string
   shareUrl: string
+  hostKind: string
+  hostPinned: bool
+  toolRefs: string[]
   appPages: bool
   unlistedPages: DocItem[]
 
@@ -303,8 +307,23 @@ component DocScreen
     restoreY: number
     busyComments: bool
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
+    toolsPane: string
+    toolContext: bool
+    toolsRows: HostToolRow[]
+    toolsUnlisted: HostToolRow[]
+    toolsLoading: bool
+    toolsFailed: bool
+    toolsDirectoryError: bool
+    toolsWriter: bool
+    toolsBusy: bool
+    toolsSwitch: action
+    toolsOpen: action
+    toolsRetry: action
+    toolsReload: action
+    toolsBack: action
+  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[], hostKind="", hostPinned=false, toolRefs=[]) }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
+  derive toolSummary = toolsRows.map(item => item.title).join(", ")
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
   derive commentCount = match first(discussions.filter(d => d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
   derive bookmarkComments = busyComments ? -1 : match first(discussions.filter(d => d.uid == page.uid and d.path == page.path and d.error == "")) { case some(d) => d.count, case none => -1 }
@@ -342,6 +361,20 @@ component DocScreen
             image "symbol:messages"
             if commentCount > 0
               text `${commentCount}` font-variant-numeric="tabular-nums"
+      if toolContext
+        row padding="0 20px" gap=12 align-items="center"
+          button "Back to app tools" press=toolsBack min-height=44 disabled=toolsBusy testId=tid(active, "host-tools-back")
+          text "Tools" color="brand" role="heading" aria-level=2
+      else if loaded and page.hostKind != ""
+        row padding="0 20px" gap=12 align-items="center"
+          button press=toolsSwitch("") min-height=44 aria-pressed=(toolsPane == "")
+            text "Home"
+          if page.hostKind == "app"
+            button press=toolsSwitch("tools") min-height=44 aria-pressed=(toolsPane == "tools") testId=tid(active, "host-tools-tab")
+              text "Tools"
+          else
+            button press=toolsSwitch("settings") min-height=44 aria-pressed=(toolsPane != "") testId=tid(active, "host-settings-tab")
+              text "Settings"
       list id=`content-${eid}` scroll=scrolled scrollTop=(loaded ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
         if loaded
           button popovertarget=`page-details-${eid}` min-height=44 aria-label="Page details" testId=tid(active, "page-details")
@@ -360,6 +393,24 @@ component DocScreen
               text (ref.startsWith("bookmark:") ? "Retry this address, or go back to your bookmarks." : (page.shareUrl != "" ? page.shareUrl : "Check your connection, then try again.")) font="-exact-footnote" color="-exact-secondary-label" testId=tid(active, "doc-error")
             else
               progress aria-label="Loading" testId=tid(active, "doc-loading")
+        else if toolsPane == "tools" and page.hostKind != ""
+          if page.hostKind == "agent"
+            button "Back to agent settings" press=toolsBack min-height=44 testId=tid(active, "host-tools-back")
+          HostToolList(kind=page.hostKind, listed=toolsRows, unlisted=toolsUnlisted, loading=toolsLoading, failed=toolsFailed, directoryError=toolsDirectoryError, writer=toolsWriter, busy=toolsBusy, open=toolsOpen, retry=toolsRetry, refresh=toolsReload)
+        else if toolsPane == "settings" and page.hostKind == "agent"
+          column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+            text "Tools" role="heading" aria-level=2
+            if toolsFailed
+              text "Could not load the tools list." role="alert"
+              button "Retry" press=toolsReload min-height=44
+            else if toolsLoading
+              progress aria-label="Loading tools"
+            else if toolSummary != ""
+              text toolSummary white-space="nowrap" overflow="hidden" text-overflow="ellipsis" testId=tid(active, "host-tools-summary")
+            else
+              text "None yet. Add a tool that lives elsewhere, or ask the agent to make one."
+            button press=toolsSwitch("tools") min-height=44 testId=tid(active, "host-tools-entry")
+              text (toolsWriter ? "Manage tools" : "View tools")
         else if page.appPages
           column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             text "Pages" role="heading" aria-level=2 testId=tid(active, "app-pages-title")

@@ -16,3 +16,7 @@ theme
   ink.on-brand = #ffffff  scheme=fixed
   type.reading = -exact-body/1.4
   type.code = -exact-footnote/1.4 ui-monospace, Menlo, monospace
+
+
+icons
+  icon.host-tool-wrench = icon(sf "wrench.fill", svg "tools/wrench.svg")
