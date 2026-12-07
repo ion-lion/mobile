@@ -33,3 +33,21 @@ test "an internationalized reader link mounts the web frame without requiring a 
   clock data
   expect text "doc-title" == "Glossary"
   expect enabled "trail-forward"
+
+test "a reader tap on an escaped ASCII host mounts the parsed host and Back returns to Glossary"
+  at "/d/http%3A%2F%2Flocalhost%3A4790%2Fhm%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Fglossary"
+  fail fetch "https:"
+  clock settle
+  clock data
+  expect text "doc-title" == "Glossary"
+  tap "block-button-3"
+  clock settle
+  clock data
+  expect tree has "web-frame"
+  expect tree missing "web-close"
+  expect state trail.frameSrc == "https://example.com/docs"
+  tap "trail-back"
+  clock settle
+  clock data
+  expect text "doc-title" == "Glossary"
+  expect enabled "trail-forward"

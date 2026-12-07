@@ -17,14 +17,24 @@ export function isTrailWebUrl(value: string): boolean {
   return parseTrailWebUrl(value) !== null
 }
 
-/** Only the physical frame needs an ASCII hostname. Never serialize its path, query or fragment. */
-export function webFrameSrc(value: string): string {
+/** null: not a trail URL; empty: valid URL but no launch authority the frame can display. */
+export function trailWebLaunch(value: string): string | null {
   const parsed = parseTrailWebUrl(value)
-  if (!parsed) return ''
+  if (!parsed) return null
   const {scheme, authority, hostname} = parsed
-  if (!/[^\x00-\x7f]/.test(authority)) return value
-  // Do not turn an escaped authority into one that passes the frame's display guard.
-  if (authority.includes('%')) return ''
-  const port = authority.indexOf(':') // an IDN hostname cannot be an IPv6 literal
-  return scheme + hostname + value.slice(scheme.length + (port < 0 ? authority.length : port))
+  let launchAuthority = authority
+  if (/[^\x00-\x7f]|%/.test(authority)) {
+    // Never decode the whole authority. Use the URL parser’s host, keeping the literal port
+    // and the rest of the request. Leave mixed escaped/Unicode authorities to the OS.
+    if (authority.includes('%') && /[^\x00-\x7f]/.test(authority)) return ''
+    const port = authority.indexOf(':') // neither an IDN nor an escaped domain is an IPv6 literal
+    launchAuthority = hostname + (port < 0 ? '' : authority.slice(port))
+  }
+  // Same display budget/alphabet as webDisplayable; the frame still independently checks commits.
+  if (!/^[a-z0-9._:[\]-]{1,259}$/i.test(launchAuthority)) return ''
+  return launchAuthority === authority ? value : scheme + launchAuthority + value.slice(scheme.length + authority.length)
+}
+
+export function webFrameSrc(value: string): string {
+  return trailWebLaunch(value) ?? ''
 }

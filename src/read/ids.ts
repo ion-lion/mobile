@@ -2,7 +2,7 @@
 // Lookup refs are `uid/path`; address routes carry the original link and, for content taps, optional reader context.
 import {parseSeedAddress, type SeedAddress} from './address'
 import {TRAIL_LIMITS} from './trails'
-import {isTrailWebUrl} from './web-url'
+import {trailWebLaunch} from './web-url'
 
 export type ParsedRef = {uid: string; path: string[]}
 
@@ -175,8 +175,9 @@ export function linkTarget(url: string, server = ''): string {
     siteUrlParts(url)
   )
     return docHref(url)
-  // Exact already opens absolute links externally. Keep that path when the trail cannot store the URL.
-  if (isTrailWebUrl(url)) return url.length <= TRAIL_LIMITS.url ? `/web/${encodeURIComponent(url)}` : url
+  // Leave valid links to Exact’s external handler if the trail cannot store or display them.
+  const launch = trailWebLaunch(url)
+  if (launch !== null) return launch && url.length <= TRAIL_LIMITS.url ? `/web/${encodeURIComponent(url)}` : url
   return /^(mailto:|tel:|\/[^/]|#)/i.test(url) ? url : ''
 }
 

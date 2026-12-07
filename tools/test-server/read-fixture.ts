@@ -70,6 +70,9 @@ const glossaryButton = {
 const glossaryIdnButton = {
   block: {id: 'browse-idn', type: 'Button', text: 'Open international site', link: 'https://bücher.example/catalog'},
 }
+const glossaryEscapedButton = {
+  block: {id: 'browse-escaped', type: 'Button', text: 'Open escaped hostname', link: 'https://%65xample.com/docs'},
+}
 const rows = pages.map((name) => ({
   id: {uid: site, path: [name.toLowerCase().replace(' ', '-')]},
   metadata: {name},
@@ -159,7 +162,7 @@ export function readFixture(url: URL): Response {
           authors: [site],
           content: [
             {block: {id: 'intro', type: 'Paragraph', text: `Welcome to ${name}.`}},
-            ...(id === `${root}/glossary` ? [glossaryButton, glossaryIdnButton] : []),
+            ...(id === `${root}/glossary` ? [glossaryButton, glossaryIdnButton, glossaryEscapedButton] : []),
           ],
         },
       })

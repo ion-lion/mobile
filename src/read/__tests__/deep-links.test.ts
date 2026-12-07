@@ -54,6 +54,13 @@ test('ordinary reader links that exceed trail capacity retain their original ext
   expect(linkTarget(overLimit.replace('example.com', 'x@example.com'))).toBe('')
 })
 
+test('valid reader URLs outside the frame display guard keep the exact external href', () => {
+  for (const authority of ['bücher%2eexample', 'customer!site.example', 'x'.repeat(260)]) {
+    const url = `https://${authority}/docs?x=%2F#part`
+    expect(linkTarget(url)).toBe(url)
+  }
+})
+
 test('direct addresses bypass registration; site and alias registration is scoped to the requested origin', async () => {
   const configs: string[] = []
   const ids: string[] = []

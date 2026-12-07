@@ -106,6 +106,15 @@ test('only the IDN launch authority changes; the requested and native committed 
   expect(await f.cmd('resume')).toMatchObject({url: landed, frameSrc: landed})
 })
 
+test('an escaped hostname changes only the frame launch, not the saved reader request', async () => {
+  const f = fixture()
+  const reader = await f.cmd('navigate', '', ...seed)
+  const raw = 'HtTpS://%65xample.com:00443/a/../b%2F?x=+&x=%2b#part'
+  const page = await f.cmd('navigate', reader.token, 'web', raw, '', '', reader.selected)
+  expect(page).toMatchObject({frameSrc: raw.replace('%65', 'e'), url: raw, error: ''})
+  expect(f.writes.at(-1)!.tabs[0].entries[1].requested.url).toBe(raw)
+})
+
 test('queued web links push + commit once, never promote to Seed or accept a switched frame', async () => {
   const f = fixture()
   const [empty, a] = await Promise.all([f.cmd('resume'), f.cmd('navigate', '', ...web)])
