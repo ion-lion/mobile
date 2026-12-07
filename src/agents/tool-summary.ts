@@ -1,3 +1,4 @@
+import {memoryTarget} from './memory'
 // Ported from the RN shared tool-summary registry; no React/runtime dependencies.
 /**
  * What a tool row says, and where its words go when clicked.
@@ -217,7 +218,10 @@ export function parseToolAddress(rawAddress: string): ParsedToolAddress {
 
 /** Where an address itself links, before any output-supplied resource URL refines it. */
 function targetFor(parsed: ParsedToolAddress): ToolLinkTarget | undefined {
-  if (parsed.kind === 'memory') return {type: 'memory', path: parsed.memoryPath ?? ''}
+  if (parsed.kind === 'memory') {
+    const path = memoryTarget(parsed.isDirectory ? 'directory' : 'file', parsed.memoryPath ?? '')
+    return path ? {type: 'memory', path: path.path} : undefined
+  }
   if (parsed.kind === 'tools') return {type: 'tools'}
   if (parsed.kind === 'thread' && parsed.id) return {type: 'session', sessionId: parsed.id}
   if (parsed.kind === 'hm' || parsed.kind === 'web') return {type: 'url', url: parsed.address}
@@ -342,7 +346,8 @@ function writeSummary(item: ChatToolPart, parsed: ParsedToolAddress): ToolRowSum
     case 'memory': {
       const path = getToolString(output, 'path') ?? parsed.memoryPath ?? parsed.display
       const label = path || parsed.display
-      const target: ToolLinkTarget = {type: 'memory', path}
+      const resolved = memoryTarget('file', path)
+      const target: ToolLinkTarget | undefined = resolved ? {type: 'memory', path: resolved.path} : undefined
       if (isRecord(options) && options.delete === true) return {...base, verb: 'Deleted', label, target}
       if (isRecord(options) && typeof options.fromUrl === 'string') {
         return {...base, verb: 'Downloaded', label, target, detail: `from ${webDisplay(options.fromUrl)}`}
