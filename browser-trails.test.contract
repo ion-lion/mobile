@@ -15,6 +15,8 @@ test "Search and go never offers a Seed document link as a web page; Open reads 
   expect tree missing "web-frame"
 
 // The reader entry sits above Start: Back from it returns to Start, not to a default document.
+// A Seed page has no Search button (the design's site row is mark, name, Directory, Discussion): an address is entered
+// from Start, so the web page here is opened from Start in the same tab after a Seed page.
 test "Browse opens ordinary web content; Back restores the originating reader entry"
   clock data
   clock settle
@@ -26,6 +28,11 @@ test "Browse opens ordinary web content; Back restores the originating reader en
   clock data
   clock settle
   expect text "doc-title" == "Documents"
+  expect tree missing "open-site"
+  tap "trail-back"
+  clock settle
+  clock data
+  expect tree has "start-title"
   tap "open-site"
   clock settle
   type "site-url" "http://127.0.0.1:4790/activity/hm/api/config"
@@ -38,13 +45,11 @@ test "Browse opens ordinary web content; Back restores the originating reader en
   expect disabled "trail-forward"
   tap "trail-back"
   clock settle
+  clock data
   expect tree missing "web-frame"
   expect tree missing "site-url"
-  expect text "doc-title" == "Documents"
-  tap "trail-back"
-  clock settle
-  clock data
   expect tree has "start-title"
+  expect enabled "trail-forward"
 
 // WKWebView commits asynchronously. Its component-local URL is not a root state
 // for `clock until state`; tools/test-browser-frame.py waits on native UI instead.

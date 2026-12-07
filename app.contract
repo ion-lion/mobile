@@ -485,6 +485,14 @@ component App
     if trailVisible and not trailLeaving and owner == trail.frameId and owner != trailParkedFrame
       trailNativeBack = backward
       trailNativeForward = forward
+  // Sites whose web page notice ("it can't see your identity") was dismissed, by origin; shown once per site.
+  state webNoticeSeen: string[] = [] persist
+  action webNoticeDismiss(site: string)
+    if not webNoticeSeen.includes(site)
+      webNoticeSeen = webNoticeSeen.concat([site]).slice(-200)
+  // A tap on the folded toolbar brings row 2 back (Seed Browser direction: "returns on scroll up or tap").
+  action trailUnfold
+    trailCompact = false
   action trailScrolled(token: string, y: number)
     if trailVisible and token == trail.token and trail.kind == "seed" and y >= 0
       // The first position of an entry only sets the baseline: restoring a scroll is not a scroll down.
@@ -1127,6 +1135,9 @@ component App
     trailStep
     trailShowTabs
     trailAddress = readOpenAddress
+    trailUnfold
+    webNoticeSeen
+    webNoticeDismiss
     trailVersion
     browserOpen
     browserAccountName = discussAccountName
@@ -1168,7 +1179,7 @@ component App
                               text visit.title
                           button "Clear recent visits" press=readClearRecents min-height=44
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
-                      TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
+                      TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite, bookmarkSaved=false, canBookmark=false, bookmarkReason="Start has nothing to bookmark.", bookmark=readShowOpenSite, bookmarkId="trail-bookmark", mark="", site="", status="")
                   if trail.kind == "seed"
                     DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
                   if trail.kind == "web"
