@@ -8,7 +8,7 @@ use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, Doc
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
-use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
+use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
 
@@ -234,19 +234,28 @@ component App
   // <<< pkg:read decl
   // >>> pkg:discuss decl
   state discussEpoch = 0
-  state discussDraft = ""
-  state discussComposeDraft = ""
-  state discussReplyTo = ""
-  derive discussTargets = docs.filter(d => d.uid != "" and d.error == "" and d.server == readContextServer).map(d => d.path == "" ? d.uid : `${d.uid}/${d.path}`).concat(readVisible.filter(e => e.name == "comments" or e.name == "compose").map(e => e.params.ref))
+  derive discussDocVisit = `doc:${trail.token}`
+  derive discussVisit = trailVisible ? discussDocVisit : (match first(readVisible.filter(e => e.name == "comments" or e.name == "thread")) { case some(e) => `${e.id}`, case none => "" })
+  derive discussMounted = readStack.filter(e => e.name == "read" or e.name == "comments" or e.name == "thread").map(e => e.name == "read" ? discussDocVisit : `${e.id}`)
+  derive discussTargets = docs.filter(d => d.uid != "" and d.error == "" and d.server == readContextServer).map(d => d.path == "" ? d.uid : `${d.uid}/${d.path}`).concat(readVisible.filter(e => e.name == "comments").map(e => e.params.ref))
   derive discussThreadIds = readVisible.filter(e => e.name == "thread").map(e => `${e.params.uid}/${e.params.comment}`)
   derive discussSignedIn = currentAccount != "" and meIds.filter(i => i.accountId == currentAccount).length > 0
   derive discussAccountName = match first(meProfiles.filter(p => p.accountId == currentAccount and p.name != "")) { case some(p) => p.name, case none => (match first(meIds.filter(i => i.accountId == currentAccount)) { case some(i) => (i.keyName != "" ? i.keyName : i.shortId), case none => "" }) }
-  resource discussions = discussList(readContextServer, discussTargets, discussEpoch + readEpoch) as shape Discussion[] else empty()
-  resource discussThreads = discussThreadList(readContextServer, discussThreadIds, discussEpoch + readEpoch) as shape DiscussThread[] else empty()
+  // Only the visible pane has load targets. Covered panes draw their own settled answer.
+  resource discussPanes = discussPanes(discussMounted, discussVisit, readContextServer, discussTargets, discussThreadIds, discussEpoch + readEpoch) as shape DiscussPane[] else empty()
+  derive discussDisplay = discussPanes.filter(p => p.visit != discussVisit or p.server == readContextServer)
+  derive discussions = discussDisplay.filter(p => p.visit == discussDocVisit).map(p => p.lists).flat()
+
+  // Unsent drafts stay with their identity, gateway and conversation across Back.
+  derive discussSubject = top(nav).name == "thread" ? `thread:${top(nav).params.uid}/${top(nav).params.comment}` : `compose:${top(nav).params.ref}`
+  derive discussOwner = `${currentAccount}|${readContextServer}|${discussSubject}`
+  state discussDrafts: CommentDraft[] = []
+  derive discussDraft = match first(discussDrafts.filter(d => d.owner == discussOwner)) { case some(d) => d, case none => CommentDraft(owner=discussOwner, revision=0, text="", parent="") }
+  state discussRevision = 0
+  state discussPostRevision = 0
   state discussPostRoute = ""
-  state discussPostServer = ""
-  mutation discussPosted as shape DiscussReply refreshes discussions, discussThreads then discussAfterPost
-  derive discussPostHere = discussPostRoute == `${top(nav).id}` and discussPostServer == readContextServer
+  mutation discussPosted as shape DiscussReply refreshes discussPanes then discussAfterPost
+  derive discussPostHere = discussPostRoute == `${top(nav).id}` and discussDraft.revision == discussPostRevision
   derive discussPostError = discussPostHere ? (match discussPosted { case some(r) => r.error, case none => "" }) : ""
   // <<< pkg:discuss decl
   // >>> pkg:activity decl
@@ -615,7 +624,6 @@ component App
     if not trailBusy
       readBookmarkAckEntry = ""
       readEpoch = readEpoch + 1
-      discussReplyTo = ""
       if url.startsWith("https://")
         trailOpen("web", url, "", "")
         if top(nav).name == "bookmarks"
@@ -653,34 +661,36 @@ component App
   action discussRefresh
     discussEpoch = discussEpoch + 1
   action discussRetry
-    refresh discussThreads
+    refresh discussPanes
+  action discussSaveDraft(text: string, parent: string)
+    let revision = discussRevision + 1
+    let others = discussDrafts.filter(d => d.owner != discussOwner)
+    discussRevision = revision
+    discussDrafts = text == "" and parent == "" ? others : others.concat([CommentDraft(owner=discussOwner, revision=revision, text=text, parent=parent)])
   action discussEdit(v: string)
-    discussDraft = v
-  action discussEditCompose(v: string)
-    discussComposeDraft = v
+    discussSaveDraft(v, discussDraft.parent)
   action discussSetReply(id: string)
-    discussReplyTo = id
+    discussSaveDraft(discussDraft.text, id)
     focus("reply-composer")
   action discussPost(target: string, parent: string)
-    let text = (parent == "" ? discussComposeDraft : discussDraft).trim()
+    let text = discussDraft.text.trim()
     if text != "" and discussSignedIn and readContextServer != "" and not pending(discussPosted)
       discussPostRoute = `${top(nav).id}`
-      discussPostServer = readContextServer
+      discussPostRevision = discussDraft.revision
       send discussPosted = discussPost(readContextServer, currentAccount, target, parent, text, time.epochAtZero + performanceNow())
   action discussAfterPost
     match discussPosted
       case some(r)
-        if r.ok and discussPostHere
-          if top(nav).name == "compose"
-            discussComposeDraft = ""
-            let n = back(nav)
-            nav = go(n, discussScopedHref(r.value, discussPostServer))
-          else
-            discussDraft = ""
-            discussReplyTo = ""
-          haptic("success")
+        if r.ok
+          // Revisions are unique across drafts, even after editing back to the same text.
+          discussDrafts = discussDrafts.filter(d => d.revision != discussPostRevision)
+          if discussPostHere
+            if top(nav).name == "compose"
+              let n = back(nav)
+              nav = go(n, discussScopedHref(r.value, readContextServer))
+            haptic("success")
       case none
-        discussDraft = discussDraft
+        discussDrafts = discussDrafts
   action discussCancelCompose
     nav = back(nav)
   action discussOpenCreate
@@ -1120,7 +1130,7 @@ component App
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
                   if trail.kind == "seed"
-                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
+                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
@@ -1140,11 +1150,11 @@ component App
               // <<< pkg:read view
               // >>> pkg:discuss view
               if e.name == "thread"
-                DiscussThreadScreen(server=readContextServer, toggleComment=readToggleComment, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), eid=`${e.id}`, id=`${e.params.uid}/${e.params.comment}`, active=(e.id == top(nav).id), threads=(e.id == top(nav).id ? discussThreads : []), loading=pending(discussThreads), now=(time.epochAtZero + readTick), utc=time.utcOffset, signedIn=discussSignedIn, draft=discussDraft, replyTo=discussReplyTo, posting=pending(discussPosted), error=(pending(discussPosted) ? "" : discussPostError), edit=discussEdit, post=discussPost, setReply=discussSetReply, openCreate=discussOpenCreate, retry=discussRetry, refresh=discussRefresh)
+                DiscussThreadScreen(toggleComment=readToggleComment, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), eid=`${e.id}`, id=`${e.params.uid}/${e.params.comment}`, active=(e.id == top(nav).id), threads=discussDisplay.filter(p => p.visit == `${e.id}`).map(p => p.threads).flat(), loading=pending(discussPanes), now=(time.epochAtZero + readTick), utc=time.utcOffset, signedIn=discussSignedIn, draft=(e.id == top(nav).id ? discussDraft.text : ""), replyTo=(e.id == top(nav).id ? discussDraft.parent : ""), posting=pending(discussPosted), error=(e.id == top(nav).id and not pending(discussPosted) ? discussPostError : ""), edit=discussEdit, post=discussPost, setReply=discussSetReply, openCreate=discussOpenCreate, retry=discussRetry, refresh=discussRefresh)
               if e.name == "comments"
-                DiscussAllScreen(server=readContextServer, savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:comments`), savedUrls=readSavedUrls, toggleBookmark=readToggleBookmark, eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), discussions=(e.id == top(nav).id ? discussions : []), now=(time.epochAtZero + readTick), utc=time.utcOffset, loading=pending(discussions), refresh=discussRefresh)
+                DiscussAllScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:comments`), savedUrls=readSavedUrls, toggleBookmark=readToggleBookmark, eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), discussions=discussDisplay.filter(p => p.visit == `${e.id}`).map(p => p.lists).flat(), now=(time.epochAtZero + readTick), utc=time.utcOffset, loading=pending(discussPanes), refresh=discussRefresh)
               if e.name == "compose"
-                DiscussComposeScreen(eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), signedIn=discussSignedIn, accountName=discussAccountName, draft=discussComposeDraft, posting=pending(discussPosted), error=(pending(discussPosted) ? "" : discussPostError), edit=discussEditCompose, post=discussPost, cancel=discussCancelCompose, openCreate=discussOpenCreate)
+                DiscussComposeScreen(eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), signedIn=discussSignedIn, accountName=discussAccountName, draft=(e.id == top(nav).id ? discussDraft.text : ""), posting=pending(discussPosted), error=(e.id == top(nav).id and not pending(discussPosted) ? discussPostError : ""), edit=discussEdit, post=discussPost, cancel=discussCancelCompose, openCreate=discussOpenCreate)
               // <<< pkg:discuss view
               // >>> pkg:activity view
               if e.name == "activity"
