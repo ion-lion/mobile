@@ -553,12 +553,13 @@ component AgentSessionScreen
       inset=0
       interactive-widget="resizes-content"
       header display="flex" align-items="center" gap=8
-        if manage
-          text thread.title role="heading" aria-level=2 flex=1 press=beginRename testId="agents-chat-title"
-        else
-          text (ready ? thread.title : "Conversation") role="heading" aria-level=2 flex=1 testId="agents-chat-title"
-        if ready and thread.metadata != ""
-          text thread.metadata font="-exact-caption1" color="-exact-secondary-label" testId="agents-session-metadata"
+        column flex=1 min-width=0 gap=2
+          if manage
+            text thread.title role="heading" aria-level=2 press=beginRename testId="agents-chat-title"
+          else
+            text (ready ? thread.title : "Conversation") role="heading" aria-level=2 testId="agents-chat-title"
+          if ready and thread.metadata != ""
+            text thread.metadata font="-exact-caption1" color="-exact-secondary-label" testId="agents-session-metadata"
         if manage
           button press=beginRename aria-label="Rename session" testId="agents-rename"
             image "symbol:pencil"
