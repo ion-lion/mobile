@@ -175,3 +175,30 @@ test "details: a pinned text range keeps its selector in the address and in the 
   expect enabled "details-pin"
   tap "details-pin"
   expect text "details-pin" == "Link to this version copied"
+
+// Ion's review of mobile#1: pinning a latest block link sets the shown version and keeps the block.
+test "details: Pin version on a latest block link keeps the block and sets the shown version"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture#wanted"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture#wanted"
+  expect state readDetails.pinUrl == "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=latest-fixture#wanted"
+  expect enabled "details-pin"
+  tap "details-pin"
+  expect text "details-pin" == "Link to this version copied"
