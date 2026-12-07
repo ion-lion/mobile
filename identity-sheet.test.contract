@@ -149,10 +149,15 @@ test "identity sheet: No identity stays chosen after a relaunch"
   tap "me-none"
   clock settle
   expect state currentAccount == ""
+  // Close the sheet first: the web reloads its URL but iOS relaunches at Start, so both reopen it from the toolbar.
+  tap "me-done"
+  clock settle
   reload
   clock data
   clock settle
   expect state currentAccount == ""
+  tap "trail-identity"
+  clock settle
   expect tree has "me-none-current"
 
 test "identity sheet: removing an identity says its bookmarks go too"
