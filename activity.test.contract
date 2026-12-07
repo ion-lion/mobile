@@ -289,3 +289,51 @@ test "activity: a minute on the inbox signs one request"
   request POST "/activity/posts" {"min":1,"max":1} as fixture
   expect tree missing "activity-error"
   expect text "activity-unread-count" == "2 unread"
+
+// Ion's review of #13 at 6e986da: opened straight from Identity (before the Inbox read has arrived), the email editor
+// shows the configured address once it loads, until the person edits it.
+test "activity: Email notifications opened from Identity shows the configured address"
+  fail fetch "https://hyper.media/hm/api/notify"
+  epoch "2026-01-01T12:00:00Z"
+  request POST "/activity/reset" {"now":1767268800000} as fixture
+  tap "trail-identity"
+  clock settle
+  tap "me-server"
+  clock settle
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "me-done"
+  tap "start-inbox"
+  clock data
+  clock settle
+  tap "activity-settings"
+  clock settle
+  type "activity-email-input" "first@example.com"
+  tap "activity-email-save"
+  clock data
+  expect text "activity-email-status" == "Pending verification: first@example.com"
+  back
+  clock settle
+  tap "activity-done"
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-email"
+  clock settle
+  clock data
+  clock settle
+  expect text "activity-email-status" == "Pending verification: first@example.com"
+  expect text "activity-email-input" == "first@example.com"
+  type "activity-email-input" "second@example.com"
+  clock data
+  expect text "activity-email-input" == "second@example.com"

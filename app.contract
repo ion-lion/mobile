@@ -260,7 +260,10 @@ component App
   resource discussions = discussList(readContextServer, discussTargets, discussEpoch + readEpoch) as shape Discussion[] else empty()
   resource discussThreads = discussThreadList(readContextServer, discussThreadIds, discussEpoch + readEpoch) as shape DiscussThread[] else empty()
   mutation discussPosted as shape DiscussReply refreshes discussions, discussThreads then discussAfterPost
-  derive discussPostError = match discussPosted { case some(r) => r.error, case none => "" }
+  // A comment's reply acts, and its error shows, only on the screen, identity and server it was posted from.
+  state discussSentFrom = ""
+  derive discussHere = `${top(nav).id}|${currentAccount}|${readContextServer}`
+  derive discussPostError = discussSentFrom != discussHere ? "" : match discussPosted { case some(r) => r.error, case none => "" }
   // <<< pkg:discuss decl
   // >>> pkg:activity decl
   state activityEmail = ""
@@ -343,10 +346,11 @@ component App
   derive agentsReady = agentsData.owner == agentsOwner and agentsData.agentId == agentsAgentId
   derive agentsModelsReady = agentsModelData.owner == `${agentsOwner}|${agentsProvider}`
   derive agentsThreadReady = agentsThread.owner == agentsOwner and agentsThread.sessionId == agentsSessionId
-  derive agentsError = pending(agentsChanged) ? "" : match agentsChanged { case some(r) => r.error, case none => "" }
+  // A reply's error is shown only where its command was sent from, as its success effects are (agentsSentFrom).
+  derive agentsError = pending(agentsChanged) or agentsSentFrom != agentsHere ? "" : match agentsChanged { case some(r) => r.error, case none => "" }
   derive agentsRunError = agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.error != "" ? agentsLiveRuns.error : agentsRunData.owner == agentsOwner ? agentsRunData.error : ""
-  derive agentsSettingError = match agentsSetting { case some(r) => r.error, case none => "" }
-  derive agentsProviderError = match agentsProviderSaved { case some(r) => r.error, case none => "" }
+  derive agentsSettingError = agentsSettingFrom != `${top(nav).id}` ? "" : match agentsSetting { case some(r) => r.error, case none => "" }
+  derive agentsProviderError = agentsProviderFrom != agentsHere ? "" : match agentsProviderSaved { case some(r) => r.error, case none => "" }
   mutation agentsChanged as shape AgentReply refreshes agentsData, agentsRunData then agentsAfterChange
   mutation agentsSetting as shape AgentSettingReply then agentsAfterSetting
   mutation agentsTestKey as shape AgentSettingReply then agentsAfterTestKey
@@ -391,12 +395,15 @@ component App
   // The account the shown export belongs to: an export is displayed only on that identity's screen (review-cx).
   state meExportFor = ""
   mutation meRenamed as shape MeReply refreshes meIds
-  derive meCreateError = match meCreated { case some(r) => r.error, case none => "" }
-  derive meImportError = match meImported { case some(r) => r.error, case none => "" }
-  derive meServerError = match meServerChecked { case some(r) => r.error, case none => "" }
+  // Each Identity write records the screen visit it was sent from; its error shows, and its navigation runs, only there.
+  state meSentFrom = ""
+  derive meHere = `${top(nav).id}`
+  derive meCreateError = meSentFrom != meHere ? "" : match meCreated { case some(r) => r.error, case none => "" }
+  derive meImportError = meSentFrom != meHere ? "" : match meImported { case some(r) => r.error, case none => "" }
+  derive meServerError = meSentFrom != meHere ? "" : match meServerChecked { case some(r) => r.error, case none => "" }
   derive meWordList = match meWords { case some(r) => r.words, case none => [] }
   derive meMnemonic = match meWords { case some(r) => r.mnemonic, case none => "" }
-  derive meRenameError = match meRenamed { case some(r) => r.error, case none => "" }
+  derive meRenameError = meSentFrom != meHere ? "" : match meRenamed { case some(r) => r.error, case none => "" }
   derive meExportText = match meExported { case some(r) => r.text, case none => "" }
   // <<< pkg:me decl
   // >>> pkg:profile decl
@@ -767,11 +774,12 @@ component App
   action discussPost(target: string, parent: string)
     let text = (parent == "" ? discussComposeDraft : discussDraft).trim()
     if text != "" and discussSignedIn and not pending(discussPosted)
+      discussSentFrom = discussHere
       send discussPosted = discussPost(readContextServer, currentAccount, target, parent, text, time.epochAtZero + performanceNow())
   action discussAfterPost
     match discussPosted
       case some(r)
-        if r.ok
+        if r.ok and discussSentFrom == discussHere
           if top(nav).name == "compose"
             discussComposeDraft = ""
             let n = back(nav)
@@ -808,10 +816,12 @@ component App
     activityAsk()
   action activityMe
     nav = push(nav, path("me"))
+  // Opening the editor claims no draft: until the person edits, it shows the address the Inbox read loaded (which may
+  // still be on its way, as when Identity opens the editor directly), never a blank copied before the read arrived.
   action activitySettings
-    activityEmailOwner = currentAccount
-    activityEmailServer = server
-    activityEmail = activityReady ? activityData.email : ""
+    activityEmailOwner = ""
+    activityEmailServer = ""
+    activityEmail = ""
     activityChanged = none
     nav = push(nav, path("activity-email"))
   action activityEditEmail(value: string)
@@ -910,13 +920,15 @@ component App
       case none
         agentsServerDraft = agentsServerDraft
   action agentsSetupTest
+    agentsSettingFrom = `${top(nav).id}`
     send agentsTestKey = agentsUseTestKey()
   action agentsAfterTestKey
     match agentsTestKey
       case some(r)
         agentsTestAccount = r.id
         agentServer = r.url
-        nav = replace(nav, path("agents"))
+        if agentsSettingFrom == `${top(nav).id}`
+          nav = replace(nav, path("agents"))
       case none
         agentsTestAccount = ""
   action agentsInitCreate
@@ -955,12 +967,16 @@ component App
       send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow())
     focus("agents-composer")
   action agentsStop
+    agentsSentFrom = agentsHere
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "stop", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsRetryTurn
+    agentsSentFrom = agentsHere
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "retry", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsCancel(id: string)
+    agentsSentFrom = agentsHere
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "cancel", id, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsSignal(id: string, signal: string)
+    agentsSentFrom = agentsHere
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "signal", id, signal, "", "", "", time.epochAtZero + performanceNow())
   action agentsAfterChange
     agentsOptimistic = ""
@@ -1005,6 +1021,7 @@ component App
     copyText(meMnemonic)
   action meCreate
     if meMnemonic != "" and meConfirmed and not pending(meCreated)
+      meSentFrom = meHere
       send meCreated = meCreateIdentity(meMnemonic, meName.trim(), time.epochAtZero + performanceNow())
   action meAfterAdd
     match meCreated
@@ -1014,7 +1031,7 @@ component App
           meWords = none
           meName = ""
           meConfirmed = false
-          if top(nav).name == "create"
+          if top(nav).name == "create" and meSentFrom == meHere
             nav = back(nav)
       case none
         meName = meName
@@ -1028,6 +1045,7 @@ component App
     meImportName = v
   action meImport
     if meImportCheck.valid and not pending(meImported)
+      meSentFrom = meHere
       send meImported = meImportIdentity(meImportText, meImportName.trim(), time.epochAtZero + performanceNow())
   action meAfterImport
     match meImported
@@ -1036,7 +1054,7 @@ component App
           currentAccount = r.value
           meImportText = ""
           meImportName = ""
-          if top(nav).name == "import"
+          if top(nav).name == "import" and meSentFrom == meHere
             nav = back(nav)
       case none
         meImportName = meImportName
@@ -1053,6 +1071,7 @@ component App
       showModal("me-remove")
   action meRemove
     readBookmarkRemovedOwner = meAimed
+    meSentFrom = meHere
     send meRemoved = meRemoveIdentity(meAimed, currentAccount)
   action meAfterRemove
     match meRemoved
@@ -1061,7 +1080,7 @@ component App
           send readBookmarkChanged = readBookmarkWrite(server, readBookmarkRemovedOwner, "forget-owner", "", "", "", 0, 0, "", "", "")
           currentAccount = r.value
           meExported = none
-          if top(nav).name == "identity"
+          if top(nav).name == "identity" and meSentFrom == meHere
             nav = back(nav)
       case none
         meAimed = meAimed
@@ -1072,6 +1091,7 @@ component App
   action meEditRename(v: string)
     meRenameDraft = v
   action meRename(id: string)
+    meSentFrom = meHere
     send meRenamed = meRenameIdentity(id, meRenameDraft.trim())
   action meAskExport
     showModal("me-export")
@@ -1094,6 +1114,7 @@ component App
     meServerDraft = v
   action meConnect
     if meServerDraft.trim() != "" and not pending(meServerChecked)
+      meSentFrom = meHere
       send meServerChecked = meCheckServer(meServerDraft)
   action meAfterServer
     match meServerChecked
@@ -1137,11 +1158,12 @@ component App
   action vaultConnect
     if not vaultBusy
       vaultNow = time.epochAtZero + performanceNow()
+      vaultStartFrom = `${top(nav).id}`
       send vaultStarted = vaultStart(vaultURL, server, time.epochAtZero + performanceNow())
   action vaultAfterStart
     match vaultStarted
       case some(r)
-        if r.connection == "pending"
+        if r.connection == "pending" and vaultStartFrom == `${top(nav).id}`
           if top(nav).name != "vault-connect"
             nav = push(nav, path("vault-connect"))
           openURL(r.connectUrl)
