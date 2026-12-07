@@ -273,7 +273,9 @@ component App
   state activityAskServer = ""
   state activityAskAccount = ""
   state activityAskAt = 0
-  derive activityActive = appSheetAt >= 0 and stack(nav).slice(appSheetAt).filter(e => e.name == "activity" or e.name == "activity-email").length > 0
+  // Inbox reads are signed, so they run only while an Inbox screen is the visible one, not while another screen (such as
+  // Identity, where the person may choose another identity) covers it.
+  derive activityActive = appSheetAt >= 0 and ["activity", "activity-email"].includes(top(nav).name)
   resource activityData = activityLoad(activityAskServer, activityAskAccount, activityAskAt > 0, time.utcOffset) with activityAskAt as shape ActivityPage else empty()
   mutation activityChanged as shape ActivityReply refreshes activityData then activityAfterChange
   derive activityReady = activityData.account == currentAccount and activityData.server == server
@@ -317,7 +319,16 @@ component App
   state agentsOptimisticAfter = 0
   derive agentsAccount = agentsTestAccount != "" ? agentsTestAccount : currentAccount
   derive agentsOwner = `${agentServer}|${agentsAccount}`
-  derive agentsActive = appSheetAt >= 0 and stack(nav).slice(appSheetAt).filter(e => ["agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test"].includes(e.name)).length > 0
+  // Agents reads are signed, so they run only while an Agents screen is the visible one: covered by another screen (such
+  // as Identity) they stop, and restart for the identity chosen there when the person comes back.
+  derive agentsActive = appSheetAt >= 0 and ["agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test"].includes(top(nav).name)
+  // Where a command was sent from (route visit, account, server). Its reply acts (navigates, clears the draft) only
+  // while that is still where the person is, so a late reply never moves a dismissed sheet or another identity.
+  derive agentsHere = `${top(nav).id}|${agentsAccount}|${agentServer}`
+  state agentsSentFrom = ""
+  state agentsSentText = ""
+  state agentsProviderFrom = ""
+  state agentsSettingFrom = ""
   derive agentsAgentId = match stack(nav).filter(e => e.name == "agent").at(-1) { case some(e) => e.params.id, case none => "" }
   derive agentsSessionId = match stack(nav).filter(e => e.name == "session").at(-1) { case some(e) => e.params.id, case none => "" }
   resource agentsData = agentsOverview(agentServer, agentsAccount, agentsAgentId, agentsActive, agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentsOverview else empty()
@@ -883,13 +894,15 @@ component App
   action agentsEditServer(v: string)
     agentsServerDraft = v
   action agentsSaveServer
+    agentsSettingFrom = `${top(nav).id}`
     send agentsSetting = agentsNormalizeServer(agentsServerDraft)
   action agentsAfterSetting
     match agentsSetting
       case some(r)
         if r.error == ""
           agentServer = r.url
-          nav = back(nav)
+          if agentsSettingFrom == `${top(nav).id}`
+            nav = back(nav)
       case none
         agentsServerDraft = agentsServerDraft
   action agentsSetupTest
@@ -920,8 +933,10 @@ component App
   action agentsPickModel(v: string)
     agentsModel = v
   action agentsCreate
+    agentsSentFrom = agentsHere
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-agent", "", agentsName, agentsProvider, agentsModel, agentsPrompt, time.epochAtZero + performanceNow())
   action agentsNewSession
+    agentsSentFrom = agentsHere
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-session", agentsAgentId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsEdit(v: string)
     agentsDraft = v
@@ -929,6 +944,8 @@ component App
   action agentsSend
     if agentsDraftMine and agentsDraft.trim() != "" and not pending(agentsChanged)
       agentsAsk = ""
+      agentsSentFrom = agentsHere
+      agentsSentText = agentsDraft.trim()
       agentsOptimistic = agentsDraft.trim()
       agentsOptimisticAfter = agentsThread.rows.length
       send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow())
@@ -945,24 +962,27 @@ component App
     agentsOptimistic = ""
     match agentsChanged
       case some(r)
-        if r.error == ""
+        if r.error == "" and agentsSentFrom == agentsHere
           if r.command == "create-agent"
             nav = replace(nav, path("agent", r.id))
           if r.command == "create-session"
             nav = go(nav, path("session", r.id))
           if r.command == "send"
-            agentsDraft = ""
+            // Only the text that was sent is cleared; a newer draft typed meanwhile stays.
+            if agentsDraftMine and agentsDraft.trim() == agentsSentText
+              agentsDraft = ""
             if r.id != agentsSessionId
               nav = replace(nav, path("session", r.id))
             scrollIntoView("agents-transcript", match agentsThread.rows.at(-1) { case some(m) => m.id, case none => "" }, block="end")
       case none
         agentsOptimistic = ""
   action agentsSaveProvider(type: string, name: string, key: string, url: string)
+    agentsProviderFrom = agentsHere
     send agentsProviderSaved = agentsSaveProvider(agentServer, agentsAccount, type, name, key, url, time.epochAtZero + performanceNow())
   action agentsAfterProvider
     match agentsProviderSaved
       case some(r)
-        if r.error == ""
+        if r.error == "" and agentsProviderFrom == agentsHere
           nav = back(nav)
       case none
         agentsProvider = agentsProvider
