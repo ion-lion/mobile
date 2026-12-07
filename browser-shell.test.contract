@@ -93,3 +93,87 @@ test "shell: row 2 folds while a Seed page scrolls down and returns on a scroll 
   expect state trailCompact == false
   expect tree has "trail-back"
   expect enabled "trail-share"
+
+test "shell: Bookmark sits in row 2, disabled on Start, and saves the Seed page on screen"
+  clock data
+  clock settle
+  expect disabled "trail-bookmark"
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/protocol/documents"
+  tap "site-url-open"
+  clock data
+  clock settle
+  expect text "doc-title" == "Documents"
+  expect tree missing "open-site"
+  expect text "doc-site" == "Hypermedia"
+  expect tree has "open-directory"
+  expect enabled "bookmark-star"
+  tap "bookmark-star"
+  clock data
+  clock settle
+  expect state readSavedUrls.includes("hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/protocol/documents") == true
+
+test "shell: a page that failed to load never says Signed"
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/no-such-page-xyz"
+  tap "site-url-open"
+  clock data
+  clock settle
+  clock data
+  expect tree has "retry"
+  expect text "trail-proof" == "Couldn’t load · hyper.media"
+  expect disabled "bookmark-star"
+
+test "shell: a tap on the folded pill brings row 2 back before opening Page details"
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/protocol/documents"
+  tap "site-url-open"
+  clock data
+  clock settle
+  tap "doc-content" wheel 0 200
+  clock settle
+  tap "doc-content" wheel 0 200
+  clock settle
+  expect state trailCompact == true
+  expect tree missing "trail-back"
+  tap "trail-address"
+  clock settle
+  expect state trailCompact == false
+  expect tree has "trail-back"
+  expect tree missing "details-title"
+
+test "shell: a web page has no top bar, says once per site that it cannot see your identity, and remembers a dismissal"
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/activity/hm/api/config"
+  tap "site-url-browse"
+  clock data
+  clock settle
+  expect tree has "web-frame"
+  expect tree has "web-notice"
+  expect text "trail-proof" == "Web page · not signed"
+  expect tree has "web-bookmark-star"
+  tap "web-notice-dismiss"
+  clock settle
+  expect tree missing "web-notice"
+  expect state webNoticeSeen == ["http://127.0.0.1:4790"]
+  reload
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/activity/hm/api/config"
+  tap "site-url-browse"
+  clock data
+  clock settle
+  expect tree has "web-frame"
+  expect tree missing "web-notice"
