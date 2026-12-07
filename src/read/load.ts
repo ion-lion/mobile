@@ -63,6 +63,8 @@ export type DocPage = {
   unlistedPages: DocItem[]
   /** The site's name (its home document's name), for the thin site row above the page; "" when unknown. */
   siteName: string
+  /** The site's icon URL (its home document's icon), '' for none. */
+  siteIcon: string
 }
 export type DirItem = {
   bookmarkUrl: string
@@ -204,16 +206,16 @@ async function accountMeta(server: string, uid: string): Promise<{name: string; 
   return m
 }
 
-/** A site's name: its home document's name (an account's profile can be empty while its site has a name). */
-async function siteName(server: string, uid: string): Promise<string> {
+/** A site's name and icon: its home document's (an account's profile can be empty while its site has a name). */
+async function siteMeta(server: string, uid: string): Promise<{name: string; icon: string}> {
   const key = `${server}|site:${uid}`
   const hit = metaCache.get(key)
-  if (hit) return hit.name
+  if (hit) return hit
   const started = generation(server)
   const m = await api(server, 'ResourceMetadata', {id: hmUrl(uid)})
-  const name = String(m?.metadata?.name ?? '').trim()
-  if (generation(server) === started) metaCache.set(key, {name, icon: ''})
-  return name
+  const site = {name: String(m?.metadata?.name ?? '').trim(), icon: mediaUrl(server, m?.metadata?.icon, 'S')}
+  if (generation(server) === started) metaCache.set(key, site)
+  return site
 }
 
 /** An account as a Person: its profile name (else short id) and avatar on `server`. */
@@ -509,7 +511,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', shareUrl: link!,
-      appPages: true, unlistedPages: unlisted, siteName: '',
+      appPages: true, unlistedPages: unlisted, siteName: '', siteIcon: '',
     }
   }
   let content = allContent
@@ -584,7 +586,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   const [children, authors, site] = await Promise.all([
     focus ? Promise.resolve([]) : childItems(server, uid, path, content),
     Promise.all(authorUids.slice(0, 5).map((a) => person(server, a))),
-    focus ? Promise.resolve('') : siteName(server, uid).catch(() => ''),
+    focus ? Promise.resolve({name: '', icon: ''}) : siteMeta(server, uid).catch(() => ({name: '', icon: ''})),
     Promise.all(work),
   ])
   // Only offer a star for an address this page actually represents. Keep a redirect,
@@ -611,7 +613,8 @@ async function buildPage(server: string, requested: string, link: string | undef
     version: typeof doc.version === 'string' ? doc.version : '',
     appPages: false,
     unlistedPages: [],
-    siteName: site,
+    siteName: site.name,
+    siteIcon: site.icon,
     shareUrl: link || `${server}/hm/${hmUrl(ref).slice(5)}`,
   }
 }
@@ -663,6 +666,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
     appPages: false,
     unlistedPages: [],
     siteName: '',
+    siteIcon: '',
     shareUrl: address && address.kind !== 'invalid' ? link ?? '' : '',
   }
 }
