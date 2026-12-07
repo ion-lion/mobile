@@ -47,7 +47,7 @@ test "activity: grouped days, unread dots, mark all read and push a document"
   tap "activity-row-today"
   clock data
   clock settle
-  expect state nav.tab == "read"
+  expect state appSheetAt == -1
   expect text "doc-title" == "Hypermedia"
   tap "trail-identity"
   tap "me-inbox"

@@ -63,6 +63,15 @@ test('removal keeps a valid current identity or selects the oldest remaining ide
   expect((sources.meRemoveIdentity as any)([b.accountId, b.accountId], s).value).toBe('')
 })
 
+test('removing an identity while No identity is chosen keeps No identity', () => {
+  const s = memory()
+  const a = keyPairFromMnemonic(WORDS),
+    b = keyPairFromPrivateKey(new Uint8Array(32).fill(7))
+  saveKey(s, a, 'a', 1)
+  saveKey(s, b, 'b', 2)
+  expect((sources.meRemoveIdentity as any)([b.accountId, ''], s).value).toBe('')
+})
+
 test('Me server and profile reads give Exact native transport their requested deadlines', async () => {
   const deadlines: unknown[] = []
   const mocked = spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {

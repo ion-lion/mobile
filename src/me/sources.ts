@@ -68,7 +68,7 @@ export const sources: Partial<Sources> = {
         }
       }),
     )
-    return out.filter((p): p is NonNullable<typeof p> => p !== null && (p.name !== '' || p.icon !== ''))
+    return out.filter((p): p is NonNullable<typeof p> => p !== null && (p.name !== '' || p.icon !== '' || p.summary !== ''))
   },
 
   meCheckImport: ([text]) => checkImport(text),
@@ -101,7 +101,9 @@ export const sources: Partial<Sources> = {
   meRemoveIdentity: ([accountId, current], store) => {
     if (!removeKey(store, accountId)) return refuse('This identity is no longer on this device.')
     const left = listKeys(store)
-    const next = accountId !== current && left.some((k) => k.accountId === current) ? current : left[0]?.accountId ?? ''
+    // "No identity" stays chosen when another identity is removed.
+    const next =
+      accountId !== current && (current === '' || left.some((k) => k.accountId === current)) ? current : (left[0]?.accountId ?? '')
     return ok(next)
   },
 

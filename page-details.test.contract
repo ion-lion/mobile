@@ -156,7 +156,8 @@ test "details: a pinned text range keeps its selector in the address and in the 
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
