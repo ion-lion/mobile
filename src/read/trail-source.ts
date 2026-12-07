@@ -93,6 +93,7 @@ async function apply(session: TrailSession, [op, token, kind, url, server, title
     case 'navigate-bookmark':
     case 'navigate-scoped':
     case 'navigate-site':
+    case 'replace':
     case 'navigate':
     case 'commit':
     case 'web-link': {
@@ -109,7 +110,7 @@ async function apply(session: TrailSession, [op, token, kind, url, server, title
       const target = lookup ? {kind, url, server, lookup} as const : {kind, url, server} as const
       if (op !== 'commit' && op !== 'web-link') {
         if (tabId > 0 && tabId !== selected) return reject(r, 'The originating tab is no longer selected.')
-        command = {type: 'navigate', tabId: selected, target}
+        command = {type: op === 'replace' ? 'replace' : 'navigate', tabId: selected, target}
         break
       }
       if (!intent) return reject(r, 'Missing trail intent.')

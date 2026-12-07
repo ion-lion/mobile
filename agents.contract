@@ -54,8 +54,15 @@ shape AgentDocumentLive
   address: string
   agentId: string
   canChat: bool
+  canManage: bool
   sessions: AgentSessionRow[]
   more: bool
+  error: string
+shape AgentMountReply
+  context: string
+  kind: string
+  token: string
+  title: string
   error: string
 shape AgentDocumentReply
   owner: string

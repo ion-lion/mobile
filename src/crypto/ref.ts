@@ -123,3 +123,14 @@ export async function createVersionRef(input: CreateVersionRefInput, signer: Any
 
   return toPublishInput(cborEncode(unsigned))
 }
+
+/** A deletion of this generation only: empty heads, no redirect and no account deletion. */
+export async function createTombstoneRef(
+  input: Omit<CreateVersionRefInput, 'version'>,
+  signer: AnySigner,
+): Promise<HMPublishBlobsInput> {
+  const unsigned = buildUnsignedRef({...input, signerKey: await signerPublicKey(signer)})
+  unsigned.heads = []
+  unsigned.sig = await signObject(signer, unsigned)
+  return toPublishInput(cborEncode(unsigned))
+}

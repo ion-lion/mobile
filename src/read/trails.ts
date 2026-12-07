@@ -37,7 +37,7 @@ export type TrailCommand =
   | {type: 'resume' | 'new-tab'}
   | {type: 'select' | 'close'; tabId: number}
   | {type: 'undo-close'}
-  | {type: 'navigate'; tabId: number; target: TrailTarget}
+  | {type: 'navigate' | 'replace'; tabId: number; target: TrailTarget}
   | {type: 'traverse'; tabId: number; delta: -1 | 1}
   | {type: 'reload' | 'stop'; tabId: number}
   | {type: 'web-traverse'; intent: TrailIntent; delta: -1 | 1; url: string}
@@ -347,6 +347,13 @@ export class TrailSession {
         this.snapshot.tabs.push(restored)
         this.snapshot.selectedTabId = restored.id
         this.begin(restored)
+        break
+      }
+      case 'replace': {
+        const replacement = target(command.target)
+        if (!replacement || tab.cursor < 0) return this.result(false, 'No address to replace.')
+        tab.entries[tab.cursor] = {id: this.snapshot.nextId++, requested: replacement, committed: null, title: '', position: null}
+        this.begin(tab)
         break
       }
       case 'navigate':

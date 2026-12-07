@@ -1,3 +1,6 @@
+import {AgentRequestDenied, mountAction} from './mount-actions'
+import {mountPath} from './mount-document'
+import {canManageMountedAgent} from './owner-actions'
 import {parseSeedAddress} from '../read/address'
 import {PROVIDER_METADATA, PROVIDER_TYPE_ORDER, providerLabel, isModelProviderType} from './provider-registry'
 import {curateProviderModels, pickDefaultProviderModel, modelLabel} from './model-utils'
@@ -68,10 +71,12 @@ async function request(
   action: Wire,
   now: number,
   kind: 'read' | 'command' = 'read',
+  timeout?: number,
 ): Promise<Wire> {
   const response = await fetch(agentEndpoint(base, 'message'), {
     method: 'POST',
     redirect: 'error',
+    ...(timeout ? {exactTimeout: timeout} : {}),
     headers: {'Content-Type': 'application/cbor', Accept: 'application/cbor'},
     body: encodeAgentEnvelope(
       signer(store, base, account),
@@ -86,6 +91,8 @@ async function request(
     // Proxies and the server's own 404 answer in text; report the status, not a CBOR error.
     throw new Error(`Agent server returned HTTP ${response.status}.`)
   }
+  if ([400, 401, 403, 404].includes(response.status) && reply?._ === 'Error')
+    throw new AgentRequestDenied(reply.message || `Agent server returned HTTP ${response.status}.`)
   if (!response.ok || reply?._ === 'Error')
     throw new Error(reply?.message || `Agent server returned HTTP ${response.status}.`)
   return reply
@@ -139,10 +146,12 @@ async function documentAccess(
   const detail = await request(store, base, account, {_: 'GetAgent', agentId}, now)
   const info = detail.agent
   if (detail._ !== 'GetAgentResponse' || info?.id !== agentId) throw new Error('Could not verify this agent.')
-  if (info.accessRole === 'reader') return false
-  if (['owner', 'writer', 'chatter'].includes(info.accessRole)) return true
+  const canManage = !!mountPath(agentId, account) && safeAgentSecretTarget(base) &&
+    canManageMountedAgent({live: true, selectedAccount: account, space: account, agentId, agent: info})
+  if (info.accessRole === 'reader') return {canChat: false, canManage: false}
+  if (['owner', 'writer', 'chatter'].includes(info.accessRole)) return {canChat: true, canManage}
   // Older owner responses omit the role. Never treat a missing shared role as chat access.
-  if (info.accessRole === undefined && info.account === account) return true
+  if (info.accessRole === undefined && info.account === account) return {canChat: true, canManage: false}
   throw new Error('Could not verify chat access.')
 }
 function nonce(): string {
@@ -259,12 +268,19 @@ export const sources: Partial<Sources> = {
       return {...empty, health: 'Offline', error: message(error)}
     }
   },
+  agentsMountInspect: async ([base, account, context, id, advertised, server, now], store) =>
+    mountAction([base, account, context, id, advertised, server], now, store,
+      (action) => request(store, base, account, action, now, 'command', 15000)),
+  agentsMountWrite: async ([base, account, context, id, advertised, server, operation, name, shownToken, now], store) =>
+    mountAction([base, account, context, id, advertised, server], now, store,
+      (action) => request(store, base, account, action, now, 'command', 15000), {operation, name, shownToken}),
   agentsDocument: async ([base, account, address, agentId, advertised, enabled, pages, now], store) => {
-    const empty = {owner: owner(base, account), address, agentId, canChat: false, sessions: [], more: false, error: ''}
+    const empty = {owner: owner(base, account), address, agentId, canChat: false, canManage: false, sessions: [], more: false, error: ''}
     if (!enabled || !account || !address) return empty
     try {
-      if (!(await documentAccess(store, base, account, agentId, advertised, now))) return empty
-      return {...empty, ...(await sessionPage(store, base, account, agentId, pages, now)), canChat: true}
+      const access = await documentAccess(store, base, account, agentId, advertised, now)
+      if (!access.canChat) return empty
+      return {...empty, ...(await sessionPage(store, base, account, agentId, pages, now)), ...access}
     } catch (error) {
       return {...empty, error: message(error)}
     }
@@ -273,7 +289,7 @@ export const sources: Partial<Sources> = {
     const result = {owner: owner(base, account), address, agentId, sessionId: '', error: ''}
     try {
       if (!enabled || !account || !address || !text.trim()) throw new Error('Cannot start this conversation.')
-      if (!(await documentAccess(store, base, account, agentId, advertised, now)))
+      if (!(await documentAccess(store, base, account, agentId, advertised, now)).canChat)
         throw new Error('Chat access is required.')
       // Protocol v3 CreateSession has no prompt field. Follow desktop: create, then message once.
       const created = await request(

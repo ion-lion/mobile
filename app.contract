@@ -8,6 +8,9 @@ use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, Doc
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentDocumentLive, AgentDocumentReply, AgentSettingReply from "./agents.contract"
+// >>> pkg:agents imports
+use AgentMountReply from "./agents.contract"
+// <<< pkg:agents imports
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
@@ -277,6 +280,30 @@ component App
   derive agentPageError = match agentPageStarted { case some(r) => (r.owner == agentsOwner and r.address == trail.token and r.agentId == agentPageId ? r.error : ""), case none => "" }
   task agentPageVisit when agentPageEnabled key = agentPageContext
     after(1, agentPageRetry)
+  derive agentMountSpace = match agentPage { case some(d) => d.uid, case none => "" }
+  derive agentMountExact = match agentPage { case some(d) => d.bookmarkUrl != "", case none => false }
+  derive agentMountTitle = match agentPage { case some(d) => d.title, case none => "" }
+  derive agentMountContext = `${agentPageContext}|${readLookupServer}|${agentPageServer}`
+  derive agentMountAllowed = agentPageReady and agentPageLive.canManage and agentMountExact and agentMountSpace == agentsAccount and not pending(docs) and not trailBusy and not trailLeaving
+  state agentMountSheet = ""
+  state agentMountOwner = ""
+  state agentMountName = ""
+  state agentMountBlocked: string[] = []
+  state agentMountSubmitted = ""
+  state agentMountOperation = ""
+  state agentMountNotice = ""
+  state agentMountNoticeScope = ""
+  mutation agentMountInspect as shape AgentMountReply then agentMountInspected
+  mutation agentMountWritten as shape AgentMountReply then agentMountFinished
+  derive agentMountOpen = agentMountOwner == agentMountContext and trailVisible ? agentMountSheet : ""
+  derive agentMountResult = match agentMountInspect { case some(r) => r, case none => AgentMountReply(context="", kind="", token="", title="", error="") }
+  derive agentMountOutcome = match agentMountWritten { case some(r) => r, case none => AgentMountReply(context="", kind="", token="", title="", error="") }
+  derive agentMountVerified = agentMountOpen == "rename" and not pending(agentMountInspect) and agentMountResult.context == agentMountContext and agentMountResult.token != ""
+  derive agentMountSaving = pending(agentMountWritten)
+  derive agentMountChecking = pending(agentMountInspect)
+  derive agentMountReady = agentMountAllowed and not agentMountSaving and not agentMountBlocked.includes(`${agentsOwner}|${agentPageId}`)
+  derive agentMountError = agentMountOutcome.context == agentMountContext ? agentMountOutcome.error : ""
+  derive agentMountFeedback = agentMountNoticeScope == `${agentsOwner}|${readLookupServer}|${trail.url}` ? agentMountNotice : (agentMountOpen == "" and agentMountError != "" ? `Could not ${agentMountOperation} agent: ${agentMountError}` : "")
   state agentsTestAccount = ""
   state agentsDraft = ""
   state agentsOptimistic = ""
@@ -731,6 +758,58 @@ component App
         activityEmail = activityEmail
   // <<< pkg:activity actions
   // >>> pkg:agents actions
+  action agentMountBegin(op: string)
+    if agentMountReady
+      agentMountOwner = agentMountContext
+      agentMountSheet = op
+      agentMountName = agentMountTitle
+      agentMountWritten = none
+      agentMountNotice = ""
+      if op == "rename"
+        agentMountCheck()
+  action agentMountCheck
+    if agentMountAllowed and agentMountOpen == "rename" and not agentMountSaving and not agentMountChecking
+      send agentMountInspect = agentsMountInspect(agentServer, agentsAccount, agentMountContext, agentPageId, agentPageServer, readLookupServer, time.epochAtZero + performanceNow())
+  action agentMountInspected
+    if agentMountVerified and agentMountName == ""
+      agentMountName = agentMountResult.title
+  action agentMountEdit(value: string)
+    if agentMountOpen == "rename" and not agentMountSaving
+      agentMountName = value
+  action agentMountCancel
+    if not agentMountSaving
+      agentMountSheet = ""
+  action agentMountSubmit(op: string)
+    if agentMountReady and agentMountOpen == op
+      if op == "delete" or (agentMountVerified and agentMountName.trim() != "" and agentMountName.trim() != agentMountResult.title.trim())
+        agentMountOperation = op
+        agentMountSubmitted = `${agentsOwner}|${agentPageId}`
+        send agentMountWritten = agentsMountWrite(agentServer, agentsAccount, agentMountContext, agentPageId, agentPageServer, readLookupServer, op, agentMountName, (op == "rename" ? agentMountResult.token : ""), time.epochAtZero + performanceNow())
+  action agentMountFinished
+    if agentMountOutcome.kind == "partial" and not agentMountBlocked.includes(agentMountSubmitted)
+      agentMountBlocked = agentMountBlocked.concat([agentMountSubmitted])
+    if agentMountOutcome.context == agentMountContext and trailVisible and not trailLeaving
+      if agentMountOutcome.kind == "changed"
+        agentMountCheck()
+      else if agentMountOutcome.kind == "renamed"
+        close(`agent-rename-${top(nav).id}`)
+        agentMountSheet = ""
+        agentMountNotice = "Agent renamed"
+        agentMountNoticeScope = `${agentsOwner}|${readLookupServer}|${trail.url}`
+        agentsReadTime = performanceNow()
+        trailStep("reload", trail.selected)
+      else if agentMountOutcome.kind == "deleted"
+        close(`agent-delete-${top(nav).id}`)
+        agentMountSheet = ""
+        agentMountNotice = "Agent deleted"
+        let destination = `hm://${agentMountSpace}`
+        agentMountNoticeScope = `${agentsOwner}|${readLookupServer}|${destination}`
+        agentsReadTime = performanceNow()
+        trailLeaving = true
+        send trailReply = readTrailCommand("replace", trail.token, "seed", destination, readLookupServer, "", trail.selected, -1)
+      else if agentMountOpen == "delete"
+        close(`agent-delete-${top(nav).id}`)
+        agentMountSheet = ""
   action agentPageTab(view: string)
     if agentPageId != "" and view != agentPageView and not trailBusy
       let address = view == "home" ? agentPageId : `${agentPageId}/:${view}`
@@ -1126,6 +1205,23 @@ component App
     agentPageMore
     agentPageTab
     agentPageSession
+    agentMountAllowed
+    agentMountReady
+    agentMountOpen
+    agentMountName
+    agentMountVerified
+    agentMountChecking
+    agentMountSaving
+    agentMountKind = agentMountResult.kind
+    agentMountOriginal = agentMountResult.title
+    agentMountInspectError = agentMountResult.context == agentMountContext ? agentMountResult.error : ""
+    agentMountError
+    agentMountFeedback
+    agentMountBegin
+    agentMountCheck
+    agentMountEdit
+    agentMountCancel
+    agentMountSubmit
   // <<< pkg:discuss provide
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app" width="100%" height="100%" accent-color="brand"

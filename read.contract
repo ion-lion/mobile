@@ -297,6 +297,23 @@ component DocDiscussionSlot
 
 component DocScreen
   inject
+    agentMountAllowed: bool
+    agentMountReady: bool
+    agentMountOpen: string
+    agentMountName: string
+    agentMountVerified: bool
+    agentMountChecking: bool
+    agentMountSaving: bool
+    agentMountKind: string
+    agentMountOriginal: string
+    agentMountInspectError: string
+    agentMountError: string
+    agentMountFeedback: string
+    agentMountBegin: action
+    agentMountCheck: action
+    agentMountEdit: action
+    agentMountCancel: action
+    agentMountSubmit: action
     agentPageLive: AgentDocumentLive
     agentPageReady: bool
     agentPageProfileHref: string
@@ -355,6 +372,11 @@ component DocScreen
   action scrolled(x: number, y: number)
     if active and loaded and token != ""
       trailScrolled(token, y)
+  action beginMount(op: string)
+    if agentMountReady
+      agentMountBegin(op)
+      hidePopover(`page-details-${eid}`)
+      showModal(`agent-${op}-${eid}`)
   action shareDoc
     // Exact accepts only absolute HTTP(S) in url. Pass hm:// and bare-site addresses verbatim as a single text item.
     if page.shareUrl.toLowerCase().startsWith("https://") or page.shareUrl.toLowerCase().startsWith("http://")
@@ -496,9 +518,49 @@ component DocScreen
         if active and page.agentId != "" and agentPageProfileHref != ""
           button press=follow(agentPageProfileHref) popovertarget=`page-details-${eid}` popovertargetaction="hide" min-height=44 testId="agent-page-profile"
             text `Open ${agentPageProfileName} profile`
+        if active and agentMountAllowed
+          button press=beginMount("rename") disabled=(not agentMountReady) min-height=44 testId="agent-page-rename"
+            text "Rename agent"
+          button press=beginMount("delete") disabled=(not agentMountReady) min-height=44 testId="agent-page-delete"
+            text "Delete agent…"
         button press=toggleCurrent disabled=(not readShelfReady or not loaded or loading or page.bookmarkUrl == "") popovertarget=`page-details-${eid}` popovertargetaction="hide" testId=tid(active, "page-details-bookmark")
           text (readSavedUrls.includes(page.bookmarkUrl) ? "Remove bookmark" : "Bookmark")
 
+      if active and agentMountAllowed and (agentMountOpen == "rename" or agentMountOpen == "")
+        dialog id=`agent-rename-${eid}` aria-label="Rename agent" closedby="none"
+          text "Rename agent" role="heading" aria-level=2
+          text "Name"
+          input value=agentMountName input=agentMountEdit aria-label="Name" disabled=agentMountSaving testId="agent-mount-name"
+          if agentMountSaving
+            text "Renaming agent…" role="status"
+          else if agentMountChecking
+            text "Checking the agent’s signing account…" role="status"
+          else if agentMountVerified
+            text (agentMountKind == "dedicated" ? "The agent's account is renamed to match." : (agentMountKind == "shared" ? "This agent shares its account with other agents, so the account keeps its name." : "This agent has no linked account to rename.")) testId="agent-mount-helper"
+            if agentMountName.trim() == ""
+              text "Enter a name."
+            else if agentMountName.trim() == agentMountOriginal.trim()
+              text "Enter a different name."
+          else if agentMountInspectError != ""
+            text `Could not rename agent: ${agentMountInspectError}` role="alert" testId="agent-mount-inspect-error"
+            button "Retry" press=agentMountCheck min-height=44
+          if agentMountError != "" and agentMountOpen == "rename"
+            text `Could not rename agent: ${agentMountError}` role="alert" testId="agent-mount-error"
+          button "Cancel" press=agentMountCancel commandfor=`agent-rename-${eid}` command="close" disabled=agentMountSaving min-height=44 testId="agent-mount-cancel"
+          button "Save" press=agentMountSubmit("rename") disabled=(not agentMountReady or not agentMountVerified or agentMountName.trim() == "" or agentMountName.trim() == agentMountOriginal.trim()) min-height=44 testId="agent-mount-save"
+      if active and agentMountAllowed and (agentMountOpen == "delete" or agentMountOpen == "")
+        dialog id=`agent-delete-${eid}` role="alertdialog" aria-label="Delete agent?" closedby="none"
+          text "Delete agent?" role="heading" aria-level=2
+          text title
+          text "Its sessions, memory and triggers are deleted with it. This can’t be undone."
+          if agentMountSaving
+            text "Deleting agent…" role="status"
+          if agentMountOpen == "delete" and agentMountError != ""
+            text `Could not delete agent: ${agentMountError}` role="alert" testId="agent-mount-error"
+          button "Cancel" press=agentMountCancel commandfor=`agent-delete-${eid}` command="close" disabled=agentMountSaving min-height=44 testId="agent-mount-delete-cancel"
+          button "Delete agent" press=agentMountSubmit("delete") destructive=true disabled=(not agentMountReady) min-height=44 testId="agent-mount-delete-confirm"
+      if active and agentMountFeedback != ""
+        text agentMountFeedback role="status" testId="agent-mount-status"
       if active and loaded and agentHome and agentPageReady and agentPageLive.canChat
         column flex-shrink=0 padding="4px 12px"
           if agentPageError != ""

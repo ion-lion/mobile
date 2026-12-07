@@ -30,7 +30,7 @@ function accountDocument(link: string) {
   return null
 }
 
-function runtimeUrl(value: unknown): string {
+export function runtimeUrl(value: unknown): string {
   // Unlike the settings input normalizer, reject ambiguous metadata instead of stripping selectors.
   if (typeof value !== 'string' || !/^https?:\/\/[^/]/i.test(value) || /[\s?#\\]/.test(value)) return ''
   try {

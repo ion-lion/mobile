@@ -507,3 +507,18 @@ test('recovery never restores a stripped agent view or a different lookup mode',
     expect(recovered.snapshot.tabs[0]!.entries[0]).toMatchObject({requested: target, committed: null, title: '', position: null})
   }
 })
+
+test('replacing a deleted destination preserves both neighbors and the selected tab', async () => {
+  const session = await TrailSession.open(new MemoryFiles())
+  const before = seed('Before'), deleted = seed('Deleted'), after = web('https://example.org/after'), home = seed('Home')
+  await visit(session, before)
+  await visit(session, deleted)
+  const f = await visit(session, after)
+  const tabId = f.snapshot.selectedTabId
+  await session.dispatch({type: 'traverse', tabId, delta: -1})
+  const replaced = await session.dispatch({type: 'replace', tabId, target: home})
+  expect(replaced.accepted).toBe(true)
+  expect(replaced.snapshot.selectedTabId).toBe(tabId)
+  expect(selected(replaced).entries.map((e) => e.requested)).toEqual([before, home, after])
+  expect(current(replaced).requested).toEqual(home)
+})
