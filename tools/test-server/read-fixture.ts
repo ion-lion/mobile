@@ -1,6 +1,6 @@
 import {decode} from '../../src/crypto/cbor'
 
-// Fixed API responses for the four home-navigation cases in read.test.contract.
+// Fixed API responses for the local reader and bookmark Contracts.
 // routes.ts reserves localhost for this site; it never proxies to a live server.
 // A well-formed but unowned account id (every key byte 0x42): only this fixture serves it.
 const site = 'z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53'
@@ -38,8 +38,7 @@ const discussionReply = {
   threadRootVersion: discussionVersion,
 }
 
-// This fixture accepts only a reply to the saved nested comment. A post to the
-// thread root or a top-level comment must fail even if the UI looks correct.
+// A post to the thread root or a top-level comment must fail even if the UI looks correct.
 export async function publishReadFixture(req: Request): Promise<Response> {
   try {
     const envelope = decode(new Uint8Array(await req.arrayBuffer())) as {blobs?: {data: Uint8Array}[]}
@@ -144,8 +143,15 @@ export function readFixture(url: URL): Response {
         type: 'document',
         document: {
           metadata: {name},
+          updateTime: '2025-01-01T00:00:00Z',
           authors: [site],
-          content: [{block: {id: 'intro', type: 'Paragraph', text: `Welcome to ${name}.`}}],
+          content: [
+            {block: {id: 'intro', type: 'Paragraph', text: `Welcome to ${name}.`}},
+            ...(id === root ? [
+              {block: {id: 'reading', type: 'Paragraph', text: 'Read the site.'}},
+              {block: {id: 'directory', type: 'Paragraph', text: 'Browse the directory.'}},
+            ] : []),
+          ],
         },
       })
     }
@@ -161,6 +167,11 @@ export function readFixture(url: URL): Response {
         return api({results: include.path === '' ? rows : []})
       break
     }
+    // Search and go on this fixture server finds only the bookmark fixture, so a hit is known in advance.
+    case '/api/Search':
+      if ((url.searchParams.get('query') ?? '').toLowerCase().includes('fixture'))
+        return api({entities: [{type: 'document', id: {id: bookmarkRef}, title: 'Latest fixture', parentNames: ['Latest fixture']}]})
+      return api({entities: []})
     case '/api/ListComments':
       if ([discussionRef, encodedDiscussionRef].includes(JSON.parse(url.searchParams.get('targetId') ?? '{}').id))
         return api({comments: [discussionRoot, discussionReply], authors: {[bookmarkUid]: {metadata: {name: 'Fixture writer'}}}})
