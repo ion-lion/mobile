@@ -59,6 +59,7 @@ export type DocPage = {
   bookmarkUrl: string
   version: string
   shareUrl: string
+  settingsHost: string
   appPages: boolean
   unlistedPages: DocItem[]
 }
@@ -494,7 +495,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', shareUrl: link!,
-      appPages: true, unlistedPages: unlisted,
+      settingsHost: '', appPages: true, unlistedPages: unlisted,
     }
   }
   let content = allContent
@@ -582,6 +583,10 @@ async function buildPage(server: string, requested: string, link: string | undef
     dirHref: directoryHref(uid),
     bookmarkUrl: ref === requestedRef ? address ?? '' : '',
     version: typeof doc.version === 'string' ? doc.version : '',
+    // Only the live document itself, never a pinned version, excerpt, move or republished mirror.
+    settingsHost: !version && !focus && requestedRef === ref && doc.account === uid &&
+      doc.path === (path.length ? '/' + path.join('/') : '') &&
+      ['hm://hyper.media/app', 'hm://hyper.media/agent'].includes(doc.metadata?.type) ? hmUrl(ref) : '',
     appPages: false,
     unlistedPages: [],
     shareUrl: link || `${server}/hm/${hmUrl(ref).slice(5)}`,
@@ -612,6 +617,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
     dirHref: uid ? directoryHref(uid) : '',
     bookmarkUrl: '',
     version: '',
+    settingsHost: '',
     appPages: false,
     unlistedPages: [],
     shareUrl: address && address.kind !== 'invalid' ? link ?? '' : '',

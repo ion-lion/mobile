@@ -20,6 +20,10 @@ use ProfileScreen, ProfilePage, ProfileReply from "./profile.contract"
 use VaultScreen, VaultConnectScreen, VaultStatus, VaultPage from "./vault.contract"
 // <<< pkg:vault imports
 
+// >>> pkg:settings imports
+use SettingsScreen, SettingsPage, SettingEdit, SettingsReply from "./settings.contract"
+// <<< pkg:settings imports
+
 // Scope generated lookup refs only. Leave original addresses and already-scoped content refs alone.
 fn readScopedHref(url: string, server: string): string = url.startsWith("/d/") and not url.slice(3).toLowerCase().includes("%3a%2f%2f") and not url.slice(3).toLowerCase().startsWith("%40site%3a") and not url.slice(3).toLowerCase().startsWith("%40read%3a") ? `/d/${encodeURIComponent(`${server}/hm/`)}${url.slice(3)}` : url
 
@@ -381,7 +385,58 @@ component App
     after(2000, back)
   // <<< pkg:vault decl
 
+  // >>> pkg:settings decl
+  state settingsSerial = 0
+  state settingsVisit = ""
+  state settingsSource = ""
+  state settingsHost = ""
+  state settingsServer = ""
+  state settingsAccount = ""
+  state settingsAskAt = 0
+  state settingsEpoch = 0
+  state settingsAcceptedEpoch = -1
+  state settingsOpenPage = SettingsPage(visit="", token="", kind="", hostId="", server="", account="", destination="", canEdit=false, canSecret=false, error="", publicError="", privateError="", statusError="", publicFields=[], privateFields=[])
+  state settingsPublicOwner = ""
+  state settingsPrivateOwner = ""
+  state settingsPublicDirty = false
+  state settingsPrivateDirty = false
+  state settingsPublicGeneration = 0
+  state settingsPrivateGeneration = 0
+  state settingsPublicResult = ""
+  state settingsPrivateResult = ""
+  state settingsPublicRefused = false
+  state settingsPrivateRefused = false
+  state settingsSending = ""
+  state settingsAttempt = 0
+  state settingsLeavePending = false
+  state settingsNextTab = ""
+  state settingsNextURL = ""
+  derive settingsActiveAccount = nav.tab == "agents" ? agentsAccount : currentAccount
+  derive settingsSourceNow = [nav.tab, `${top(nav).id}`, top(nav).url, server, currentAccount, (nav.tab == "read" ? `${trail.selected}|${trail.token}|${trail.server}|${trailLaunch}` : `${agentServer}|${agentsAccount}`)].map(s => encodeURIComponent(s)).join("|")
+  derive settingsLiveVisit = settingsVisit != "" and settingsSource == settingsSourceNow and vaultPage.visibilityState != "hidden" and (nav.tab != "read" or not trailLeaving) ? settingsVisit : ""
+  // Empty visit is an explicit invalidation, not a request for the last host.
+  resource settingsData = settingsLoad(settingsLiveVisit, (settingsLiveVisit == "" ? "" : settingsServer), (settingsLiveVisit == "" ? "" : settingsHost), (settingsLiveVisit == "" ? "" : settingsAccount), settingsEpoch, (settingsLiveVisit == "" ? 0 : settingsAskAt), server) as shape SettingsPage else empty()
+  mutation settingsWritten as shape SettingsReply then settingsAfterSave
+  derive settingsMatches = settingsLiveVisit != "" and settingsData.visit == settingsLiveVisit and settingsData.server == settingsServer and settingsData.hostId == settingsHost and settingsData.account == settingsAccount
+  derive settingsSettled = settingsMatches and not pending(settingsData) and not failed(settingsData)
+  derive settingsShown = settingsLiveVisit != "" and settingsOpenPage.visit == settingsLiveVisit
+  derive settingsLoading = settingsLiveVisit != "" and (pending(settingsData) or (settingsSettled and settingsAcceptedEpoch != settingsEpoch))
+  derive settingsLoadFailed = settingsLiveVisit != "" and not pending(settingsData) and (failed(settingsData) or not settingsMatches)
+  derive settingsReady = settingsShown and settingsSettled and settingsAcceptedEpoch == settingsEpoch and settingsOpenPage.error == "" and settingsOpenPage.token != "" and settingsOpenPage.token == settingsData.token and not settingsLeavePending and settingsSending == ""
+  task settingsAbandoned when settingsVisit != "" and settingsLiveVisit == "" key = settingsVisit
+    after(1, settingsDismiss)
+  task settingsLoaded when settingsSettled and settingsAcceptedEpoch != settingsEpoch key = `${settingsLiveVisit}|${settingsEpoch}`
+    after(1, settingsAcceptLoad)
+  task settingsSaveFailed when settingsLiveVisit != "" and settingsSending != "" and not pending(settingsWritten) and failed(settingsWritten) key = settingsAttempt
+    after(1, settingsUncertain)
+  // <<< pkg:settings decl
+
   action pick(name: string)
+    if name != nav.tab and settingsLiveVisit != ""
+      settingsRequestLeave(name, "")
+    else
+      pickTab(name)
+  action pickTab(name: string)
     if name != nav.tab and trailVisible
       trailParkFrame()
     nav = select(nav, name)
@@ -391,12 +446,22 @@ component App
     if trailVisible
       pick(name)
   action follow(url: string)
+    if settingsLiveVisit != ""
+      if url == top(nav).url
+        settingsRequestLeave("", "")
+      else
+        settingsRequestLeave("", url)
+    else
+      followAddress(url)
+  action followAddress(url: string)
     if trailVisible
       trailParkFrame()
     let href = readScopedHref(url, readContextServer)
     nav = url.startsWith("/d/") and nav.tab != "read" ? open(nav, href) : go(nav, href)
   action back
-    if trailVisible and trail.canBack
+    if settingsLiveVisit != ""
+      settingsRequestLeave("", "")
+    else if trailVisible and trail.canBack
       trailStep("back", trail.selected)
     else
       nav = back(nav)
@@ -1030,8 +1095,179 @@ component App
     showModal("vault-logout-confirmation")
   // <<< pkg:vault actions
 
+  // >>> pkg:settings actions
+  action settingsOpen(targetServer: string, hostId: string)
+    if settingsVisit == "" and targetServer != "" and hostId != "" and vaultPage.visibilityState != "hidden" and ((nav.tab == "read" and top(nav).name == "read" and not trailLeaving) or (nav.tab == "agents" and top(nav).name == "agent"))
+      let stamp = time.epochAtZero + performanceNow()
+      let next = settingsSerial + 1
+      settingsSerial = next
+      settingsVisit = `${stamp}|${next}`
+      settingsSource = settingsSourceNow
+      settingsHost = hostId
+      settingsServer = targetServer
+      settingsAccount = settingsActiveAccount
+      settingsAskAt = stamp
+      settingsEpoch = settingsEpoch + 1
+      settingsAcceptedEpoch = -1
+      showModal("host-settings")
+  action settingsRefresh
+    if settingsLiveVisit != ""
+      settingsAskAt = time.epochAtZero + performanceNow()
+      settingsEpoch = settingsEpoch + 1
+  action settingsRetry
+    if settingsLiveVisit != "" and not settingsLoading and settingsSending == "" and not settingsLeavePending
+      settingsRefresh()
+  action settingsClearPublic
+    settingsPublicOwner = ""
+    settingsPublicDirty = false
+    settingsPublicGeneration = settingsPublicGeneration + 1
+  action settingsClearPrivate
+    settingsPrivateOwner = ""
+    settingsPrivateDirty = false
+    settingsPrivateGeneration = settingsPrivateGeneration + 1
+  action settingsAcceptLoad
+    if settingsSettled and settingsAcceptedEpoch != settingsEpoch
+      // A draft belongs to the token seen when its first input event arrived, never
+      // the replacement token. Only leave local inputs mounted if ownership still holds.
+      let hadPublic = settingsPublicDirty
+      let hadPrivate = settingsPrivateDirty
+      if settingsShown and (settingsOpenPage.token != settingsData.token or settingsData.token == "" or settingsData.error != "" or (settingsPublicOwner != "" and settingsPublicOwner != settingsData.token) or not settingsData.canEdit or settingsData.publicError != "")
+        settingsClearPublic()
+      if settingsShown and (settingsOpenPage.token != settingsData.token or settingsData.token == "" or settingsData.error != "" or (settingsPrivateOwner != "" and settingsPrivateOwner != settingsData.token) or not settingsData.canSecret or settingsData.privateError != "" or settingsData.destination == "" or settingsOpenPage.destination != settingsData.destination)
+        settingsClearPrivate()
+      if settingsShown and (settingsOpenPage.token != settingsData.token or settingsData.token == "") and (hadPublic or hadPrivate)
+        if hadPublic
+          settingsPublicResult = "Settings changed. Unsaved public edits were discarded."
+          settingsPublicRefused = true
+        if hadPrivate
+          settingsPrivateResult = "Settings changed. Unsaved secret edits were discarded."
+          settingsPrivateRefused = true
+      settingsOpenPage = settingsData
+      settingsAcceptedEpoch = settingsEpoch
+  action settingsDraftChanged(section: string, visit: string, token: string, dirty: bool)
+    if settingsReady and visit == settingsLiveVisit and token == settingsOpenPage.token
+      if section == "public" and (settingsPublicOwner == "" or settingsPublicOwner == token)
+        settingsPublicOwner = token
+        settingsPublicDirty = dirty
+        settingsPublicResult = ""
+        settingsPublicRefused = false
+      if section == "private" and (settingsPrivateOwner == "" or settingsPrivateOwner == token)
+        settingsPrivateOwner = token
+        settingsPrivateDirty = dirty
+        settingsPrivateResult = ""
+        settingsPrivateRefused = false
+  action settingsSave(section: string, visit: string, token: string, edits: SettingEdit[])
+    if settingsReady and visit == settingsLiveVisit and token == settingsOpenPage.token and edits.length > 0
+      if section == "public" and settingsPublicOwner == token and settingsPublicDirty and settingsOpenPage.canEdit and settingsOpenPage.publicError == ""
+        settingsSending = "public"
+        settingsPublicResult = ""
+        settingsPublicRefused = false
+        settingsAttempt = settingsAttempt + 1
+        send settingsWritten = settingsSave(visit, token, "public", edits, time.epochAtZero + performanceNow())
+      if section == "private" and settingsPrivateOwner == token and settingsPrivateDirty and settingsOpenPage.canSecret and settingsOpenPage.destination != "" and settingsOpenPage.privateError == ""
+        let changed = edits.filter(e => e.text != "")
+        if changed.length > 0
+          settingsSending = "private"
+          settingsPrivateResult = ""
+          settingsPrivateRefused = false
+          settingsAttempt = settingsAttempt + 1
+          send settingsWritten = settingsSave(visit, token, "private", changed, time.epochAtZero + performanceNow())
+  action settingsAfterSave
+    match settingsWritten
+      case some(r)
+        if settingsLiveVisit != "" and r.visit == settingsLiveVisit and (r.stale or r.token == settingsOpenPage.token) and r.section == settingsSending
+          settingsSending = ""
+          if r.stale
+            settingsClearPublic()
+            settingsClearPrivate()
+            settingsPublicResult = ""
+            settingsPrivateResult = ""
+            settingsPublicRefused = false
+            settingsPrivateRefused = false
+            settingsSaveMessage(r.section, "Settings changed. Unsaved edits were discarded.", true)
+            settingsRefresh()
+          else if r.ok
+            if r.section == "public"
+              settingsClearPublic()
+              settingsSaveMessage("public", (settingsOpenPage.kind == "agent" ? "Tool settings saved" : "Public config saved"), false)
+            else
+              settingsClearPrivate()
+              settingsSaveMessage("private", (settingsOpenPage.kind == "agent" ? "Tool secrets updated" : "Private config updated"), false)
+            settingsRefresh()
+          else
+            // The source supplies only allowlisted messages, never request or response content.
+            settingsSaveMessage(r.section, r.error, true)
+            if r.reload
+              settingsRefresh()
+        else if settingsLiveVisit != "" and settingsSending != "" and not pending(settingsWritten)
+          settingsUncertain()
+      case none
+        settingsUncertain()
+  action settingsSaveMessage(section: string, message: string, refused: bool)
+    if section == "public"
+      settingsPublicResult = message
+      settingsPublicRefused = refused
+    if section == "private"
+      settingsPrivateResult = message
+      settingsPrivateRefused = refused
+  action settingsUncertain
+    if settingsLiveVisit != "" and settingsSending != ""
+      settingsSaveMessage(settingsSending, "Could not confirm the save. Checking saved settings; your entries are still here.", true)
+      settingsSending = ""
+      settingsRefresh()
+  action settingsRequestLeave(tab: string, url: string)
+    if settingsLiveVisit != "" and not settingsLeavePending
+      if settingsPublicDirty or settingsPrivateDirty
+        settingsLeavePending = true
+        settingsNextTab = tab
+        settingsNextURL = url
+        showModal("settings-discard")
+      else
+        settingsFinishLeave(tab, url)
+  action settingsDone
+    settingsRequestLeave("", "")
+  action settingsKeepEditing
+    settingsLeavePending = false
+    settingsNextTab = ""
+    settingsNextURL = ""
+  action settingsDiscard
+    settingsFinishLeave(settingsNextTab, settingsNextURL)
+  action settingsFinishLeave(tab: string, url: string)
+    settingsDismiss()
+    if tab != ""
+      pickTab(tab)
+    else if url != ""
+      followAddress(url)
+  action settingsDismiss
+    if settingsLeavePending
+      close("settings-discard")
+    close("host-settings")
+    settingsReset()
+  action settingsNativeClosed
+    if settingsVisit != ""
+      settingsReset()
+  action settingsReset
+    settingsVisit = ""
+    settingsHost = ""
+    settingsServer = ""
+    settingsSource = ""
+    settingsAccount = ""
+    settingsSending = ""
+    settingsPublicResult = ""
+    settingsPrivateResult = ""
+    settingsPublicRefused = false
+    settingsPrivateRefused = false
+    settingsKeepEditing()
+    settingsClearPublic()
+    settingsClearPrivate()
+  action settingsBeforeUnload
+    if settingsLiveVisit != "" and (settingsPublicDirty or settingsPrivateDirty)
+      preventDefault()
+  // <<< pkg:settings actions
+
   // >>> pkg:discuss provide (read's DocDiscussionSlot injects these)
   provide
+    settingsOpen
     readShelfReady
     readShelfItems
     readSavedUrls
@@ -1059,7 +1295,7 @@ component App
     readUtc = time.utcOffset
   // <<< pkg:discuss provide
   view
-    main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app" width="100%" height="100%" accent-color="brand"
+    main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow beforeunload=settingsBeforeUnload testId="app" width="100%" height="100%" accent-color="brand"
       display="flex" flex-direction="column"
       if failed(readShelf) or failed(readBookmarkChanged)
         text "Could not access bookmarks on this device." role="alert" testId="bookmark-storage-error"
@@ -1136,6 +1372,7 @@ component App
                 )
               if e.name == "agent"
                 AgentDetailScreen(
+                  documentServer=server,
                   more=agentsMoreSessions,
                   ready=agentsReady,
                   eid=`${e.id}`,
@@ -1289,3 +1526,14 @@ component App
         button role="tab" aria-controls="panel-me" aria-selected=(nav.tab == "me") press=pick("me") testId="tab-me" flex=1
           image "symbol:person"
           text "Me"
+      // >>> pkg:settings view
+      dialog id="host-settings" closedby=((settingsPublicDirty or settingsPrivateDirty or settingsLeavePending) ? "none" : "closerequest") close=settingsNativeClosed aria-label="Settings" width="100%" max-width="40rem" box-sizing="border-box"
+        if settingsLiveVisit != ""
+          SettingsScreen(page=settingsOpenPage, shown=settingsShown, loading=settingsLoading, blocked=settingsLeavePending, ready=settingsReady, loadFailed=settingsLoadFailed, sending=settingsSending, publicGeneration=settingsPublicGeneration, privateGeneration=settingsPrivateGeneration, publicResult=settingsPublicResult, privateResult=settingsPrivateResult, publicRefused=settingsPublicRefused, privateRefused=settingsPrivateRefused, draftChanged=settingsDraftChanged, save=settingsSave, retry=settingsRetry, done=settingsDone)
+      dialog id="settings-discard" role="alertdialog" aria-label="Discard unsaved settings?" close=settingsKeepEditing
+        text "Unsaved entries will be cleared. If a save already started, check the confirmed values when you reopen Settings."
+        button command="close" commandfor="settings-discard" testId="settings-keep-editing"
+          text "Keep editing"
+        button press=settingsDiscard command="close" commandfor="settings-discard" destructive=true testId="settings-discard-edits"
+          text "Discard"
+      // <<< pkg:settings view

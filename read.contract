@@ -65,6 +65,7 @@ shape DocPage
   bookmarkUrl: string
   version: string
   shareUrl: string
+  settingsHost: string
   appPages: bool
   unlistedPages: DocItem[]
 
@@ -277,6 +278,7 @@ component DocDiscussionSlot
 
 component DocScreen
   inject
+    settingsOpen: action
     trailScrolled: action
     readShelfReady: bool
     readShelfItems: BookmarkItem[]
@@ -303,7 +305,7 @@ component DocScreen
     restoreY: number
     busyComments: bool
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
+  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", settingsHost="", appPages=false, unlistedPages=[]) }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
   derive commentCount = match first(discussions.filter(d => d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
@@ -343,6 +345,9 @@ component DocScreen
             if commentCount > 0
               text `${commentCount}` font-variant-numeric="tabular-nums"
       list id=`content-${eid}` scroll=scrolled scrollTop=(loaded ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
+        if loaded and active and not loading and page.settingsHost != ""
+          button press=settingsOpen(page.server, page.settingsHost) min-height=44 testId="doc-settings"
+            text "Settings"
         if loaded
           button popovertarget=`page-details-${eid}` min-height=44 aria-label="Page details" testId=tid(active, "page-details")
             text "Page details"

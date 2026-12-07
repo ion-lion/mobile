@@ -3,7 +3,8 @@
 // - starts the agents mock on its own port 3058 (the app talks to it there) and forwards /dev/* from 4790 to it;
 // - mounts package mocks (`handle(req)` → Response | null) on 4790 by path prefix (/activity/, /vault/);
 // - acts as a Seed "server" for tests that point the app at http://127.0.0.1:4790: /hm/api/config is the activity
-//   mock's config, and every other /hm/* and /api/* GET is proxied read-only to https://hyper.media.
+//   mock's config, and non-fixture /hm/* and /api/* GETs are proxied read-only to https://hyper.media;
+// - serves the reader and Settings fixtures at http://localhost:4790 without upstream fallback.
 import {handle} from './routes'
 
 const server = Bun.serve({

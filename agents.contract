@@ -33,6 +33,7 @@ shape AgentLive
 shape AgentsOverview
   owner: string
   agentId: string
+  settingsHost: string
   agents: AgentListRow[]
   providers: AgentProvider[]
   providerOptions: AgentProviderOption[]
@@ -210,7 +211,7 @@ component AgentsScreen
               header display="flex" align-items="center" gap=8
                 text "Your agents"
               for a in data.agents key = a.id
-                button press=follow(`/agents/${a.id}`) testId=`agent-${a.id}`
+                button press=follow(`/agents/${encodeURIComponent(a.id)}`) testId=`agent-${a.id}`
                   Avatar(name=a.name, url="", size=28)
                   column flex=1 min-width=0 gap=4
                     text a.name font="-exact-headline"
@@ -227,7 +228,10 @@ component AgentsScreen
                   text "Create an agent" flex=1
 
 component AgentDetailScreen
+  inject
+    settingsOpen: action
   props
+    documentServer: string
     more: action
     ready: bool
     eid: string
@@ -259,6 +263,9 @@ component AgentDetailScreen
           section
             header display="flex" align-items="center" gap=8
               text "Configuration"
+            if data.settingsHost != ""
+              button press=settingsOpen(documentServer, data.settingsHost) testId="agent-settings"
+                text "Tool settings and secrets"
             row
               text "Model" flex=1
               text data.model color="-exact-secondary-label"

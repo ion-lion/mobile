@@ -13,6 +13,7 @@ import {sources as read} from './src/read/sources'
 import {readTrailCommand} from './src/read/trail-source'
 import {sources as agentsSources} from './src/agents/sources'
 import {sources as vault} from './src/vault/sources'
+import {sources as settings} from './src/settings/sources'
 // <<< imports
 
 export const grants = [
@@ -47,6 +48,7 @@ const parts: Array<Partial<Sources>> = [
   bookmarkSources,
   agentsSources, // pkg:agents
   vault,
+  settings, // pkg:settings
   // <<< parts
 ]
 

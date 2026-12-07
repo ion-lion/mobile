@@ -95,6 +95,7 @@ function emptyOverview(identity: string, agentId: string) {
   return {
     owner: identity,
     agentId,
+    settingsHost: '',
     agents: [],
     providerOptions: PROVIDER_TYPE_ORDER.map((type) => ({
       type,
@@ -186,6 +187,8 @@ export const sources: Partial<Sources> = {
       const d = (detail as Wire).agent?.definition
       return {
         ...empty,
+        // A mounted agent's id is its published hm:// document, not a legacy runtime id.
+        settingsHost: (detail as Wire).agent?.id === agentId && agentId.startsWith('hm://') ? agentId : '',
         health: 'Online',
         agents: list.agents.map((a: Wire) => ({
           id: a.id,

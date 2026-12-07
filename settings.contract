@@ -1,0 +1,245 @@
+shape SettingField
+  name: string
+  description: string
+  provenance: string
+  required: bool
+  type: string
+  value: string
+  missing: bool
+  isSet: bool
+
+shape SettingEdit
+  name: string
+  text: string
+
+shape SettingsPage
+  visit: string
+  token: string
+  kind: string
+  hostId: string
+  server: string
+  account: string
+  destination: string
+  canEdit: bool
+  canSecret: bool
+  error: string
+  publicError: string
+  privateError: string
+  statusError: string
+  publicFields: SettingField[]
+  privateFields: SettingField[]
+
+shape SettingsReply
+  visit: string
+  token: string
+  section: string
+  ok: bool
+  error: string
+  reload: bool
+  stale: bool
+
+fn settingsPublicTitle(kind: string): string = kind == "agent" ? "Tool settings" : "Public config"
+fn settingsPrivateTitle(kind: string): string = kind == "agent" ? "Tool secrets" : "Private config"
+fn settingsFieldLabel(f: SettingField): string = `${f.name}${f.required ? ", required" : ""}${f.provenance != "" ? `, ${f.provenance}` : ""}${f.description != "" ? `, ${f.description}` : ""}`
+fn settingsPublicFieldId(name: string): string = `settings-public-${encodeURIComponent(name)}`
+fn settingsPublicValue(f: SettingField, edits: SettingEdit[]): string = match first(edits.filter(e => e.name == f.name)) { case some(e) => e.text, case none => f.value }
+fn settingsScalarValid(text: string, kind: string): bool = text == "" or kind == "string" or (kind == "boolean" ? text == "true" or text == "false" : (match parseNumber(text) { case some(n) => kind == "integer" ? round(n) == n and max(n, -n) <= 9007199254740991 and not text.includes(".") and not text.toLowerCase().includes("e") : kind == "float", case none => false }))
+
+component SettingsFieldLabel
+  props
+    field: SettingField
+  view
+    column gap=4
+      text field.name role="heading" aria-level=3
+      if field.required
+        text "Required" font="-exact-footnote"
+      if field.description != ""
+        text field.description color="-exact-secondary-label"
+      if field.provenance != ""
+        text field.provenance color="-exact-secondary-label" font="-exact-footnote"
+
+component SettingsPublicSection
+  props
+    page: SettingsPage
+    ready: bool
+    saving: bool
+    result: string
+    refused: bool
+    draftChanged: action
+    save: action
+  state edits: SettingEdit[] = []
+  state invalid = ""
+  derive writable = page.canEdit and page.publicError == ""
+  action edit(name: string, original: string, text: string)
+    if ready and writable
+      let rest = edits.filter(e => e.name != name)
+      let next = text == original ? rest : rest.concat([SettingEdit(name=name, text=text)])
+      edits = next
+      invalid = ""
+      draftChanged(next.length > 0)
+  action submit
+    if ready and writable and edits.length > 0
+      let bad = page.publicFields.filter(f => not settingsScalarValid(settingsPublicValue(f, edits), f.type) and edits.filter(e => e.name == f.name).length > 0)
+      match first(bad)
+        case some(f)
+          invalid = f.name
+          focus(settingsPublicFieldId(f.name))
+        case none
+          save(edits)
+  view
+    section
+      header
+        text settingsPublicTitle(page.kind) role="heading" aria-level=2
+      if page.publicError != ""
+        row
+          text page.publicError role="alert" testId="settings-public-load-error"
+      else
+        if page.publicFields.length == 0
+          row
+            text "No public config." testId="settings-public-empty"
+      for f in page.publicFields key=f.name
+        row
+          column flex=1 min-width=0 gap=6
+            SettingsFieldLabel(field=f)
+            if writable
+              input id=settingsPublicFieldId(f.name) testId=settingsPublicFieldId(f.name) value=settingsPublicValue(f, edits) input=edit(f.name, f.value) submit=submit disabled=(not ready)
+                aria-label=settingsFieldLabel(f) aria-invalid=(invalid == f.name) autocapitalize="none" spellcheck=false
+              if f.type != "string"
+                text (f.type == "boolean" ? "Enter true or false." : (f.type == "integer" ? "Enter a whole number." : "Enter a number.")) font="-exact-footnote" color="-exact-secondary-label"
+              if invalid == f.name
+                text "Enter a value matching the declared type." role="alert" testId="settings-public-invalid"
+            else
+              text (f.value == "" ? "Not set" : f.value) testId=`settings-public-value-${encodeURIComponent(f.name)}`
+      if writable and page.publicFields.length > 0
+        row
+          column flex=1 min-width=0 gap=8
+            text "Saving immediately publishes these changes on the host document. Readers can see the values." font="-exact-footnote"
+            button press=submit disabled=(not ready or edits.length == 0) buttonStyle="bordered" testId="settings-save-public"
+              text (saving ? "Publishing…" : (refused ? "Retry public save" : (page.kind == "agent" ? "Save tool settings" : "Save public config")))
+      if result != ""
+        row
+          text result role=(refused ? "alert" : "status") testId="settings-public-result"
+
+// Passwords are uncontrolled. The only copy outside the native controls is temporary,
+// component-local input state (not persisted, not passed to the view). The parent holds
+// ownership and a dirty bit; it takes the values only when this section is submitted.
+component SettingsPrivateSection
+  props
+    page: SettingsPage
+    ready: bool
+    saving: bool
+    result: string
+    refused: bool
+    draftChanged: action
+    save: action
+  state entries: SettingEdit[] = []
+  derive writable = page.canSecret and page.destination != "" and page.privateError == ""
+  action edit(name: string, text: string)
+    if ready and writable
+      let rest = entries.filter(e => e.name != name)
+      let next = text == "" ? rest : rest.concat([SettingEdit(name=name, text=text)])
+      entries = next
+      draftChanged(next.length > 0)
+  action submit
+    if ready and writable and entries.length > 0
+      save(entries)
+  view
+    section
+      header
+        text settingsPrivateTitle(page.kind) role="heading" aria-level=2
+      if page.privateError != ""
+        row
+          text page.privateError role="alert" testId="settings-private-load-error"
+      else
+        if page.privateFields.length == 0
+          row
+            text "No private config." testId="settings-private-empty"
+      if page.privateFields.length > 0
+        row
+          column flex=1 min-width=0 gap=6
+            if page.destination != ""
+              text `Server destination: ${page.destination}` testId="settings-destination"
+            else
+              text (page.kind == "agent" ? "This agent names no server to keep them." : "You have no app environment to keep them.") testId="settings-no-destination"
+            text (page.kind == "agent" ? "Secrets stay on the server for this agent’s tools, not its conversation or memory. They are never published." : "Secrets stay on this server and are never published.") font="-exact-footnote"
+            if writable
+              text "Leave an entry blank to keep its current value." font="-exact-footnote"
+      if page.statusError != ""
+        row
+          text page.statusError role="alert" testId="settings-status-error"
+      for f in page.privateFields key=f.name
+        row
+          column flex=1 min-width=0 gap=6
+            SettingsFieldLabel(field=f)
+            text (f.isSet ? "Set on the server" : (f.missing and page.statusError == "" ? "Required value missing" : "")) testId=`settings-private-status-${encodeURIComponent(f.name)}` role="status" font="-exact-footnote"
+            if writable
+              input type="password" input=edit(f.name) disabled=(not ready) autocomplete="off" autocapitalize="none" spellcheck=false
+                aria-label=`${settingsFieldLabel(f)}${f.isSet ? ", Set on the server" : (f.missing and page.statusError == "" ? ", value missing" : "")}` testId=`settings-private-${encodeURIComponent(f.name)}`
+      if writable and page.privateFields.length > 0
+        row
+          button press=submit disabled=(not ready or entries.length == 0) buttonStyle="bordered" testId="settings-save-private"
+            text (saving ? "Updating…" : (refused ? "Retry private save" : (page.kind == "agent" ? "Update tool secrets" : "Update private config")))
+      if result != ""
+        row
+          text result role=(refused ? "alert" : "status") testId="settings-private-result"
+
+component SettingsScreen
+  props
+    page: SettingsPage
+    shown: bool
+    loading: bool
+    blocked: bool
+    ready: bool
+    loadFailed: bool
+    sending: string
+    publicGeneration: number
+    privateGeneration: number
+    publicResult: string
+    privateResult: string
+    publicRefused: bool
+    privateRefused: bool
+    draftChanged: action
+    save: action
+    retry: action
+    done: action
+  derive publicMissing = page.publicFields.filter(f => f.required and f.missing)
+  derive privateMissing = page.statusError == "" ? page.privateFields.filter(f => f.required and f.missing and not f.isSet) : []
+  view
+    column width="100%" min-height=0 height="80vh" box-sizing="border-box"
+      row align-items="center" padding="8px 16px" gap=12
+        text (page.kind == "agent" ? "Agent settings" : (page.kind == "app" ? "App settings" : "Settings")) role="heading" aria-level=1 flex=1 testId="settings-title"
+        button press=done min-width=44 min-height=44 testId="settings-done"
+          text "Done"
+      list id="host-settings-list" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="settings-list"
+        if loading
+          section
+            row gap=8 align-items="center"
+              progress aria-label="Checking settings" width=32 height=32
+              text (shown ? "Checking saved settings…" : "Loading settings…") role="status" testId="settings-loading"
+        if loadFailed or (shown and (page.error != "" or page.publicError != "" or page.privateError != "" or page.statusError != ""))
+          section
+            if loadFailed or page.error != ""
+              row
+                text (loadFailed ? "Could not check settings. Try again." : page.error) role="alert" testId="settings-load-error"
+            row
+              button press=retry disabled=(loading or sending != "" or blocked) testId="settings-retry-load"
+                text "Check settings again"
+        if shown and page.error == ""
+          if publicMissing.length > 0 or privateMissing.length > 0
+            section
+              header
+                text "Missing required values" role="heading" aria-level=2 color="-exact-system-red"
+              if publicMissing.length > 0
+                row
+                  text `${settingsPublicTitle(page.kind)}: ${publicMissing.map(f => f.name).join(", ")}` role="status" color="-exact-system-red" testId="settings-missing-public"
+              if privateMissing.length > 0
+                row
+                  text `${settingsPrivateTitle(page.kind)}: ${privateMissing.map(f => f.name).join(", ")}` role="status" color="-exact-system-red" testId="settings-missing-private"
+          if page.kind == "app"
+            section
+              header
+                text "Hosting" role="heading" aria-level=2
+          for generation in [publicGeneration] key=generation
+            SettingsPublicSection(page=page, ready=ready, saving=(sending == "public"), result=publicResult, refused=publicRefused, draftChanged=draftChanged("public", page.visit, page.token), save=save("public", page.visit, page.token))
+          for generation in [privateGeneration] key=generation
+            SettingsPrivateSection(page=page, ready=ready, saving=(sending == "private"), result=privateResult, refused=privateRefused, draftChanged=draftChanged("private", page.visit, page.token), save=save("private", page.visit, page.token))
