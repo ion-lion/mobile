@@ -526,6 +526,15 @@ component App
       trailNativeForward = forward
   // Sites whose web page notice ("it can't see your identity") was dismissed, by origin; shown once per site.
   state webNoticeSeen: string[] = [] persist
+  // What the visible web frame actually settled on (web-page.contract reports it): "loading", "loaded" with its
+  // committed URL, or "failed". Page details describes this, never the requested address as if it had loaded.
+  state webFrameOwner = ""
+  state webFrameCommitted = ""
+  state webFrameState = ""
+  action webFrameReport(owner: string, committed: string, state: string)
+    webFrameOwner = owner
+    webFrameCommitted = committed
+    webFrameState = state
   action webNoticeDismiss(site: string)
     if not webNoticeSeen.includes(site)
       webNoticeSeen = webNoticeSeen.concat([site]).slice(-200)
@@ -1227,6 +1236,8 @@ component App
     trailUnfold
     webNoticeSeen
     webNoticeDismiss
+    webFrameReport
+    readBlockCites
     trailVersion
     browserOpen
     browserAccountName = discussAccountName
@@ -1284,7 +1295,7 @@ component App
               if e.name == "trail-tabs"
                 TrailTabsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), close=back)
               if e.name == "page-details"
-                PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownPages, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed)
+                PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownPages, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirQuery, search=readDirSearch, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"

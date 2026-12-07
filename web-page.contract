@@ -33,6 +33,7 @@ component WebPageScreen
     trailReload: action
     webNoticeSeen: string[]
     webNoticeDismiss: action
+    webFrameReport: action
   state attempted = ""
   state committed = ""
   state flight = 0
@@ -74,6 +75,7 @@ component WebPageScreen
       committed = ""
       failure = ""
       loading = true
+      webFrameReport(owner, "", "loading")
     else if active and not stopped and e.partitioned and e.navigationId == flight and loading and pendingCommand == "" and failure == ""
       // Redirects belong to this flight, not to a new trail entry.
       if e.destination != ""
@@ -83,6 +85,8 @@ component WebPageScreen
   action moved(e: FrameNavigation)
     if active and not stopped and pendingCommand == "" and e.partitioned and e.navigationId == flight and flight > 0 and failure == "" and e.error == "" and e.destination == ""
       committed = e.url
+      if e.navigationId == settledFlight
+        webFrameReport(owner, e.url, "loaded")
       if e.navigationId == settledFlight and rememberedUrl != e.url
         // A display-only notification is not proof that the trail cursor advanced.
         historyKnown = false
@@ -101,6 +105,7 @@ component WebPageScreen
       committed = e.url
       loading = false
       settledFlight = e.navigationId
+      webFrameReport(owner, e.url, "loaded")
       if webOrigin(e.url) != ""
         if not firstSettled
           firstSettled = true
@@ -134,6 +139,7 @@ component WebPageScreen
       loading = false
       committed = ""
       failure = e.error == "crashed" ? "This page stopped responding." : (e.error == "AbortError" ? "Navigation stopped." : "Couldn’t load the web page.")
+      webFrameReport(owner, "", "failed")
   action refreshPage
     if active and hasPage and not loading
       trailReload(owner)
@@ -144,6 +150,7 @@ component WebPageScreen
       stopped = false
       failure = ""
       loading = true
+      webFrameReport(owner, "", "loading")
       navigate(frameId, attempted)
   action halt
     if active and mounted and loading
@@ -157,6 +164,7 @@ component WebPageScreen
       loading = false
       committed = ""
       failure = "Navigation stopped."
+      webFrameReport(owner, "", "failed")
       stopLoading(frameId)
   action toggleCurrent
     if hasPage and origin.startsWith("https://")

@@ -111,7 +111,9 @@ test "details: Ask closes Page details and opens Agents"
   clock settle
   expect text "doc-title" == "Documents"
 
-test "details: a web page shows its origin, connection and not signed, and nothing it cannot prove"
+// Native only: the web host reports nothing from a cross-origin frame, so there the page is never confirmed loaded
+// (the web-only case below).
+test "details: a web page shows its origin, connection and not signed, and nothing it cannot prove" on ios
   clock data
   clock settle
   tap "open-site"
@@ -384,3 +386,47 @@ test "details: a v-and-l address shows the latest version it loaded"
   clock settle
   clock data
   expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=latest-fixture&l#wanted"
+
+// Ion's review of #13 at c18b8c8: Details describes what the web frame settled on. A page that never loaded shows its
+// requested address as not loaded, no connection (never "Encrypted"), and no Share or Bookmark.
+test "details: a web page that failed to load shows its requested address as not loaded and offers no Share" on ios
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://127.0.0.1:1/never"
+  tap "site-url-browse"
+  clock data
+  clock settle
+  clock data
+  expect state webFrameState == "failed"
+  expect text "trail-proof" == "Web page · couldn’t load"
+  tap "trail-address"
+  clock settle
+  expect text "details-proof" == "Web page · couldn’t load"
+  expect text "details-requested" == "https://127.0.0.1:1/never"
+  expect text "details-connection" == "None: the page didn’t load"
+  expect tree missing "details-origin"
+  expect disabled "details-bookmark"
+  expect disabled "details-share"
+
+// Ion's review of #13 at c18b8c8: Details describes only what the frame reported. The web host reports nothing from a
+// cross-origin frame, so the page is shown as requested and not confirmed, with no connection, Share or Bookmark.
+test "details: a web page whose frame has reported nothing is not described as loaded" on web
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/activity/hm/api/config"
+  tap "site-url-browse"
+  clock data
+  clock settle
+  tap "trail-address"
+  clock settle
+  expect state webFrameState == ""
+  expect text "details-proof" == "Web page · loading"
+  expect text "details-requested" == "http://127.0.0.1:4790/activity/hm/api/config"
+  expect text "details-connection" == "Not connected yet"
+  expect tree missing "details-origin"
+  expect disabled "details-share"
+  expect disabled "details-bookmark"
