@@ -7,6 +7,7 @@ const site = 'z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53'
 const root = `hm://${site}`
 const bookmarkUid = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
 const bookmarkRef = `hm://${bookmarkUid}/bookmark-fixture`
+const agentRef = `hm://${bookmarkUid}/agent-fixture`
 const oldVersion = 'bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su'
 const discussionVersion = 'bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku'
 const replyVersion = 'bafyreifzfjxxmf4t5crvuvkpufpm4argcbv6wmjheun6xqojfukhbrwltq'
@@ -72,7 +73,7 @@ export function isBookmarkDocumentFixture(url: URL): boolean {
   }
   if (url.pathname !== '/api/Resource' && url.pathname !== '/api/DocumentInfo') return false
   const id = url.searchParams.get('id')
-  return id === appRef || id === bookmarkRef || id === `${bookmarkRef}?v=${oldVersion}`
+  return id === agentRef || id === appRef || id === bookmarkRef || id === `${bookmarkRef}?v=${oldVersion}`
 }
 
 export function readFixture(url: URL): Response {
@@ -98,6 +99,13 @@ export function readFixture(url: URL): Response {
       if (id === discussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
+      if (id === agentRef)
+        return api({type: 'document', document: {
+          account: bookmarkUid, path: '/agent-fixture', version: oldVersion,
+          updateTime: '2025-01-01T00:00:00Z',
+          metadata: {type: 'hm://hyper.media/agent', name: 'Reader agent fixture'},
+          content: [{block: {id: 'instructions', type: 'Code', text: 'Read this signed instruction.'}}],
+        }})
       if (id === appRef)
         return api({type: 'document', document: {
           account: bookmarkUid, path: appPath, version: oldVersion,

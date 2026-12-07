@@ -1,3 +1,5 @@
+import {signerFor} from '../identity/index'
+import {loadAgentProfile} from './agent'
 import {recentVisits, saveRecent} from './recents'
 // pkg:read — the sources app.contract's read resources ask. `epoch` is bumped by pull to refresh: a new epoch drops
 // the module caches for that server, so the next answer is fresh (the old one stays on screen while it loads).
@@ -51,6 +53,11 @@ const readSources: Partial<Sources> = {
   readDocs: async ([server, refs, epoch]) => {
     epochSeen(server, epoch)
     return loadDocs(server, refs)
+  },
+  readAgentProfile: async ([serverUrl, accountId, address, agentId, agentServerUrl, enabled, now], store) => {
+    const result = {owner: `${serverUrl}|${accountId}`, address, agentId, agentProfileHref: '', agentProfileName: ''}
+    if (!enabled || !serverUrl || !accountId || !now || !agentId) return result
+    return {...result, ...await loadAgentProfile({agentId, agentServerUrl}, {serverUrl, accountId, now, signer: signerFor(store, accountId)})}
   },
   readDirectory: async ([server, uid, epoch]) => {
     epochSeen(server, epoch)

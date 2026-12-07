@@ -490,3 +490,20 @@ test('byte budget refuses an oversized candidate without changing state, intent 
   expect(result.phase).toBe(before.phase)
   expect(files.data).toEqual(saved)
 })
+
+test('recovery never restores a stripped agent view or a different lookup mode', async () => {
+  const server = 'https://dev.hyper.media'
+  const url = 'hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/agent/%3Asessions'
+  const target: TrailTarget = {kind: 'seed', url, server, lookup: 'bookmark'}
+  const session = await TrailSession.open(new MemoryFiles())
+  const started = await session.dispatch({type: 'navigate', tabId: 1, target})
+  for (const committed of [{...target, url: url.split('/%3A')[0]!}, {...target, lookup: 'scoped'}] as const) {
+    const raw = started.snapshot
+    raw.tabs[0]!.entries[0]!.committed = committed
+    raw.tabs[0]!.entries[0]!.title = 'Wrong target'
+    raw.tabs[0]!.entries[0]!.position = {x: 0, y: 200, anchor: '', focus: ''}
+    const recovered = decodeTrails(bytes(raw))
+    expect(recovered.notice).not.toBe('')
+    expect(recovered.snapshot.tabs[0]!.entries[0]).toMatchObject({requested: target, committed: null, title: '', position: null})
+  }
+})

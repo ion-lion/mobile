@@ -1,6 +1,8 @@
 // Device-local browsing state, not the Exact route stack or WebKit's back/forward list.
 // No renderer, network request, credential or guest bridge is owned by this module.
 
+import {hasAgentViewPath, parseSeedAddress} from './address'
+
 /** Hard bounds apply both to new commands and untrusted snapshots. */
 export const TRAIL_LIMITS = {tabs: 8, entries: 32, url: 4096, title: 256, position: 256, bytes: 4 * 1024 * 1024}
 /** Atomic file used by the eventual root consumer; never synced to an account. */
@@ -81,15 +83,25 @@ function webURL(value: string): boolean {
     return false
   }
 }
+function exactAgentTarget(target: TrailTarget): boolean {
+  if (target.kind !== 'seed') return false
+  const path = /^(?:[a-z][a-z0-9+.-]*:\/\/)?[^/?#]+([^?#]*)/i.exec(target.url)?.[1]
+  return !!path && hasAgentViewPath(path)
+}
+
 function target(value: unknown): TrailTarget | null {
   if (!record(value) || !text(value.url, TRAIL_LIMITS.url) || !text(value.server, TRAIL_LIMITS.url)) return null
   const {kind, url, server, lookup} = value
   if (kind === 'web') return lookup === undefined && webURL(url) && server === '' ? {kind, url, server} : null
-  if (kind !== 'seed' || !webURL(server)) return null
-  const service = new URL(server)
-  if (service.origin !== server) return null // Explicit origin, not a path or credential container.
-  // Address resolution/read coverage belongs to READ-14. Never reinterpret an unknown view here.
-  if (!webURL(url) && !/^hm:\/\/[^/?#\s\\@]+(?:[/?#][^\s\\\u0000-\u001f\u007f]*)?$/.test(url)) return null
+  if (kind !== 'seed') return null
+  // The root's @site ingress passes no origin for a bare host. Resolve only the
+  // explicit host for this agent route; registration and view support stay with the loader.
+  const bare = lookup === 'site' && !/^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? parseSeedAddress(url) : null
+  if (bare?.kind === 'web' && hasAgentViewPath(bare.rawPath) && (!server || server === bare.origin)) {
+    return {kind, url, server: bare.origin, lookup: 'site'}
+  }
+  if (!webURL(server) || new URL(server).origin !== server) return null
+  if (!webURL(url) && !/^hm:\/\/[^/?#\s\\@]+(?:[/?#][^\s\\\u0000-\u001f\u007f]*)?$/i.test(url)) return null
   if (lookup !== undefined && lookup !== 'bookmark' && lookup !== 'scoped' && lookup !== 'site') return null
   return lookup ? {kind, url, server, lookup} : {kind, url, server}
 }
@@ -135,7 +147,7 @@ export function decodeTrails(bytes: ArrayBuffer | Uint8Array): {
         continue
       }
       const requested = target(item.requested)
-      const committed = item.committed === null ? null : target(item.committed)
+      let committed = item.committed === null ? null : target(item.committed)
       if (
         !requested ||
         (item.committed !== null && !committed) ||
@@ -144,10 +156,16 @@ export function decodeTrails(bytes: ArrayBuffer | Uint8Array): {
         recovered = true
         continue
       }
+      // Do not restore a different selector or more permissive lookup for an exact agent view.
+      const mismatchedAgent = committed && exactAgentTarget(requested) && !sameTarget(requested, committed)
+      if (mismatchedAgent) {
+        committed = null
+        recovered = true
+      }
       used.add(item.id)
-      const pos = item.position === null ? null : position(item.position)
+      const pos = item.position === null || mismatchedAgent ? null : position(item.position)
       if (item.position !== null && !pos) recovered = true
-      const title = text(item.title, TRAIL_LIMITS.title) ? item.title : ''
+      const title = !mismatchedAgent && text(item.title, TRAIL_LIMITS.title) ? item.title : ''
       if (title !== item.title) recovered = true
       entries.push({id: item.id, requested, committed, title, position: pos})
       if (i <= value.cursor) cursor = entries.length - 1
@@ -388,6 +406,7 @@ export class TrailSession {
           committed.kind !== this.intent!.target.kind ||
           committed.server !== this.intent!.target.server ||
           committed.lookup !== this.intent!.target.lookup ||
+          (exactAgentTarget(this.intent!.target) && committed.url !== this.intent!.target.url) ||
           typeof command.title !== 'string'
         )
           return this.result(false, 'Invalid commit or renderer change.')

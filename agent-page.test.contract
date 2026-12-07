@@ -1,0 +1,36 @@
+test "an agent address opens in the reader and every live tab has its own trail address"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  tap "tab-read"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/agent-fixture"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Reader agent fixture"
+  expect tree has "agent-page-spark"
+  expect tree has "code-block"
+  expect tree missing "agent-page-tab-comments"
+  expect tree missing "agent-page-composer"
+  tap "agent-page-tab-sessions"
+  clock settle
+  clock data
+  expect state trail.url == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/agent-fixture/:sessions"
+  expect tree missing "code-block"
+  tap "agent-page-tab-access"
+  clock settle
+  clock data
+  expect state trail.url == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/agent-fixture/:access"
+  tap "trail-back"
+  clock settle
+  clock data
+  expect state trail.url == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/agent-fixture/:sessions"
+  tap "trail-back"
+  clock settle
+  clock data
+  expect tree has "code-block"

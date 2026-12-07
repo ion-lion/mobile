@@ -152,3 +152,33 @@ test('bare host submissions retain spelling; legacy plain refs still share gatew
   expect(configs).toEqual(['https://bare-consumer.test'])
   expect(reads).toEqual([d, `${d}?v=${v}`])
 })
+
+test('typed agent tabs read the base while keeping exact bookmark and share addresses', async () => {
+  const base = `hm://${uid}/agents/robot`
+  const {reads} = transport(() => ({type: 'document', document: {
+    account: uid, path: '/agents/robot', metadata: {type: 'hm://hyper.media/agent'}, content: [],
+  }}))
+  for (const view of ['home', 'sessions', 'triggers', 'memory', 'access', 'settings', 'comments']) {
+    const path = view === 'home' ? '' : `/%3A${view}`
+    const url = `https://agent-tabs.test/hm/${uid}/agents/robot${path}?tag=a%2fb`
+    const [page] = await loadDocs(server, [`bookmark:${url}`])
+    expect(page).toMatchObject({error: '', agentView: view, agentId: base, shareUrl: url,
+      bookmarkUrl: `${base}${path}?tag=a%2fb`, agentProfileHref: '', agentCards: []})
+  }
+  expect(reads).toEqual(Array(7).fill(base))
+})
+
+test('untagged documents, fixed revisions and focused blocks do not get a live agent page', async () => {
+  const base = `hm://${uid}/agent-boundaries`
+  transport((id) => ({type: 'document', document: {version: v, metadata: id === base ? {} : {type: 'hm://hyper.media/agent'},
+    content: [{block: {id: 'Block', type: 'Paragraph', text: 'Focused'}}],
+  }}))
+  for (const suffix of ['', `?v=${v}`, `?v=${v}#Block`]) {
+    const [page] = await loadDocs(server, [base + suffix])
+    expect(page).toMatchObject({error: '', agentId: '', agentView: '', bookmarkUrl: base + suffix, shareUrl: base + suffix})
+  }
+  for (const suffix of ['/:sessions', '/:settings', `/:sessions?v=${v}`, '/:sessions#Block', '/:memory?file=private']) {
+    const [page] = await loadDocs(server, [base + suffix])
+    expect(page).toMatchObject({error: expect.stringContaining('cannot'), agentId: '', agentView: '', shareUrl: base + suffix})
+  }
+})

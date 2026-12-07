@@ -1,3 +1,4 @@
+import {parseSeedAddress} from '../read/address'
 import {PROVIDER_METADATA, PROVIDER_TYPE_ORDER, providerLabel, isModelProviderType} from './provider-registry'
 import {curateProviderModels, pickDefaultProviderModel, modelLabel} from './model-utils'
 import {decode} from '../crypto/cbor'
@@ -70,6 +71,7 @@ async function request(
 ): Promise<Wire> {
   const response = await fetch(agentEndpoint(base, 'message'), {
     method: 'POST',
+    redirect: 'error',
     headers: {'Content-Type': 'application/cbor', Accept: 'application/cbor'},
     body: encodeAgentEnvelope(
       signer(store, base, account),
@@ -88,8 +90,70 @@ async function request(
     throw new Error(reply?.message || `Agent server returned HTTP ${response.status}.`)
   return reply
 }
+/** ListSessions is newest-first; the cursor is opaque and the server owns the ordering. */
+async function sessionPage(store: any, base: string, account: string, agentId: string, pages: number, now: number) {
+  const sessions: {id: string; title: string; preview: string; updated: string}[] = []
+  let cursor
+  for (let n = 0; agentId && (n === 0 || (n < pages && cursor)); n++) {
+    const page = await request(
+      store,
+      base,
+      account,
+      {
+        _: 'ListSessions',
+        agentId,
+        includeChildren: false,
+        limit: 50,
+        ...(cursor ? {cursor} : {}),
+      },
+      now,
+    )
+    if (page._ !== 'ListSessionsResponse' || !Array.isArray(page.sessions))
+      throw new Error('Invalid sessions response.')
+    for (const s of page.sessions) {
+      if (s.agentId !== agentId || s.parentSessionId || typeof s.id !== 'string' || !s.id) continue
+      sessions.push({
+        id: s.id,
+        title: s.title || 'Untitled conversation',
+        preview: s.description || (s.status === 'error' ? 'Error' : ''),
+        updated: relativeTime(s.updatedAt ?? s.createdAt, now),
+      })
+    }
+    cursor = page.nextCursor
+  }
+  return {sessions, more: !!cursor}
+}
+
+/** Document metadata may identify the configured runtime, never supply the request destination. */
+async function documentAccess(
+  store: any,
+  base: string,
+  account: string,
+  agentId: string,
+  advertised: string,
+  now: number,
+) {
+  if (!agentId.startsWith('hm://') || /[?#]/.test(agentId)) throw new Error('Invalid agent document ID.')
+  if (!advertised || /[?#]/.test(advertised) || normalizeAgentServerUrl(advertised) !== base)
+    throw new Error('This agent is not on the configured server.')
+  const detail = await request(store, base, account, {_: 'GetAgent', agentId}, now)
+  const info = detail.agent
+  if (detail._ !== 'GetAgentResponse' || info?.id !== agentId) throw new Error('Could not verify this agent.')
+  if (info.accessRole === 'reader') return false
+  if (['owner', 'writer', 'chatter'].includes(info.accessRole)) return true
+  // Older owner responses omit the role. Never treat a missing shared role as chat access.
+  if (info.accessRole === undefined && info.account === account) return true
+  throw new Error('Could not verify chat access.')
+}
 function nonce(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (v) => v.toString(16).padStart(2, '0')).join('')
+}
+function agentDocumentLink(id: unknown) {
+  if (typeof id !== 'string' || !id.startsWith('hm://')) return ''
+  const parsed = parseSeedAddress(id)
+  return parsed.kind === 'seed' && parsed.source.kind === 'account' &&
+    (parsed.target.kind === 'publication' || parsed.target.kind === 'resource') &&
+    parsed.rawQuery === null && !parsed.fragment ? id : ''
 }
 function emptyOverview(identity: string, agentId: string) {
   return {
@@ -163,32 +227,17 @@ export const sources: Partial<Sources> = {
         request(store, base, account, {_: 'ListAgents'}, now),
         request(store, base, account, {_: 'ListModelProviders'}, now),
         agentId ? request(store, base, account, {_: 'GetAgent', agentId}, now) : Promise.resolve({}),
-        agentId
-          ? request(store, base, account, {_: 'ListSessions', agentId, includeChildren: false, limit: 50}, now)
-          : Promise.resolve({}),
+        sessionPage(store, base, account, agentId, pages, now),
       ])
       for (const provider of providers.providers)
         providerTypes.set(`${owner(base, account)}|${provider.name}`, provider.type)
-      const page = sessions as Wire
-      const listed: Wire[] = [...(page.sessions ?? [])]
-      let cursor = page.nextCursor
-      for (let n = 1; n < pages && cursor; n++) {
-        const next = await request(
-          store,
-          base,
-          account,
-          {_: 'ListSessions', agentId, includeChildren: false, limit: 50, cursor},
-          now,
-        )
-        listed.push(...next.sessions)
-        cursor = next.nextCursor
-      }
       const d = (detail as Wire).agent?.definition
       return {
         ...empty,
         health: 'Online',
         agents: list.agents.map((a: Wire) => ({
           id: a.id,
+          document: agentDocumentLink(a.id),
           name: a.definition.name || 'Untitled agent',
           model: a.definition.model || '',
           provider: a.definition.modelProvider || '',
@@ -200,15 +249,7 @@ export const sources: Partial<Sources> = {
           type: providerLabel(p.type),
           subscription: p.authMode === 'subscription',
         })),
-        more: !!cursor,
-        sessions: listed
-          .filter((s: Wire) => !s.parentSessionId)
-          .map((s: Wire) => ({
-            id: s.id,
-            title: s.title || 'Untitled conversation',
-            preview: s.description || (s.status === 'error' ? 'Error' : ''),
-            updated: relativeTime(s.updatedAt ?? s.createdAt, now),
-          })),
+        ...sessions,
         name: d?.name || '',
         model: d?.model || '',
         provider: d?.modelProvider || '',
@@ -216,6 +257,57 @@ export const sources: Partial<Sources> = {
       }
     } catch (error) {
       return {...empty, health: 'Offline', error: message(error)}
+    }
+  },
+  agentsDocument: async ([base, account, address, agentId, advertised, enabled, pages, now], store) => {
+    const empty = {owner: owner(base, account), address, agentId, canChat: false, sessions: [], more: false, error: ''}
+    if (!enabled || !account || !address) return empty
+    try {
+      if (!(await documentAccess(store, base, account, agentId, advertised, now))) return empty
+      return {...empty, ...(await sessionPage(store, base, account, agentId, pages, now)), canChat: true}
+    } catch (error) {
+      return {...empty, error: message(error)}
+    }
+  },
+  agentsDocumentStart: async ([base, account, address, agentId, advertised, enabled, text, now], store) => {
+    const result = {owner: owner(base, account), address, agentId, sessionId: '', error: ''}
+    try {
+      if (!enabled || !account || !address || !text.trim()) throw new Error('Cannot start this conversation.')
+      if (!(await documentAccess(store, base, account, agentId, advertised, now)))
+        throw new Error('Chat access is required.')
+      // Protocol v3 CreateSession has no prompt field. Follow desktop: create, then message once.
+      const created = await request(
+        store,
+        base,
+        account,
+        {_: 'CreateSession', agentId, clientRequestId: nonce()},
+        now,
+        'command',
+      )
+      if (created._ !== 'CreateSessionResponse' || typeof created.sessionId !== 'string' || !created.sessionId)
+        throw new Error('Invalid create-session response.')
+      result.sessionId = created.sessionId
+      const clientMessageId = nonce()
+      const sent = await request(
+        store,
+        base,
+        account,
+        {
+          _: 'MessageSession',
+          sessionId: result.sessionId,
+          clientMessageId,
+          content: [{type: 'text', text: text.trim(), clientMessageId}],
+        },
+        now,
+        'command',
+      )
+      if (sent._ !== 'MessageSessionResponse' || sent.sessionId !== result.sessionId)
+        throw new Error('Invalid message response.')
+      if (typeof sent.continuedToSessionId === 'string' && sent.continuedToSessionId)
+        result.sessionId = sent.continuedToSessionId
+      return result
+    } catch (error) {
+      return {...result, error: message(error)}
     }
   },
   agentsAgentStream: ([base, account, agentId, enabled, now], store) => {

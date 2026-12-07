@@ -1,3 +1,4 @@
+use AgentDocumentLive from "./agents.contract"
 use TrailBar from "./trail-browser.contract"
 use BookmarkStar, BookmarkItem, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
@@ -47,7 +48,26 @@ shape Person
   href: string
   shortId: string
 
+shape AgentProfile
+  owner: string
+  address: string
+  agentId: string
+  agentProfileHref: string
+  agentProfileName: string
+
+shape AgentCard
+  id: string
+  href: string
+  title: string
+  kind: string
+
 shape DocPage
+  agentId: string
+  agentServerUrl: string
+  agentView: string
+  agentProfileHref: string
+  agentProfileName: string
+  agentCards: AgentCard[]
   ref: string
   server: string
   uid: string
@@ -277,6 +297,20 @@ component DocDiscussionSlot
 
 component DocScreen
   inject
+    agentPageLive: AgentDocumentLive
+    agentPageReady: bool
+    agentPageProfileHref: string
+    agentPageProfileName: string
+    agentPageLoading: bool
+    agentPageDraft: string
+    agentPageError: string
+    agentPageSending: bool
+    agentPageEdit: action
+    agentPageSend: action
+    agentPageRetry: action
+    agentPageMore: action
+    agentPageTab: action
+    agentPageSession: action
     trailScrolled: action
     readShelfReady: bool
     readShelfItems: BookmarkItem[]
@@ -303,7 +337,9 @@ component DocScreen
     restoreY: number
     busyComments: bool
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
+  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(agentId="", agentServerUrl="", agentView="", agentProfileHref="", agentProfileName="", agentCards=[], ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
+  derive agentTabs = page.agentView != ""
+  derive agentHome = page.agentView == "home"
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
   derive commentCount = match first(discussions.filter(d => d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
@@ -330,6 +366,8 @@ component DocScreen
       header display="flex" align-items="center"
         // B1: every document's title is level 1, so iOS draws it as the large title under the bar (which wraps
         // instead of truncating at the inline title's width); the web draws the same heading in full.
+        if page.agentId != ""
+          image "symbol:sparkles" aria-label="Agent" testId=tid(active, "agent-page-spark")
         text title role="heading" aria-level=1 flex=1 testId=tid(active, "doc-title")
         BookmarkStar(saved=readSavedUrls.includes(page.bookmarkUrl), enabled=(readShelfReady and loaded and not loading and page.bookmarkUrl != ""), reason="No saveable document is loaded.", toggle=toggleCurrent, testId=tid(active, "bookmark-star"))
         button press=openSite aria-label="Open site" testId=tid(active, "open-site")
@@ -337,11 +375,17 @@ component DocScreen
         if page.dirHref != ""
           button press=openDir(page.uid) aria-label="Directory" testId=tid(active, "open-directory")
             image "symbol:list"
-        if page.uid != "" and not page.appPages
+        if page.uid != "" and not page.appPages and not agentTabs
           button press=follow(`/comments/${encodeURIComponent(docRef(page))}`) display="flex" flex-direction="row" align-items="center" gap=4 aria-label=(commentCount == 0 ? "Discussion" : `Discussion, ${commentCount} ${commentCount == 1 ? "comment" : "comments"}`) testId=tid(active, "open-discussion")
             image "symbol:messages"
             if commentCount > 0
               text `${commentCount}` font-variant-numeric="tabular-nums"
+      if loaded and agentTabs
+        row role="tablist" aria-label="Agent views" overflow-x="auto" flex-shrink=0 padding="0 12px"
+          for view, i in ["home", "sessions", "triggers", "memory", "access", "settings", "comments"] key=view
+            if view != "comments" or commentCount > 0
+              button role="tab" aria-selected=(page.agentView == view) press=agentPageTab(view) min-height=44 min-width=44 flex-shrink=0 padding="0 10px" testId=tid(active, `agent-page-tab-${view}`)
+                text (match ["Home", "Sessions", "Triggers", "Memory", "People", "Settings", "Comments"].at(i) { case some(label) => label, case none => "" }) color=(page.agentView == view ? "brand" : "-exact-label")
       list id=`content-${eid}` scroll=scrolled scrollTop=(loaded ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
         if loaded
           button popovertarget=`page-details-${eid}` min-height=44 aria-label="Page details" testId=tid(active, "page-details")
@@ -360,6 +404,30 @@ component DocScreen
               text (ref.startsWith("bookmark:") ? "Retry this address, or go back to your bookmarks." : (page.shareUrl != "" ? page.shareUrl : "Check your connection, then try again.")) font="-exact-footnote" color="-exact-secondary-label" testId=tid(active, "doc-error")
             else
               progress aria-label="Loading" testId=tid(active, "doc-loading")
+        else if agentTabs and not agentHome
+          column padding=20 gap=12 role="tabpanel"
+            if page.agentView == "comments"
+              DocDiscussionSlot(eid=eid, uid=page.uid, path=page.path, active=active)
+            else if agentPageLoading
+              progress aria-label="Loading agent" testId=tid(active, "agent-page-loading")
+            else if agentPageReady and agentPageLive.error != ""
+              StatusLine(message="Not reachable", retry=agentPageRetry)
+            else if page.agentView == "sessions" and agentPageReady and agentPageLive.canChat
+              if agentPageLive.sessions.length == 0
+                text "No conversations yet" testId=tid(active, "agent-page-no-sessions")
+              for session in agentPageLive.sessions key=session.id
+                button press=agentPageSession(session.id) min-height=44 testId=tid(active, `session-${session.id}`)
+                  column flex=1 min-width=0 gap=4
+                    text session.title font="-exact-headline"
+                    if session.preview != ""
+                      text session.preview font="-exact-footnote" color="-exact-secondary-label"
+                    text session.updated font="-exact-caption1" color="-exact-secondary-label"
+              if agentPageLive.more
+                button "Load more conversations" press=agentPageMore min-height=44
+            else if not agentPageReady or not agentPageLive.canChat
+              text "This agent view is not available for this identity."
+            else
+              text "This agent view isn't available on mobile yet."
         else if page.appPages
           column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             text "Pages" role="heading" aria-level=2 testId=tid(active, "app-pages-title")
@@ -389,7 +457,7 @@ component DocScreen
                   if page.date != ""
                     text readWhen(page.at, page.date, readNow, readUtc) testId=tid(active, "doc-date") font="-exact-footnote" color="-exact-secondary-label"
             // L2: iOS draws the bar's discussion button as its symbol alone, so the count is also a line in the page.
-            if commentCount > 0
+            if commentCount > 0 and not agentTabs
               link href=`/comments/${encodeURIComponent(docRef(page))}` display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 color="brand" text-decoration-line="none" testId=tid(active, "doc-comment-count")
                 image "symbol:messages" color="brand" aria-label=""
                 text (commentCount == 1 ? "1 comment" : `${commentCount} comments`) font="-exact-subheadline" color="brand"
@@ -400,15 +468,24 @@ component DocScreen
             column padding="6px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
               column contextmenu=aimBlock(b.id) contextPopover=`block-bookmark-${eid}` testId=tid(active, `bookmark-block-${i}`)
                 DocBlockView(b=b, active=active, index=i)
-          if page.children.length > 0
+          if agentHome
+            for kind, i in ["tool", "page", "trigger", "app"] key=kind
+              if page.agentCards.filter(c => c.kind == kind).length > 0
+                column padding="16px 20px 0 20px" gap=4
+                  text (match ["Tools", "Pages", "Triggers", "Apps"].at(i) { case some(label) => label, case none => "" }) role="heading" aria-level=2
+                  for c in page.agentCards.filter(c => c.kind == kind) key=c.id
+                    button press=follow(c.href) aria-label=`${c.kind}: ${c.title}` min-height=44 testId=tid(active, `agent-card-${c.kind}-${c.title}`)
+                      text c.title
+          if page.children.length > 0 and not agentTabs
             column padding="24px 20px 0 20px" gap=4 max-width="40rem" width="100%" box-sizing="border-box" align-self="center" testId=tid(active, "doc-children")
               text "In this space" font="-exact-footnote" color="-exact-secondary-label" text-transform="uppercase"
               column background-color="-exact-secondary-background" border-radius=12 padding="0 14px"
                 for c, j in page.children key=c.id
                   column border-top-style=(j == 0 ? "none" : "solid") border-top-width=1 border-color="-exact-separator"
                     DocItemRow(item=c, testId=tid(active, `child-${j}`))
-          column padding="24px 20px 40px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
-            DocDiscussionSlot(eid=eid, uid=page.uid, path=page.path, active=active)
+          if not agentTabs
+            column padding="24px 20px 40px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+              DocDiscussionSlot(eid=eid, uid=page.uid, path=page.path, active=active)
 
       column id=`block-bookmark-${eid}` popover="auto" role="menu"
         button press=toggleBlock disabled=(not readShelfReady or bookmarkBlockUrl == "") popovertarget=`block-bookmark-${eid}` popovertargetaction="hide" testId=tid(active, "block-bookmark-toggle")
@@ -416,9 +493,19 @@ component DocScreen
 
       column id=`page-details-${eid}` popover="auto" role="menu"
         text page.bookmarkUrl
+        if active and page.agentId != "" and agentPageProfileHref != ""
+          button press=follow(agentPageProfileHref) popovertarget=`page-details-${eid}` popovertargetaction="hide" min-height=44 testId="agent-page-profile"
+            text `Open ${agentPageProfileName} profile`
         button press=toggleCurrent disabled=(not readShelfReady or not loaded or loading or page.bookmarkUrl == "") popovertarget=`page-details-${eid}` popovertargetaction="hide" testId=tid(active, "page-details-bookmark")
           text (readSavedUrls.includes(page.bookmarkUrl) ? "Remove bookmark" : "Bookmark")
 
+      if active and loaded and agentHome and agentPageReady and agentPageLive.canChat
+        column flex-shrink=0 padding="4px 12px"
+          if agentPageError != ""
+            text agentPageError role="alert"
+          row gap=8 align-items="center"
+            textarea value=agentPageDraft input=agentPageEdit placeholder=`Chat with ${title}` aria-label=`Chat with ${title}` disabled=agentPageSending testId="agent-page-composer" flex=1 min-height=44
+            button "Send" press=agentPageSend disabled=(agentPageSending or agentPageDraft.trim() == "") min-height=44 min-width=44 testId="agent-page-send"
       TrailBar(active=active, canShare=(page.shareUrl != ""), share=shareDoc)
 
 // The space's document tree, as a sheet: search, rows indented by depth, the current doc checked.
