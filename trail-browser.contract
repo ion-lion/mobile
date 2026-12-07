@@ -2,6 +2,9 @@
 shape TrailTab
   id: number
   label: string
+  // "seed", "web" or "" (Start), and the site's host ("" for Start).
+  kind: string
+  site: string
 
 shape TrailView
   frameId: string
@@ -133,6 +136,8 @@ component TrailBar
             min-width=44 min-height=44 testId=(active ? "trail-ask" : "")
             image "symbol:sparkles"
 
+// Tabs (Seed Browser, "Tabs"): two-column previews with each site's mark and name, the selected tab outlined, and
+// New tab (which opens Start) under them. Close and Reopen closed tab keep working.
 component TrailTabsScreen
   props
     eid: string
@@ -146,27 +151,54 @@ component TrailTabsScreen
     trailRetryStore: action
     trailStep: action
   view
-    column navigationKey=eid navigationPresentation="modal" navigationScroll=`tabs-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+    column navigationKey=eid navigationPresentation="modal" navigationDetent="medium large" navigationInitialDetent="large" navigationGrabber="visible"
+      navigationScroll=`tabs-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
       header
         button id="back" press=close
           text "Done"
-        text "Browser tabs" role="heading" aria-level=2
-      list id=`tabs-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-        section
-          button "New tab" press=trailStep("new-tab", trail.selected) disabled=(trailBusy or trail.tabs.length >= 8) min-height=44 testId=(active ? "trail-new" : "")
-          if trail.canUndo
-            button "Reopen closed tab" press=trailStep("undo-close", trail.selected) disabled=trailBusy min-height=44 testId=(active ? "trail-undo" : "")
+        text "Tabs" role="heading" aria-level=2
+      scroll id=`tabs-${eid}` flex=1 min-height=0
+        column padding=16 gap=16
           if trailError != ""
             text trailError role="alert"
           if trailStoreFailed
             button "Retry browser storage" press=trailRetryStore min-height=44 testId=(active ? "trail-retry-store" : "")
-        section
-          for t in trail.tabs key=t.id
-            // The title takes the row and Close keeps its size. The title's basis is in rem, so it grows
-            // with Dynamic Type: at accessibility sizes Close wraps under the title instead of running
-            // off the screen.
-            row align-items="center" flex-wrap="wrap" column-gap=8
-              button press=trailStep("select", t.id) disabled=trailBusy min-height=44 flex-grow=1 flex-shrink=1 flex-basis="12rem" min-width=0
-                testId=(active ? `trail-select-${t.id}` : "")
-                text (t.id == trail.selected ? `Selected · ${t.label}` : t.label) line-clamp=2 text-align="left"
-              button "Close" press=trailStep("close", t.id) aria-label=`Close tab: ${t.label}` disabled=trailBusy min-width=44 min-height=44 flex-shrink=0 testId=(active ? `trail-close-${t.id}` : "")
+          row flex-wrap="wrap" gap=12 role="list" aria-label="Open tabs"
+            for t in trail.tabs key=t.id
+              column role="listitem" flex="1 1 40%" min-width=0 max-width="50%" box-sizing="border-box"
+                position="relative" border-radius=16 overflow="hidden"
+                background-color="-exact-secondary-background"
+                border-style="solid" border-width=(t.id == trail.selected ? 3 : 1)
+                border-color=(t.id == trail.selected ? "brand" : "-exact-separator")
+                testId=(active ? `trail-card-${t.id}` : "")
+                button press=trailStep("select", t.id) disabled=trailBusy
+                  aria-label=(t.id == trail.selected ? `${t.label}, selected tab` : t.label)
+                  aria-selected=(t.id == trail.selected)
+                  display="flex" flex-direction="column" align-items="stretch" gap=8 padding=12 min-height=148 text-align="left"
+                  testId=(active ? `trail-select-${t.id}` : "")
+                  row align-items="center" gap=6 padding-right=28 aria-hidden=true
+                    row width=22 height=22 border-radius=6 align-items="center" justify-content="center" flex-shrink=0
+                      background-color=(t.kind == "web" ? "web.subtle" : "brand.subtle")
+                      text (t.kind == "" ? "+" : (t.site != "" ? t.site : t.label).slice(0, 1).toUpperCase()) font="-exact-caption2" font-size="min(-exact-caption2, 12px)" font-weight=700
+                        color=(t.kind == "web" ? "web" : "brand")
+                    text (t.kind == "" ? "Start" : (t.site != "" ? t.site : (t.kind == "web" ? "Web page" : "Seed")))
+                      font="-exact-caption1" color="-exact-secondary-label" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" flex=1 min-width=0
+                  row flex=1 align-items="center" justify-content="center" padding="8px 0" aria-hidden=true
+                    row width=48 height=48 border-radius=12 align-items="center" justify-content="center"
+                      background-color=(t.kind == "web" ? "web.subtle" : "brand.subtle")
+                      text (t.kind == "" ? "+" : t.label.slice(0, 1).toUpperCase()) font="-exact-title2" font-weight=800 color=(t.kind == "web" ? "web" : "brand")
+                  text t.label font="-exact-subheadline" font-weight=600 line-clamp=2 aria-hidden=true
+                button press=trailStep("close", t.id) aria-label=`Close tab: ${t.label}` disabled=trailBusy
+                  position="absolute" top=2 right=2 min-width=44 min-height=44
+                  display="flex" align-items="center" justify-content="center"
+                  testId=(active ? `trail-close-${t.id}` : "")
+                  image "symbol:close" width=14 height=14 color="-exact-secondary-label"
+          row gap=12 flex-wrap="wrap"
+            button press=trailStep("new-tab", trail.selected) disabled=(trailBusy or trail.tabs.length >= 8) buttonStyle="bordered" min-height=44 flex=1
+              testId=(active ? "trail-new" : "")
+              image "symbol:add"
+              text "New tab"
+            if trail.canUndo
+              button press=trailStep("undo-close", trail.selected) disabled=trailBusy buttonStyle="bordered" min-height=44 flex=1
+                testId=(active ? "trail-undo" : "")
+                text "Reopen closed tab"

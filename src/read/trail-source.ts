@@ -4,6 +4,14 @@ import {TRAIL_LIMITS, TrailSession, type TrailCommand, type TrailFiles, type Tra
 export type TrailArgs = [op: string, token: string, kind: string, url: string, server: string, title: string, tabId: number, offsetOrFlight: number]
 const tokenOf = (intent: TrailIntent | null) => intent ? `${intent.sessionId}:${intent.intentId}` : ''
 
+function siteOf(url: string): string {
+  try {
+    return url ? new URL(url).host.toLowerCase() : ''
+  } catch {
+    return ''
+  }
+}
+
 function project(r: TrailResult) {
   const tab = r.snapshot.tabs.find(t => t.id === r.snapshot.selectedTabId)!
   const entry = tab.entries[tab.cursor]
@@ -14,7 +22,14 @@ function project(r: TrailResult) {
     y: entry?.position?.y ?? -1,
     tabs: r.snapshot.tabs.map(t => {
       const e = t.entries[t.cursor]
-      return {id: t.id, label: e?.title || e?.committed?.url || e?.requested.url || 'New tab'}
+      const at = e?.committed ?? e?.requested
+      // The tab card's site: a web page's host, a Seed page's server host ("" for Start).
+      return {
+        id: t.id,
+        label: e?.title || e?.committed?.url || e?.requested.url || 'New tab',
+        kind: at?.kind ?? '',
+        site: siteOf(at?.kind === 'web' ? at.url : (at?.server ?? '')),
+      }
     }),
     selected: tab.id, canBack: tab.cursor >= 0, canForward: tab.cursor + 1 < tab.entries.length,
     canUndo: !!r.snapshot.closedTab && r.snapshot.tabs.length < TRAIL_LIMITS.tabs,
