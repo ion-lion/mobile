@@ -18,7 +18,7 @@ test "App Settings publishes declarations and updates Home only after Save"
   tap "me-import"
   clock settle
   type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-  type "me-import-name" "Fixture owner"
+  type "me-import-name" "fixture-owner"
   clock data
   tap "me-import-save"
   clock data
@@ -85,7 +85,7 @@ test "App Settings validates field names and separates Cancel, Keep editing and 
   tap "me-import"
   clock settle
   type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-  type "me-import-name" "Fixture owner"
+  type "me-import-name" "fixture-owner"
   clock data
   tap "me-import-save"
   clock data
@@ -160,7 +160,7 @@ test "App Settings keeps the draft on publish failure and Retry sends it"
   tap "me-import"
   clock settle
   type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-  type "me-import-name" "Fixture owner"
+  type "me-import-name" "fixture-owner"
   clock data
   tap "me-import-save"
   clock data
@@ -237,7 +237,7 @@ test "App Settings does not turn an unreadable schema into an empty draft"
   tap "me-import"
   clock settle
   type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-  type "me-import-name" "Fixture owner"
+  type "me-import-name" "fixture-owner"
   clock data
   tap "me-import-save"
   clock data
@@ -282,7 +282,7 @@ test "App Settings refreshes an acknowledged Save without publishing again"
   tap "me-import"
   clock settle
   type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-  type "me-import-name" "Fixture owner"
+  type "me-import-name" "fixture-owner"
   clock data
   tap "me-import-save"
   clock data

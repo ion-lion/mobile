@@ -39,8 +39,8 @@ const discussionReply = {
   threadRootVersion: discussionVersion,
 }
 
-// This fixture accepts only a reply to the saved nested comment. A post to the
-// thread root or a top-level comment must fail even if the UI looks correct.
+// Settings publishes a bundle. The single-blob bookmark fixture accepts only a
+// reply to the saved nested comment, not a post to the root or a top-level comment.
 export async function publishReadFixture(req: Request): Promise<Response> {
   try {
     const envelope = decode(new Uint8Array(await req.arrayBuffer())) as {blobs?: {data: Uint8Array}[]}
