@@ -66,6 +66,10 @@ const glossaryButton = {
     link: 'HTTP://127.0.0.1:4790/activity/hm/api/config?x=%2f&x=a+b#part',
   },
 }
+// The frame must mount even if this reserved domain never resolves.
+const glossaryIdnButton = {
+  block: {id: 'browse-idn', type: 'Button', text: 'Open international site', link: 'https://bücher.example/catalog'},
+}
 const rows = pages.map((name) => ({
   id: {uid: site, path: [name.toLowerCase().replace(' ', '-')]},
   metadata: {name},
@@ -155,7 +159,7 @@ export function readFixture(url: URL): Response {
           authors: [site],
           content: [
             {block: {id: 'intro', type: 'Paragraph', text: `Welcome to ${name}.`}},
-            ...(id === `${root}/glossary` ? [glossaryButton] : []),
+            ...(id === `${root}/glossary` ? [glossaryButton, glossaryIdnButton] : []),
           ],
         },
       })

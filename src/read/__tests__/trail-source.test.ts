@@ -92,6 +92,20 @@ test('reader web navigation mounts the exact requested spelling and rejects a la
   expect(f.writes).toHaveLength(writes)
 })
 
+test('only the IDN launch authority changes; the requested and native committed visits stay distinct', async () => {
+  const f = fixture()
+  const reader = await f.cmd('navigate', '', ...seed)
+  const raw = 'Https://bücher.example:8443/a/../café%2f?x=%2B&x=a+b#part'
+  const launch = 'Https://xn--bcher-kva.example:8443/a/../café%2f?x=%2B&x=a+b#part'
+  const page = await f.cmd('navigate', reader.token, 'web', raw, '', '', reader.selected)
+  expect(page).toMatchObject({url: raw, frameSrc: launch, error: ''})
+  const settled = await frameEvent(f, page, 'commit', 1, landed)
+  expect(settled).toMatchObject({url: landed, frameId: page.frameId, frameSrc: launch, error: ''})
+  expect(f.writes.at(-1)!.tabs[0].entries[1]).toMatchObject({requested: {url: raw}, committed: {url: landed}})
+  f.reopen()
+  expect(await f.cmd('resume')).toMatchObject({url: landed, frameSrc: landed})
+})
+
 test('queued web links push + commit once, never promote to Seed or accept a switched frame', async () => {
   const f = fixture()
   const [empty, a] = await Promise.all([f.cmd('resume'), f.cmd('navigate', '', ...web)])
