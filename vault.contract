@@ -18,6 +18,8 @@ shape VaultStatus
   syncedVersion: number
   lastSync: string
   ids: string[]
+  // Identities the remote vault is confirmed to hold (src/vault/store.ts): the only ones Identity calls synced.
+  syncedIds: string[]
 
 shape VaultPage
   visibilityState: string

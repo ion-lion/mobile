@@ -41,7 +41,8 @@ fn meDisplayName(i: MeIdentity, ps: MeProfile[]): string = ps.filter(p => p.acco
 fn meIcon(i: MeIdentity, ps: MeProfile[]): string = ps.filter(p => p.accountId == i.accountId).map(p => p.icon).concat([""]).slice(0, 1).join("")
 fn meHost(url: string): string = url.replaceAll("https://", "").replaceAll("http://", "")
 // What an identity is for, in one line (Seed Browser, "Identity"): its profile's summary when it has one, else where
-// its key lives. The current one says it signs.
+// its key lives. The current one says it signs. `vaultIds` are the identities the vault confirmed it holds (a finished
+// sync), never merely the local ones: anything else is kept on this device only.
 fn meSummary(i: MeIdentity, ps: MeProfile[]): string = ps.filter(p => p.accountId == i.accountId and p.summary != "").map(p => p.summary).concat([""]).slice(0, 1).join("")
 fn meWhatFor(i: MeIdentity, ps: MeProfile[], current: string, vaultIds: string[]): string = [i.accountId == current ? "Signs from now on" : "", meSummary(i, ps) != "" ? meSummary(i, ps) : (vaultIds.includes(i.accountId) ? "Synced through your vault" : "Kept on this device only")].filter(x => x != "").join(" · ")
 // The remove confirmation: the key and the identity's bookmarks go with it.

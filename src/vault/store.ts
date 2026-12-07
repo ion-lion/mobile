@@ -55,6 +55,12 @@ export type VaultStatus = {
   syncedVersion: number
   lastSync: string
   ids: string[]
+  /**
+   * The identities the remote vault is confirmed to hold: every local identity once the last sync succeeded with
+   * nothing local left to upload, else none. Only these may be called synced; a failed or pending upload leaves the
+   * device with the only copy.
+   */
+  syncedIds: string[]
 }
 
 /** Serializes vault reads, local edits, connection completion, and remote sync. */
@@ -495,6 +501,10 @@ export class VaultStore {
           ) + ' UTC'
         : 'Never',
       ids: this.state.accounts.map((a) => accountIdFromSeed(a.seed)),
+      syncedIds:
+        r && !this.pending && !r.lastSyncError && r.lastSyncTime && r.syncedLocalVersion >= r.localVersion
+          ? this.state.accounts.map((a) => accountIdFromSeed(a.seed))
+          : [],
     }
   }
 }
