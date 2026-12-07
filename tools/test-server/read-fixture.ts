@@ -44,6 +44,12 @@ const discussionReply = {
 export const profileAccount = 'z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW'
 let profile: {name: string; summary: string; version: number} | null = null
 
+/** Whether `url` reads the profile test account's home or profile, which only this fixture serves. */
+export function isProfileFixture(url: URL): boolean {
+  const id = url.searchParams.get('id')
+  return (url.pathname === '/api/Account' && id === profileAccount) || (url.pathname === '/api/Resource' && id === `hm://${profileAccount}`)
+}
+
 /** The name and summary a signed profile change sets, if `blob` is one. */
 function profileChange(blob: Record<string, any>): {name?: string; summary?: string} | null {
   if (blob.type !== 'Change' || !Array.isArray(blob.body?.ops)) return null

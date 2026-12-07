@@ -1,4 +1,4 @@
-import {isBookmarkDocumentFixture, publishReadFixture, readFixture} from './read-fixture'
+import {isBookmarkDocumentFixture, isProfileFixture, publishReadFixture, readFixture} from './read-fixture'
 import {MOCK_AGENTS_URL} from '../mock-agents/settings'
 import {handle as activity} from '../mock-notify/routes'
 import {handle as vault} from '../mock-vault/routes'
@@ -45,6 +45,9 @@ async function route(req: Request): Promise<Response> {
   // The native runner injects fetch faults only at concrete granted origins.
   // Serve only this synthetic document on 127.0.0.1 as well as localhost.
   if (req.method === 'GET' && isBookmarkDocumentFixture(url)) return readFixture(url)
+  // The profile test's home is a fixture here too, so its publish and reread never reach a live server.
+  if (req.method === 'GET' && isProfileFixture(url)) return readFixture(url)
+  if (req.method === 'POST' && url.pathname === '/api/PublishBlobs') return publishReadFixture(req)
   for (const handler of [activity, vault]) {
     const res = await handler(req)
     if (res) return res
