@@ -1,0 +1,71 @@
+test "document attributes are visible without a writer and pinned versions offer latest"
+  at "/me/server"
+  request POST "/attributes-fixture/reset" { }
+  fail fetch "https:"
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  tap "tab-read"
+  clock settle
+  type "app" "/d/z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW%2Fdoc-attributes-fixture%3Fv%3Dbafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+  clock settle
+  clock data
+  tap "page-details"
+  tap "page-details-attributes"
+  clock data
+  expect tree has "attributes-latest"
+  expect tree missing "attributes-save"
+  tap "attributes-latest"
+  clock settle
+  clock data
+  tap "page-details"
+  tap "page-details-attributes"
+  clock data
+  expect tree has "attributes-title"
+  expect tree missing "attributes-latest"
+  expect tree missing "attributes-save"
+
+test "a writer retries a failed metadata save and returns to the unchanged body"
+  at "/me"
+  epoch now
+  request POST "/attributes-fixture/reset" { }
+  fail fetch "https:"
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  clock data
+  tap "me-import-save"
+  clock settle
+  clock data
+  type "app" "/me/server"
+  clock settle
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  tap "tab-read"
+  clock settle
+  type "app" "/d/z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW%2Fdoc-attributes-fixture"
+  clock settle
+  clock data
+  expect text "doc-title" == "Attributes fixture"
+  tap "page-details"
+  tap "page-details-attributes"
+  clock data
+  expect disabled "attributes-save"
+  type "attributes-value-name" "Changed title"
+  tap "attributes-reset"
+  expect text "attributes-value-name" == "Attributes fixture"
+  type "attributes-value-name" "Changed title"
+  fail fetch "http://127.0.0.1:4790/api/PublishBlobs"
+  tap "attributes-save"
+  clock data
+  expect tree has "attributes-title"
+  expect text "attributes-value-name" == "Changed title"
+  pass fetch "http://127.0.0.1:4790/api/PublishBlobs"
+  tap "attributes-save"
+  clock data
+  clock settle
+  clock data
+  expect text "doc-title" == "Changed title"
+  expect tree has "block-0"
+  expect tree has "attributes-notice"

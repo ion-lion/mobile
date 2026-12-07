@@ -1,0 +1,202 @@
+use StatusLine from "./ui.contract"
+
+shape ReadAttribute
+  id: string
+  key: string[]
+  label: string
+  kind: string
+  value: string
+  present: bool
+  required: bool
+  primary: bool
+  preview: string
+
+shape ReadAttributeEdit
+  key: string[]
+  kind: string
+  value: string
+  removed: bool
+
+shape ReadAttributesPage
+  visit: number
+  error: string
+  writable: bool
+  historical: bool
+  version: string
+  latestUrl: string
+  rows: ReadAttribute[]
+
+shape ReadAttributesResult
+  visit: number
+  ok: bool
+  error: string
+  notice: string
+
+fn readAttributeId(key: string[]): string = key.map(k => encodeURIComponent(k)).join("/")
+
+component ReadAttributeField
+  props
+    field: ReadAttribute
+    edit: ReadAttributeEdit
+    writable: bool
+    setValue: action
+    remove: action
+  action change(value: string)
+    setValue(field, value, false)
+  action toggle(on: bool)
+    change(on ? "true" : "false")
+  view
+    column gap=4
+      text `${field.label}${field.required ? " (required)" : ""}` font="-exact-subheadline"
+      if field.preview != "" and edit.value == field.value and not edit.removed
+        image field.preview aria-label=field.label width=64 height=64 object-fit="cover"
+      if not writable or field.kind == "unknown" or field.kind == "group"
+        text (edit.removed ? "Not set" : (field.kind == "group" ? "Group" : edit.value)) color="-exact-secondary-label"
+      else if field.kind == "boolean"
+        input type="checkbox" switch checked=(edit.value == "true" and not edit.removed) change=toggle aria-label=field.label testId=`attributes-value-${field.id}`
+        if edit.removed
+          button press=change("false")
+            text "Set to false"
+      else if field.kind == "date"
+        input type="date" value=(edit.removed ? "" : edit.value) input=change aria-label=field.label testId=`attributes-value-${field.id}`
+      else
+        input type="text" value=(edit.removed ? "" : edit.value) input=change aria-label=field.label min-width=0 max-width="100%" testId=`attributes-value-${field.id}`
+      if writable and not field.required and not edit.removed and (field.present or edit.value != "")
+        button press=remove(field) aria-label=`Remove ${field.label}` testId=`attributes-remove-${field.id}`
+          text "Remove"
+
+component ReadAttributesScreen
+  props
+    eid: string
+    page: ReadAttributesPage
+    loading: bool
+    saving: bool
+    error: string
+    signer: string
+    sameSigner: bool
+    edits: ReadAttributeEdit[]
+    added: ReadAttribute[]
+    update: action
+    remove: action
+    add: action
+    save: action
+    reset: action
+    retry: action
+    closeScreen: action
+    discard: action
+    latest: action
+  state newName = ""
+  state newKind = "text"
+  state adding = false
+  state formError = ""
+  state emojiQuery = ""
+  state choosingEmoji = false
+  derive writable = page.writable and sameSigner
+  derive dirty = edits.length > 0 or added.length > 0
+  derive rows = page.rows.concat(added)
+  derive primary = rows.filter(r => r.primary)
+  derive others = rows.filter(r => not r.primary)
+  derive emoji = ["😀 Smile", "😊 Happy", "❤️ Heart", "⭐ Star", "📄 Page", "📚 Books", "🌱 Seed", "🌿 Plant", "🏠 House", "🎉 Party", "📷 Camera", "🚀 Rocket"]
+  derive valid = rows.filter(r => r.required).filter(r => match first(edits.filter(e => readAttributeId(e.key) == r.id)) { case some(e) => e.removed or e.value.trim() == "", case none => not r.present or r.value.trim() == "" }).length == 0
+  action toggleEmoji
+    choosingEmoji = not choosingEmoji
+  action searchEmoji(value: string)
+    emojiQuery = value
+  action toggleAdd
+    adding = not adding
+  action nameInput(value: string)
+    newName = value
+  action kindInput(value: string)
+    newKind = value
+  action cancelAdd
+    adding = false
+    formError = ""
+  action submitAdd
+    let name = newName.trim()
+    if name == "" or rows.filter(r => r.key.slice(0, 1).join("") == name).length > 0 or ["name", "summary", "icon", "cover", "type", "schema", "attributesSchema", "childAttributesSchema", "__proto__", "constructor", "prototype"].includes(name)
+      formError = "Enter a new, non-reserved attribute name."
+    else
+      add(name, newKind)
+      newName = ""
+      cancelAdd()
+  action useEmoji(option: string)
+    match first(primary.filter(r => r.id == "icon"))
+      case some(r)
+        update(r, option.split(" ").slice(0, 1).join(""), false)
+      case none
+        formError = "The icon could not be edited."
+    choosingEmoji = false
+  view
+    column navigationKey=eid navigationPresentation="modal" navigationScroll="attributes-list" closedby=((dirty or saving) ? "none" : "closerequest") position="absolute" inset=0 display="flex" flex-direction="column"
+      header display="flex" align-items="center"
+        button id="back" press=closeScreen disabled=saving aria-label="Back" testId="attributes-back"
+          text "Back"
+        text "Attributes" role="heading" aria-level=1 flex=1 testId="attributes-title"
+        if page.historical and not loading
+          button press=latest(page.latestUrl) testId="attributes-latest"
+            text "Go to latest"
+        if writable
+          button press=reset disabled=(not dirty or saving) testId="attributes-reset"
+            text "Reset"
+          button press=save disabled=(not dirty or not valid or saving) testId="attributes-save"
+            text (saving ? "Saving…" : "Save")
+      list id="attributes-list" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        if loading
+          section
+            progress aria-label="Loading attributes…" testId="attributes-loading"
+        else if page.error != ""
+          section
+            StatusLine(message=page.error, retry=retry)
+        else
+          if page.historical
+            section
+              text "Go to the latest version to make changes."
+          else if not writable
+            section
+              text (sameSigner ? "You can view these attributes. Only writers can edit them." : "The selected identity changed. Reopen Attributes to edit.")
+          else
+            section
+              text `Signing as ${signer}`
+              if error != ""
+                StatusLine(message=error, retry=save)
+          section
+            for r in primary key=r.id
+              ReadAttributeField(field=r, edit=match first(edits.filter(x => readAttributeId(x.key) == r.id)) { case some(x) => x, case none => ReadAttributeEdit(key=r.key, kind=r.kind, value=r.value, removed=not r.present) }, writable=(writable and not saving), setValue=update, remove=remove)
+              if r.id == "icon" and writable and not saving
+                button press=toggleEmoji testId="attributes-emoji"
+                  text "Emoji"
+                if choosingEmoji
+                  input type="search" value=emojiQuery input=searchEmoji aria-label="Search emoji" testId="attributes-emoji-search"
+                  for option in emoji.filter(s => s.toLowerCase().includes(emojiQuery.toLowerCase())) key=option
+                    button press=useEmoji(option)
+                      text option
+          section
+            header
+              text "Other attributes"
+            if others.length == 0 and not writable
+              text "No other attributes."
+            for r in others key=r.id
+              ReadAttributeField(field=r, edit=match first(edits.filter(x => readAttributeId(x.key) == r.id)) { case some(x) => x, case none => ReadAttributeEdit(key=r.key, kind=r.kind, value=r.value, removed=not r.present) }, writable=(writable and not saving), setValue=update, remove=remove)
+            if writable and not saving
+              button press=toggleAdd testId="attributes-add"
+                text "Add attribute"
+              if adding
+                input type="text" value=newName input=nameInput aria-label="Attribute name" testId="attributes-name"
+                select value=newKind change=kindInput aria-label="Attribute type" testId="attributes-type"
+                  option value="text"
+                    text "Text"
+                  option value="integer"
+                    text "Integer"
+                  option value="boolean"
+                    text "Boolean"
+                  option value="link"
+                    text "Link"
+                if formError != ""
+                  text formError role="status"
+                button press=submitAdd testId="attributes-add-confirm"
+                  text "Add"
+      dialog id="attributes-discard" role="alertdialog" aria-label="Discard your changes?"
+        button press=discard commandfor="attributes-discard" command="close" destructive=true testId="attributes-discard-confirm"
+          text "Discard"
+        button commandfor="attributes-discard" command="close"
+          text "Keep editing"

@@ -12,6 +12,10 @@ use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, Dis
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
 
+// >>> pkg:read imports
+use ReadAttributesScreen, ReadAttributesPage, ReadAttribute, ReadAttributeEdit, ReadAttributesResult, readAttributeId from "./document-attributes.contract"
+// <<< pkg:read imports
+
 // >>> pkg:profile imports
 use ProfileScreen, ProfilePage, ProfileReply from "./profile.contract"
 // <<< pkg:profile imports
@@ -68,6 +72,7 @@ routes nav
   tab read "/"
     doc "/d/:ref"
     // >>> pkg:read routes
+    read-attributes "/read/attributes"
     trail-tabs "/read/tabs"
     bookmarks "/bookmarks"
     open-site "/open-site"
@@ -121,6 +126,21 @@ component App
   state currentAccount = "" persist
   resource time = exactTime() as shape Time
   // >>> pkg:read decl
+  state readAttrsServer = ""
+  state readAttrsUid = ""
+  state readAttrsPath = ""
+  state readAttrsAddress = ""
+  state readAttrsSigner = ""
+  state readAttrsVersion = ""
+  state readAttrsEdits: ReadAttributeEdit[] = []
+  state readAttrsAdded: ReadAttribute[] = []
+  state readAttrsNotice = ""
+  derive readAttrsVisit = top(nav).name == "read-attributes" ? top(nav).id : 0
+  resource readAttrs = readLoadAttributes(readAttrsVisit, readAttrsServer, readAttrsUid, readAttrsPath, readAttrsAddress, readAttrsVersion, readAttrsSigner) as shape ReadAttributesPage else empty()
+  mutation readAttrsSaved as shape ReadAttributesResult then readAttributesSaved
+  derive readAttrsCurrent = readAttrsVisit != 0 and readAttrs.visit == readAttrsVisit
+  derive readAttrsError = match readAttrsSaved { case some(r) => r.visit == readAttrsVisit ? r.error : "", case none => failed(readAttrsSaved) ? "Could not confirm the save. Retry." : "" }
+
   state trail = TrailView(frameId="", frameSrc="", liveBack="", liveForward="", token="", kind="", url="", server="", lookup="", title="", y=-1, tabs=[], selected=0, canBack=false, canForward=false, canUndo=false, error="")
   mutation trailReply as shape TrailView queue then trailApplied
   state trailLaunch = ""
@@ -382,6 +402,11 @@ component App
   // <<< pkg:vault decl
 
   action pick(name: string)
+    if pending(readAttrsSaved) or (top(nav).name == "read-attributes" and name != nav.tab and (readAttrsEdits.length > 0 or readAttrsAdded.length > 0))
+      readCloseAttributes()
+    else
+      readPickTab(name)
+  action readPickTab(name: string)
     if name != nav.tab and trailVisible
       trailParkFrame()
     nav = select(nav, name)
@@ -403,11 +428,66 @@ component App
       let href = readScopedHref(url, readContextServer)
       nav = url.startsWith("/d/") and nav.tab != "read" ? open(nav, href) : go(nav, href)
   action back
-    if trailVisible and trail.canBack
+    if top(nav).name == "read-attributes"
+      readCloseAttributes()
+    else if trailVisible and trail.canBack
       trailStep("back", trail.selected)
     else
       nav = back(nav)
   // >>> pkg:read actions
+  action readOpenAttributes(page: DocPage)
+    if trailVisible and not trailLeaving and page.uid != "" and page.version != ""
+      readAttrsServer = page.server
+      readAttrsUid = page.uid
+      readAttrsPath = page.path
+      readAttrsAddress = page.shareUrl
+      readAttrsVersion = page.version
+      readAttrsSigner = currentAccount
+      readAttrsEdits = []
+      readAttrsAdded = []
+      readAttrsNotice = ""
+      nav = push(nav, path("read-attributes"))
+  action readCloseAttributes
+    if not pending(readAttrsSaved)
+      if readAttrsEdits.length > 0 or readAttrsAdded.length > 0
+        showModal("attributes-discard")
+      else
+        readDiscardAttributes()
+  action readDiscardAttributes
+    readAttrsEdits = []
+    readAttrsAdded = []
+    nav = back(nav)
+  action readResetAttributes
+    readAttrsEdits = []
+    readAttrsAdded = []
+  action readUpdateAttribute(field: ReadAttribute, value: string, removed: bool)
+    let rest = readAttrsEdits.filter(e => readAttributeId(e.key) != field.id and (not removed or not readAttributeId(e.key).startsWith(`${field.id}/`)))
+    readAttrsEdits = (removed and not field.present) or (not removed and field.present and field.value == value) ? rest : rest.concat([ReadAttributeEdit(key=field.key, kind=field.kind, value=value, removed=removed)])
+  action readRemoveAttribute(field: ReadAttribute)
+    readUpdateAttribute(field, "", true)
+    readAttrsAdded = readAttrsAdded.filter(r => r.id != field.id)
+  action readAddAttribute(name: string, kind: string)
+    readAttrsAdded = readAttrsAdded.concat([ReadAttribute(id=readAttributeId([name]), key=[name], label=name, kind=kind, value="", present=false, required=false, primary=false, preview="")])
+  action readSaveAttributes
+    if readAttrsCurrent and readAttrs.writable and currentAccount == readAttrsSigner and readAttrsEdits.length > 0 and not pending(readAttrsSaved)
+      send readAttrsSaved = readPublishAttributes(readAttrsVisit, readAttrsServer, readAttrsUid, readAttrsPath, readAttrsSigner, readAttrs.version, readAttrsEdits, time.epochAtZero + performanceNow())
+  action readAttributesSaved
+    match readAttrsSaved
+      case some(r)
+        if r.ok and r.visit == readAttrsVisit and readAttrsSigner == currentAccount
+          readAttrsNotice = r.notice == "" ? "Attributes saved." : r.notice
+          readDiscardAttributes()
+          readRefresh()
+          haptic("impact-light")
+      case none
+        readAttrsNotice = ""
+  action readLatestAttributes(url: string)
+    if url != "" and not pending(readAttrsSaved)
+      readDiscardAttributes()
+      trailOpen("seed", url, readAttrsServer, "scoped")
+  action readRetryAttributes
+    refresh readAttrs
+
   action trailRetryStore
     if failed(trailReply) and not pending(trailReply)
       trailResume()
@@ -417,6 +497,7 @@ component App
     match trailReply
       case some(r)
         if r.token != trail.token or r.selected != trail.selected
+          readAttrsNotice = ""
           // Seed lookup and scroll restoration are frozen for this entry intent.
           // The web surface instead uses the independently owned frameId/frameSrc.
           trailLaunch = r.lookup == "bookmark" ? `bookmark:${r.url}` : (r.lookup == "scoped" ? `@read:${r.server}|${r.url}` : (r.lookup == "site" ? `@site:${r.url}` : r.url))
@@ -1097,10 +1178,12 @@ component App
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
                   if trail.kind == "seed"
-                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
+                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions), attributes=readOpenAttributes, attributesNotice=readAttrsNotice)
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
+              if e.name == "read-attributes"
+                ReadAttributesScreen(eid=`${e.id}`, page=readAttrs, loading=(not readAttrsCurrent or pending(readAttrs)), saving=pending(readAttrsSaved), error=readAttrsError, signer=discussAccountName, sameSigner=(readAttrsSigner == currentAccount), edits=readAttrsEdits, added=readAttrsAdded, update=readUpdateAttribute, remove=readRemoveAttribute, add=readAddAttribute, save=readSaveAttributes, reset=readResetAttributes, retry=readRetryAttributes, closeScreen=readCloseAttributes, discard=readDiscardAttributes, latest=readLatestAttributes)
               if e.name == "bookmarks"
                 BookmarksScreen(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, selectedFilter=readBookmarkFilter, setFilter=readSetBookmarkFilter, open=readOpenBookmark, remove=readRemoveBookmark, back=back, refresh=readRefresh)
               if e.name == "open-site"

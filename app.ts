@@ -10,6 +10,7 @@ import {sources as discuss} from './src/discuss/sources'
 import {sources as me} from './src/me/sources'
 import {bookmarkSources} from './src/read/bookmark-reader'
 import {sources as read} from './src/read/sources'
+import {attributeSources} from "./src/read/attributes-sources" // pkg:read
 import {readTrailCommand} from './src/read/trail-source'
 import {sources as agentsSources} from './src/agents/sources'
 import {sources as vault} from './src/vault/sources'
@@ -43,6 +44,7 @@ const parts: Array<Partial<Sources>> = [
   discuss,
   me,
   read,
+  attributeSources,
   {readTrailCommand},
   bookmarkSources,
   agentsSources, // pkg:agents

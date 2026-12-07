@@ -303,6 +303,8 @@ component DocScreen
     token: string
     restoreY: number
     busyComments: bool
+    attributes: action
+    attributesNotice: string
     follow: action
   derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
@@ -344,6 +346,8 @@ component DocScreen
             if commentCount > 0
               text `${commentCount}` font-variant-numeric="tabular-nums"
       list id=`content-${eid}` scroll=scrolled scrollTop=(loaded ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
+        if attributesNotice != ""
+          text attributesNotice role="status" testId=tid(active, "attributes-notice")
         if loaded
           button popovertarget=`page-details-${eid}` min-height=44 aria-label="Page details" testId=tid(active, "page-details")
             text "Page details"
@@ -424,6 +428,9 @@ component DocScreen
 
       column id=`page-details-${eid}` popover="auto" role="menu"
         text page.bookmarkUrl
+        if page.version != ""
+          button press=attributes(page) popovertarget=`page-details-${eid}` popovertargetaction="hide" testId=tid(active, "page-details-attributes")
+            text "Attributes"
         button press=toggleCurrent disabled=(not readShelfReady or not loaded or loading or page.bookmarkUrl == "") popovertarget=`page-details-${eid}` popovertargetaction="hide" testId=tid(active, "page-details-bookmark")
           text (readSavedUrls.includes(page.bookmarkUrl) ? "Remove bookmark" : "Bookmark")
 
