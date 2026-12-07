@@ -31,18 +31,19 @@ function bookmarkAddress(input: string, site: BookmarkSite | undefined, resolveS
   try {
     const url = new URL(value)
     if (url.username || url.password) return null
+    // Parse the lookup path, but never serialize Seed selectors through URL (HTTPS rewrites e.g. apostrophes).
+    const selectors = value.match(/[?#].*$/s)?.[0] ?? ''
     let address: string
-    if (url.protocol === 'hm:') address = url.href
+    if (url.protocol === 'hm:') address = `hm://${url.host}${url.pathname}`
     else if (!resolveSeedLinks) return url.href
     else {
       const gateway = gatewayPath(url.pathname)
       if (gateway) {
         // Service routes are not accounts. Only a validated UID can become an hm:// authority.
         if (!gateway.uid) return isGatewayService(gateway.name) ? url.href : null
-        const selectors = url.href.slice(url.origin.length + url.pathname.length)
-        address = `hm://${gateway.uid}${gateway.rawPath}${selectors}`
+        address = `hm://${gateway.uid}${gateway.rawPath}`
       } else if (site?.origin === url.origin && siteUrlParts(url.href)) {
-        address = `hm://${site.uid}${url.href.slice(url.origin.length)}`
+        address = `hm://${site.uid}${url.pathname}`
       } else return url.href
     }
 
@@ -51,7 +52,7 @@ function bookmarkAddress(input: string, site: BookmarkSite | undefined, resolveS
     if (address.slice(5).split(/[/?#]/, 1)[0]!.includes('@') || !seed.host || openSite(`hm://${seed.host}`).error)
       return null
     decodeURIComponent(seed.pathname)
-    return seed.pathname === '/' ? address.replace(/\/(?=[?#]|$)/, '') : address
+    return (seed.pathname === '/' ? address.slice(0, -1) : address) + selectors
   } catch {
     return null
   }

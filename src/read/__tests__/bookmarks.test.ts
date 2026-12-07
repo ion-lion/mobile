@@ -55,6 +55,9 @@ test('equivalent Seed spellings share a key without collapsing distinct exact ta
     '?v=one',
     '?v=one&l',
     '?q=1&q=2#b',
+    "?tag=a'b&tag=a%27b#b",
+    '?q=é#空',
+    '?#',
     '/a%2Fb',
     ...[...docViews, ...people, ...agents].map((v) => `/:${v}`),
   ]

@@ -260,7 +260,7 @@ for (const scheme of ['', 'https://']) {
     test(`save and reopen a ${scheme || 'bare'} gateway with an encoded ${label}`, async () => {
       const f = fixture()
       const version = 'bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su'
-      const suffix = `/caf%C3%A9?v=${version}&tag=a%2fb&tag=a%2Fb#part[0:2]`
+      const suffix = `/caf%C3%A9?v=${version}&tag=a%2fb&tag=a%2Fb&tag=a'b#part[0:2]`
       const host = `${scheme ? 'https' : 'bare'}-${label}.bookmark-fixture.test`
       const server = `https://${host}`
       const raw = `${scheme}${host}/${prefix}${suffix}`
