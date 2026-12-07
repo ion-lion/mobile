@@ -883,6 +883,7 @@ component App
     if not pending(agentsSettingsResult)
       agentsSettingsResult = none
       agentsSettingsRead()
+      refresh agentsSettingsData
   action agentsSettingsChoose(mode: string)
     if agentsSettingsReady and agentsSettingsCurrent.canWrite and not pending(agentsSettingsResult)
       nav = push(nav, path("agent-settings-pick", agentsSettingsId, mode))

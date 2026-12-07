@@ -45,6 +45,8 @@ type MockSession = {
 const AGENT_ID = 'mock-agent-1'
 const OPENAI_FIXTURE = 'openai-fixture'
 const LOCAL_FIXTURE = 'local-fixture'
+const AGENT_PROMPT = 'A scripted agent used to demo the mobile UI without spending a model call.'
+const AGENT_TOOLS = ['search', 'web_search', 'execute', 'publish']
 const SETTINGS_MODELS = [{id: 'gpt-5'}, {id: 'gpt-5-mini'}, {id: 'gpt-5.1'}]
 type SettingsFixture = {
   role: 'writer' | 'reader'
@@ -71,10 +73,10 @@ function agentFor(account: string, id = AGENT_ID): AgentInfo {
     account: settingsFixture && id === AGENT_ID ? 'fixture-owner' : account,
     definition: {
       name: 'Mock',
-      systemPrompt: 'A scripted agent used to demo the mobile UI without spending a model call.',
+      systemPrompt: AGENT_PROMPT,
       modelProvider: 'Mock provider',
       model: 'mock-1',
-      tools: ['search', 'web_search', 'execute', 'publish'],
+      tools: AGENT_TOOLS,
       ...(settingsFixture && id === AGENT_ID
         ? {modelProvider: OPENAI_FIXTURE, model: 'gpt-5', reasoningLevel: 'high'}
         : {}),
@@ -113,6 +115,14 @@ function seedSettings(options: Record<string, unknown>) {
     events: [],
     seq: 0,
   })
+}
+
+function getAgentResponse(agent: AgentInfo) {
+  return {
+    _: 'GetAgentResponse',
+    agent,
+    sessionCount: [...sessions.values()].filter((s) => s.info.agentId === agent.id && !s.info.parentSessionId).length,
+  }
 }
 
 class FixtureRejection extends Error {}
@@ -366,11 +376,7 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
       }
 
     case 'GetAgent':
-      return {
-        _: 'GetAgentResponse',
-        agent: agentFor(account, action.agentId),
-        sessionCount: [...sessions.values()].filter((session) => !session.info.parentSessionId).length,
-      }
+      return getAgentResponse(agentFor(account, action.agentId))
 
     case 'ListModelProviders':
       if (settingsFixture && action.agentId === AGENT_ID) {
@@ -418,7 +424,7 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
       return {_: 'SetModelProviderResponse', provider}
     }
     case 'CreateAgent': {
-      const id = `mock-agent-${agents.size + 2}`
+      const id = `mock-agent-${agents.size + (agents.has(AGENT_ID) ? 1 : 2)}`
       agents.set(id, {...agentFor(account), id, definition: action.definition})
       return {_: 'CreateAgentResponse', agentId: id}
     }
@@ -457,7 +463,7 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
       agents.set(agent.id, agent)
       const key = `agents/${agent.id}`
       broadcast(key, {_: 'change', key, value: agent})
-      return {_: 'GetAgentResponse', agent}
+      return getAgentResponse(agent)
     }
 
     case 'ListSessions': {
@@ -872,7 +878,8 @@ const server = Bun.serve({
     }
     if (url.pathname === '/dev/assert-settings' && request.method === 'POST' && settingsFixture) {
       const wanted = (await request.json()) as Record<string, unknown>
-      const {modelProvider, model, reasoningLevel, thoroughness, name, systemPrompt, tools} = agentFor('fixture').definition
+      const {modelProvider, model, reasoningLevel, thoroughness, name, systemPrompt, tools} =
+        agentFor('fixture').definition
       const {modelReads, writes} = settingsFixture
       const lastWrite = writes.at(-1)?.definition
       const actual = {
@@ -884,10 +891,7 @@ const server = Bun.serve({
         writes: writes.length,
         accepted: writes.filter((write) => write.accepted).length,
         attemptedModel: lastWrite?.model,
-        preserved:
-          name === 'Mock' &&
-          systemPrompt === 'A scripted agent used to demo the mobile UI without spending a model call.' &&
-          isDeepStrictEqual(tools, ['search', 'web_search', 'execute', 'publish']),
+        preserved: name === 'Mock' && systemPrompt === AGENT_PROMPT && isDeepStrictEqual(tools, AGENT_TOOLS),
       }
       const ok = Object.entries(wanted).every(([key, value]) =>
         isDeepStrictEqual(actual[key as keyof typeof actual], value),
