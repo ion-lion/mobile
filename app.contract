@@ -1073,8 +1073,9 @@ component App
   action profileRetry
     refresh profileData
   action profileSave(uid: string, name: string, summary: string)
-    if profileReady and profileData.error == "" and name.trim() != "" and not pending(profileSaved)
-      send profileSaved = profilePublish(server, uid, name, summary, time.epochAtZero + performanceNow(), top(nav).id)
+    // Only the chosen identity signs: with No identity, or another identity chosen, nothing is sent.
+    if profileReady and profileData.error == "" and name.trim() != "" and uid != "" and uid == currentAccount and not pending(profileSaved)
+      send profileSaved = profilePublish(server, uid, currentAccount, name, summary, time.epochAtZero + performanceNow(), top(nav).id)
   action profileAfterSave
     match profileSaved
       case some(r)
@@ -1349,6 +1350,8 @@ component App
                   saved=(match profileSaved { case some(r) => r.ok and r.account == profileUid and r.server == server and r.visit == top(nav).id, case none => false }),
                   hasKey=(meIds.filter(i => i.accountId == profileUid).length > 0),
                   openImport=meOpenImport,
+                  current=currentAccount,
+                  switchTo=meSwitch,
                   save=profileSave,
                   cancel=profileClose,
                   retry=profileRetry
