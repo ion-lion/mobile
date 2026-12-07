@@ -47,6 +47,32 @@ shape Person
   href: string
   shortId: string
 
+shape ReadCallRow
+  id: string
+  href: string
+  status: string
+  preview: string
+  date: string
+
+shape ReadCallDetail
+  status: string
+  when: string
+  duration: string
+  version: string
+  versionHref: string
+  caller: string
+  callerHref: string
+  input: string
+  result: string
+  resultTitle: string
+
+shape ReadToolCalls
+  key: string
+  error: string
+  rows: ReadCallRow[]
+  limited: bool
+  detail: ReadCallDetail
+
 shape DocPage
   ref: string
   server: string
@@ -65,6 +91,9 @@ shape DocPage
   bookmarkUrl: string
   version: string
   shareUrl: string
+  toolId: string
+  callId: string
+  toolHref: string
   appPages: bool
   unlistedPages: DocItem[]
 
@@ -290,6 +319,10 @@ component DocScreen
     home: bool
     active: bool
     docs: DocPage[]
+    callsBusy: bool
+    callsRetry: action
+    callsParent: action
+    calls: ReadToolCalls
     loading: bool
     retry: action
     refresh: action
@@ -303,7 +336,7 @@ component DocScreen
     restoreY: number
     busyComments: bool
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
+  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[], toolId="", callId="", toolHref="") }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
   derive commentCount = match first(discussions.filter(d => d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
@@ -337,13 +370,13 @@ component DocScreen
         if page.dirHref != ""
           button press=openDir(page.uid) aria-label="Directory" testId=tid(active, "open-directory")
             image "symbol:list"
-        if page.uid != "" and not page.appPages
+        if page.uid != "" and not page.appPages and page.callId == ""
           button press=follow(`/comments/${encodeURIComponent(docRef(page))}`) display="flex" flex-direction="row" align-items="center" gap=4 aria-label=(commentCount == 0 ? "Discussion" : `Discussion, ${commentCount} ${commentCount == 1 ? "comment" : "comments"}`) testId=tid(active, "open-discussion")
             image "symbol:messages"
             if commentCount > 0
               text `${commentCount}` font-variant-numeric="tabular-nums"
       list id=`content-${eid}` scroll=scrolled scrollTop=(loaded ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
-        if loaded
+        if loaded and page.callId == ""
           button popovertarget=`page-details-${eid}` min-height=44 aria-label="Page details" testId=tid(active, "page-details")
             text "Page details"
         if home
@@ -360,6 +393,34 @@ component DocScreen
               text (ref.startsWith("bookmark:") ? "Retry this address, or go back to your bookmarks." : (page.shareUrl != "" ? page.shareUrl : "Check your connection, then try again.")) font="-exact-footnote" color="-exact-secondary-label" testId=tid(active, "doc-error")
             else
               progress aria-label="Loading" testId=tid(active, "doc-loading")
+        else if page.callId != ""
+          column padding=20 gap=12 width="100%" max-width="40rem" align-self="center" box-sizing="border-box"
+            button press=callsParent(page.toolHref) min-height=44 testId=tid(active, "tool-call-parent")
+              text `Back to ${page.title.slice(7)}`
+            text "Recorded by the runtime server" font="-exact-footnote" color="-exact-secondary-label"
+            if callsBusy
+              text "Loading…" role="status"
+            else if calls.error != ""
+              column testId=tid(active, "tool-calls-error")
+                StatusLine(message=calls.error, retry=callsRetry)
+            else
+              text calls.detail.status testId=tid(active, "tool-call-status")
+              text `When: ${calls.detail.when != "" ? calls.detail.when : "Not recorded"}`
+              text `Took: ${calls.detail.duration != "" ? calls.detail.duration : "Not recorded"}`
+              if calls.detail.versionHref != ""
+                button press=follow(calls.detail.versionHref) min-height=44
+                  text `Tool version: ${calls.detail.version}`
+              else
+                text "Tool version: Not recorded"
+              if calls.detail.callerHref != ""
+                button press=follow(calls.detail.callerHref) min-height=44
+                  text `Triggered by: ${calls.detail.caller}`
+              else
+                text `Triggered by: ${calls.detail.caller != "" ? calls.detail.caller : "Not recorded"}`
+              text "Input" role="heading" aria-level=2
+              text (calls.detail.input != "" ? calls.detail.input : "Not recorded") testId=tid(active, "tool-call-input")
+              text calls.detail.resultTitle role="heading" aria-level=2
+              text (calls.detail.result != "" ? calls.detail.result : "Not recorded") testId=tid(active, "tool-call-result")
         else if page.appPages
           column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             text "Pages" role="heading" aria-level=2 testId=tid(active, "app-pages-title")
@@ -374,6 +435,25 @@ component DocScreen
                 button press=follow(c.href) min-height=44
                   text c.title
         else
+          if page.toolId != ""
+            column padding=20 gap=8 width="100%" max-width="40rem" align-self="center" box-sizing="border-box"
+              text "Calls" role="heading" aria-level=2 testId=tid(active, "tool-calls-title")
+              text "What apps, agents and other callers ran. Each is kept with its input and its result."
+              if callsBusy
+                text "Loading calls…" role="status"
+              else if calls.error != ""
+                column testId=tid(active, "tool-calls-error")
+                  StatusLine(message=calls.error, retry=callsRetry)
+              else if calls.rows.length == 0
+                text "No recorded calls yet" testId=tid(active, "tool-calls-empty")
+              else
+                for c in calls.rows key=c.id
+                  button press=follow(c.href) min-height=44 testId=tid(active, `tool-call-${c.id}`)
+                    column gap=4
+                      text `${c.status} · ${c.date}`
+                      text (c.preview != "" ? c.preview : "Input not recorded")
+                if calls.limited
+                  text "Showing the 50 most recent calls."
           column padding="8px 20px 0 20px" gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             if page.summary != ""
               // L10: the summary is the page's lead, in the label colour; the byline below is secondary, not tertiary.

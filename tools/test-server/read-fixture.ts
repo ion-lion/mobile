@@ -1,3 +1,4 @@
+import {toolCallsResource} from './tool-calls-fixture'
 import {decode} from '../../src/crypto/cbor'
 
 // Fixed API responses for the four home-navigation cases in read.test.contract.
@@ -98,6 +99,8 @@ export function readFixture(url: URL): Response {
       if (id === discussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
+      const toolResource = toolCallsResource(id)
+      if (toolResource) return api(toolResource)
       if (id === appRef)
         return api({type: 'document', document: {
           account: bookmarkUid, path: appPath, version: oldVersion,

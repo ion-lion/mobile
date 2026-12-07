@@ -59,6 +59,9 @@ export type DocPage = {
   bookmarkUrl: string
   version: string
   shareUrl: string
+  toolId: string
+  callId: string
+  toolHref: string
   appPages: boolean
   unlistedPages: DocItem[]
 }
@@ -462,6 +465,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   let version: string | undefined
   let focus: Fragment | null = null
   let appPages = false
+  let callId = ''
   if (link !== undefined) {
     const plan = await resolveAddress(link)
     if (plan.kind !== 'read') {
@@ -471,7 +475,9 @@ async function buildPage(server: string, requested: string, link: string | undef
     const {target, fragment} = plan.address
     appPages = target.kind === 'view' && target.view.name === 'app' && target.view.args[0] === 'pages' &&
       target.version.kind === 'latest' && !fragment
-    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages)
+    if (target.kind === 'view' && target.view.name === 'call' && target.view.placement === 'path' && !fragment)
+      callId = target.view.args[0] ?? ''
+    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages && !callId)
       throw new Error(`This reader cannot display the requested ${target.kind}.`)
     focus = fragment
     server = plan.origin ?? server
@@ -482,9 +488,20 @@ async function buildPage(server: string, requested: string, link: string | undef
     requestedRef = requested === '' ? await siteHomeUid(server) : refOf(uid, path)
     if (!requestedRef) throw new Error('This link is not a document.')
   }
-  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || requested.startsWith('bookmark:'))
+  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || !!callId || requested.startsWith('bookmark:'))
   const {uid, path} = parseRef(ref)
   const allContent: HMBlockNode[] = doc.content ?? []
+  const toolId = doc.metadata?.type === 'hm://hyper.media/tool' ? hmUrl(ref) : ''
+  const toolHref = toolId ? `${server}/hm/${toolId.slice(5)}` : ''
+  if (callId) {
+    if (!toolId) throw new Error('This address does not point to a tool.')
+    return {
+      ref: requested, server, uid, path: path.join('/'), title: `Run of ${titleOf(doc.metadata, path, uid)}`,
+      summary: '', icon: '', error: '', authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '',
+      version: '', shareUrl: link!, bookmarkUrl: canonicalBookmarkUrl(link!) ?? '',
+      appPages: false, unlistedPages: [], toolId, callId, toolHref,
+    }
+  }
   if (appPages) {
     if (doc.metadata?.type !== 'hm://hyper.media/app') throw new Error('This address does not point to an app.')
     const {listed, unlisted} = await loadAppPages(server, uid, path, allContent)
@@ -494,7 +511,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', shareUrl: link!,
-      appPages: true, unlistedPages: unlisted,
+      toolId: '', callId: '', toolHref: '', appPages: true, unlistedPages: unlisted,
     }
   }
   let content = allContent
@@ -582,6 +599,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     dirHref: directoryHref(uid),
     bookmarkUrl: ref === requestedRef ? address ?? '' : '',
     version: typeof doc.version === 'string' ? doc.version : '',
+    toolId, callId, toolHref,
     appPages: false,
     unlistedPages: [],
     shareUrl: link || `${server}/hm/${hmUrl(ref).slice(5)}`,
@@ -612,10 +630,41 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
     dirHref: uid ? directoryHref(uid) : '',
     bookmarkUrl: '',
     version: '',
+    toolId: '', callId: '', toolHref: '',
     appPages: false,
     unlistedPages: [],
     shareUrl: address && address.kind !== 'invalid' ? link ?? '' : '',
   }
+}
+
+/** Match desktop: only a parent app/agent that lists this direct child owns its runtime. */
+export async function resolveToolRuntime(gateway: string, toolId: string, standalone: string): Promise<string> {
+  const {uid, path} = parseRef(refFromUrl(toolId) ?? '')
+  const parent = path.length ? refOf(uid, path.slice(0, -1)) : ''
+  if (!parent) return standalone
+  let host
+  try {
+    host = (await fetchDocument(gateway, parent, undefined, new Set(), true)).doc
+  } catch (e) {
+    // A missing parent is consistent with a standalone tool; transport errors are not.
+    if (e instanceof Error && e.message === "This document doesn't exist on this server.") return standalone
+    throw e
+  }
+  const meta = host.metadata ?? {}
+  if (!['hm://hyper.media/app', 'hm://hyper.media/agent'].includes(meta.type) ||
+    !(host.content ?? []).some(({block}: HMBlockNode) => block.type === 'Embed' && block.id &&
+      block.link && refFromUrl(block.link) === refFromUrl(toolId))) return standalone
+  const named = [meta.appEnvironmentUrl, meta.agentServerUrl].find(x => typeof x === 'string' && x)
+  if (named) return named
+  const {doc: home} = parent === uid ? {doc: host} : await fetchDocument(gateway, uid)
+  const site = home.metadata?.siteUrl
+  if (typeof site !== 'string' || !site) return ''
+  const endpoint = new URL('/hm/api/config', site)
+  if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) return ''
+  const response = await fetch(endpoint.href)
+  if (!response.ok) throw new Error('Could not load the space runtime configuration.')
+  const config = await response.json()
+  return [config.appEnvironmentUrl, config.agentServerUrl].find(x => typeof x === 'string' && x) ?? ''
 }
 
 export async function loadDoc(server: string, ref: string): Promise<DocPage> {

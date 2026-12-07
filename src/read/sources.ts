@@ -6,7 +6,7 @@ import {parseSeedAddress} from './address'
 import {openSite} from './open-site'
 import type {Sources} from '../../app.contract.d.ts'
 import {nativeViewHref} from './ids'
-import {forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadDocs} from './load'
+import {forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadDocs, resolveToolRuntime} from './load'
 
 const epochs = new Map<string, number>()
 function epochSeen(server: string, epoch: number) {
@@ -31,6 +31,8 @@ export function readBookmarkChanges([server, refs, _epoch]: [string, Bookmark[],
   return batch
 }
 
+import {emptyToolCalls, loadToolCalls} from './tool-calls'
+
 const readSources: Partial<Sources> = {
   readRecentVisits: (_args, store) => recentVisits(store),
   readSaveRecent: ([kind, url, server, title], store) => saveRecent(store, kind, url, server, title),
@@ -51,6 +53,16 @@ const readSources: Partial<Sources> = {
   readDocs: async ([server, refs, epoch]) => {
     epochSeen(server, epoch)
     return loadDocs(server, refs)
+  },
+  readToolCalls: async ([key, gateway, standalone, toolId, callId, parentHref, account, now], store) => {
+    if (!key || !toolId) return {key, ...emptyToolCalls()}
+    if (!account) return {key, ...emptyToolCalls(), error: 'Choose an identity in Me to see tool calls.'}
+    try {
+      const server = await resolveToolRuntime(gateway, toolId, standalone)
+      return {key, ...await loadToolCalls({store, account, server, toolId, callId, parentHref, now})}
+    } catch {
+      return {key, ...emptyToolCalls(), error: 'Could not find the runtime server for this tool.'}
+    }
   },
   readDirectory: async ([server, uid, epoch]) => {
     epochSeen(server, epoch)

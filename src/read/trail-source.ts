@@ -1,3 +1,5 @@
+import {parseSeedAddress, planSeedRead} from './address'
+import {hmUrl, refOf} from './ids'
 import {TRAIL_LIMITS, TrailSession, type TrailCommand, type TrailFiles, type TrailIntent, type TrailResult} from './trails'
 
 // Source arguments are positional in Contract but arrive at the data module as a tuple.
@@ -8,7 +10,16 @@ function project(r: TrailResult) {
   const tab = r.snapshot.tabs.find(t => t.id === r.snapshot.selectedTabId)!
   const entry = tab.entries[tab.cursor]
   const target = entry?.committed ?? entry?.requested
+  const previousEntry = tab.entries[tab.cursor - 1]
+  const previous = previousEntry?.committed ?? previousEntry?.requested
+  let previousTool = ''
+  if (previous?.kind === 'seed' && previous.server === target?.server) {
+    const plan = planSeedRead(parseSeedAddress(previous.url))
+    if (plan.kind === 'read' && ['publication', 'resource'].includes(plan.address.target.kind) && !plan.address.fragment)
+      previousTool = hmUrl(refOf(plan.uid, plan.address.target.path))
+  }
   return {
+    previousTool,
     token: tokenOf(r.intent),
     kind: target?.kind ?? '', url: target?.url ?? '', server: target?.server ?? '', lookup: target?.lookup ?? '', title: entry?.title ?? '',
     y: entry?.position?.y ?? -1,
