@@ -1,0 +1,50 @@
+Source commit: db1ae808159781c4a0529e30252b996cf3710bf3
+Exact checkout: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed executable SHA-256: e3c94f5c10dbc91cabe1d77d6b526cc0ae8059dd005feaa12f5621acdb57a701  /Users/ionexact/Library/Developer/CoreSimulator/Devices/032E400E-A0D2-479F-9D3F-A3ABB3B5991F/data/Containers/Bundle/Application/4DE28E2E-ABB8-4E17-A02B-F31E41A58ACD/Seed.app/Seed
+Simulator: 032E400E-A0D2-479F-9D3F-A3ABB3B5991F
+== Devices ==
+-- iOS 27.0 --
+    Ion Seed Exact (032E400E-A0D2-479F-9D3F-A3ABB3B5991F) (Booted) 
+-- iOS 27.1 --
+
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=3):
+Simulator device failed to terminate media.hyper.seed.
+found nothing to terminate
+Underlying error (domain=NSPOSIXErrorDomain, code=3):
+	The request to terminate "media.hyper.seed" failed. found nothing to terminate
+	found nothing to terminate
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: D216ABB5-3CAC-4B90-8C84-D20B7D459EBE (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/pr9-db1-bare-star-04/input.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: D216ABB5-3CAC-4B90-8C84-D20B7D459EBE (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/pr9-db1-bare-star-04/before-reader.png
+before-reader: selected Mobile
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: D216ABB5-3CAC-4B90-8C84-D20B7D459EBE (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/pr9-db1-bare-star-04/before-share.png
+Estimating resolution as 604
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: D216ABB5-3CAC-4B90-8C84-D20B7D459EBE (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/pr9-db1-bare-star-04/before-paste.png
+before: 207 bytes sha256=c4ac62b98d87439024f63c7cb8b38c5fe37e0774132e5b31359786745182f213 match=True
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: D216ABB5-3CAC-4B90-8C84-D20B7D459EBE (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/pr9-db1-bare-star-04/saved.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: D216ABB5-3CAC-4B90-8C84-D20B7D459EBE (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/pr9-db1-bare-star-04/shelf.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: D216ABB5-3CAC-4B90-8C84-D20B7D459EBE (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/pr9-db1-bare-star-04/reopened-reader.png
+reopened-reader: selected Mobile
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: D216ABB5-3CAC-4B90-8C84-D20B7D459EBE (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/pr9-db1-bare-star-04/after-share.png
+Estimating resolution as 590
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: D216ABB5-3CAC-4B90-8C84-D20B7D459EBE (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/pr9-db1-bare-star-04/after-paste.png
+after: 195 bytes sha256=def88b63efe62d85a99df998a66f717f43359bc017ade2b876573c2e6ae35a73 match=True
+PASS: bare-star

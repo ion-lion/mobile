@@ -1,0 +1,33 @@
+{
+  "success": true,
+  "data": {
+    "selector": "role=text-field",
+    "text": "https://hyper.media/hm/%7A6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su&tag=a%2Fb&tag=c%26d&tag=a'b&tag=a%27b#Qrxw_QGI[1:6]",
+    "node": {
+      "index": 10,
+      "parentIndex": 9,
+      "type": "TextField",
+      "role": "ExactKit.TextField",
+      "subrole": "UITextField",
+      "label": "Seed site URL",
+      "value": "https://hyper.media/hm/%7A6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su&tag=a%2Fb&tag=c%26d&tag=a'b&tag=a%27b#Qrxw_QGI[1:6]",
+      "placeholder": "https://hyper.media",
+      "identifier": "site-url",
+      "rect": {
+        "x": 16,
+        "y": 172.33333333333334,
+        "width": 370,
+        "height": 52
+      },
+      "enabled": true,
+      "focused": true,
+      "depth": 5,
+      "password": false,
+      "editable": true,
+      "pid": 67156,
+      "hittable": true,
+      "ref": "e11",
+      "kind": "text-field"
+    }
+  }
+}

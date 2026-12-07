@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+import shutil, sys, traceback
+from pathlib import Path
+from hashlib import sha256
+base=Path(__file__).resolve().parents[1] / '0064491-bookmarks/driver/native-copy.py'
+exec(compile(base.read_text().split('video = None\n',1)[0],str(base),'exec'))
+story=base.with_name('native-story.py').read_text()
+exec(story[story.index('def paste_field'):story.index('def read_range')])
+case=os.environ['CASE']; assert case in ('bare-star','https-details')
+uid='z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno'; title='Mobile: full Seed URL and read fidelity'; bare=case=='bare-star'; passage='Mobile' if bare else 'obile'; start=0 if bare else 1
+suffix=f"/i/mobile-every-seed-address?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su&tag=a%2Fb&tag=c%26d&tag=a'b&tag=a%27b#Qrxw_QGI[{start}:6]"
+raw=('hyper.media/%68m/'+uid if bare else 'https://hyper.media/hm/%7A'+uid[1:])+suffix
+canonical='hm://'+uid+suffix
+assert head=='db1ae808159781c4a0529e30252b996cf3710bf3'
+issues=[]
+def note(s): print(s,flush=True)
+def read_passage(n):
+    dev('wait','text',passage,'30000',check=False); tree=snapshot(n); shot(n)
+    assert '[text] "'+title+'"' in tree and '[other] "block-0"' in tree and '[other] "block-1"' not in tree and '[text] "'+passage+'"' in tree and '[button] "Retry"' not in tree,tree
+    note(n+': selected '+passage)
+def copy_xy(im):
+    tsv=run('tesseract',str(im),'stdout','--psm','11','tsv'); im.with_suffix('.tsv').write_text(tsv); rows=[r.split('\t') for r in tsv.splitlines() if r.endswith('\tCopy')]; rows=[r for r in rows if int(r[7])>1311]; assert len(rows)==1, rows
+    x,y,w,h=map(int,rows[0][6:10]); return [str(int((x+w/2)/3)),str(int((y+h/2)/3)-20)]
+def copy(n,expected):
+    (out/(n+'-expected.bin')).write_bytes(expected.encode()); s=n+'-sentinel-'+str(time.time_ns()); dev('clipboard','write',s); (out/(n+'-sentinel.txt')).write_text(s)
+    press('role=button label="Share"'); assert '[cell] "Copy"' in snapshot(n+'-share'); time.sleep(1.2); im=shot(n+'-share'); xy=copy_xy(im); assert len(xy)==2 and all(v.isdigit() for v in xy),xy
+    dev('press',*xy,'--settle',log=n+'-copy-action.txt'); press('role=button label="Open site"'); pre=json.loads(dev('get','text','role=text-field','--json',log=n+'-empty.json')); value=pre['data']['node'].get('value',''); assert not value or value=='https://hyper.media',value
+    got=paste_field(n+'-paste').encode(); (out/(n+'-actual.bin')).write_bytes(got); note(f'{n}: {len(got)} bytes sha256={sha256(got).hexdigest()} match={got==expected.encode()}');
+    if got!=expected.encode(): issues.append(n+': clipboard mismatch: '+repr(got))
+    press('role=button label="Cancel"')
+def press_match(tree,pattern,first=False):
+    rows=re.findall(r'^(@e\d+) '+pattern,tree,re.M); assert rows and (first or len(rows)==1),(rows,pattern,tree); press(rows[0]);
+video=None
+try:
+    assert shutil.disk_usage(out).free>300*1024**2,'Low disk before recorder'; v=out/(case+'.mp4'); assert not v.exists(), 'Use a fresh output directory'
+    with (out/'record-video.log').open('wb') as f: video=subprocess.Popen(['xcrun','simctl','io',sim,'recordVideo','--codec=h264',str(v)],stdout=f,stderr=f)
+    launch('/'); time.sleep(3); tree=snapshot('start'); press('role=button label="Open site"'); dev('fill','role=text-field',raw,'--settle'); row=json.loads(dev('get','text','role=text-field','--json',log='input.json')); assert row['data']['node']['value']==raw,row; shot('input'); press('role=cell label="Open"'); read_passage('before-reader'); copy('before',raw); tree=snapshot('before-save');
+    if bare: press('role=button label="Bookmark"')
+    else:
+        press('role=button label="Page details"'); tree=snapshot('details'); shot('details'); matches=re.findall(r'^(@e\d+) \[(?:button|cell)\] "Bookmark"$',tree,re.M); assert matches and '[collection]' in tree and '"Remove bookmark"' not in tree,tree; press(matches[-1])
+    tree=snapshot('saved'); shot('saved'); press('role=button label="Back"'); tree=snapshot('back-to-start'); launch('/'); time.sleep(3); tree=snapshot('relaunched');
+    for i in range(12):
+        if '"All bookmarks"' in tree or not re.search(r'\[button\] "Back"$',tree,re.M): break
+        press('role=button label="Back"'); time.sleep(0.6); tree=snapshot('restored-back-'+str(i))
+    if '"All bookmarks"' not in tree:
+        press_match(tree,r'\[button\] "Tabs,'); t=snapshot('tabs'); press_match(t,r'\[(?:button|cell)\] "New tab"'); tree=snapshot('new-tab')
+    press_match(tree,r'\[(?:button|cell|text)\] "All bookmarks"',True); tree=snapshot('shelf'); shot('shelf'); press_match(tree,r'\[(?:button|cell)\] "'+re.escape(title)+r', Document',True); read_passage('reopened-reader'); copy('after',canonical); assert not issues,issues; note('PASS: '+case)
+except BaseException:
+    traceback.print_exc(); snapshot('failure'); shot('failure'); raise
+finally:
+    if video and video.poll() is None: video.send_signal(signal.SIGINT); video.wait(timeout=25)
+    dev('close',check=False)

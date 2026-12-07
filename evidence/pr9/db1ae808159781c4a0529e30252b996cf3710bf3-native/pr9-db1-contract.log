@@ -1,0 +1,62 @@
+seed-exact: waiting for the Clipper test ports lock, held by: ionexact pid 29390: direnv exec /Users/ionexact/.config/seed-exact bun exact.mjs test ios --sim 032E400E-A0D2-479F-9D3F-A3ABB3B5991F
+[0mdirenv: loading ~/.config/seed-exact/.envrc
+test: bun tools/test-server/index.ts at http://127.0.0.1:4790, without a database
+# bookmark-encoded-gateway.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "the reader star saves a bare encoded gateway and All bookmarks reopens its pinned passage": ok
+1 passed, 0 failed
+# bookmark-route-parity.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "Directory opened from a document has the same bookmark star as a pasted address": ok
+  note: line 3: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "Discussion opened from a document with an encoded path is saved, reopened and removed": ok
+  note: line 24: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+2 passed, 0 failed
+# bookmark-trails.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "a bookmarked block stays exact across Start, another tab, and Back and Forward": ok
+  note: line 3: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+1 passed, 0 failed
+# open-site.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "open a typed Seed site URL in the native reader and return": ok
+test "invalid URL stays editable; cancel returns to Start": ok
+test "failed site loading exposes retry and never substitutes the default home": ok
+test "a submitted revision cannot apply to an edited or reopened form with identical text": ok
+4 passed, 0 failed
+# open-site-activity.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "Activity thread fetch and reply use the configured server, not the covered document origin": ok
+1 passed, 0 failed
+# read.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "the site home loads with its title and blocks": ok
+test "a child document pushes and Back returns home": ok
+  note: line 23: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "the directory opens, search filters, and a row opens its document": ok
+  note: line 49: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "an author chip opens the author's profile": ok
+test "an embed renders as a card and a query lists documents": ok
+test "a Card query renders a card grid with face piles": ok
+test "document rows name their authors": ok
+  note: line 138: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "a failed load shows Retry and recovers": ok
+  note: line 154: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "a plain hm deep link opens its document in Read, and Back returns to Start": ok
+test "a pinned range deep link retains its exact address on Retry instead of opening latest": ok
+  note: line 198: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "a site URL deep link resolves through the site's home account": ok
+test "a deep link that is not a document says so": ok
+test "a document's date shows (absolute when it is newer than the test clock)": ok
+13 passed, 0 failed
+# ../qa/discuss-readonly.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+the simulator launch exited before opening its agent socket; app: Unable to establish FIFO at /Users/ionexact/Library/Developer/CoreSimulator/Devices/032E400E-A0D2-479F-9D3F-A3ABB3B5991F/data/tmp/launch_console-63265-1: Error 17
+app: An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=17):
+app: The operation couldn’t be completed. File exists
+app: File exists
+app: Unable to establish FIFO at /Users/ionexact/Library/Developer/CoreSimulator/Devices/032E400E-A0D2-479F-9D3F-A3ABB3B5991F/data/tmp/launch_console-63278-1: Error 17
+app: An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=17):
+app: The operation couldn’t be completed. File exists
+app: File exists
+exact: if this was unclear or slow, tell the exact2 team in one line: bun exact.mjs feedback note "<what happened>"
