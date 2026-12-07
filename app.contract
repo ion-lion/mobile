@@ -583,6 +583,16 @@ component App
   // The web frame was already parked when Page details opened, so this pops that sheet and opens Agents.
   action readDetailsAsk
     nav = push(back(nav), path("agents"))
+  // Search and go from Page details: the sheet closes and Search opens in this tab (a Seed page has no Search button).
+  // The web frame was already parked when Page details opened.
+  action readDetailsSearch
+    if top(nav).name == "page-details" and not trailBusy
+      readSiteOwner = trail.token
+      readSiteTab = trail.selected
+      readSiteRevision = readSiteRevision + 1
+      readSiteDraft = ""
+      readSiteError = ""
+      nav = push(back(nav), path("open-site"))
   action readShowOpenSite
     if trailVisible and not trailBusy
       readSiteOwner = trail.token
@@ -1199,7 +1209,7 @@ component App
               if e.name == "trail-tabs"
                 TrailTabsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), close=back)
               if e.name == "page-details"
-                PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownPages, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk)
+                PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownPages, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch)
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirQuery, search=readDirSearch, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"

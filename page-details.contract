@@ -50,6 +50,7 @@ component PageDetailsScreen
     openDir: action
     openVersion: action
     ask: action
+    search: action
   inject
     trail: TrailView
     readSavedUrls: string[]
@@ -207,6 +208,10 @@ component PageDetailsScreen
               row align-items="center" gap=10
                 image "symbol:list" aria-hidden=true
                 text "Directory"
+          button press=search min-height=44 testId=pdTid(active, "details-search")
+            row align-items="center" gap=10
+              image "symbol:search" aria-hidden=true
+              text "Search or enter address"
           button press=ask min-height=44 testId=pdTid(active, "details-ask")
             row align-items="center" gap=10
               image "symbol:sparkles" aria-hidden=true
