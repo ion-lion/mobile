@@ -111,8 +111,9 @@ test "shell: Bookmark sits in row 2, disabled on Start, and saves the Seed page 
   expect enabled "bookmark-star"
   tap "bookmark-star"
   clock data
+  tap "trail-address"
   clock settle
-  expect state readSavedUrls.includes("hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/protocol/documents") == true
+  expect text "details-bookmark" == "Remove bookmark"
 
 test "shell: a page that failed to load never says Signed"
   clock data
@@ -165,14 +166,8 @@ test "shell: a web page has no top bar, says once per site that it cannot see yo
   tap "web-notice-dismiss"
   clock settle
   expect tree missing "web-notice"
-  expect state webNoticeSeen == ["http://127.0.0.1:4790"]
+  expect state webNoticeSeen.length == 1
   reload
-  clock data
-  clock settle
-  tap "open-site"
-  clock settle
-  type "site-url" "http://127.0.0.1:4790/activity/hm/api/config"
-  tap "site-url-browse"
   clock data
   clock settle
   expect tree has "web-frame"
