@@ -291,6 +291,12 @@ component App
   state agentsDraft = ""
   // Search and go's Ask: the question waits in the composer of the conversation the person opens next.
   state agentsAsk = ""
+  // The identity whose unsent question and composer draft these are. Another identity never sees or sends them: a
+  // switch drops them (agentsScopeDraft), and the views read them only while the owner is the agents account.
+  state agentsDraftOwner = ""
+  derive agentsDraftMine = agentsDraftOwner == agentsAccount
+  task agentsScopeDraft when not agentsDraftMine and (agentsAsk != "" or agentsDraft != "") key = agentsAccount
+    after(1, agentsDropDraft)
   state agentsOptimistic = ""
   state agentsName = ""
   state agentsPrompt = "You are a helpful assistant working inside Seed Hypermedia."
@@ -648,10 +654,15 @@ component App
     let question = readSiteDraft.trim()
     agentsAsk = question
     agentsDraft = question
+    agentsDraftOwner = agentsAccount
     nav = push(back(nav), path("agents"))
   action agentsClearAsk
     agentsAsk = ""
     agentsDraft = ""
+  action agentsDropDraft
+    agentsAsk = ""
+    agentsDraft = ""
+    agentsDraftOwner = agentsAccount
   action readClockStep
     readTick = performanceNow()
   action readRetry
@@ -811,11 +822,16 @@ component App
         activityEmail = activityEmail
   // <<< pkg:activity actions
   // >>> pkg:agents actions
+  // Links inside the Agents sheet. A callback that lands after the sheet was dismissed does nothing, so it can never
+  // push onto the browser underneath.
   action agentsNavigate(url: string)
+    if agentsActive
+      agentsGo(url)
+  action agentsGo(url: string)
     agentsRequestTime = performanceNow()
     agentsReadTime = performanceNow()
     agentsSessionPages = 1
-    agentsDraft = agentsAsk
+    agentsDraft = agentsDraftMine ? agentsAsk : ""
     agentsOptimistic = ""
     agentsChanged = none
     if url.startsWith("hm://")
@@ -905,8 +921,9 @@ component App
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-session", agentsAgentId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsEdit(v: string)
     agentsDraft = v
+    agentsDraftOwner = agentsAccount
   action agentsSend
-    if agentsDraft.trim() != "" and not pending(agentsChanged)
+    if agentsDraftMine and agentsDraft.trim() != "" and not pending(agentsChanged)
       agentsAsk = ""
       agentsOptimistic = agentsDraft.trim()
       agentsOptimisticAfter = agentsThread.rows.length
@@ -1243,7 +1260,7 @@ component App
                   follow=agentsNavigate,
                   sheet=(appSheetKey == `${e.id}`),
                   close=browserClose,
-                  ask=agentsAsk,
+                  ask=(agentsDraftMine ? agentsAsk : ""),
                   clearAsk=agentsClearAsk
                 )
               if e.name == "agent"
@@ -1267,7 +1284,7 @@ component App
                   loading=pending(agentsThread),
                   runs=agentsRuns,
                   error=(agentsError != "" ? agentsError : agentsRunError),
-                  draft=agentsDraft,
+                  draft=(agentsDraftMine ? agentsDraft : ""),
                   optimistic=agentsVisibleOptimistic,
                   sending=pending(agentsChanged),
                   edit=agentsEdit,

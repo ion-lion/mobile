@@ -234,3 +234,47 @@ test "search: a saved directory opened from Search and go goes Back to the page 
   expect tree missing "directory-title"
   expect tree missing "search-title"
   expect text "doc-title" == "Documents"
+
+// Ion's review of #13: an unsent Ask belongs to the identity that wrote it. After a switch to another identity the
+// question is gone from Agents and from the composer draft.
+test "search: an Ask question written by one identity is not shown to another"
+  clock data
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
+  tap "me-done"
+  clock settle
+  tap "trail-address"
+  clock settle
+  type "site-url" "what changed in the protocol"
+  tap "search-ask"
+  clock settle
+  expect text "agents-ask-text" == "“what changed in the protocol”"
+  expect state agentsDraft == "what changed in the protocol"
+  tap "agents-done"
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "trail-ask"
+  clock settle
+  expect tree missing "agents-ask"
+  expect state agentsDraft == ""
+  expect state agentsAsk == ""
