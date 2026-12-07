@@ -374,3 +374,36 @@ for (const [i, v] of vectors.mnemonics.entries())
     expect(hex(pair.publicKey)).toBe(v.publicKeyHex)
     expect(pair.accountId).toBe(v.accountId)
   })
+
+
+test('signed comment revisions retain the address and original document/reply references', async () => {
+  const docId = {uid: accountId, path: ['discussion']}
+  const docVersion = vectors.change.cid
+  const content = [{block: {type: 'Paragraph' as const, id: 'comment1', text: 'Original'}}]
+  const original = (await crypto.createComment({docId, docVersion, content, timestampMs}, signer)).blobs[0]!.data
+  const commentId = await crypto.commentRecordIdFromBlob(original)
+  const parent = crypto.cidFromBytes(original).toString()
+  const common = {docId, docVersion, commentId, timestampMs: timestampMs + 1, visibility: 'Private' as const}
+  const edit = (await crypto.reviseComment({
+    ...common, kind: 'edit', content: [{block: {...content[0]!.block, text: 'Updated'}}],
+    replyParentVersion: parent, threadRootVersion: parent,
+  }, signer)).blobs[0]!.data
+  const tombstone = (await crypto.reviseComment({...common, kind: 'delete'}, signer)).blobs[0]!.data
+  for (const blob of [edit, tombstone]) {
+    expect(crypto.verifyBlob(blob)).toBe(true)
+    expect(await crypto.commentRecordIdFromBlob(blob)).toBe(commentId)
+    const revision = decode<any>(blob)
+    expect(revision.path).toBe('/discussion')
+    expect(revision.version.map(String)).toEqual([docVersion])
+    expect(revision.visibility).toBe('Private')
+  }
+  const edited = decode<any>(edit)
+  expect(edited.body[0].text).toBe('Updated')
+  expect(String(edited.replyParent)).toBe(parent)
+  expect(String(edited.threadRoot)).toBe(parent)
+  expect(decode<any>(tombstone).body).toEqual([])
+  expect(decode<any>(tombstone).replyParent).toBeUndefined()
+  await expect(crypto.reviseComment({...common, kind: 'edit', content: []}, signer)).rejects.toThrow('Write something first')
+  await expect(crypto.reviseComment({...common, kind: 'delete'}, crypto.signerFromKeyPair(fill(43))))
+    .rejects.toThrow('Only the original author')
+})

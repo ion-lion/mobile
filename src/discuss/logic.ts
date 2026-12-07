@@ -8,12 +8,14 @@ export type RawComment = {
   author: string
   targetAccount: string
   targetPath?: string
+  targetVersion?: string
   replyParent?: string
   replyParentVersion?: string
   threadRoot?: string
   threadRootVersion?: string
   content: HMBlockNode[]
   createTime: unknown
+  updateTime?: unknown
   visibility?: string
 }
 

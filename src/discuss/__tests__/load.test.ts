@@ -1,6 +1,6 @@
 import {afterEach, expect, spyOn, test} from 'bun:test'
-import {forget, listComments, loadThread, postComment} from '../load'
-import {keyPairFromPrivateKey} from '../../crypto/index'
+import {changeComment, editableCommentText, forget, listCommentVersions, loadCommentHistory, listComments, loadThread, postComment} from '../load'
+import {commentRecordIdFromBlob, createComment, keyPairFromPrivateKey, signerFromKeyPair} from '../../crypto/index'
 import {saveKey, SECRET} from '../../identity/index'
 import {decode} from '../../crypto/cbor'
 
@@ -175,4 +175,69 @@ test('posting a valid nested reply sends current document, parent and root versi
   expect(String(signed.version)).toBe(VERSION)
   expect(signed.path).toBe('/doc')
   expect(deadline).toBe(15000)
+})
+
+
+test('comment edits re-read the version, use the original key and preserve reply references', async () => {
+  const seed = new Uint8Array(32).fill(5)
+  const author = keyPairFromPrivateKey(seed).accountId
+  const docId = {uid: SITE, path: ['doc']}
+  const timestamp = 1_750_000_000_000
+  const content = [{block: {type: 'Paragraph' as const, id: 'c1', text: 'Before'}}]
+  const original = await createComment({content, docId, docVersion: VERSION, timestampMs: timestamp}, signerFromKeyPair(seed))
+  const id = await commentRecordIdFromBlob(original.blobs[0]!.data)
+  const server = 'https://revise-mobile.test'
+  const c = {...root, id, author, targetVersion: VERSION, content, createTime: timestamp,
+    replyParent: 'parent/id', replyParentVersion: PARENT, threadRoot: 'parent/id', threadRootVersion: PARENT}
+  const keys = store()
+  let posted: any[] = []
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input, options) => {
+    const url = new URL(String(input))
+    if (url.pathname === '/api/Resource') {
+      expect(url.searchParams.get('id')).toBe(`hm://${id}`)
+      return json({type: 'comment', comment: c})
+    }
+    expect(url.pathname).toBe('/api/PublishBlobs')
+    const body = decode(options!.body as Uint8Array) as {blobs: {data: Uint8Array}[]}
+    posted.push(decode(body.blobs[0]!.data))
+    return json({})
+  })
+  const edit = {kind: 'edit' as const, text: 'After'}
+  expect((await changeComment(keys, server, id, PARENT, edit, timestamp + 10)).error).toContain('comment changed')
+  expect((await changeComment(keys, server, id, VERSION, edit, timestamp + 10)).error).toContain('key is not on this device')
+  expect(posted).toHaveLength(0)
+  saveKey(keys, keyPairFromPrivateKey(seed), "Author", timestamp)
+  expect((await changeComment(keys, server, id, VERSION, edit, timestamp + 10)).ok).toBe(true)
+  expect(posted[0].id).toBe(id.split('/')[1]!)
+  expect(posted[0].body[0].text).toBe('After')
+  expect(String(posted[0].replyParent)).toBe(PARENT)
+  expect(String(posted[0].threadRoot)).toBe(PARENT)
+  expect((await changeComment(keys, server, id, VERSION, {kind: 'delete'}, timestamp + 20)).ok).toBe(true)
+  expect(posted[1].id).toBe(posted[0].id)
+  expect(posted[1].body).toEqual([])
+})
+
+test('editing never flattens children, links, annotations or multiple blocks', () => {
+  const block = {type: 'Paragraph', id: 'c1', text: 'Text'}
+  expect(editableCommentText({...root, content: [{block}]})).toBe('Text')
+  for (const content of [
+    [{block}, {block}], [{block, children: [{block}]}],
+    [{block: {...block, link: 'https://example.org'}}], [{block: {...block, annotations: [{type: 'Link'}]}}],
+  ]) expect(editableCommentText({...root, content})).toBeNull()
+})
+
+test('history reads by stable comment ID without a key and exposes failures for retry', async () => {
+  const server = 'https://mobile-history.test'
+  const version = {...root, content: [{block: {type: 'Paragraph', id: 'c1', text: 'Earlier version'}}], updateTime: 3}
+  let fail = true
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(String(input))
+    expect(url.pathname).toBe('/api/ListCommentVersions')
+    expect([...url.searchParams]).toEqual([['id', root.id]])
+    return fail ? new Response('', {status: 503}) : json({versions: [version]})
+  })
+  expect((await loadCommentHistory(server, root.id)).error).toBe('Could not load edit history')
+  fail = false
+  expect(await listCommentVersions(server, root.id)).toEqual([version])
+  expect(await loadCommentHistory(server, root.id)).toEqual({id: root.id, error: '', versions: [{id: VERSION, md: 'Earlier version', at: 3}]})
 })

@@ -2,7 +2,7 @@
 // comment lookups (`Resource hm://author/tsid`), and publishing a signed comment (`POST /api/PublishBlobs`, DAG-CBOR).
 import {api, SeedError} from '../read/client'
 import {hmUrl} from '../read/ids'
-import {createComment, commentRecordIdFromBlob, principalFromEd25519} from '../crypto/index'
+import {createComment, commentRecordIdFromBlob, principalFromEd25519, reviseComment, type HMPublishBlobsInput} from '../crypto/index'
 import {encode as cborEncode} from '../crypto/cbor'
 import {signerFor} from '../identity/index'
 import {
@@ -15,6 +15,8 @@ import {
   targetIdJson,
   threadRows,
   docHref,
+  commentMarkdown,
+  timeMs,
   threadHref,
   type Authors,
   type Discussion,
@@ -198,24 +200,7 @@ export async function postComment(
       },
       signer,
     )
-    const r = await fetch(`${base(server)}/api/PublishBlobs`, {
-      method: 'POST',
-      exactTimeout: 15000,
-      headers: {'Content-Type': 'application/cbor', Accept: 'application/json'},
-      body: cborEncode({blobs: input.blobs.map((b) => (b.cid ? {cid: b.cid, data: b.data} : {data: b.data}))}) as any,
-    } as RequestInit)
-    if (!r.ok) {
-      let detail = ''
-      try {
-        const j = await r.json()
-        detail = String(j?.error ?? j?.json?.error ?? '')
-      } catch {}
-      return {
-        ok: false,
-        error: `The server refused the comment (${r.status})${detail ? `: ${detail}` : '.'}`,
-        value: '',
-      }
-    }
+    await publishComment(server, input)
     const id = await commentRecordIdFromBlob(input.blobs[0]!.data)
     forget(server, ref)
     return {ok: true, error: '', value: threadHref(id)}
@@ -225,5 +210,96 @@ export async function postComment(
       error: e instanceof SeedError ? e.message : `Couldn't post: ${(e as any)?.message ?? e}`,
       value: '',
     }
+  }
+}
+
+async function publishComment(server: string, input: HMPublishBlobsInput) {
+  const r = await fetch(`${base(server)}/api/PublishBlobs`, {
+    method: 'POST',
+    exactTimeout: 15000,
+    headers: {'Content-Type': 'application/cbor', Accept: 'application/json'},
+    body: cborEncode({blobs: input.blobs.map((b) => (b.cid ? {cid: b.cid, data: b.data} : {data: b.data}))}) as any,
+  } as RequestInit)
+  if (!r.ok) {
+    let detail = ''
+    try {
+      const j = await r.json()
+      detail = String(j?.error ?? j?.json?.error ?? '')
+    } catch {}
+    throw new SeedError(`The server refused the comment (${r.status})${detail ? `: ${detail}` : '.'}`)
+  }
+}
+
+export async function listCommentVersions(server: string, id: string): Promise<RawComment[]> {
+  const response = await api(base(server), 'ListCommentVersions', {id})
+  if (!Array.isArray(response?.versions)) throw new SeedError('Could not load edit history')
+  return response.versions.filter((item: RawComment) => item?.id === id && Array.isArray(item.content))
+}
+
+export async function loadCommentHistory(server: string, id: string) {
+  try {
+    const versions = await listCommentVersions(server, id)
+    return {id, error: '', versions: versions.map((c) => ({id: c.version, md: commentMarkdown(c.content, server), at: timeMs(c.updateTime ?? c.createTime)}))}
+  } catch {
+    return {id, error: 'Could not load edit history', versions: []}
+  }
+}
+
+export function editableCommentText(c: RawComment): string | null {
+  if (!Array.isArray(c.content) || c.content.length !== 1) return null
+  const node = c.content[0]
+  const b = node?.block
+  if (node?.children?.length || b?.type !== 'Paragraph' || !b.id || typeof b.text !== 'string' || b.annotations?.length || b.link) return null
+  return b.text
+}
+
+/** Always read the current record from its discussion server before signing, not from the listing cache. */
+export async function changeComment(
+  store: any,
+  server: string,
+  id: string,
+  expectedVersion: string,
+  change: {kind: 'edit'; text: string} | {kind: 'delete'},
+  nowMs: number,
+): Promise<PostReply> {
+  try {
+    const account = id.split('/')[0] ?? ''
+    const current = await api(base(server), 'Resource', {id: hmUrl(id)})
+    const c: RawComment | undefined = current?.type === 'comment' ? current.comment : undefined
+    if (!c || c.id !== id || c.author !== account || !account) throw new SeedError('This comment is unavailable.')
+    if (!expectedVersion || c.version !== expectedVersion) throw new SeedError('This comment changed. Review the latest version before trying again.')
+    if (!c.targetVersion) throw new SeedError('The original document version is unavailable.')
+    const path = pathSegments(c.targetPath)
+    const common = {
+      commentId: id, docId: {uid: c.targetAccount, path}, docVersion: c.targetVersion,
+      timestampMs: Math.round(nowMs), visibility: String(c.visibility ?? '').toUpperCase() === 'PRIVATE' ? 'Private' as const : '' as const,
+    }
+    let edit = null
+    if (change.kind === 'edit') {
+      const oldText = editableCommentText(c)
+      if (oldText === null) throw new SeedError('This comment contains content this editor cannot change safely.')
+      if (!change.text.trim()) throw new SeedError('Write something first.')
+      if (change.text === oldText) throw new SeedError('Change the text before saving.')
+      if ((c.replyParent && !c.replyParentVersion) || (c.threadRoot && !c.threadRootVersion)) {
+        throw new SeedError('The reply version is unavailable. Refresh the thread and try again.')
+      }
+      const block = c.content[0]!.block
+      edit = {
+        kind: 'edit' as const,
+        content: [{block: {type: 'Paragraph' as const, id: block.id, text: change.text, attributes: block.attributes}}],
+        replyParentVersion: c.replyParentVersion, threadRootVersion: c.threadRootVersion,
+      }
+    }
+    // Look up the original key after the network read, so key removal while loading fails closed.
+    const s = signerFor(store, account)
+    if (!s) throw new SeedError('The original identity’s key is not on this device.')
+    const input = await reviseComment(edit ? {...common, ...edit} : {...common, kind: 'delete'}, {
+      principal: principalFromEd25519(s.publicKey), sign: async (m: Uint8Array) => s.sign(m),
+    })
+    await publishComment(server, input)
+    forget(server, refOf(c.targetAccount, path))
+    return {ok: true, error: '', value: id}
+  } catch (e) {
+    return {ok: false, error: `Couldn’t ${change.kind === 'edit' ? 'save' : 'delete'}: ${e instanceof Error ? e.message : e}`, value: ''}
   }
 }
