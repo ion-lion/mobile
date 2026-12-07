@@ -8,7 +8,7 @@ use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, Doc
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
-use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
+use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply, DiscussMention, DiscussChip, DiscussResolution, DiscussPreparedPhoto, discussWord, discussWordTail, discussAtom, discussLinkCandidate from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
 
@@ -216,8 +216,40 @@ component App
   // >>> pkg:discuss decl
   state discussEpoch = 0
   state discussDraft = ""
-  state discussComposeDraft = ""
+  state discussOwner = ""
   state discussReplyTo = ""
+  state discussReplyOwner = ""
+  state discussChips: DiscussChip[] = []
+  state discussSerial = 0
+  state discussCaret = -1
+  state discussRestoreCaret = -1
+  state discussRestoreScope = ""
+  state discussRestoreText = ""
+  state discussDismissed = ""
+  state discussSearchRetry = 0
+  state discussPasted = ""
+  state discussPasteAt = -1
+  state discussPasteText = ""
+  state discussPhoto = ""
+  state discussPickOwner = ""
+  state discussPhotoOwner = ""
+  state discussPhotoPreparing = false
+  state discussPhotoError = ""
+  state discussPostOwner = ""
+  derive discussScope = nav.tab == "read" and (top(nav).name == "compose" or top(nav).name == "thread") and discussSignedIn ? `${top(nav).id}|${currentAccount}|${readContextServer}` : ""
+  derive discussField = top(nav).name == "compose" ? "compose-text" : "reply-composer"
+  derive discussInput = discussOwner == discussScope ? discussDraft : ""
+  derive discussFaces = (discussOwner == discussScope ? discussChips : []).map(c => AtomFace(source=c.source, label=c.label, icon=c.icon, title=c.origin, color="", backgroundColor="", direction="", ariaLabel=`${c.kind == "account" ? "Person" : "Document"} link: ${c.label}`))
+  derive discussPrefix = discussCaret >= 0 ? discussInput.slice(0, discussCaret) : ""
+  derive discussWordAtCaret = discussWord(discussPrefix)
+  derive discussQueryKey = discussCaret >= 0 and discussWordAtCaret.startsWith("@") ? `${discussCaret}|${discussWordAtCaret}` : ""
+  derive discussLookup = discussScope != "" and discussQueryKey != "" and discussDismissed != discussQueryKey and not pending(discussPosted)
+  derive discussPhotoBusy = discussPhotoOwner == discussScope and discussPhotoPreparing
+  resource discussMatches = discussSearch(readContextServer, currentAccount, discussLookup, discussWordAtCaret.slice(1)) with discussScope, discussSearchRetry as shape DiscussMention[] else empty()
+  task discussPlaceCaret when discussRestoreCaret >= 0 and discussRestoreScope == discussScope and discussRestoreText == discussInput key = discussSerial
+    after(1, discussApplyCaret)
+  mutation discussResolved as shape DiscussResolution then discussAfterResolve
+  mutation discussPrepared as shape DiscussPreparedPhoto then discussAfterPhoto
   derive discussTargets = docs.filter(d => d.uid != "" and d.server == readContextServer).map(d => d.path == "" ? d.uid : `${d.uid}/${d.path}`).concat(readVisible.filter(e => e.name == "comments" or e.name == "compose").map(e => e.params.ref))
   derive discussThreadIds = readVisible.filter(e => e.name == "thread").map(e => `${e.params.uid}/${e.params.comment}`)
   derive discussSignedIn = currentAccount != "" and meIds.filter(i => i.accountId == currentAccount).length > 0
@@ -225,7 +257,7 @@ component App
   resource discussions = discussList(readContextServer, discussTargets, discussEpoch + readEpoch) as shape Discussion[] else empty()
   resource discussThreads = discussThreadList(readContextServer, discussThreadIds, discussEpoch + readEpoch) as shape DiscussThread[] else empty()
   mutation discussPosted as shape DiscussReply refreshes discussions, discussThreads then discussAfterPost
-  derive discussPostError = match discussPosted { case some(r) => r.error, case none => "" }
+  derive discussPostError = discussPostOwner != discussScope ? "" : (match discussPosted { case some(r) => r.error, case none => (failed(discussPosted) ? "Couldn’t post. Try again." : "") })
   // <<< pkg:discuss decl
   // >>> pkg:activity decl
   state activityEmail = ""
@@ -588,6 +620,7 @@ component App
       readBookmarkAckEntry = ""
       readEpoch = readEpoch + 1
       discussReplyTo = ""
+      discussReplyOwner = ""
       if url.startsWith("https://")
         trailOpen("web", url, "", "")
         if top(nav).name == "bookmarks"
@@ -626,33 +659,158 @@ component App
     discussEpoch = discussEpoch + 1
   action discussRetry
     refresh discussThreads
-  action discussEdit(v: string)
-    discussDraft = v
-  action discussEditCompose(v: string)
-    discussComposeDraft = v
+  action discussOwnDraft
+    if discussOwner != discussScope
+      discussOwner = discussScope
+      discussDraft = ""
+      discussChips = []
+      discussCaret = -1
+      discussDismissed = ""
+      discussPasteAt = -1
+      discussPasteText = ""
+      discussPhoto = ""
+      discussPhotoError = ""
+  action discussEdit(v: string, e: InputEvent)
+    if discussScope != "" and not pending(discussPosted)
+      let same = discussOwner == discussScope
+      let old = discussInput
+      let staged = same ? discussPasted : ""
+      let data = match e.data { case some(value) => value, case none => "" }
+      let delta = v.length - old.length
+      let insertedAt = e.selectionEnd - delta
+      // Some platform clipboard paths emit the actual edit only, without a clipboard callback.
+      let inserted = delta > 0 and insertedAt >= 0 and old == v.slice(0, insertedAt) + v.slice(e.selectionEnd) ? v.slice(insertedAt, e.selectionEnd) : ""
+      let pasted = discussLinkCandidate(staged) ? staged : (discussLinkCandidate(data) ? data : inserted)
+      let pasteAt = discussPasteAt
+      let pasteText = discussPasteText
+      let start = e.selectionEnd - pasted.length
+      discussOwnDraft()
+      discussDraft = v
+      discussCaret = not e.isComposing and e.selectionStart == e.selectionEnd ? e.selectionEnd : -1
+      discussDismissed = ""
+      discussPasted = ""
+      if not e.isComposing and discussLinkCandidate(pasted) and start >= 0 and v.slice(start, e.selectionEnd) == pasted
+        discussPasteAt = start
+        discussPasteText = pasted
+        send discussResolved = discussResolve(readContextServer, discussScope, pasted)
+      else
+        if same and pasteAt >= 0
+          let end = pasteAt + pasteText.length
+          let shifted = pasteAt + v.length - old.length
+          if not v.startsWith(old.slice(0, end))
+            discussPasteAt = shifted >= 0 and v.slice(shifted) == old.slice(pasteAt) ? shifted : -1
+  action discussSelection(e: InputEvent)
+    if discussScope != "" and discussOwner == discussScope and e.value == discussDraft
+      discussCaret = not e.isComposing and e.selectionStart == e.selectionEnd ? e.selectionEnd : -1
+  action discussPaste(e: ClipboardEvent)
+    if discussScope != "" and not pending(discussPosted)
+      discussOwnDraft()
+      let value = e.text.trim()
+      discussPasted = value == e.text and discussLinkCandidate(value) ? value : ""
+  action discussInsert(m: DiscussMention, start: number, end: number, keepCaret: bool)
+    let source = discussAtom(discussSerial)
+    let after = start + source.length
+    let shift = source.length - (end - start)
+    let caret = keepCaret and discussCaret >= 0 and discussCaret != end ? (discussCaret < start ? discussCaret : (discussCaret > end ? discussCaret + shift : after)) : after
+    discussSerial = discussSerial + 1
+    discussChips = discussChips.concat([DiscussChip(source=source, kind=m.kind, label=m.label, origin=m.origin, icon=m.icon, href=m.href)])
+    discussPasteAt = -1
+    if not keepCaret
+      focus(discussField)
+    discussRestoreCaret = caret
+    discussRestoreScope = discussScope
+    discussRestoreText = discussInput.slice(0, start) + source + discussInput.slice(end)
+    setRangeText(discussField, source, start, end, "end")
+  action discussApplyCaret
+    if discussRestoreScope == discussScope and discussRestoreText == discussInput
+      setSelectionRange(discussField, discussRestoreCaret, discussRestoreCaret)
+    discussRestoreCaret = -1
+  action discussAfterResolve
+    match discussResolved
+      case some(r)
+        if r.scope == discussScope and discussOwner == discussScope and discussPasteAt >= 0 and not pending(discussPosted)
+          let end = discussPasteAt + discussPasteText.length
+          if r.found and r.raw == discussPasteText and discussInput.slice(discussPasteAt, end) == r.raw
+            discussInsert(r.mention, discussPasteAt, end, true)
+      case none
+        discussPasteAt = -1
+  action discussChoose(m: DiscussMention)
+    if discussLookup and not pending(discussMatches) and not failed(discussMatches) and discussMatches.filter(r => r.href == m.href).length > 0
+      let start = discussCaret - discussWordAtCaret.length
+      discussInsert(m, start, discussCaret + discussWordTail(discussInput.slice(discussCaret)).length, false)
+  action discussCloseMatches
+    discussDismissed = discussQueryKey
+  action discussRetryMatches
+    discussSearchRetry = discussSearchRetry + 1
+  action discussEditorKey(k: string)
+    if k == "Escape" and discussLookup
+      preventDefault()
+      discussCloseMatches()
+  action discussAddPhoto
+    if discussScope != "" and not pending(discussPosted) and not discussPhotoBusy
+      discussOwnDraft()
+      discussPickOwner = discussScope
+      showPicker("comment-photo-picker")
+  action discussPicked(files: Picked[])
+    if discussScope != "" and discussPickOwner == discussScope and not pending(discussPosted)
+      match first(files)
+        case some(f)
+          discussPhotoOwner = discussScope
+          discussPhotoPreparing = true
+          discussPhotoError = ""
+          send discussPrepared = discussPreparePhoto(discussScope, f.path)
+        case none
+          discussPickOwner = ""
+  action discussAfterPhoto
+    discussPhotoPreparing = false
+    if discussPhotoOwner == discussScope and discussOwner == discussScope
+      match discussPrepared
+        case some(r)
+          if r.scope == discussScope
+            if r.path != ""
+              discussPhoto = r.path
+            else
+              discussPhotoError = "Failed to process image"
+        case none
+          discussPhotoError = "Failed to process image"
+  action discussRemovePhoto
+    if discussOwner == discussScope and not discussPhotoBusy and not pending(discussPosted)
+      discussPhoto = ""
+      discussPhotoError = ""
   action discussSetReply(id: string)
-    discussReplyTo = id
-    focus("reply-composer")
+    if not pending(discussPosted)
+      discussReplyOwner = discussScope
+      discussReplyTo = id
+      focus("reply-composer")
   action discussPost(target: string, parent: string)
-    let text = (parent == "" ? discussComposeDraft : discussDraft).trim()
-    if text != "" and discussSignedIn and not pending(discussPosted)
-      send discussPosted = discussPost(readContextServer, currentAccount, target, parent, text, time.epochAtZero + performanceNow())
+    if discussOwner == discussScope and (discussInput.trim() != "" or discussPhoto != "") and discussSignedIn and not pending(discussPosted) and not discussPhotoBusy
+      discussPostOwner = discussScope
+      discussCaret = -1
+      send discussPosted = discussPost(readContextServer, currentAccount, target, parent, discussInput, time.epochAtZero + performanceNow(), discussChips, discussPhoto)
   action discussAfterPost
     match discussPosted
       case some(r)
         if r.ok
-          if top(nav).name == "compose"
-            discussComposeDraft = ""
-            let n = back(nav)
-            nav = go(n, r.value)
-          else
+          if discussOwner == discussPostOwner
+            discussOwner = ""
             discussDraft = ""
-            discussReplyTo = ""
-          haptic("success")
+            discussChips = []
+            discussPhoto = ""
+          if discussScope == discussPostOwner
+            if top(nav).name == "compose"
+              let n = back(nav)
+              nav = go(n, r.value)
+            else
+              discussReplyTo = ""
+              discussReplyOwner = ""
+            haptic("success")
       case none
         discussDraft = discussDraft
   action discussCancelCompose
-    nav = back(nav)
+    if not pending(discussPosted)
+      discussOwner = ""
+      discussCaret = -1
+      nav = back(nav)
   action discussOpenCreate
     meName = ""
     meConfirmed = false
@@ -1110,11 +1268,11 @@ component App
               // <<< pkg:read view
               // >>> pkg:discuss view
               if e.name == "thread"
-                DiscussThreadScreen(toggleComment=readToggleComment, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), eid=`${e.id}`, id=`${e.params.uid}/${e.params.comment}`, active=(e.id == top(nav).id), threads=discussThreads, loading=pending(discussThreads), now=(time.epochAtZero + readTick), utc=time.utcOffset, signedIn=discussSignedIn, draft=discussDraft, replyTo=discussReplyTo, posting=pending(discussPosted), error=(pending(discussPosted) ? "" : discussPostError), edit=discussEdit, post=discussPost, setReply=discussSetReply, openCreate=discussOpenCreate, retry=discussRetry, refresh=discussRefresh)
+                DiscussThreadScreen(toggleComment=readToggleComment, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), eid=`${e.id}`, id=`${e.params.uid}/${e.params.comment}`, active=(e.id == top(nav).id), threads=discussThreads, loading=pending(discussThreads), now=(time.epochAtZero + readTick), utc=time.utcOffset, signedIn=discussSignedIn, replyTo=(discussReplyOwner == discussScope ? discussReplyTo : ""), posting=pending(discussPosted), error=(pending(discussPosted) ? "" : discussPostError), draft=discussInput, faces=discussFaces, suggestions=(discussLookup ? discussMatches : []), mentionOpen=discussLookup, mentionPending=pending(discussMatches), mentionFailed=failed(discussMatches), photo=(discussOwner == discussScope ? discussPhoto : ""), preparing=discussPhotoBusy, photoError=(discussOwner == discussScope ? discussPhotoError : ""), edit=discussEdit, selection=discussSelection, pasteLink=discussPaste, editorKey=discussEditorKey, choose=discussChoose, closeMatches=discussCloseMatches, retryMatches=discussRetryMatches, addPhoto=discussAddPhoto, picked=discussPicked, removePhoto=discussRemovePhoto, post=discussPost, setReply=discussSetReply, openCreate=discussOpenCreate, retry=discussRetry, refresh=discussRefresh)
               if e.name == "comments"
                 DiscussAllScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:comments`), savedUrls=readSavedUrls, toggleBookmark=readToggleBookmark, eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), discussions=discussions, now=(time.epochAtZero + readTick), utc=time.utcOffset, loading=pending(discussions), refresh=discussRefresh)
               if e.name == "compose"
-                DiscussComposeScreen(eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), signedIn=discussSignedIn, accountName=discussAccountName, draft=discussComposeDraft, posting=pending(discussPosted), error=(pending(discussPosted) ? "" : discussPostError), edit=discussEditCompose, post=discussPost, cancel=discussCancelCompose, openCreate=discussOpenCreate)
+                DiscussComposeScreen(eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), signedIn=discussSignedIn, accountName=discussAccountName, posting=pending(discussPosted), error=(pending(discussPosted) ? "" : discussPostError), draft=discussInput, faces=discussFaces, suggestions=(discussLookup ? discussMatches : []), mentionOpen=discussLookup, mentionPending=pending(discussMatches), mentionFailed=failed(discussMatches), photo=(discussOwner == discussScope ? discussPhoto : ""), preparing=discussPhotoBusy, photoError=(discussOwner == discussScope ? discussPhotoError : ""), edit=discussEdit, selection=discussSelection, pasteLink=discussPaste, editorKey=discussEditorKey, choose=discussChoose, closeMatches=discussCloseMatches, retryMatches=discussRetryMatches, addPhoto=discussAddPhoto, picked=discussPicked, removePhoto=discussRemovePhoto, post=discussPost, cancel=discussCancelCompose, openCreate=discussOpenCreate)
               // <<< pkg:discuss view
               // >>> pkg:activity view
               if e.name == "activity"

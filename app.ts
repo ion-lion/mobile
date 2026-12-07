@@ -24,6 +24,8 @@ export const grants = [
   'secret.keep seed-keys',
   'secret.keep seed-read-recents',
   'fs.read app:/data/read-trails.json',
+  'fs.read app:/tmp/picked', // pkg:discuss
+  'fs.write app:/tmp/picked', // pkg:discuss prepared photo
   'fs.write app:/data/read-trails.json',
   'net.fetch http://127.0.0.1:3058\nnet.fetch http:\nnet.websocket wss:\nnet.websocket ws:', // pkg:agents (+ local daemons)
   'secret.keep seed-vault-kek',

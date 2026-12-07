@@ -127,3 +127,49 @@ test('ids and markdown', () => {
     ),
   ).toBe('**bold**\n\nx')
 })
+
+test('mentions replace only live tokens with U+FFFC and group by kind and href using code-point offsets', () => {
+  const profile = `hm://${HOME}/:profile`
+  const doc = `hm://${HOME}/doc?v=bafyversion&l#block`
+  const block = paragraphContent('😀\uE000 中\uE001 \uE000 \uE010', [
+    {token: '\uE000', kind: 'account', href: profile, label: 'local nickname'},
+    {token: '\uE001', kind: 'document', href: doc, label: 'local title'},
+    {token: '\uE002', kind: 'document', href: doc, label: 'removed token'},
+  ])[0]!.block
+  expect(block.text).toBe('😀\uFFFC 中\uFFFC \uFFFC \uE010')
+  expect(block.annotations).toEqual([
+    {type: 'Embed', starts: [1, 6], ends: [2, 7], link: profile, attributes: {mentionKind: 'account'}},
+    {type: 'Embed', starts: [4], ends: [5], link: doc, attributes: {mentionKind: 'document'}},
+  ])
+})
+
+test('desktop mentions become native profile and document links; desktop images are separate from Markdown', () => {
+  const cid = 'bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku'
+  const profile = `hm://${HOME}/:profile`
+  const doc = `hm://${HOME}/doc?v=${cid}#foo`
+  const root = {
+    ...c('root', 1, ''),
+    content: [
+      {
+        block: {
+          id: 'a',
+          type: 'Paragraph',
+          text: '\uFFFC \uFFFC',
+          annotations: [
+            {type: 'Embed', starts: [0], ends: [1], link: profile, attributes: {mentionKind: 'account'}},
+            {type: 'Embed', starts: [2], ends: [3], link: doc, attributes: {mentionKind: 'document'}},
+          ],
+        },
+      },
+      {block: {id: 'photo', type: 'Image', link: `ipfs://${cid}`, text: 'An *image*'}},
+    ],
+  }
+  const row = threadRows(root.id, [root], {[HOME]: {metadata: {name: 'Public Name'}}}, SERVER)[0]!
+  expect(row.md).toContain(`[Public Name](/a/${HOME}?bookmark=${encodeURIComponent(profile)})`)
+  expect(row.md).toContain(`[doc](/d/`)
+  expect(decodeURIComponent(row.md)).toContain(doc)
+  expect(row.md).not.toContain('image')
+  expect(row.photos).toEqual([
+    {id: 'photo:0', src: `${SERVER}/hm/api/image/${cid}?size=L`, caption: 'An \\*image\\*', alt: 'Comment photo'},
+  ])
+})

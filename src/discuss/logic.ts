@@ -1,5 +1,5 @@
 // pkg:discuss — pure logic: ListComments answers → summary and thread rows. No clock, no randomness, no fetch.
-import {blocksToRows, type HMBlockNode} from '../read/markdown'
+import {blocksToRows, type HMAnnotation, type HMBlockNode} from '../read/markdown'
 import {authorHref, docHref, hmUrl, mediaUrl, parseRef, refOf, shortId} from '../read/ids'
 
 export type RawComment = {
@@ -28,10 +28,13 @@ export type CommentRow = {
   authorHref: string
   at: number
   md: string
+  photos: CommentPhoto[]
   depth: number
   replies: number
   parentName: string
 }
+
+export type CommentPhoto = {id: string; src: string; caption: string; alt: string}
 
 export type Discussion = {
   key: string
@@ -104,8 +107,26 @@ export function authorName(authors: Authors, uid: string): string {
 
 /** A comment's blocks as one Markdown text (bubbles show it with `markup="markdown"`). */
 export function commentMarkdown(content: HMBlockNode[], server: string): string {
-  const rows = blocksToRows(content ?? [], {server})
+  return commentDisplay(content, server, {}).md
+}
+
+function commentDisplay(content: HMBlockNode[], server: string, authors: Authors) {
+  const names: Record<string, string> = Object.create(null)
+  const collect = (nodes: HMBlockNode[]) => {
+    for (const {block, children} of nodes) {
+      for (const a of block.annotations ?? []) {
+        const link = a.link ?? ''
+        const uid = /^hm:\/\/([^/?#]+)\/:profile$/.exec(link)?.[1]
+        // Prefer a public name already in the response; never use the sender’s local label.
+        if (a.type === 'Embed' && uid && !names[link]) names[link] = authorName(authors, uid)
+      }
+      if (children?.length) collect(children)
+    }
+  }
+  collect(content ?? [])
+  const rows = blocksToRows(content ?? [], {server, names})
   const out: string[] = []
+  const photos: CommentPhoto[] = []
   for (const r of rows) {
     const indent = '  '.repeat(Math.max(0, r.depth))
     const lead = r.marker ? `${r.marker} ` : ''
@@ -123,7 +144,9 @@ export function commentMarkdown(content: HMBlockNode[], server: string): string 
         break
       }
       case 'image':
-        if (r.src) out.push(`[${r.caption || 'Image'}](${r.src})`)
+        if (r.src) {
+          photos.push({id: `${r.id}:${photos.length}`, src: r.src, caption: r.caption, alt: r.title || 'Comment photo'})
+        }
         break
       case 'embed':
         out.push(r.href ? `[${r.title || 'Embedded document'}](${r.href})` : r.title)
@@ -132,7 +155,7 @@ export function commentMarkdown(content: HMBlockNode[], server: string): string 
         if (r.title) out.push(r.href ? `[${r.title}](${r.href})` : r.title)
     }
   }
-  return out.join('\n\n')
+  return {md: out.join('\n\n'), photos}
 }
 
 export function isPublic(c: RawComment): boolean {
@@ -156,7 +179,7 @@ export function rowOf(
     avatar: mediaUrl(server, authors[c.author]?.metadata?.icon, 'S'),
     authorHref: authorHref(c.author),
     at: timeMs(c.createTime),
-    md: commentMarkdown(c.content, server),
+    ...commentDisplay(c.content, server, authors),
     depth,
     replies,
     parentName,
@@ -238,9 +261,51 @@ export function replyVersions(parent: RawComment): {replyCommentVersion: string;
   }
 }
 
-/** The one-paragraph comment body the RN composer sends. */
-export function paragraphContent(text: string): HMBlockNode[] {
-  return [{block: {type: 'Paragraph', id: 'c1', text, annotations: [], attributes: {}} as any, children: []}]
+export type CommentMention = {kind: string; label: string; href: string; token: string}
+
+const PRIVATE_TOKEN = /^[\uE000-\uF8FF]$/
+
+/** Desktop writes a single U+FFFC and one code-point span per inline mention. */
+export function paragraphContent(text: string, mentions: CommentMention[] = []): HMBlockNode[] {
+  if (!mentions.length) {
+    return [{block: {type: 'Paragraph', id: 'c1', text, annotations: [], attributes: {}}, children: []}]
+  }
+  const byToken = new Map(mentions.filter((m) => PRIVATE_TOKEN.test(m.token)).map((m) => [m.token, m]))
+  const annotations = new Map<string, HMAnnotation>()
+  const body: string[] = []
+  for (const cp of text) {
+    const mention = byToken.get(cp)
+    if (!mention) {
+      body.push(cp)
+      continue
+    }
+    const {kind, href} = mention
+    if ((kind !== 'account' && kind !== 'document') || !/^hm:\/\/[^\s]+$/.test(href)) {
+      throw new Error('A mention is invalid. Remove it and choose it again.')
+    }
+    const key = JSON.stringify([kind, href])
+    let a = annotations.get(key)
+    if (!a) {
+      a = {type: 'Embed', starts: [], ends: [], link: href, attributes: {mentionKind: kind}}
+      annotations.set(key, a)
+    }
+    a.starts!.push(body.length)
+    body.push('\uFFFC')
+    a.ends!.push(body.length)
+  }
+  return [
+    {
+      block: {type: 'Paragraph', id: 'c1', text: body.join(''), annotations: [...annotations.values()], attributes: {}},
+      children: [],
+    },
+  ]
+}
+
+export function photoContent(cid: string): HMBlockNode {
+  return {
+    block: {type: 'Image', id: 'c2', text: '', link: `ipfs://${cid}`, annotations: [], attributes: {}},
+    children: [],
+  }
 }
 
 export {docHref, refOf, parseRef}

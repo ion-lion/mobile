@@ -4,6 +4,46 @@ use Avatar, StatusLine from "./ui.contract"
 // Data: app.contract's `discussions`, `discussThreads` resources and `discussPosted` mutation (src/discuss/sources.ts).
 // As in read, plain testIds sit only on the visible screen (`active`).
 
+// Only atoms that the composer inserted are sent as Seed references.
+atom seedMention link="seed-mention:" role="link"
+
+shape DiscussMention
+  kind: string
+  label: string
+  origin: string
+  icon: string
+  href: string
+
+shape DiscussChip
+  source: string
+  kind: string
+  label: string
+  origin: string
+  icon: string
+  href: string
+
+shape DiscussResolution
+  scope: string
+  raw: string
+  found: bool
+  mention: DiscussMention
+
+shape DiscussPreparedPhoto
+  scope: string
+  path: string
+
+fn discussLinkCandidate(text: string): bool = text == text.trim() and not text.includes(" ") and not text.includes("\n") and not text.includes("\t") and (text.startsWith("hm://") or text.startsWith("https://") or text.startsWith("http://"))
+fn discussAtom(n: number): string = `[link](seed-mention:${n})`
+fn discussWord(prefix: string): string = match first(prefix.replaceAll("\n", " ").replaceAll("\t", " ").replaceAll("\u000d", " ").split(" ").slice(-1)) { case some(w) => w, case none => "" }
+
+fn discussWordTail(suffix: string): string = match first(suffix.replaceAll("\n", " ").replaceAll("\t", " ").replaceAll("\u000d", " ").split(" ")) { case some(w) => w.indexOf("[") < 0 ? w : w.slice(0, w.indexOf("[")), case none => "" }
+
+shape DiscussPhoto
+  id: string
+  src: string
+  caption: string
+  alt: string
+
 shape DiscussComment
   id: string
   href: string
@@ -13,6 +53,7 @@ shape DiscussComment
   authorHref: string
   at: number
   md: string
+  photos: DiscussPhoto[]
   depth: number
   replies: number
   parentName: string
@@ -47,6 +88,36 @@ fn commentsText(n: number): string = n == 1 ? "1 comment" : `${n} comments`
 // `now` is the root's minute clock; 0 or a future instant reads absolute.
 fn whenText(at: number, now: number, utc: number): string = at == 0 ? "" : ((now == 0 or at > now or now - at >= 604800000) ? formatDate(at, utc, "medium") : (now - at < 60000 ? "now" : (now - at < 3600000 ? `${floor((now - at) / 60000)} min. ago` : (now - at < 86400000 ? `${floor((now - at) / 3600000)} hr. ago` : (floor((now - at) / 86400000) == 1 ? "1 day ago" : `${floor((now - at) / 86400000)} days ago`)))))
 
+component DiscussPostedPhoto
+  props
+    photo: DiscussPhoto
+    testId: string
+  state loaded = false
+  state failed = false
+  state attempt = 0
+  action ready
+    loaded = true
+  action unavailable(message: string)
+    failed = true
+  action retry
+    attempt = attempt + 1
+    loaded = false
+    failed = false
+  derive src = attempt == 0 ? photo.src : `${photo.src}${photo.src.includes("?") ? "&" : "?"}retry=${attempt}`
+  view
+    column gap=4 width="100%"
+      if failed
+        row gap=8 align-items="center" flex-wrap="wrap"
+          text "Couldn’t load photo" role="status" font="-exact-footnote"
+          button press=retry aria-label="Retry photo" min-height=44
+            text "Retry"
+      else
+        if not loaded
+          progress aria-label="Loading photo"
+        image src width="100%" border-radius=10 object-fit="contain" aria-label=photo.alt load=ready error=unavailable testId=testId
+      if photo.caption != ""
+        text photo.caption markup="markdown" font="-exact-footnote" color="-exact-secondary-label"
+
 // One comment: avatar, name, time, Markdown body. `big` is a thread's root.
 component DiscussBubble
   props
@@ -64,8 +135,11 @@ component DiscussBubble
           text whenText(c.at, now, utc) font="-exact-footnote" color="-exact-secondary-label" testId=(testId == "" ? "" : `${testId}-when`)
         if c.parentName != ""
           text `Replying to ${c.parentName}` font="-exact-caption1" color="-exact-secondary-label"
-        column align-self="flex-start" max-width="100%" padding="8px 12px" border-radius=18 background-color="-exact-secondary-background"
-          text (c.md == "" ? "(empty comment)" : c.md) markup="markdown" font=(big ? "-exact-body" : "-exact-callout") color="-exact-label" overflow-wrap="break-word" user-select="text" testId=testId
+        column align-self=(c.photos.length > 0 ? "stretch" : "flex-start") max-width="100%" padding="8px 12px" gap=8 border-radius=18 background-color="-exact-secondary-background"
+          if c.md != "" or c.photos.length == 0
+            text (c.md == "" ? "(empty comment)" : c.md) markup="markdown" font=(big ? "-exact-body" : "-exact-callout") color="-exact-label" overflow-wrap="break-word" user-select="text" testId=testId
+          for photo, i in c.photos key=photo.id
+            DiscussPostedPhoto(photo=photo, testId=(testId == "" ? "" : `${testId}-photo-${i}`))
 
 // A thread's root as a row that opens the thread.
 component DiscussThreadRow
@@ -74,11 +148,20 @@ component DiscussThreadRow
     now: number
     utc: number
     testId: string
+  // Keep the thread target separate from Markdown links so a mention opens its own destination.
+  derive hasLinks = c.md.includes("](") or c.photos.filter(p => p.caption.includes("](")).length > 0
   view
-    link href=c.href display="flex" flex-direction="column" gap=4 padding-top=10 padding-bottom=10 color="-exact-label" text-decoration-line="none" testId=testId
-      DiscussBubble(c=c, now=now, utc=utc, big=false, testId="")
-      if c.replies > 0
-        text repliesText(c.replies) font="-exact-footnote" color="brand" padding-left=38
+    column
+      if hasLinks
+        column gap=4 padding-top=10 padding-bottom=10
+          DiscussBubble(c=c, now=now, utc=utc, big=false, testId="")
+          link href=c.href display="flex" align-items="center" align-self="flex-start" min-height=44 margin-left=38 text-decoration-line="none" testId=testId
+            text (c.replies > 0 ? repliesText(c.replies) : "Open thread") font="-exact-footnote" color="brand"
+      else
+        link href=c.href display="flex" flex-direction="column" gap=4 padding-top=10 padding-bottom=10 color="-exact-label" text-decoration-line="none" testId=testId
+          DiscussBubble(c=c, now=now, utc=utc, big=false, testId="")
+          if c.replies > 0
+            text repliesText(c.replies) font="-exact-footnote" color="brand" padding-left=38
 
 // The discussion under a document (rendered by read's DocDiscussionSlot): count, the first three threads,
 // "See all", and "Add a comment".
@@ -156,12 +239,93 @@ component DiscussAllScreen
               column border-top-style=(i == 0 ? "none" : "solid") border-top-width=1 border-color="-exact-separator"
                 DiscussThreadRow(c=t, now=now, utc=utc, testId=dtid(active, `all-thread-${i}`))
 
+// Shared accessory area above the pinned input or the sheet editor.
+component DiscussComposerExtras
+  props
+    active: bool
+    posting: bool
+    suggestions: DiscussMention[]
+    mentionOpen: bool
+    mentionPending: bool
+    mentionFailed: bool
+    photo: string
+    preparing: bool
+    photoError: string
+    choose: action
+    closeMatches: action
+    retryMatches: action
+    addPhoto: action
+    picked: action
+    removePhoto: action
+  view
+    column gap=4
+      if mentionOpen
+        column gap=4 testId=dtid(active, "mention-results")
+          row align-items="center" gap=8
+            text "Mention" font="-exact-footnote" flex=1 role="heading" aria-level=3
+            button press=closeMatches retainFocus=true min-height=44 aria-label="Close mention suggestions" testId=dtid(active, "mention-close")
+              image "symbol:close" aria-label=""
+          if mentionPending
+            text "Searching…" role="status" aria-live="polite" testId=dtid(active, "mention-searching")
+          else if mentionFailed
+            row gap=8 align-items="center" flex-wrap="wrap"
+              text "Couldn’t search" role="status" aria-live="polite" testId=dtid(active, "mention-error")
+              button press=retryMatches retainFocus=true min-height=44 testId=dtid(active, "mention-retry")
+                text "Retry"
+          else if suggestions.length == 0
+            text "No matches. Try another name." role="status" aria-live="polite" testId=dtid(active, "mention-empty")
+          else
+            scroll max-height=156 min-height=44
+              column gap=4
+                for m, i in suggestions key=m.href
+                  if i == 0 or suggestions.slice(i - 1, i).filter(p => p.kind == m.kind).length == 0
+                    text (m.kind == "account" ? "People" : "Documents") font="-exact-footnote" role="heading" aria-level=4 testId=dtid(active, (m.kind == "account" ? "mention-people" : "mention-documents"))
+                  button press=choose(m) retainFocus=true min-height=44 aria-label=`${m.kind == "account" ? "People" : "Documents"}, ${m.label}, ${m.origin}` testId=dtid(active, `mention-row-${i}`)
+                    row gap=8 align-items="center" min-width=0 width="100%"
+                      if m.kind == "account"
+                        Avatar(name=m.label, url=m.icon, size=26)
+                      else
+                        image (m.icon == "" ? "symbol:document" : m.icon) width=26 height=26 object-fit="contain" aria-label=""
+                      column min-width=0 flex=1
+                        text m.label font="-exact-callout"
+                        text m.origin font="-exact-footnote" color="-exact-secondary-label"
+      if preparing
+        text "Preparing photo…" role="status" aria-live="polite" testId=dtid(active, "comment-photo-preparing")
+      if photoError != ""
+        text photoError role="status" aria-live="polite" color="-exact-system-red" testId=dtid(active, "comment-photo-error")
+      row gap=8 align-items="center" flex-wrap="wrap"
+        if photo != ""
+          image photo width=56 height=56 object-fit="contain" aria-label="Attached photo" testId=dtid(active, "comment-photo")
+          button press=removePhoto disabled=(preparing or posting) min-height=44 testId=dtid(active, "comment-remove-photo")
+            text "Remove photo"
+        button press=addPhoto disabled=(preparing or posting) min-height=44 testId=dtid(active, "comment-add-photo")
+          text (photo == "" ? "Add photo" : "Replace photo")
+        if active
+          input type="file" id="comment-photo-picker" accept="image/*" display="none" change=picked testId="comment-photo-picker"
+
 // The composer used by the thread screen: a prompt to create an identity when there is none.
 component DiscussComposer
   props
     active: bool
     signedIn: bool
     draft: string
+    faces: AtomFace[]
+    suggestions: DiscussMention[]
+    mentionOpen: bool
+    mentionPending: bool
+    mentionFailed: bool
+    photo: string
+    preparing: bool
+    photoError: string
+    selection: action
+    pasteLink: action
+    editorKey: action
+    choose: action
+    closeMatches: action
+    retryMatches: action
+    addPhoto: action
+    picked: action
+    removePhoto: action
     placeholder: string
     replyName: string
     posting: bool
@@ -185,9 +349,10 @@ component DiscussComposer
               image "symbol:close"
         if error != ""
           text error font="-exact-footnote" color="-exact-system-red" padding="0 4px" testId=dtid(active, "compose-error")
+        DiscussComposerExtras(active=active, posting=posting, suggestions=suggestions, mentionOpen=mentionOpen, mentionPending=mentionPending, mentionFailed=mentionFailed, photo=photo, preparing=preparing, photoError=photoError, choose=choose, closeMatches=closeMatches, retryMatches=retryMatches, addPhoto=addPhoto, picked=picked, removePhoto=removePhoto)
         row align-items="flex-end" padding="0 4px 0 12px" border-radius=20 border="1px solid -exact-separator"
-          textarea id="reply-composer" value=draft input=edit rows=1 field-sizing="content" max-height=140 placeholder=placeholder aria-label=placeholder testId=dtid(active, "reply-composer") flex=1 min-width=0 padding="12px 0" border="none" background-color="transparent"
-          button press=send disabled=(draft.trim() == "" or posting) buttonStyle="filled" margin="4px 0" retainFocus=true aria-label="Send" testId=dtid(active, "reply-send")
+          textarea id="reply-composer" value=draft input=edit markup="markdown" atoms="seedMention" atomFaces=faces selectionchange=selection paste=pasteLink key=editorKey readonly=posting rows=1 field-sizing="content" max-height=140 placeholder=placeholder aria-label=placeholder testId=dtid(active, "reply-composer") flex=1 min-width=0 padding="12px 0" border="none" background-color="transparent"
+          button press=send disabled=((draft.trim() == "" and photo == "") or posting or preparing) buttonStyle="filled" margin="4px 0" retainFocus=true aria-label="Send" testId=dtid(active, "reply-send")
             image "symbol:send"
 
 // A thread: the root large, then every reply under the comment it answers; Reply on any comment targets it.
@@ -205,6 +370,23 @@ component DiscussThreadScreen
     utc: number
     signedIn: bool
     draft: string
+    faces: AtomFace[]
+    suggestions: DiscussMention[]
+    mentionOpen: bool
+    mentionPending: bool
+    mentionFailed: bool
+    photo: string
+    preparing: bool
+    photoError: string
+    selection: action
+    pasteLink: action
+    editorKey: action
+    choose: action
+    closeMatches: action
+    retryMatches: action
+    addPhoto: action
+    picked: action
+    removePhoto: action
     replyTo: string
     posting: bool
     error: string
@@ -220,7 +402,7 @@ component DiscussThreadScreen
   derive defaultParent = savedAddress != "" ? id : rootId
   derive selectedParent = replyTo == "" ? defaultParent : replyTo
   derive exactPresent = page.comments.filter(c => c.id == id).length > 0
-  derive target = match first(page.comments.filter(c => c.id == selectedParent and selectedParent != rootId)) { case some(c) => c, case none => DiscussComment(id="", href="", author="", name="", avatar="", authorHref="", at=0, md="", depth=0, replies=0, parentName="") }
+  derive target = match first(page.comments.filter(c => c.id == selectedParent and selectedParent != rootId)) { case some(c) => c, case none => DiscussComment(id="", href="", author="", name="", avatar="", authorHref="", at=0, md="", photos=[], depth=0, replies=0, parentName="") }
   // Cancelling a reply selects the root explicitly: "" would fall back to a bookmarked reply.
   action send
     post(page.ref, (target.id != "" ? target.id : (selectedParent == rootId ? rootId : defaultParent)))
@@ -261,7 +443,7 @@ component DiscussThreadScreen
           button press=toggleComment(c.id, (c.md != "" ? c.md : "Comment"), page.targetUrl, c.author) popovertarget=`comment-bookmark-${eid}` popovertargetaction="hide" testId=dtid(active, "thread-bookmark")
             text (savedUrls.includes(`hm://${c.id}`) ? "Remove bookmark" : "Bookmark")
       if page.id != "" and page.error == "" and (savedAddress == "" or exactPresent)
-        DiscussComposer(active=active, signedIn=signedIn, draft=draft, placeholder="Write a reply…", replyName=target.name, posting=posting, error=error, edit=edit, send=send, cancelReply=clearReply, openCreate=openCreate)
+        DiscussComposer(active=active, signedIn=signedIn, draft=draft, faces=faces, suggestions=suggestions, mentionOpen=mentionOpen, mentionPending=mentionPending, mentionFailed=mentionFailed, photo=photo, preparing=preparing, photoError=photoError, selection=selection, pasteLink=pasteLink, editorKey=editorKey, choose=choose, closeMatches=closeMatches, retryMatches=retryMatches, addPhoto=addPhoto, picked=picked, removePhoto=removePhoto, placeholder="Write a reply…", replyName=target.name, posting=posting, error=error, edit=edit, send=send, cancelReply=clearReply, openCreate=openCreate)
 
 // The compose sheet: a new top-level comment on a document.
 component DiscussComposeScreen
@@ -272,6 +454,23 @@ component DiscussComposeScreen
     signedIn: bool
     accountName: string
     draft: string
+    faces: AtomFace[]
+    suggestions: DiscussMention[]
+    mentionOpen: bool
+    mentionPending: bool
+    mentionFailed: bool
+    photo: string
+    preparing: bool
+    photoError: string
+    selection: action
+    pasteLink: action
+    editorKey: action
+    choose: action
+    closeMatches: action
+    retryMatches: action
+    addPhoto: action
+    picked: action
+    removePhoto: action
     posting: bool
     error: string
     edit: action
@@ -281,13 +480,13 @@ component DiscussComposeScreen
   action send
     post(target, "")
   view
-    column navigationKey=eid navigationPresentation="modal" position="absolute" inset=0 display="flex" flex-direction="column"
+    column navigationKey=eid navigationPresentation="modal" interactive-widget="resizes-content" position="absolute" inset=0 display="flex" flex-direction="column"
       header display="flex" align-items="center"
         button id="back" press=cancel aria-label="Cancel" testId=dtid(active, "compose-cancel")
           text "Cancel"
         text "New comment" role="heading" aria-level=2 flex=1 testId=dtid(active, "compose-title")
         if signedIn
-          button press=send disabled=(draft.trim() == "" or posting) testId=dtid(active, "compose-post")
+          button press=send disabled=((draft.trim() == "" and photo == "") or posting or preparing) testId=dtid(active, "compose-post")
             text (posting ? "Posting…" : "Post")
       column padding=20 gap=10 flex=1 min-height=0 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
         if not signedIn
@@ -301,4 +500,5 @@ component DiscussComposeScreen
           text `Commenting as ${accountName}` font="-exact-footnote" color="-exact-secondary-label" testId=dtid(active, "compose-as")
           if error != ""
             text error font="-exact-footnote" color="-exact-system-red" testId=dtid(active, "compose-error")
-          textarea id="compose-text" value=draft input=edit placeholder="Write a comment…" aria-label="Comment" border="none" flex=1 min-height=160 font="-exact-body" testId=dtid(active, "compose-text")
+          DiscussComposerExtras(active=active, posting=posting, suggestions=suggestions, mentionOpen=mentionOpen, mentionPending=mentionPending, mentionFailed=mentionFailed, photo=photo, preparing=preparing, photoError=photoError, choose=choose, closeMatches=closeMatches, retryMatches=retryMatches, addPhoto=addPhoto, picked=picked, removePhoto=removePhoto)
+          textarea id="compose-text" value=draft input=edit markup="markdown" atoms="seedMention" atomFaces=faces selectionchange=selection paste=pasteLink key=editorKey readonly=posting placeholder="Write a comment…" aria-label="Comment" border="none" flex=1 min-height=160 font="-exact-body" testId=dtid(active, "compose-text")

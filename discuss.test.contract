@@ -123,3 +123,112 @@ test "discuss: comment times are relative and follow the clock"
   expect text "thread-root-when" == "2 days ago"
   clock +432000000
   expect text "thread-root-when" == "Feb 26, 2025"
+
+// Web-only, read-only composition coverage. localhost:4790 serves the fixed bookmark-discussion
+// document/thread and deliberately has no MentionCandidates route: both candidate modes return
+// 404 instead of consulting a live index. Never press compose-post or reply-send in these tests.
+// Exact's fetch faults can fail a request but cannot supply candidate JSON; successful people/
+// document rows need a dedicated mock endpoint, which is outside this file's ownership.
+test "discuss: document composer scopes mention failure and retry to its live draft"
+  at "/me/server"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  tap "tab-me"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-discussion"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Bookmark discussion fixture"
+  tap "discussion-add"
+  clock settle
+  expect tree has "compose-text"
+  expect tree has "comment-add-photo"
+  expect tree missing "mention-results"
+  type "compose-text" paste "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-discussion"
+  clock data
+  clock settle
+  expect state discussChips.0 .label == "Bookmark discussion fixture"
+  type "compose-text" key "Backspace"
+  clock settle
+  expect state discussDraft == ""
+  type "compose-text" "hello @fixture"
+  clock settle
+  clock data
+  expect tree has "mention-error"
+  expect tree has "mention-retry"
+  tap "mention-retry"
+  clock settle
+  clock data
+  expect tree has "mention-error"
+  tap "mention-close"
+  clock settle
+  expect tree missing "mention-results"
+  expect tree missing "mention-error"
+  tap "comment-add-photo"
+  pick "comment-photo-picker" "assets/icon-1024.png"
+  clock data
+  clock settle
+  expect tree has "comment-photo"
+  tap "comment-remove-photo"
+  clock settle
+  expect tree missing "comment-photo"
+
+test "discuss: reply composer owns mention and photo state without sending"
+  at "/me/server"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  tap "tab-me"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-discussion"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "thread-0"
+  clock settle
+  clock data
+  expect text "thread-root" == "Fixture thread root"
+  expect tree has "reply-composer"
+  expect tree has "comment-add-photo"
+  expect tree missing "mention-results"
+  type "reply-composer" "reply @fixture"
+  clock settle
+  clock data
+  expect tree has "mention-error"
+  tap "mention-close"
+  clock settle
+  expect tree missing "mention-error"
+  tap "comment-add-photo"
+  pick "comment-photo-picker" "assets/icon-1024.png"
+  clock data
+  clock settle
+  expect tree has "comment-photo"
+  tap "comment-remove-photo"
+  clock settle
+  expect tree missing "comment-photo"
