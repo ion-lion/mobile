@@ -9,7 +9,19 @@ import {
   type BookmarkSnapshot,
 } from './bookmarks'
 import {CID} from 'multiformats/cid'
-import {parseSeedAddress, planSeedRead, type Fragment, type ReadPlan} from './address'
+import {
+  appBookmarkAddress,
+  appSectionKeys,
+  appSectionOf,
+  appSectionUrl,
+  parseSeedAddress,
+  planSeedRead,
+  type AppSection,
+  type Fragment,
+  type ReadPlan,
+  type SeedReference,
+} from './address'
+import {discoveryKind, type DiscoveryKind} from './discovery-kind'
 import {api, siteConfig} from './client'
 import {
   addressRouteOfRef,
@@ -18,6 +30,7 @@ import {
   directoryHref,
   docHref,
   hmUrl,
+  linkTarget,
   mediaUrl,
   parseRef,
   refFromUrl,
@@ -40,7 +53,33 @@ import {
 } from './markdown'
 
 export type {Person} from './markdown'
-export type DocPage = {
+type AppFields = {
+  appId: string
+  appSection: AppSection | ''
+  appSections: {key: AppSection; label: string; url: string; href: string}[]
+  appToolCount: number
+  appPageCount: number
+  appTriggerCount: number
+  appChildrenError: string
+  appEnvironmentUrl: string
+  appHomePage: string
+  appMissingPublicNames: string[]
+  appRequiredPrivateNames: string[]
+}
+const nonApp: AppFields = {
+  appId: '',
+  appSection: '',
+  appSections: [],
+  appToolCount: -1,
+  appPageCount: -1,
+  appTriggerCount: -1,
+  appChildrenError: '',
+  appEnvironmentUrl: '',
+  appHomePage: '',
+  appMissingPublicNames: [],
+  appRequiredPrivateNames: [],
+}
+export type DocPage = AppFields & {
   ref: string
   server: string
   uid: string
@@ -67,7 +106,7 @@ export type DirItem = {
   id: string
   href: string
   title: string
-  kind: 'Document' | 'Collection' | 'Agent' | 'App'
+  kind: 'Document' | 'Collection' | 'Agent' | DiscoveryKind
   depth: number
   path: string
 }
@@ -430,38 +469,150 @@ function rangeBlock(block: HMBlock, start: number, end: number): HMBlock {
   return {id: block.id, type, text: text.slice(start, end).join(''), annotations}
 }
 
-// Match the shared app Pages tab: top-level embeds list direct page children in order;
-// remaining page children are shown separately. Do not execute hosted HTML or tools here.
-async function loadAppPages(server: string, uid: string, path: string[], content: HMBlockNode[]) {
-  const results = await api(server, 'Query', {
+// The app lists its top-level direct-child embeds in declaration order. Query supplies their
+// published kinds and also the strays. Neither a path name nor runtime tooling establishes a kind.
+type ChildSection = 'tools' | 'pages' | 'triggers'
+function childSection(type: unknown): ChildSection | null {
+  if (type === 'hm://hyper.media/tool') return 'tools'
+  if (type === 'hm://hyper.media/page') return 'pages'
+  if (type === 'hm://hyper.media/trigger') return 'triggers'
+  return null
+}
+
+function directChild(uid: string, path: string[], childUid: unknown, child: unknown): child is string[] {
+  return (
+    childUid === uid &&
+    Array.isArray(child) &&
+    child.length === path.length + 1 &&
+    path.every((part, i) => part === child[i]) &&
+    typeof child[path.length] === 'string' &&
+    !!child[path.length] &&
+    !child[path.length].includes('/')
+  )
+}
+
+function childRef(uid: string, path: string[], url: unknown): string | null {
+  if (typeof url !== 'string') return null
+  const plan = planSeedRead(parseSeedAddress(url))
+  if (plan.kind !== 'read') return null
+  const {target} = plan.address
+  return (target.kind === 'publication' || target.kind === 'resource') && directChild(uid, path, plan.uid, target.path)
+    ? refOf(uid, target.path)
+    : null
+}
+
+async function loadAppChildren(server: string, uid: string, path: string[], content: HMBlockNode[]) {
+  const res = await api(server, 'Query', {
     includes: [{space: uid, path: path.length ? `/${path.join('/')}` : '', mode: 'Children'}],
   })
-  const remaining = new Map<string, DocItem>()
-  for (const r of results?.results ?? []) {
+  if (!Array.isArray(res?.results)) throw new Error('Missing child list.')
+  const known = new Set<string>()
+  const remaining = new Map<string, {kind: ChildSection; item: DocItem}>()
+  for (const r of res.results) {
+    const kind = childSection(r?.metadata?.type)
     const child = r?.id?.path
-    if (r?.metadata?.type !== 'hm://hyper.media/page' || !isPublic(r) || r?.id?.uid !== uid ||
-        !Array.isArray(child) || child.length !== path.length + 1 || path.some((part, i) => part !== child[i])) continue
+    if (!directChild(uid, path, r?.id?.uid, child)) continue
+    known.add(refOf(uid, child))
+    if (!kind || !isPublic(r)) continue
     const item = itemOf(server, {...r, path: child})
-    remaining.set(item.id, item)
+    item.href = linkTarget(hmUrl(item.id), server)
+    remaining.set(item.id, {kind, item})
   }
-  const listed: DocItem[] = []
+  const listed: Record<ChildSection, DocItem[]> = {tools: [], pages: [], triggers: []}
+  const unlisted: Record<ChildSection, DocItem[]> = {tools: [], pages: [], triggers: []}
   for (const {block} of content) {
-    if (block.type !== 'Embed' || !block.id || !block.link) continue
-    const ref = refFromUrl(block.link)
-    if (!ref) continue
-    const item = remaining.get(ref)
-    if (!item) continue
-    listed.push(item)
-    remaining.delete(ref)
+    if (block.type !== 'Embed' || !block.id) continue
+    const ref = childRef(uid, path, block.link)
+    if (ref && !known.has(ref)) throw new Error('Unresolved child declaration.')
+    const child = ref ? remaining.get(ref) : null
+    if (ref && child) {
+      listed[child.kind].push(child.item)
+      remaining.delete(ref)
+    }
   }
-  return {listed, unlisted: [...remaining.values()]}
+  for (const {kind, item} of remaining.values()) unlisted[kind].push(item)
+  return {listed, unlisted}
+}
+
+// App config schemas are normally published as IPFS references. A schema document can point
+// to that CID via schemaDefinition. Unknown/unavailable declarations do not prove a field missing.
+async function requiredConfigNames(server: string, ref: unknown): Promise<string[]> {
+  if (typeof ref !== 'string' || !ref) return []
+  try {
+    let cid = ref
+    if (/^(hm|https?):\/\//i.test(ref)) {
+      const plan = planSeedRead(parseSeedAddress(ref))
+      if (plan.kind !== 'read') return []
+      const {target} = plan.address
+      if (target.kind !== 'publication' && target.kind !== 'resource') return []
+      const version = target.version.kind === 'pinned' ? target.version.value : undefined
+      const definition = await fetchDocument(server, refOf(plan.uid, target.path), version, new Set(), true)
+      cid = definition.doc.metadata?.schemaDefinition
+    }
+    if (typeof cid !== 'string') return []
+    cid = CID.parse(cid.replace(/^ipfs:\/\//, '')).toString()
+    const schema = (await api(server, 'GetCID', {cid}))?.value
+    if (
+      schema?.type !== 'hm://hyper.media/struct' ||
+      !schema.properties ||
+      typeof schema.properties !== 'object' ||
+      Array.isArray(schema.properties)
+    )
+      return []
+    return Object.entries(schema.properties).flatMap(([name, entry]) =>
+      name && (entry as {required?: unknown} | null)?.required === true ? [name] : [],
+    )
+  } catch {
+    return []
+  }
+}
+
+async function appConfigNames(server: string, metadata: any) {
+  const [publicNames, appRequiredPrivateNames] = await Promise.all([
+    requiredConfigNames(server, metadata.publicConfigSchema),
+    requiredConfigNames(server, metadata.privateConfigSchema),
+  ])
+  const values = metadata.publicConfig
+  const appMissingPublicNames =
+    values == null
+      ? publicNames
+      : typeof values === 'object' && !Array.isArray(values)
+        ? publicNames.filter((name) => !Object.hasOwn(values, name) || values[name] == null || values[name] === '')
+        : []
+  return {appMissingPublicNames, appRequiredPrivateNames}
+}
+
+/** Resolve the space fallback only when the independent runtime resource asks, never in buildPage. */
+export async function spaceEnvironment(server: string, uid: string): Promise<string> {
+  const {doc} = await fetchDocument(server, uid, undefined, new Set(), true)
+  if (!doc?.metadata || typeof doc.metadata !== 'object' || Array.isArray(doc.metadata))
+    throw new Error('Space metadata unavailable.')
+  const site = doc.metadata.siteUrl
+  if (site === undefined || site === '') return ''
+  const address = parseSeedAddress(typeof site === 'string' ? site : '')
+  if (address.kind !== 'web' || !/^https?:\/\//i.test(site)) throw new Error('Invalid space site.')
+  const res = await fetch(`${address.origin}/hm/api/config`, {
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+    headers: {Accept: 'application/json'},
+    exactTimeout: 8000,
+  } as RequestInit)
+  if (!res.ok) throw new Error('Space configuration unavailable.')
+  const cfg = await res.json()
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg) || cfg.registeredAccountUid !== uid)
+    throw new Error('Unconfirmed space configuration.')
+  const environment = cfg.appEnvironmentUrl || cfg.agentServerUrl || ''
+  if (typeof environment !== 'string') throw new Error('Invalid space configuration.')
+  return environment
 }
 
 async function buildPage(server: string, requested: string, link: string | undefined): Promise<DocPage> {
   let requestedRef: string
   let version: string | undefined
   let focus: Fragment | null = null
-  let appPages = false
+  let location: SeedReference | undefined
+  let section: AppSection | null = null
   if (link !== undefined) {
     const plan = await resolveAddress(link)
     if (plan.kind !== 'read') {
@@ -469,10 +620,9 @@ async function buildPage(server: string, requested: string, link: string | undef
       throw new Error('This link is not a Hypermedia document.')
     }
     const {target, fragment} = plan.address
-    appPages = target.kind === 'view' && target.view.name === 'app' && target.view.args[0] === 'pages' &&
-      target.version.kind === 'latest' && !fragment
-    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages)
-      throw new Error(`This reader cannot display the requested ${target.kind}.`)
+    location = plan.address
+    section = appSectionOf(target)
+    if (!section) throw new Error(`This reader cannot display the requested ${target.kind}.`)
     focus = fragment
     server = plan.origin ?? server
     requestedRef = refOf(plan.uid, target.path)
@@ -482,19 +632,78 @@ async function buildPage(server: string, requested: string, link: string | undef
     requestedRef = requested === '' ? await siteHomeUid(server) : refOf(uid, path)
     if (!requestedRef) throw new Error('This link is not a document.')
   }
-  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || requested.startsWith('bookmark:'))
+  const {ref, doc} = await fetchDocument(
+    server,
+    requestedRef,
+    version,
+    new Set(),
+    (section !== null && section !== 'home') || requested.startsWith('bookmark:'),
+  )
   const {uid, path} = parseRef(ref)
   const allContent: HMBlockNode[] = doc.content ?? []
-  if (appPages) {
-    if (doc.metadata?.type !== 'hm://hyper.media/app') throw new Error('This address does not point to an app.')
-    const {listed, unlisted} = await loadAppPages(server, uid, path, allContent)
-    const name = titleOf(doc.metadata, path, uid)
+  const isApp = doc.metadata?.type === 'hm://hyper.media/app'
+  if (section && section !== 'home' && !isApp) throw new Error('This address does not point to an app.')
+  // A block reference on the root still reads the requested passage instead of substituting app Home.
+  const showApp = isApp && (!focus || section !== 'home')
+  const active = section ?? 'home'
+  const shareUrl = link ?? `${server}/hm/${hmUrl(ref).slice(5)}`
+  const bookmarkUrl = link
+    ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
+    : canonicalBookmarkUrl(hmUrl(requestedRef))
+  const common = {
+    ref: requested,
+    server,
+    uid,
+    path: path.join('/'),
+    title: titleOf(doc.metadata, path, uid),
+    summary: String(doc.metadata?.summary ?? ''),
+    icon: mediaUrl(server, doc.metadata?.icon, 'S'),
+    error: '',
+    date: formatDate(doc.updateTime),
+    at: dateMs(doc.updateTime),
+    dirHref: directoryHref(uid),
+    bookmarkUrl: ref === requestedRef ? bookmarkUrl ?? '' : '',
+    version: typeof doc.version === 'string' ? doc.version : '',
+    shareUrl,
+  }
+  const authorsOfPage = () =>
+    Promise.all(
+      authorUids(doc)
+        .slice(0, 5)
+        .map((a) => person(server, a)),
+    )
+  if (showApp) {
+    if (link && ref !== requestedRef) throw new Error('The app address redirects to another document.')
+    const address = location ?? parseSeedAddress(shareUrl)
+    if (address.kind !== 'seed') throw new Error('This app has no address.')
+    const [groups, authors, config] = await Promise.all([
+      loadAppChildren(server, uid, path, allContent).catch(() => null),
+      authorsOfPage(),
+      appConfigNames(server, doc.metadata),
+    ])
+    const isList = active === 'pages' || active === 'tools' || active === 'triggers'
     return {
-      ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
-      icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
-      blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
-      bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', shareUrl: link!,
-      appPages: true, unlistedPages: unlisted,
+      ...common,
+      ...config,
+      authors,
+      blocks: [],
+      appSection: active,
+      appId: hmUrl(ref),
+      bookmarkUrl: canonicalBookmarkUrl(appBookmarkAddress(address, uid)) ?? '',
+      appSections: appSectionKeys.map((key) => {
+        const url = appSectionUrl(address, key)
+        const href = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? linkTarget(url, server) : docHref(`@site:${url}`)
+        return {key, label: key[0]!.toUpperCase() + key.slice(1), url, href}
+      }),
+      appEnvironmentUrl: String(doc.metadata.appEnvironmentUrl || doc.metadata.agentServerUrl || ''),
+      appHomePage: childRef(uid, path, doc.metadata.homePage) ? doc.metadata.homePage : '',
+      appToolCount: groups?.listed.tools.length ?? -1,
+      appPageCount: groups?.listed.pages.length ?? -1,
+      appTriggerCount: groups?.listed.triggers.length ?? -1,
+      appChildrenError: groups ? '' : "Couldn't load this app’s children.",
+      children: isList && groups ? groups.listed[active] : [],
+      appPages: active === 'pages',
+      unlistedPages: isList && groups ? groups.unlisted[active] : [],
     }
   }
   let content = allContent
@@ -554,38 +763,12 @@ async function buildPage(server: string, requested: string, link: string | undef
       ),
     )
   }
-  const authorUids: string[] = Array.isArray(doc.authors) ? [...new Set<string>(doc.authors)] : []
   const [children, authors] = await Promise.all([
     focus ? Promise.resolve([]) : childItems(server, uid, path, content),
-    Promise.all(authorUids.slice(0, 5).map((a) => person(server, a))),
+    authorsOfPage(),
     Promise.all(work),
   ])
-  // Only offer a star for an address this page actually represents. Keep a redirect,
-  // escaped segment or selector from silently becoming the destination/latest page.
-  const address = link
-    ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
-    : canonicalBookmarkUrl(hmUrl(requestedRef))
-  return {
-    ref: requested,
-    server,
-    uid,
-    path: path.join('/'),
-    title: titleOf(doc.metadata, path, uid),
-    summary: String(doc.metadata?.summary ?? ''),
-    icon: mediaUrl(server, doc.metadata?.icon, 'S'),
-    error: '',
-    authors,
-    date: formatDate(doc.updateTime),
-    at: dateMs(doc.updateTime),
-    blocks,
-    children,
-    dirHref: directoryHref(uid),
-    bookmarkUrl: ref === requestedRef ? address ?? '' : '',
-    version: typeof doc.version === 'string' ? doc.version : '',
-    appPages: false,
-    unlistedPages: [],
-    shareUrl: link || `${server}/hm/${hmUrl(ref).slice(5)}`,
-  }
+  return {...nonApp, ...common, authors, blocks, children, appPages: false, unlistedPages: []}
 }
 
 function failedPage(server: string, ref: string, link: string | undefined, e: unknown): DocPage {
@@ -596,6 +779,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
   }
   const {uid, path} = link === undefined ? parseRef(ref) : {uid: '', path: [] as string[]}
   return {
+    ...nonApp,
     ref,
     server,
     uid,
@@ -630,7 +814,7 @@ export async function loadDoc(server: string, ref: string): Promise<DocPage> {
     const readServer = route?.contextOrigin ?? server
     p = buildPage(readServer, ref, route?.link).then(
       (page) => {
-        if (generation(server) === started) docCache.set(key, page)
+        if (!page.appChildrenError && generation(server) === started) docCache.set(key, page)
         return page
       },
       (e) => failedPage(readServer, ref, route?.link, e),
@@ -661,7 +845,7 @@ export function treeOrder(server: string, uid: string, results: any[]): DirItem[
     const ref = refOf(uid, path)
     const title = titleOf(r?.metadata, path, uid)
     const type = r?.metadata?.type
-    const kind = type === 'hm://hyper.media/agent' ? 'Agent' : type === 'hm://hyper.media/app' ? 'App' : r?.isCollection === true ? 'Collection' : 'Document'
+    const kind = type === 'hm://hyper.media/agent' ? 'Agent' : discoveryKind(type) ?? (r?.isCollection === true ? 'Collection' : 'Document')
     nodes.set(path.join('/'), {
       item: {
         bookmarkUrl: `hm://${[uid, ...path].map(encodeURIComponent).join('/')}`,

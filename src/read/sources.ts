@@ -3,10 +3,12 @@ import {recentVisits, saveRecent} from './recents'
 // the module caches for that server, so the next answer is fresh (the old one stays on screen while it loads).
 import type {Bookmark, BookmarkCheck} from './bookmarks'
 import {parseSeedAddress} from './address'
+import {readAppRuntime as probeAppRuntime, type AppRuntime, type AppRuntimeArgs} from './app-runtime'
+import {loadSearchGo} from './search-go'
 import {openSite} from './open-site'
 import type {Sources} from '../../app.contract.d.ts'
-import {nativeViewHref} from './ids'
-import {forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadDocs} from './load'
+import {nativeViewHref, parseRef} from './ids'
+import {forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadDocs, spaceEnvironment} from './load'
 
 const epochs = new Map<string, number>()
 function epochSeen(server: string, epoch: number) {
@@ -34,6 +36,7 @@ export function readBookmarkChanges([server, refs, _epoch]: [string, Bookmark[],
 const readSources: Partial<Sources> = {
   readRecentVisits: (_args, store) => recentVisits(store),
   readSaveRecent: ([kind, url, server, title], store) => saveRecent(store, kind, url, server, title),
+  readSearchGo: async ([server, draft, revision]) => ({...(await loadSearchGo(server, draft)), revision}),
   readOpenSite: async ([input, asWeb]) => {
     const reply = openSite(input, asWeb)
     if (asWeb || reply.error) return {...reply, nativeHref: '', origin: ''}
@@ -62,5 +65,21 @@ const readSources: Partial<Sources> = {
   },
 }
 
-// The reserved-source workaround (comment above): typed outside `Sources`, which has no `exactTime` key.
-export const sources = {...readSources, exactTime: async () => ({epochAtZero: 0, utcOffset: 0})} as Partial<Sources>
+// Checking a runtime is a separate resource so a slow/missing server never delays the signed reader.
+export async function readAppRuntime([ref, override, missing, required, epoch, server]: [
+  ...AppRuntimeArgs,
+  string,
+  string, // Exact appends the trail scope.
+]): Promise<AppRuntime> {
+  if (!ref) return {status: 'Not running', server: '', missingNames: []}
+  try {
+    const environment = override || (await spaceEnvironment(server, parseRef(ref.replace(/^hm:\/\//, '')).uid))
+    return await probeAppRuntime([ref, environment, missing, required, epoch])
+  } catch {
+    return {status: 'Not reachable', server: '', missingNames: missing}
+  }
+}
+
+// Exact's reserved workaround and the runtime source are typed separately until the generated contract names them.
+const extraReadSources = {readAppRuntime, exactTime: async () => ({epochAtZero: 0, utcOffset: 0})}
+export const sources = {...readSources, ...extraReadSources} satisfies Partial<Sources>

@@ -1,0 +1,2 @@
+// Only these three signed document kinds get a new mark. Other rows keep their original appearance.
+fn discoveryIcon(kind: string): string = kind == "App" ? "symbol:icon.app-blocks" : (kind == "Tool" ? "symbol:icon.tool-wrench" : (kind == "Trigger" ? "symbol:icon.trigger-bolt" : ""))

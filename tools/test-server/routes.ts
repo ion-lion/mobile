@@ -28,6 +28,15 @@ let bookmarkInfoReads = 0
 
 async function route(req: Request): Promise<Response> {
   const url = new URL(req.url)
+  // The Open site search test opens the existing synthetic app; never ask the hosted index for it.
+  if (req.method === 'GET' && url.pathname === '/api/Search' && url.searchParams.get('query') === 'fixture weather') {
+    const app = 'hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app'
+    return Response.json({json: {entities: [
+      {type: 'title', id: {id: app}, title: 'Weather app fixture', metadata: {type: 'hm://hyper.media/app'}},
+      {type: 'title', id: {id: `${app}/lookup`}, title: 'Forecast tool', metadata: {type: 'hm://hyper.media/tool'}},
+      {type: 'title', id: {id: `${app}/wake`}, title: 'Daily forecast', metadata: {type: 'hm://hyper.media/trigger'}},
+    ]}})
+  }
   if (req.method === 'POST' && url.pathname === '/bookmark-fixture/reads') {
     const {reset, expected} = await req.json()
     if (reset) bookmarkInfoReads = 0

@@ -295,3 +295,35 @@ export function planSeedRead(address: SeedAddress, registration?: SiteRegistrati
         origin: source.origin,
       }
 }
+
+export const appSectionKeys = ['home', 'tools', 'pages', 'triggers', 'settings'] as const
+export type AppSection = (typeof appSectionKeys)[number]
+
+/** A view is only a request. buildPage checks the signed document type before serving it. */
+export function appSectionOf(target: Target): AppSection | null {
+  if (target.kind === 'publication' || target.kind === 'resource') return 'home'
+  if (target.kind !== 'view' || target.view.name !== 'app') return null
+  return appSectionKeys.find((key) => key !== 'home' && key === target.view.args[0]) ?? null
+}
+
+/** Replace only the view suffix. Keep the actual authority, path escapes, query spelling and fragment. */
+export function appSectionUrl(address: SeedReference, section: AppSection): string {
+  const active = appSectionOf(address.target)
+  if (!active) throw new Error('Not an app section address.')
+  if (active === section) return address.requested
+  const end = address.requested.search(/[?#]/)
+  const head = end === -1 ? address.requested : address.requested.slice(0, end)
+  const tail = end === -1 ? '' : address.requested.slice(end)
+  const path = head.replace(/\/$/, '')
+  const root = active === 'home' ? path : path.slice(0, path.lastIndexOf('/', path.lastIndexOf('/') - 1))
+  return root + (section === 'home' ? '' : `/:app/${section}`) + tail
+}
+
+/** Canonical storage identity after a trusted site/alias resolution, retaining the original selectors. */
+export function appBookmarkAddress(address: SeedReference, uid: string): string {
+  const path = address.source.kind === 'gateway' ? address.rawPath.split('/').slice(3).join('/') : null
+  const suffix = path === null ? address.rawPath : path ? `/${path}` : ''
+  return `hm://${uid}${suffix}${address.rawQuery === null ? '' : `?${address.rawQuery}`}${
+    address.rawFragment === null ? '' : `#${address.rawFragment}`
+  }`
+}

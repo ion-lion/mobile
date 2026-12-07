@@ -1,0 +1,47 @@
+test "signed app sections stay in the current trail and are directly addressable"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  tap "tab-read"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Weather app fixture"
+  expect text "app-home-title" == "Home"
+  expect text "app-count-tools" == "1 tools"
+  expect text "app-count-pages" == "1 pages"
+  expect text "app-count-triggers" == "0 triggers"
+  tap "app-count-tools"
+  clock settle
+  clock data
+  expect text "app-tools-title" == "Tools"
+  expect text "app-tools-name-0" == "Forecast tool"
+  tap "app-tab-pages"
+  clock settle
+  clock data
+  expect text "app-pages-title" == "Pages"
+  tap "trail-back"
+  clock settle
+  clock data
+  expect text "app-tools-title" == "Tools"
+  tap "trail-forward"
+  clock settle
+  clock data
+  expect text "app-pages-title" == "Pages"
+  tap "app-tab-triggers"
+  clock settle
+  clock data
+  expect text "app-empty" == "No triggers yet."
+  tap "app-tab-settings"
+  clock settle
+  clock data
+  expect text "app-settings-title" == "Settings"
+  tap "page-details"
+  clock settle
+  expect text "app-details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app/:app/settings"

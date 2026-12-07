@@ -1,3 +1,4 @@
+use discoveryIcon from "./discovery.contract"
 use TrailBar from "./trail-browser.contract"
 use BookmarkStar, BookmarkItem, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
@@ -47,7 +48,29 @@ shape Person
   href: string
   shortId: string
 
+shape ReadAppSection
+  key: string
+  label: string
+  url: string
+  href: string
+
+shape ReadAppRuntime
+  status: string
+  server: string
+  missingNames: string[]
+
 shape DocPage
+  appId: string
+  appSection: string
+  appSections: ReadAppSection[]
+  appToolCount: number
+  appPageCount: number
+  appTriggerCount: number
+  appChildrenError: string
+  appEnvironmentUrl: string
+  appHomePage: string
+  appMissingPublicNames: string[]
+  appRequiredPrivateNames: string[]
   ref: string
   server: string
   uid: string
@@ -290,6 +313,8 @@ component DocScreen
     home: bool
     active: bool
     docs: DocPage[]
+    appRuntime: ReadAppRuntime
+    appChecking: bool
     loading: bool
     retry: action
     refresh: action
@@ -303,9 +328,10 @@ component DocScreen
     restoreY: number
     busyComments: bool
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
+  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[], appId="", appSection="", appSections=[], appToolCount=-1, appPageCount=-1, appTriggerCount=-1, appChildrenError="", appEnvironmentUrl="", appHomePage="", appMissingPublicNames=[], appRequiredPrivateNames=[]) }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
+  derive appProof = loaded and page.appId != "" and page.version != "" ? `Signed · ${page.authors.length > 0 ? authorNames(page.authors) : ""} · ${page.version.slice(0, 10)}` : ""
   derive commentCount = match first(discussions.filter(d => d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
   derive bookmarkComments = busyComments ? -1 : match first(discussions.filter(d => d.uid == page.uid and d.path == page.path and d.error == "")) { case some(d) => d.count, case none => -1 }
   action toggleCurrent
@@ -360,19 +386,8 @@ component DocScreen
               text (ref.startsWith("bookmark:") ? "Retry this address, or go back to your bookmarks." : (page.shareUrl != "" ? page.shareUrl : "Check your connection, then try again.")) font="-exact-footnote" color="-exact-secondary-label" testId=tid(active, "doc-error")
             else
               progress aria-label="Loading" testId=tid(active, "doc-loading")
-        else if page.appPages
-          column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
-            text "Pages" role="heading" aria-level=2 testId=tid(active, "app-pages-title")
-            if page.children.length == 0 and page.unlistedPages.length == 0
-              text "No pages yet." color="-exact-secondary-label"
-            for c, j in page.children key=c.id
-              button press=follow(c.href) min-height=44
-                text c.title testId=tid(active, `app-page-name-${j}`)
-            if page.unlistedPages.length > 0
-              text "Not in this app" role="heading" aria-level=2
-              for c in page.unlistedPages key=c.id
-                button press=follow(c.href) min-height=44
-                  text c.title
+        else if page.appSection != ""
+          ReadAppBody(page=page, runtime=appRuntime, checking=appChecking, follow=follow, retry=retry, active=active)
         else
           column padding="8px 20px 0 20px" gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             if page.summary != ""
@@ -415,11 +430,75 @@ component DocScreen
           text (readSavedUrls.includes(bookmarkBlockUrl) ? "Remove bookmark" : "Bookmark block")
 
       column id=`page-details-${eid}` popover="auto" role="menu"
-        text page.bookmarkUrl
+        if page.appSection != ""
+          text page.shareUrl testId=tid(active, "app-details-address")
+          text appProof testId=tid(active, "app-details-proof")
+          text page.version testId=tid(active, "app-details-version")
+        else
+          text page.bookmarkUrl
         button press=toggleCurrent disabled=(not readShelfReady or not loaded or loading or page.bookmarkUrl == "") popovertarget=`page-details-${eid}` popovertargetaction="hide" testId=tid(active, "page-details-bookmark")
           text (readSavedUrls.includes(page.bookmarkUrl) ? "Remove bookmark" : "Bookmark")
 
-      TrailBar(active=active, canShare=(page.shareUrl != ""), share=shareDoc)
+      TrailBar(active=active, canShare=(page.shareUrl != ""), share=shareDoc, signedProof=appProof)
+
+fn readAppCount(page: DocPage, key: string): number = key == "tools" ? page.appToolCount : (key == "pages" ? page.appPageCount : page.appTriggerCount)
+
+component ReadAppBody
+  props
+    page: DocPage
+    runtime: ReadAppRuntime
+    checking: bool
+    follow: action
+    retry: action
+    active: bool
+  derive section = page.appSections.filter(s => s.key == page.appSection).map(s => s.label).join("")
+  derive missing = checking or runtime.status == "" ? page.appMissingPublicNames : runtime.missingNames
+  action open(s: ReadAppSection)
+    if s.key != page.appSection and s.href != ""
+      follow(s.href)
+  view
+    column padding="8px 20px 24px 20px" gap=12 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+      scroll width="100%" height="3.5em" min-height=48 overflow-x="scroll" role="group" aria-label="App sections" testId=tid(active, "app-sections")
+        row gap=8
+          for item in page.appSections key=item.key
+            button press=open(item) aria-pressed=(page.appSection == item.key) min-height=44 flex-shrink=0 padding="0 10px" border-radius=10 background-color=(page.appSection == item.key ? "brand.subtle" : "-exact-secondary-background") testId=tid(active, `app-tab-${item.key}`)
+              text item.label white-space="nowrap" font-weight=(page.appSection == item.key ? 700 : 400)
+      text section role="heading" aria-level=2 testId=tid(active, `app-${page.appSection}-title`)
+      if page.appSection == "home"
+        if page.summary != ""
+          text page.summary testId=tid(active, "app-summary")
+        row gap=8 flex-wrap="wrap"
+          for item in page.appSections.filter(s => s.key != "home" and s.key != "settings") key=item.key
+            button press=open(item) min-height=44 padding="0 10px" testId=tid(active, `app-count-${item.key}`)
+              text (readAppCount(page, item.key) >= 0 ? `${readAppCount(page, item.key)} ${item.key}` : item.label)
+        text (checking ? "Checking…" : (runtime.status == "Running" ? `Running on ${runtime.server}` : (runtime.status == "Not running" ? "Not running" : (runtime.server == "" ? "Not reachable" : `Not reachable (${runtime.server})`)))) role="status" testId=tid(active, "app-runtime")
+        if missing.length > 0
+          for settings in page.appSections.filter(s => s.key == "settings") key=settings.key
+            button press=open(settings) min-height=44 testId=tid(active, "app-missing-config")
+              text `Config missing: ${missing.join(", ")}. Set it in Settings.` color="-exact-system-red"
+        if page.appChildrenError != ""
+          StatusLine(message=page.appChildrenError, retry=retry)
+      else if page.appSection == "settings"
+        text "Published settings" font-weight=600
+        if page.summary != ""
+          text page.summary
+        text (page.appEnvironmentUrl == "" ? "Uses the space’s app server." : page.appEnvironmentUrl)
+        if missing.length > 0
+          text `Missing required config: ${missing.join(", ")}.`
+        text "Read only in this app view." color="-exact-secondary-label"
+      else if page.appChildrenError != ""
+        StatusLine(message=page.appChildrenError, retry=retry)
+      else
+        if page.children.length == 0 and page.unlistedPages.length == 0
+          text `No ${page.appSection} yet.` color="-exact-secondary-label" testId=tid(active, "app-empty")
+        for c, j in page.children key=c.id
+          button press=follow(c.href) min-height=44
+            text c.title testId=tid(active, (page.appSection == "pages" ? `app-page-name-${j}` : `app-${page.appSection}-name-${j}`))
+        if page.unlistedPages.length > 0
+          text "Not in this app" role="heading" aria-level=3
+          for c in page.unlistedPages key=c.id
+            button press=follow(c.href) min-height=44
+              text c.title
 
 // The space's document tree, as a sheet: search, rows indented by depth, the current doc checked.
 component DirectoryScreen
@@ -476,6 +555,8 @@ component DirectoryScreen
               button press=pick(it) aria-label=`Open ${it.title}, ${it.kind}` contextmenu=aim(it.bookmarkUrl, it.title) contextPopover=`dir-bookmark-${eid}` display="flex" flex-direction="row" align-items="center" gap=8 text-align="start" testId=tid(active, `dir-row-${i}`)
                 if q == "" and it.depth > 0
                   column width=(it.depth * 16) flex-shrink=0 aria-hidden=true
+                if discoveryIcon(it.kind) != ""
+                  image discoveryIcon(it.kind) color="brand" aria-hidden=true
                 text it.title flex=1 min-width=0 color="-exact-label" testId=tid(active, `dir-title-${i}`)
                 text it.kind font="-exact-footnote" color="-exact-secondary-label" testId=tid(active, `dir-kind-${i}`)
                 if it.id == current
@@ -541,6 +622,20 @@ shape ReadOpenReply
   url: string
   error: string
 
+shape ReadSearchHit
+  rowId: string
+  kind: string
+  url: string
+  title: string
+  detail: string
+
+shape ReadSearchGo
+  query: string
+  server: string
+  revision: number
+  hits: ReadSearchHit[]
+  error: string
+
 component OpenSiteScreen
   props
     eid: string
@@ -548,9 +643,19 @@ component OpenSiteScreen
     draft: string
     error: string
     busy: bool
+    searched: bool
+    hits: ReadSearchHit[]
+    searchError: string
+    openHit: action
     edit: action
     submit: action
     close: action
+  action go
+    match first(hits)
+      case some(h)
+        openHit(h.url)
+      case none
+        submit(false)
   view
     column navigationKey=eid navigationPresentation="modal" navigationScroll=`open-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
       header
@@ -560,10 +665,26 @@ component OpenSiteScreen
       list id=`open-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
         section
           header
-            text "Seed site URL"
-          input type="url" value=draft input=edit submit=submit(false) placeholder="https://hyper.media" aria-label="Seed site URL" testId=tid(active, "site-url")
+            text "Name or address"
+          input type="search" value=draft input=edit submit=go enterkeyhint="go" placeholder="Search Seed or enter a URL" aria-label="Name or address" testId=tid(active, "site-url")
           footer
-            text "Open a Seed site or hm:// link in the reader, or browse an HTTP or HTTPS address as a web page."
+            text "Type a name to search Seed, or paste a Seed or web link to open it."
+        if searched
+          section testId=tid(active, "search-network")
+            header
+              text "Seed results"
+            if searchError != ""
+              text searchError role="alert" testId=tid(active, "search-error")
+            else if hits.length == 0
+              text "No matching Seed results." testId=tid(active, "search-empty")
+            else
+              for h, i in hits key = h.rowId
+                button press=openHit(h.url) disabled=busy min-height=44 aria-label=`${h.title}, ${h.detail}` testId=tid(active, `search-hit-${i}`)
+                  if discoveryIcon(h.kind) != ""
+                    image discoveryIcon(h.kind) color="brand" aria-hidden=true
+                  column flex=1 min-width=0 gap=2
+                    text h.title testId=tid(active, `search-hit-${i}-title`)
+                    text h.detail font="-exact-footnote" color="-exact-secondary-label" testId=tid(active, `search-hit-${i}-detail`)
         if error != ""
           section
             text error role="alert" color="-exact-system-red" testId=tid(active, "site-url-error")

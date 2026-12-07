@@ -11,3 +11,15 @@ test('same-title resources retain independent identities, indexed kinds and tree
     ['ion', 0, 'Agent'], ['app name', 0, 'App'], ['a', 0, 'Document'], ['a/list', 1, 'Collection'],
   ])
 })
+
+test('typed marks follow signed metadata, not names, paths or collection status', () => {
+  const rows = treeOrder(server, uid, [
+    row(['app'], 'hm://hyper.media/app'), row(['app', 'run'], 'hm://hyper.media/tool', true),
+    row(['app', 'wake'], 'hm://hyper.media/trigger'), row(['app', 'tools']), row(['app', 'pages'], 'hm://hyper.media/page'),
+    row(['tools'], 'hm://example.test/tool', true), row(['agent'], 'hm://hyper.media/agent'),
+  ])
+  expect(Object.fromEntries(rows.map(r => [r.path, r.kind]))).toEqual({
+    app: 'App', 'app/run': 'Tool', 'app/wake': 'Trigger', 'app/tools': 'Document', 'app/pages': 'Document',
+    tools: 'Collection', agent: 'Agent',
+  })
+})

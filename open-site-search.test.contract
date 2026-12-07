@@ -1,0 +1,60 @@
+test "Open site searches Seed by name, hides old results on edit, and opens the selected app"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "fixture weather"
+  clock +300
+  clock data
+  expect text "search-hit-0-title" == "Weather app fixture"
+  expect text "search-hit-0-detail" == "App"
+  expect text "search-hit-1-detail" == "Tool"
+  expect text "search-hit-2-detail" == "Trigger"
+  type "site-url" "https://example.test/private?q=secret"
+  expect tree missing "search-network"
+  clock +300
+  clock data
+  expect tree missing "search-network"
+  type "site-url" "fixture weather"
+  expect tree missing "search-network"
+  clock +300
+  clock data
+  tap "search-hit-0"
+  clock settle
+  clock data
+  expect tree missing "site-url"
+  expect state trail.server == "http://127.0.0.1:4790"
+  expect tree has "app-sections"
+  tap "trail-back"
+  clock settle
+  clock data
+  expect tree has "start-title"
+
+test "Enter on a pasted Seed link still opens the exact address instead of the previous hit"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "fixture weather"
+  clock +300
+  clock data
+  expect tree has "search-hit-0"
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+  type "site-url" key "Enter"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "site-url"
+  expect state trail.url == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"

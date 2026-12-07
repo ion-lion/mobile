@@ -16,3 +16,8 @@ theme
   ink.on-brand = #ffffff  scheme=fixed
   type.reading = -exact-body/1.4
   type.code = -exact-footnote/1.4 ui-monospace, Menlo, monospace
+
+icons
+  icon.app-blocks = icon(sf "square.stack.3d.up", svg "discovery/blocks.svg")
+  icon.tool-wrench = icon(sf "wrench.fill", svg "discovery/wrench.svg")
+  icon.trigger-bolt = icon(sf "bolt.fill", svg "discovery/bolt.svg")

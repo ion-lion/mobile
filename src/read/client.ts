@@ -9,10 +9,10 @@ export class SeedError extends Error {
 
 const TIMEOUT = 15000
 
-async function getJson(url: string): Promise<any> {
+async function getJson(url: string, timeout = TIMEOUT): Promise<any> {
   let res: Response
   try {
-    res = await fetch(url, {headers: {Accept: 'application/json'}, exactTimeout: TIMEOUT} as any)
+    res = await fetch(url, {headers: {Accept: 'application/json'}, exactTimeout: timeout} as any)
   } catch (e: any) {
     throw new SeedError(`Couldn't reach the server.`)
   }
@@ -34,8 +34,8 @@ export function apiUrl(server: string, key: string, params: Record<string, unkno
   return `${server.replace(/\/+$/, '')}/api/${key}${qs ? `?${qs}` : ''}`
 }
 
-export async function api(server: string, key: string, params: Record<string, unknown>): Promise<any> {
-  const body = await getJson(apiUrl(server, key, params))
+export async function api(server: string, key: string, params: Record<string, unknown>, timeout = TIMEOUT): Promise<any> {
+  const body = await getJson(apiUrl(server, key, params), timeout)
   try {
     return decodeEnvelope(body)
   } catch {

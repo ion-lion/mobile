@@ -46,6 +46,7 @@ component TrailBar
     active: bool
     canShare: bool
     share: action
+    signedProof: string
   inject
     trail: TrailView
     trailError: string
@@ -58,7 +59,7 @@ component TrailBar
     browserOpen: action
     browserAccountName: string
     trailCompact: bool
-  derive proof = trailProof(trail)
+  derive proof = signedProof == "" ? trailProof(trail) : signedProof
   view
     // Unfilled, so iOS runs the page under it with the system bar material and scroll edge effect.
     column padding="6px 8px 2px 8px" gap=2
