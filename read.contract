@@ -71,6 +71,9 @@ shape DocPage
   siteName: string
   // The site's icon (its home document's icon), "" when it has none: the address pill's mark.
   siteIcon: string
+  // The hm:// form of the exact address shown (version, view, block or range as written), even when it cannot be
+  // bookmarked (an HTTP gateway link); empty after a redirect.
+  exactUrl: string
 
 shape DirItem
   bookmarkUrl: string
@@ -393,7 +396,7 @@ component DocScreen
     restoreY: number
     busyComments: bool
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[], siteName="", siteIcon="") }
+  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", appPages=false, unlistedPages=[], siteName="", siteIcon="") }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
   // Reading polish: once a page has loaded, the bar is a thin site row (the site's name, inline) and the page draws its

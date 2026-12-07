@@ -74,6 +74,21 @@ test('pinning keeps the block or text range and other qualifiers, and sets only 
   expect(pinAddress(doc, 'b')).toBe(`${doc}?v=b`)
 })
 
+test('pinning matches v and l by their decoded keys and keeps every other field as written', () => {
+  const doc = `hm://${uid}/notes`
+  expect(pinAddress(`${doc}?%76=old#blk[3:9]`, 'b')).toBe(`${doc}?v=b#blk[3:9]`)
+  expect(pinAddress(`${doc}?v=old&%6c#blk`, 'b')).toBe(`${doc}?v=b#blk`)
+  expect(pinAddress(`${doc}?p%61nel=comments&%6C`, 'b')).toBe(`${doc}?v=b&p%61nel=comments`)
+})
+
+test('a view has no pinned form, so it gets no pin link', async () => {
+  expect(pinAddress(`hm://${uid}/app/:app/pages`, 'b')).toBe('')
+  transport()
+  const d = await loadPageDetails(server, `${uid}/notes`, 'b', `hm://${uid}/notes/:app/pages`)
+  expect(d.address).toBe(`hm://${uid}/notes/:app/pages`)
+  expect(d.pinUrl).toBe('')
+})
+
 test('the pin link is derived from the exact address the reader opened', async () => {
   transport()
   const d = await loadPageDetails(server, `${uid}/notes`, 'b', `hm://${uid}/notes?v=b#blk[3:9]`)

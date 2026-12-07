@@ -237,8 +237,8 @@ component App
   derive readShownPages = trail.kind == "seed" ? docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error == "" and d.uid != "") : []
   derive readDetailsRef = match first(readShownPages) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
   derive readDetailsVersion = match first(readShownPages) { case some(d) => d.version, case none => "" }
-  // The exact address the reader opened (with its block or text range), which the pin link keeps.
-  derive readDetailsAddress = match first(readShownPages) { case some(d) => d.bookmarkUrl, case none => "" }
+  // The exact address the reader opened (with its block or text range, also from an HTTP gateway), which the pin link keeps.
+  derive readDetailsAddress = match first(readShownPages) { case some(d) => d.exactUrl, case none => "" }
   resource readDetails = readPageDetails(readLookupServer, readDetailsRef, readDetailsVersion, readDetailsAddress, readEpoch) as shape PageDetails else empty()
   derive trailVersion = readDetailsRef != "" and readDetails.ref == readDetailsRef and readDetails.server == readLookupServer and readDetails.version == readDetailsVersion ? readDetails.number : 0
   task readLoadedBookmark when readBookmarkAckEntry == trail.token and not trailLeaving and readBookmarkOpenedOwner == currentAccount and not pending(docs) and readAckPages.length > 0 key = `${trail.token}|${readEpoch}`

@@ -205,3 +205,100 @@ test "details: a latest block link shows its version and block, and Pin keeps th
   expect enabled "details-pin"
   tap "details-pin"
   expect text "details-pin" == "Link to this version copied"
+
+// Ion's second review of mobile#1: an encoded `v` key (`?%76=`) is still the version, so the pinned link replaces it
+// and the reader opens that link at the same passage.
+test "details: Pin version replaces an encoded version key and the copied link reopens the passage"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?%76=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "code-block" == "block"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?%76=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  expect state readDetails.pinUrl == "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  tap "details-search"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Archived fixture"
+  expect text "code-block" == "block"
+  expect tree missing "block-1"
+
+// An HTTP gateway link cannot be bookmarked, but Page details still shows and pins its exact address.
+test "details: an HTTP gateway link keeps its range in the address and the pinned link reopens it"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "code-block" == "block"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  expect state readDetails.pinUrl == "http://127.0.0.1:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  expect enabled "details-pin"
+  tap "details-search"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Archived fixture"
+  expect text "code-block" == "block"
+  expect tree missing "block-1"
+
+// App Pages opens only at latest, so Page details shows the view's address and offers no Pin version.
+test "details: App Pages shows its view address and offers no Pin version"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app/:app/pages"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "app-pages-title" == "Pages"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app/:app/pages"
+  expect state readDetails.ref == "z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app"
+  expect state readDetails.pinUrl == ""
+  expect disabled "details-pin"

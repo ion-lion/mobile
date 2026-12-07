@@ -58,7 +58,7 @@ component PageDetailsScreen
     readUtc: number
   state copied = false
   derive kind = trail.kind
-  derive page = match first(pages) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[], siteName="", siteIcon="") }
+  derive page = match first(pages) { case some(d) => d, case none => DocPage(ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", appPages=false, unlistedPages=[], siteName="", siteIcon="") }
   derive url = trail.url
   derive title = kind == "web" ? (trail.title != "" ? trail.title : trailHost(url)) : (page.title != "" ? page.title : "Document")
   derive host = trailHost(kind == "web" ? url : trail.server)
@@ -68,8 +68,8 @@ component PageDetailsScreen
   derive shareUrl = page.shareUrl
   // The exact address the reader opened, with its version, block or text range and other qualifiers as written.
   // A page that failed to load has no id: its address is the one the reader asked for, not an empty "hm://".
-  derive address = uid == "" ? trail.url : pdPinned((page.bookmarkUrl != "" ? page.bookmarkUrl : pdAddress(uid, path, "")), version)
-  derive ready = details.ref != "" and details.version == version and version != "" and details.address == page.bookmarkUrl
+  derive address = uid == "" ? trail.url : pdPinned((page.exactUrl != "" ? page.exactUrl : pdAddress(uid, path, "")), version)
+  derive ready = details.ref != "" and details.version == version and version != "" and details.address == page.exactUrl
   derive https = url.toLowerCase().startsWith("https://")
   derive bookmarkUrl = kind == "web" ? (https ? url : "") : page.bookmarkUrl
   derive saved = bookmarkUrl != "" and readSavedUrls.includes(bookmarkUrl)

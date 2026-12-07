@@ -3,6 +3,7 @@
 // history. Every number comes from the server; a count it did not return is -1 (shown as Unknown) with `error` set,
 // never a guess.
 import {api} from './client'
+import {parseQuery} from './address'
 import {hmUrl, parseRef} from './ids'
 import {person} from './load'
 
@@ -45,9 +46,10 @@ const empty = (ref: string, server: string, version: string, address: string): P
 })
 
 /**
- * The reader's exact address `address` ("hm://uid/path?…#…", as it was opened) pinned to `version`: `v` is set to the
- * shown version and `l` (follow latest) is dropped, while the block or text range and every other qualifier are kept
- * as they were written.
+ * The reader's exact address `address` ("hm://uid/path?…#…", as it was opened) pinned to `version`: every `v` and `l`
+ * (follow latest) field is replaced by `v=<version>`, matched by the decoded key as the reader's parser does, while
+ * the block or text range and every other field keep their spelling. A view (`/:name`) has no pinned form this reader
+ * can open, so it gets no pin link ('').
  */
 export function pinAddress(address: string, version: string): string {
   const hash = address.indexOf('#')
@@ -55,10 +57,16 @@ export function pinAddress(address: string, version: string): string {
   const head = hash < 0 ? address : address.slice(0, hash)
   const q = head.indexOf('?')
   const base = q < 0 ? head : head.slice(0, q)
-  const params = (q < 0 ? '' : head.slice(q + 1))
-    .split('&')
-    .filter((p) => p !== '' && !['v', 'l'].includes(p.split('=', 1)[0]!))
-  return `${base}?${[`v=${encodeURIComponent(version)}`, ...params].join('&')}${fragment}`
+  if (base.slice('hm://'.length).split('/').some((s) => s.startsWith(':'))) return ''
+  let fields: string[]
+  try {
+    fields = parseQuery(q < 0 ? null : head.slice(q + 1))
+      .filter((f) => f.raw !== '' && f.key !== 'v' && f.key !== 'l')
+      .map((f) => f.raw)
+  } catch {
+    return ''
+  }
+  return `${base}?${[`v=${encodeURIComponent(version)}`, ...fields].join('&')}${fragment}`
 }
 
 type Change = {id?: string; author?: string; deps?: string[]; createTime?: string}
@@ -140,6 +148,7 @@ export async function loadPageDetails(
     out.error = 'Some details of this page could not be loaded.'
   const gateway = `${server.replace(/\/+$/, '')}/hm/`
   out.pageUrl = `${gateway}${[uid, ...path].map(encodeURIComponent).join('/')}`
-  if (version) out.pinUrl = `${gateway}${pinAddress(address || hmUrl(ref), version).slice('hm://'.length)}`
+  const pin = version ? pinAddress(address || hmUrl(ref), version) : ''
+  if (pin) out.pinUrl = `${gateway}${pin.slice('hm://'.length)}`
   return out
 }
