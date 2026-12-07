@@ -1,4 +1,5 @@
-import {hmUrl, refFromUrl, siteUrlParts} from './ids'
+import {gatewayPath} from './address'
+import {hmUrl, isGatewayService, refFromUrl, siteUrlParts} from './ids'
 import {bareSiteOrigin, openSite} from './open-site'
 
 /** Desktop Bookmarks-v001 shape; mobile also accepts committed HTTPS pages. */
@@ -33,11 +34,17 @@ function bookmarkAddress(input: string, site: BookmarkSite | undefined, resolveS
     let address: string
     if (url.protocol === 'hm:') address = url.href
     else if (!resolveSeedLinks) return url.href
-    else if (url.pathname.startsWith('/hm/') && refFromUrl(url.href)) {
-      address = `hm://${url.href.slice(url.origin.length + 4)}`
-    } else if (site?.origin === url.origin && siteUrlParts(url.href)) {
-      address = `hm://${site.uid}${url.href.slice(url.origin.length)}`
-    } else return url.href
+    else {
+      const gateway = gatewayPath(url.pathname)
+      if (gateway) {
+        // Service routes are not accounts. Only a validated UID can become an hm:// authority.
+        if (!gateway.uid) return isGatewayService(gateway.name) ? url.href : null
+        const selectors = url.href.slice(url.origin.length + url.pathname.length)
+        address = `hm://${gateway.uid}${gateway.rawPath}${selectors}`
+      } else if (site?.origin === url.origin && siteUrlParts(url.href)) {
+        address = `hm://${site.uid}${url.href.slice(url.origin.length)}`
+      } else return url.href
+    }
 
     // openSite rejects view paths on main; validate the account with it and keep the selectors untouched.
     const seed = new URL(address)

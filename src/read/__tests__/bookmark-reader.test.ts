@@ -254,3 +254,48 @@ test('retry after a failed atomic write saves exactly one bookmark', async () =>
   await save()
   expect((await f.shelf('')).saved).toEqual([url])
 })
+
+for (const scheme of ['', 'https://']) {
+  for (const [label, prefix] of [['marker', `%68m/${uid}`], ['account', `hm/%7A${uid.slice(1)}`]]) {
+    test(`save and reopen a ${scheme || 'bare'} gateway with an encoded ${label}`, async () => {
+      const f = fixture()
+      const version = 'bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su'
+      const suffix = `/caf%C3%A9?v=${version}&tag=a%2fb&tag=a%2Fb#part[0:2]`
+      const host = `${scheme ? 'https' : 'bare'}-${label}.bookmark-fixture.test`
+      const server = `https://${host}`
+      const raw = `${scheme}${host}/${prefix}${suffix}`
+      const saved = `${home}${suffix}`
+      const pinnedId = `${home}/caf%C3%A9?v=${version}`
+      const reads: string[] = []
+      const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        const request = new URL(String(input))
+        expect(request.origin).toBe(server)
+        if (request.pathname !== '/api/Resource') return Response.json({json: {results: []}})
+        const id = request.searchParams.get('id')!
+        reads.push(id)
+        if (id !== pinnedId) return Response.json({json: {type: 'not-found'}})
+        return Response.json({json: {type: 'document', document: {
+          version, metadata: {name: 'Pinned passage'}, authors: [],
+          content: [{block: {id: 'part', type: 'Paragraph', text: 'Body'}}],
+        }}})
+      })
+      try {
+        const page = await loadDoc(server, scheme ? raw : `@site:${raw}`)
+        expect(page).toMatchObject({error: '', version, shareUrl: raw})
+        expect(reads).toEqual([pinnedId])
+        await f.write(server, '', 'toggle', page.bookmarkUrl, page.title, version, 0, 0, '', '', '')
+        const shelf = await f.shelf('')
+        expect(shelf.saved).toEqual([saved])
+        expect(shelf.contexts).toEqual([{url: saved, server}])
+        reads.length = 0 // Adding a pinned bookmark also checks latest for its badge, not for rendering.
+        const entry = shelf.contexts[0]!
+        const reopened = await loadDoc(entry.server, `bookmark:${entry.url}`)
+        expect(reopened).toMatchObject({error: '', version, shareUrl: saved})
+        expect(reopened.blocks.map(({id, md}) => [id, md])).toEqual([['part', 'Bo']])
+        expect(reads).toEqual([pinnedId])
+      } finally {
+        fetch.mockRestore()
+      }
+    })
+  }
+}
