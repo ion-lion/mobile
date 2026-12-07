@@ -10,6 +10,23 @@ shape AgentListRow
   model: string
   provider: string
   updated: string
+  space: string
+shape AgentDiscoveryServer
+  host: string
+  error: string
+  agents: AgentListRow[]
+shape AgentMount
+  host: string
+  id: string
+shape AgentSpaceMounts
+  server: string
+  uid: string
+  mounts: AgentMount[]
+shape AgentDiscovery
+  scope: string
+  account: string
+  servers: AgentDiscoveryServer[]
+
 shape AgentProvider
   id: string
   name: string
@@ -159,6 +176,14 @@ component AgentsScreen
     loading: bool
     server: string
     account: string
+    discovery: AgentDiscovery
+    discoveryReady: bool
+    space: string
+    checking: bool
+    hosts: string[]
+    openAgent: action
+    retryHost: action
+    stopHost: action
     retry: action
     follow: action
   view
@@ -198,33 +223,59 @@ component AgentsScreen
             button press=follow("/me") testId="agents-identity"
               image "symbol:person"
               text "Open Me" flex=1
-        else if loading and not ready
-          section
-            text "Loading agents…" color="-exact-secondary-label" testId="agents-loading"
-        else if ready
-          if data.error != ""
+        else
+          if hosts.length == 0
             section
-              AgentError(message=data.error, retry=retry)
+              text "No servers are being checked. To check one again, save it in Agent server."
           else
-            section
-              header display="flex" align-items="center" gap=8
-                text "Your agents"
-              for a in data.agents key = a.id
-                button press=follow(`/agents/${a.id}`) testId=`agent-${a.id}`
-                  Avatar(name=a.name, url="", size=28)
-                  column flex=1 min-width=0 gap=4
-                    text a.name font="-exact-headline"
-                    text `${a.model} · ${a.provider}` font="-exact-footnote"
-                      color="-exact-secondary-label"
-                  text a.updated font="-exact-caption1" color="-exact-secondary-label"
-              if data.agents.length == 0
-                column gap=2 padding-top=4 padding-bottom=4 testId="agents-empty"
-                  text "No agents yet" font="-exact-headline"
-                  text "Configure a model provider, then create an agent to start a conversation." font="-exact-subheadline"
-                    color="-exact-secondary-label"
-                button press=follow("/agents/new")
-                  image "symbol:add"
-                  text "Create an agent" flex=1
+            if checking and not discoveryReady
+              section
+                text "Loading agents…" color="-exact-secondary-label" testId="agents-loading"
+            if discoveryReady
+              for source in discovery.servers.filter(s => hosts.includes(s.host) and s.error != "") key = source.host
+                section
+                  text source.host overflow-wrap="break-word"
+                  text "Not reachable" role="status"
+                  text source.error color="-exact-secondary-label"
+                  button press=retryHost(source.host) testId=`agents-retry-${source.host}`
+                    text "Retry"
+                  button press=stopHost(source.host) testId=`agents-stop-${source.host}`
+                    text "Stop checking this server"
+              if space != "" and discovery.servers.filter(s => hosts.includes(s.host)).map(s => s.agents).flat().filter(a => a.space == space).length > 0
+                section
+                  header
+                    text "This space"
+                  for source in discovery.servers.filter(s => hosts.includes(s.host)) key = source.host
+                    for a in source.agents.filter(a => a.space == space) key = a.id
+                      AgentDiscoveryRow(agent=a, host=source.host, configured=server, openAgent=openAgent)
+              section
+                header
+                  text "Your agents and shared agents"
+                for source in discovery.servers.filter(s => hosts.includes(s.host)) key = source.host
+                  for a in source.agents.filter(a => space == "" or a.space != space) key = a.id
+                    AgentDiscoveryRow(agent=a, host=source.host, configured=server, openAgent=openAgent)
+                if not checking and discovery.servers.filter(s => hosts.includes(s.host) and (s.agents.length > 0 or s.error != "")).length == 0
+                  column testId="agents-empty"
+                    text "No agents yet" font="-exact-headline"
+                    text "Configure a model provider, then create an agent to start a conversation." color="-exact-secondary-label"
+                  button press=follow("/agents/new")
+                    text "Create an agent"
+
+component AgentDiscoveryRow
+  props
+    agent: AgentListRow
+    host: string
+    configured: string
+    openAgent: action
+  view
+    button press=openAgent(host, agent.id) testId=(host == configured ? `agent-${agent.id}` : `agent-${host}-${agent.id}`)
+      Avatar(name=agent.name, url="", size=28)
+      column flex=1 min-width=0 gap=4
+        text agent.name font="-exact-headline"
+        text `${agent.model} · ${agent.provider}` font="-exact-footnote" color="-exact-secondary-label"
+        if host != configured
+          text host overflow-wrap="break-word" color="-exact-secondary-label"
+      text agent.updated font="-exact-caption1" color="-exact-secondary-label"
 
 component AgentDetailScreen
   props
@@ -632,12 +683,56 @@ component AgentSessionScreen
                 testId="agents-send"
                 image "symbol:send"
 
+// Shared by creation sheets: this component has no dependency on an agent or space.
+component RuntimeServerPicker
+  props
+    eid: string
+    entering: bool
+    selected: string
+    choices: string[]
+    draft: string
+    error: string
+    busy: bool
+    select: action
+    another: action
+    edit: action
+    save: action
+    close: action
+  view
+    column navigationKey=eid navigationScroll=`runtime-server-${eid}` position="absolute" inset=0
+      header display="flex" align-items="center" gap=8
+        button press=close testId="runtime-server-cancel"
+          text "Cancel"
+        text (entering ? "Another server" : "Choose server") role="heading" flex=1
+        if entering
+          button press=save disabled=busy testId="runtime-server-save"
+            text "Use server"
+      list id=`runtime-server-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        section
+          if entering
+            input value=draft input=edit type="url" aria-label="Server URL" placeholder="https://" testId="runtime-server-url"
+            if error != ""
+              text error role="status" testId="runtime-server-error" color="-exact-system-red"
+          else
+            for host in choices key = host
+              button role="radio" aria-checked=(host == selected) press=select(host) testId=`runtime-server-choice-${host}`
+                text host flex=1 min-width=0 overflow-wrap="break-word"
+                if host == selected
+                  image "symbol:checkmark" color="brand"
+            button press=another testId="runtime-server-another"
+              text "Another server…"
+
 component AgentCreateScreen
   props
     eid: string
     providers: AgentProvider[]
     models: AgentModels
     name: string
+    server: string
+    change: action
+    providerReady: bool
+    providerError: string
+    retry: action
     prompt: string
     provider: string
     model: string
@@ -657,15 +752,27 @@ component AgentCreateScreen
       position="absolute"
       inset=0
       header display="flex" align-items="center" gap=8
-        button press=close testId="agents-create-close"
+        button press=close disabled=busy testId="agents-create-close"
           text "Cancel"
         text "New agent" role="heading" flex=1
         button press=save
-          disabled=(busy or name.trim() == "" or provider == "" or model == "")
+          disabled=(busy or not providerReady or providerError != "" or name.trim() == "" or provider == "" or models.models.filter(m => m.id == model).length == 0)
           testId="agents-create-save"
-          text "Create"
+          text (busy ? "Creating…" : "Create")
       list id=`create-agent-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-        if providers.length == 0
+        section
+          button press=change disabled=busy testId="agents-target-change"
+            column flex=1 min-width=0
+              text "Runs on"
+              text server overflow-wrap="break-word" testId="agents-target-value"
+            text "Change"
+        if not providerReady
+          section
+            text "Loading model providers…"
+        else if providerError != ""
+          section
+            AgentError(message=providerError, retry=retry)
+        else if providers.length == 0
           section
             text "Configure a model provider first — an agent needs one to run." color="-exact-secondary-label"
             button press=follow("/providers")
@@ -724,6 +831,7 @@ component AgentProvidersScreen
     providers: AgentProvider[]
     options: AgentProviderOption[]
     safeSecrets: bool
+    server: string
     error: string
     busy: bool
     save: action
@@ -761,6 +869,7 @@ component AgentProvidersScreen
         section
           header display="flex" align-items="center" gap=8
             text "Configured"
+          text server overflow-wrap="break-word"
           for p in providers key = p.id
             column gap=4 testId=`provider-${p.id}`
               text p.name font="-exact-headline"

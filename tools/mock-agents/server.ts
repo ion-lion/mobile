@@ -743,6 +743,7 @@ function reset() {
     actor: 'agent',
   })
 }
+let alternateOffline = false
 reset()
 
 const server = Bun.serve({
@@ -754,6 +755,11 @@ const server = Bun.serve({
 
     if (url.pathname === '/dev/reset' && request.method === 'POST') {
       reset()
+      alternateOffline = false
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/alternate-offline' && request.method === 'POST') {
+      alternateOffline = true
       return Response.json({ok: true}, {headers: CORS_HEADERS})
     }
     if (url.pathname === '/dev/parity' && request.method === 'POST') {
@@ -820,6 +826,9 @@ const server = Bun.serve({
       return Response.json({ok: true}, {headers: CORS_HEADERS})
     }
     if (request.method === 'OPTIONS') return new Response(null, {headers: CORS_HEADERS})
+    if (alternateOffline && url.pathname.startsWith('/hm/api/agents/')) {
+      return new Response('Fixture offline', {status: 503, headers: CORS_HEADERS})
+    }
 
     if (url.pathname === '/agents/ws' || url.pathname === '/hm/api/agents/ws') {
       if (server.upgrade(request)) return undefined
@@ -853,6 +862,10 @@ const server = Bun.serve({
       try {
         const envelope = cbor.decode<any>(new Uint8Array(await request.arrayBuffer()))
         response = handleAction(envelope.action ?? {}, accountFromEnvelope(envelope))
+        if (url.pathname === '/hm/api/agents/message' && envelope.action?._ === 'GetAgent' && envelope.action.agentId === AGENT_ID) {
+          const row = agentFor(accountFromEnvelope(envelope))
+          response = {...response, agent: {...row, definition: {...row.definition, name: 'Alternate mock'}}}
+        }
       } catch (error) {
         response = {_: 'Error', message: String(error)}
       }

@@ -1,6 +1,8 @@
 import {PROVIDER_METADATA, PROVIDER_TYPE_ORDER, providerLabel, isModelProviderType} from './provider-registry'
 import {curateProviderModels, pickDefaultProviderModel, modelLabel} from './model-utils'
 import {decode} from '../crypto/cbor'
+import {agentSpace, mapServers, mountedAgents} from './discovery'
+import {api} from '../read/client'
 import type {Sources} from '../../app.contract.d.ts'
 import {signerFor} from '../identity/index'
 import {
@@ -28,7 +30,7 @@ const owner = (base: string, account: string) => `${base}|${account}`
 function signer(store: any, base: string, account: string): AgentSigner {
   // A fixture identity is never eligible for a real endpoint, even if settings change mid-test.
   if (testSigner?.accountId === account) {
-    if (base !== MOCK_AGENTS_URL) throw new Error('The test identity can only use the local mock agents server.')
+    if (base !== MOCK_AGENTS_URL && base !== `${MOCK_AGENTS_URL}/hm/api/agents`) throw new Error('The test identity can only use the local mock agents server.')
     return testSigner
   }
   const value = signerFor(store, account)
@@ -67,9 +69,13 @@ async function request(
   action: Wire,
   now: number,
   kind: 'read' | 'command' = 'read',
+  signal?: AbortSignal,
 ): Promise<Wire> {
+  if (!base) throw new Error('Choose an agent server first.')
   const response = await fetch(agentEndpoint(base, 'message'), {
     method: 'POST',
+    redirect: 'error',
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(15000),
     headers: {'Content-Type': 'application/cbor', Accept: 'application/cbor'},
     body: encodeAgentEnvelope(
       signer(store, base, account),
@@ -135,6 +141,21 @@ function streamOptions(map: (event: any, socket: any) => unknown): RequestInit {
   return {exactStream: map} as RequestInit
 }
 
+function listRow(a: Wire, now: number) {
+  return {
+    id: a.id as string,
+    name: a.definition.name || 'Untitled agent',
+    model: a.definition.model || '',
+    provider: a.definition.modelProvider || '',
+    updated: relativeTime(a.updatedAt, now),
+    space: agentSpace(a.id),
+  }
+}
+
+type DiscoveryServer = {host: string; error: string; agents: ReturnType<typeof listRow>[]}
+let activeScan: AbortController | undefined
+let lastScan = {account: '', scope: '', servers: [] as DiscoveryServer[]}
+
 /** Agents sources own the protocol boundary; components receive shaped, presentation-ready records. */
 export const sources: Partial<Sources> = {
   // Pinned Exact omits reserved facts during its build-time Markdown render. Actual hosts
@@ -152,16 +173,61 @@ export const sources: Partial<Sources> = {
       return {id: '', url: '', error: message(error)}
     }
   },
+  agentsSpaceMounts: async ([server, uid, enabled]) => {
+    if (!enabled || !uid) return {server, uid, mounts: []}
+    try {
+      const reply = await api(server, 'Query', {includes: [{space: uid, path: '', mode: 'AllDescendants'}]})
+      return {server, uid, mounts: mountedAgents(uid, reply?.results)}
+    } catch {
+      return {server, uid, mounts: []}
+    }
+  },
+  agentsDiscover: async ([hosts, owned, mounts, account, scope, enabled, retryHost, now], store) => {
+    activeScan?.abort()
+    if (!enabled || !account) return {account: '', scope: '', servers: []}
+    const scan = activeScan = new AbortController()
+    const cached = lastScan.account === account && lastScan.scope === scope ? lastScan.servers : []
+    const servers = await mapServers(hosts, async (host): Promise<DiscoveryServer> => {
+      if (scan.signal.aborted) return {host, error: '', agents: []}
+      const previous = retryHost && host !== retryHost && cached.find(row => row.host === host)
+      if (previous) return previous
+      const rows = new Map<string, ReturnType<typeof listRow>>()
+      let failure = ''
+      if (owned.includes(host)) {
+        try {
+          const reply = await request(store, host, account, {_: 'ListAgents'}, now, 'read', scan.signal)
+          if (reply._ !== 'ListAgentsResponse' || !Array.isArray(reply.agents)) throw new Error('Unexpected agent list.')
+          for (const row of reply.agents) rows.set(row.id, listRow(row, now))
+        } catch (error) {
+          failure = message(error)
+        }
+      }
+      // A space can name a public/shared agent absent from the account's ListAgents.
+      // Use only the exact IDs named by public agent documents, not an account-wide scan.
+      for (const mount of mounts) {
+        if (scan.signal.aborted || (failure && rows.size === 0) || mount.host !== host || rows.has(mount.id)) continue
+        try {
+          const reply = await request(store, host, account, {_: 'GetAgent', agentId: mount.id}, now, 'read', scan.signal)
+          if (reply._ === 'GetAgentResponse' && reply.agent?.id === mount.id) rows.set(mount.id, listRow(reply.agent, now))
+        } catch (error) {
+          failure = message(error)
+        }
+      }
+      return {host, error: rows.size ? '' : failure, agents: [...rows.values()]}
+    })
+    if (scan.signal.aborted) return {account: '', scope: '', servers: []}
+    return lastScan = {account, scope, servers}
+  },
   agentsOverview: async ([base, account, agentId, enabled, pages, now], store) => {
     const empty = emptyOverview(owner(base, account), agentId)
     if (!enabled || !account || !base) return empty
     try {
       signer(store, base, account)
-      const healthResponse = await fetch(agentEndpoint(base, 'health'))
+      const healthResponse = await fetch(agentEndpoint(base, 'health'), {signal: AbortSignal.timeout(10000)})
       if (!healthResponse.ok) throw new Error(`Agent server health failed: HTTP ${healthResponse.status}`)
       const [list, providers, detail, sessions] = await Promise.all([
-        request(store, base, account, {_: 'ListAgents'}, now),
-        request(store, base, account, {_: 'ListModelProviders'}, now),
+        agentId ? Promise.resolve({agents: []}) : request(store, base, account, {_: 'ListAgents'}, now),
+        agentId ? Promise.resolve({providers: []}) : request(store, base, account, {_: 'ListModelProviders'}, now),
         agentId ? request(store, base, account, {_: 'GetAgent', agentId}, now) : Promise.resolve({}),
         agentId
           ? request(store, base, account, {_: 'ListSessions', agentId, includeChildren: false, limit: 50}, now)
@@ -187,13 +253,7 @@ export const sources: Partial<Sources> = {
       return {
         ...empty,
         health: 'Online',
-        agents: list.agents.map((a: Wire) => ({
-          id: a.id,
-          name: a.definition.name || 'Untitled agent',
-          model: a.definition.model || '',
-          provider: a.definition.modelProvider || '',
-          updated: relativeTime(a.updatedAt, now),
-        })),
+        agents: list.agents.map((a: Wire) => listRow(a, now)),
         providers: providers.providers.map((p: Wire) => ({
           id: p.id,
           name: p.name,
@@ -220,7 +280,7 @@ export const sources: Partial<Sources> = {
   },
   agentsAgentStream: ([base, account, agentId, enabled, now], store) => {
     let state = {revision: 0, error: ''}
-    if (!enabled || !account || !agentId) return state
+    if (!enabled || !base || !account || !agentId) return state
     const body = encodeAgentEnvelope(
       signer(store, base, account),
       {_: 'Subscribe', key: `agents/${agentId}`},
@@ -244,7 +304,7 @@ export const sources: Partial<Sources> = {
   },
   agentsModels: async ([base, account, provider, enabled, now], store) => {
     const identity = `${owner(base, account)}|${provider}`
-    if (!enabled || !account || !provider) return {owner: identity, defaultId: '', models: [], error: ''}
+    if (!enabled || !base || !account || !provider) return {owner: identity, defaultId: '', models: [], error: ''}
     try {
       const reply = await request(store, base, account, {_: 'ListProviderModels', provider}, now)
       const type = providerTypes.get(identity)
@@ -260,7 +320,7 @@ export const sources: Partial<Sources> = {
   },
   agentsSession: async ([base, account, sessionId, enabled, now], store) => {
     const state = emptyThread(owner(base, account), sessionId)
-    if (!enabled || !account || !sessionId) return state
+    if (!enabled || !base || !account || !sessionId) return state
     try {
       const result = await request(store, base, account, {_: 'GetSession', sessionId}, now)
       sessionEvents.set(`${state.owner}|${sessionId}`, result.events)
@@ -283,6 +343,7 @@ export const sources: Partial<Sources> = {
     let state = {...initial}
     if (
       !enabled ||
+      !base ||
       !account ||
       !sessionId ||
       initial.connection !== 'Loaded' ||
@@ -348,7 +409,7 @@ export const sources: Partial<Sources> = {
     ) as any
   },
   agentsLoadRuns: async ([base, account, sessionId, revision, enabled, now], store) => {
-    if (!enabled || !sessionId || !account)
+    if (!enabled || !base || !sessionId || !account)
       return {
         owner: owner(base, account),
         sessionId,
@@ -424,7 +485,7 @@ export const sources: Partial<Sources> = {
       rows,
       error,
     })
-    if (!enabled || !rootId || !account) return snapshot()
+    if (!enabled || !base || !rootId || !account) return snapshot()
     const body = encodeAgentEnvelope(
       signer(store, base, account),
       {_: 'Subscribe', key: `runs/${rootId}`},
