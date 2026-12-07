@@ -127,3 +127,36 @@ test "search: Enter never searches the web; web search is a row that opens DuckD
   clock settle
   expect state trail.kind == "web"
   expect state trail.url == "https://duckduckgo.com/?q=zqxwv%20kkjjq"
+
+// Ion's review of mobile#3: a network hit opens on the gateway that was searched (the configured server), not on the
+// gateway of the page the sheet covers.
+test "search: a network hit opens on the searched server while the reader is on another gateway"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+  expect state readLookupServer == "http://127.0.0.1:4790"
+  tap "open-site"
+  clock settle
+  type "site-url" "fixture"
+  clock data
+  clock settle
+  expect tree has "search-hit-0"
+  tap "search-hit-0"
+  clock settle
+  clock data
+  expect tree missing "search-title"
+  expect text "doc-title" == "Latest fixture"
+  expect state readLookupServer == "http://localhost:4790"

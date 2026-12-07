@@ -168,3 +168,8 @@ export function readFixture(url: URL): Response {
   }
   return new Response('No such read fixture', {status: 404})
 }
+    // Search and go on this fixture server finds only the bookmark fixture, so a hit is known in advance.
+    case '/api/Search':
+      if ((url.searchParams.get('query') ?? '').toLowerCase().includes('fixture'))
+        return api({entities: [{type: 'document', id: {id: bookmarkRef}, title: 'Latest fixture', parentNames: ['Latest fixture']}]})
+      return api({entities: []})
