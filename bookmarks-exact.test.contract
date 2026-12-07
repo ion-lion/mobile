@@ -6,6 +6,7 @@ test "a fixed block is saved, reopened exactly and removed"
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data
@@ -50,6 +51,7 @@ test "a fixed text range is saved, reopened exactly and removed"
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data
@@ -154,6 +156,7 @@ test "a discussion view bookmark reopens the native discussion"
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data

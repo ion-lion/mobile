@@ -5,6 +5,7 @@ test "Start and All bookmarks show the same visible new-comment count"
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data
@@ -36,6 +37,7 @@ test "Opening a changed bookmark clears its count on both shelves"
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data

@@ -31,6 +31,7 @@ test "Activity thread fetch and reply use the configured server, not the covered
   expect text "doc-title" == "Documents"
   expect state readContextServer == "https://hyper.media"
   tap "trail-identity"
+  clock settle
   tap "me-inbox"
   clock data
   clock settle

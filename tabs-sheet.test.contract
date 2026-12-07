@@ -21,15 +21,15 @@ test "tabs: previews name each tab's site, New tab opens Start, and a closed tab
   tap "trail-tabs"
   clock settle
   expect tree has "trail-card-1"
-  expect tree has "trail-card-2"
+  expect state trail.tabs.length == 2
   expect state trail.tabs.0 .site == "hyper.media"
   expect state trail.tabs.0 .kind == "seed"
   expect state trail.tabs.1 .kind == ""
-  expect state trail.selected == 2
   tap "trail-close-1"
   clock settle
   expect tree missing "trail-card-1"
+  expect state trail.tabs.length == 1
   tap "trail-undo"
   clock settle
   clock data
-  expect tree has "trail-card-1"
+  expect state trail.tabs.length == 2

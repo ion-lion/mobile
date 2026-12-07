@@ -51,6 +51,7 @@ test "identity sheet: switching to No identity makes the browser read only witho
   expect text "doc-title" == "Documents"
   expect state currentAccount == ""
 
+// Inside the Identity sheet, Inbox and Agents push in the same sheet: Back returns to Identity, Done closes the sheet.
 test "identity sheet: Inbox and Agents open from it, and Done goes back to the page"
   clock data
   clock settle
@@ -67,7 +68,10 @@ test "identity sheet: Inbox and Agents open from it, and Done goes back to the p
   clock settle
   expect tree has "activity-placeholder"
   expect text "activity-title" == "Inbox"
-  tap "activity-done"
+  expect tree missing "activity-done"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   expect text "doc-title" == "Documents"
   tap "trail-identity"
@@ -75,7 +79,9 @@ test "identity sheet: Inbox and Agents open from it, and Done goes back to the p
   tap "me-agents"
   clock settle
   expect tree has "agents-placeholder"
-  tap "agents-done"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   expect text "doc-title" == "Documents"
   expect enabled "trail-back"
@@ -147,8 +153,6 @@ test "identity sheet: No identity stays chosen after a relaunch"
   clock data
   clock settle
   expect state currentAccount == ""
-  tap "trail-identity"
-  clock settle
   expect tree has "me-none-current"
 
 test "identity sheet: removing an identity says its bookmarks go too"

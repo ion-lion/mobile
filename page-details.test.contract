@@ -157,6 +157,7 @@ test "details: a pinned text range keeps its selector in the address and in the 
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data

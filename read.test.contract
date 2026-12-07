@@ -26,6 +26,7 @@ test "a child document pushes and Back returns home"
   clock data
   expect state server == "http://localhost:4790"
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data
@@ -53,6 +54,7 @@ test "the directory opens, search filters, and a row opens its document"
   clock data
   expect state server == "http://localhost:4790"
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data
@@ -143,6 +145,7 @@ test "document rows name their authors"
   clock data
   expect state server == "http://localhost:4790"
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data
@@ -160,6 +163,7 @@ test "a failed load shows Retry and recovers"
   clock data
   expect state server == "http://localhost:4790"
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data
