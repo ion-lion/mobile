@@ -2,6 +2,7 @@
   "name": "mobile-exact",
   "private": true,
   "scripts": {
+    "postinstall": "bun tools/link-exact-modules.mjs",
     "build": "bun exact.mjs web-build --out dist",
     "start": "bun exact.mjs serve dist",
     "test": "bun test src tools/test-server"

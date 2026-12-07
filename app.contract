@@ -7,7 +7,8 @@ use Avatar, StatusLine from "./ui.contract"
 use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
-use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
+use ClipboardItem from "@exact/clipboard"
+use AgentCommandReply, AgentManaged, AgentScopedText, AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
@@ -257,6 +258,7 @@ component App
   // >>> pkg:agents decl
   state agentServer = "https://agentic.seed.hyper.media" persist
   state agentsTestAccount = ""
+  state agentsDraftFor = ""
   state agentsDraft = ""
   state agentsOptimistic = ""
   state agentsName = ""
@@ -279,21 +281,38 @@ component App
   derive agentsSessionId = match stack(nav).filter(e => e.name == "session").at(-1) { case some(e) => e.params.id, case none => "" }
   resource agentsData = agentsOverview(agentServer, agentsAccount, agentsAgentId, agentsActive, agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentsOverview else empty()
   resource agentsModelData = agentsModels(agentServer, agentsAccount, agentsProvider, top(nav).name == "new-agent", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentModels else empty()
-  resource agentsThreadData = agentsSession(agentServer, agentsAccount, agentsSessionId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentThread else empty()
+  resource agentsThreadData = agentsSession(agentServer, agentsAccount, agentsSessionId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0), server) as shape AgentThread else empty()
   resource agentsThread = agentsSessionStream(agentServer, agentsAccount, agentsSessionId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0), agentsThreadData) as shape AgentThread else empty()
   resource agentsRunData = agentsLoadRuns(agentServer, agentsAccount, agentsSessionId, agentsThread.revision, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentRuns else empty()
   resource agentsLiveRuns = agentsRunStream(agentServer, agentsAccount, agentsRunData.rootId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentRuns else empty()
   resource agentsAgentLive = agentsAgentStream(agentServer, agentsAccount, agentsAgentId, agentsActive and top(nav).name == "agent", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentLive else empty()
-  derive agentsVisibleOptimistic = agentsThread.rows.slice(agentsOptimisticAfter).filter(r => r.mine and r.text == agentsOptimistic).length > 0 ? "" : agentsOptimistic
+  derive agentsVisibleOptimistic = agentsDraftFor != agentsSessionScope or agentsThread.rows.slice(agentsOptimisticAfter).filter(r => r.mine and r.text == agentsOptimistic).length > 0 ? "" : agentsOptimistic
   derive agentsRuns = not (agentsRunData.owner == agentsOwner and agentsRunData.sessionId == agentsSessionId) ? [] : agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.rootId == agentsRunData.rootId and agentsLiveRuns.version >= agentsRunData.version and agentsLiveRuns.rows.length > 0 ? agentsRunData.rows.filter(r => r.id != agentsRunData.rootId).concat(agentsLiveRuns.rows) : agentsRunData.rows
   derive agentsReady = agentsData.owner == agentsOwner and agentsData.agentId == agentsAgentId
   derive agentsModelsReady = agentsModelData.owner == `${agentsOwner}|${agentsProvider}`
   derive agentsThreadReady = agentsThread.owner == agentsOwner and agentsThread.sessionId == agentsSessionId
-  derive agentsError = pending(agentsChanged) ? "" : match agentsChanged { case some(r) => r.error, case none => "" }
+  derive agentsVisitScope = `${agentsOwner}|${top(nav).id}`
+  derive agentsSessionScope = agentsActive and top(nav).name == "session" ? `${agentsOwner}|${agentsSessionId}|${top(nav).id}` : ""
+  derive agentsLoaded = agentsSessionScope != "" and agentsThreadReady and agentsThread.agentId != ""
+  derive agentsCanManage = agentsLoaded and not pending(agentsThreadData) and (agentsThread.role == "writer" or agentsThread.role == "owner")
+  derive agentsCanChat = agentsLoaded and not pending(agentsThreadData) and (agentsCanManage or agentsThread.role == "chatter")
+  state agentsEditingFor = ""
+  state agentsTitleDraft = ""
+  state agentsDeleteFor = ""
+  state agentsDeletedAt = ""
+  state agentsPromptNumber = 0
+  derive agentsPromptScope = `${agentsSessionScope}|${agentsPromptNumber}`
+  mutation agentsManaged as shape AgentManaged then agentsAfterManaged
+  mutation agentsFetchedPrompt as shape AgentScopedText
+  mutation agentsCopied as shape AgentScopedText
+  derive agentsManagementError = match agentsManaged { case some(r) => (r.scope == agentsSessionScope and r.error != "" ? (r.command == "rename" ? "Could not rename session: " : "Could not delete session: ") + r.error : ""), case none => "" }
+  derive agentsPromptResult = match agentsFetchedPrompt { case some(r) => r, case none => AgentScopedText(scope="", text="", error="") }
+  derive agentsCopyStatus = match agentsCopied { case some(r) => (r.scope == agentsSessionScope ? (r.error == "" ? "Session URL copied" : r.error) : ""), case none => "" }
+  derive agentsError = pending(agentsChanged) ? "" : match agentsChanged { case some(r) => (r.scope == agentsVisitScope ? r.error : ""), case none => "" }
   derive agentsRunError = agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.error != "" ? agentsLiveRuns.error : agentsRunData.owner == agentsOwner ? agentsRunData.error : ""
   derive agentsSettingError = match agentsSetting { case some(r) => r.error, case none => "" }
   derive agentsProviderError = match agentsProviderSaved { case some(r) => r.error, case none => "" }
-  mutation agentsChanged as shape AgentReply refreshes agentsData, agentsRunData then agentsAfterChange
+  mutation agentsChanged as shape AgentCommandReply refreshes agentsData, agentsRunData then agentsAfterChange
   mutation agentsSetting as shape AgentSettingReply then agentsAfterSetting
   mutation agentsTestKey as shape AgentSettingReply then agentsAfterTestKey
   mutation agentsProviderSaved as shape AgentReply refreshes agentsData then agentsAfterProvider
@@ -799,30 +818,92 @@ component App
   action agentsPickModel(v: string)
     agentsModel = v
   action agentsCreate
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-agent", "", agentsName, agentsProvider, agentsModel, agentsPrompt, time.epochAtZero + performanceNow())
+    send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-agent", "", agentsName, agentsProvider, agentsModel, agentsPrompt, time.epochAtZero + performanceNow(), agentsVisitScope)
+  action agentsBeginRename
+    if agentsCanManage
+      agentsEditingFor = agentsSessionScope
+      agentsTitleDraft = agentsThread.title
+      agentsManaged = none
+      focus("agents-title-input")
+  action agentsCancelRename
+    agentsEditingFor = ""
+    agentsTitleDraft = ""
+  action agentsEditTitle(v: string)
+    agentsTitleDraft = v
+  action agentsRename
+    if agentsCanManage and agentsEditingFor == agentsSessionScope and not pending(agentsManaged) and agentsTitleDraft.trim() != "" and agentsTitleDraft.trim() != agentsThread.title
+      send agentsManaged = agentsManageSession(agentServer, agentsAccount, agentsSessionId, agentsThread.agentId, agentsSessionScope, "rename", agentsTitleDraft.trim(), time.epochAtZero + performanceNow())
+  action agentsAskDelete
+    if agentsCanManage and not pending(agentsManaged)
+      agentsDeleteFor = agentsSessionScope
+      showModal("agents-delete-dialog")
+  action agentsDelete
+    if agentsCanManage and agentsDeleteFor == agentsSessionScope and not pending(agentsManaged)
+      close("agents-delete-dialog")
+      agentsDeleteFor = ""
+      send agentsManaged = agentsManageSession(agentServer, agentsAccount, agentsSessionId, agentsThread.agentId, agentsSessionScope, "delete", "", time.epochAtZero + performanceNow())
+  action agentsAfterManaged
+    match agentsManaged
+      case some(r)
+        if r.scope == agentsSessionScope and r.error == ""
+          agentsCancelRename()
+          agentsRefreshList()
+          if r.command == "delete"
+            let next = top(back(nav)).name == "agent" and top(back(nav)).params.id == r.agentId ? back(nav) : replace(nav, path("agent", r.agentId))
+            nav = next
+            agentsDeletedAt = `${agentsOwner}|${top(next).id}`
+          else
+            refresh agentsThreadData
+      case none
+        agentsEditingFor = ""
+  action agentsFetchPrompt
+    if agentsLoaded
+      let next = agentsPromptNumber + 1
+      agentsPromptNumber = next
+      send agentsFetchedPrompt = agentsCurrentPrompt(agentServer, agentsAccount, agentsSessionId, agentsThread.agentId, `${agentsSessionScope}|${next}`, time.epochAtZero + performanceNow())
+  action agentsOpenPrompt
+    if agentsLoaded
+      agentsFetchPrompt()
+      showModal("agents-prompt-sheet")
+  action agentsDismissPrompt
+    agentsPromptNumber = agentsPromptNumber + 1
+    agentsFetchedPrompt = none
+  action agentsCopyLink
+    if agentsLoaded and agentsThread.url != ""
+      send agentsCopied = agentsCopyUrl(agentsSessionScope, agentsThread.url)
+  action agentsShareLink
+    if agentsLoaded and agentsThread.url != ""
+      share(url=agentsThread.url)
   action agentsNewSession
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-session", agentsAgentId, "", "", "", "", time.epochAtZero + performanceNow())
+    if agentsReady and (agentsData.role == "writer" or agentsData.role == "owner" or agentsData.role == "chatter")
+      send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-session", agentsAgentId, "", "", "", "", time.epochAtZero + performanceNow(), agentsVisitScope)
   action agentsEdit(v: string)
+    agentsDraftFor = agentsSessionScope
     agentsDraft = v
   action agentsSend
-    if agentsDraft.trim() != "" and not pending(agentsChanged)
+    if agentsCanChat and agentsDraftFor == agentsSessionScope and agentsDraft.trim() != "" and not pending(agentsChanged)
       agentsOptimistic = agentsDraft.trim()
       agentsOptimisticAfter = agentsThread.rows.length
-      send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow())
+      send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow(), agentsVisitScope)
     focus("agents-composer")
   action agentsStop
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "stop", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
+    if agentsCanChat
+      send agentsChanged = agentsCommand(agentServer, agentsAccount, "stop", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow(), agentsVisitScope)
   action agentsRetryTurn
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "retry", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
+    if agentsCanChat
+      send agentsChanged = agentsCommand(agentServer, agentsAccount, "retry", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow(), agentsVisitScope)
   action agentsCancel(id: string)
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "cancel", id, "", "", "", "", time.epochAtZero + performanceNow())
+    if agentsCanChat
+      send agentsChanged = agentsCommand(agentServer, agentsAccount, "cancel", id, "", "", "", "", time.epochAtZero + performanceNow(), agentsVisitScope)
   action agentsSignal(id: string, signal: string)
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "signal", id, signal, "", "", "", time.epochAtZero + performanceNow())
+    if agentsCanChat
+      send agentsChanged = agentsCommand(agentServer, agentsAccount, "signal", id, signal, "", "", "", time.epochAtZero + performanceNow(), agentsVisitScope)
   action agentsAfterChange
-    agentsOptimistic = ""
     match agentsChanged
       case some(r)
-        if r.error == ""
+        if r.scope == agentsVisitScope
+          agentsOptimistic = ""
+        if r.scope == agentsVisitScope and r.error == ""
           if r.command == "create-agent"
             nav = replace(nav, path("agent", r.id))
           if r.command == "create-session"
@@ -1136,6 +1217,7 @@ component App
                 )
               if e.name == "agent"
                 AgentDetailScreen(
+                  deleted=(agentsDeletedAt == `${agentsOwner}|${e.id}`),
                   more=agentsMoreSessions,
                   ready=agentsReady,
                   eid=`${e.id}`,
@@ -1151,11 +1233,30 @@ component App
                   now=time.epochAtZero + agentsLiveTick,
                   eid=`${e.id}`,
                   thread=agentsThread,
-                  ready=agentsThreadReady,
+                  ready=(e.id == top(nav).id and agentsThreadReady),
+                  manage=(agentsCanManage and e.id == top(nav).id),
+                  chat=(agentsCanChat and e.id == top(nav).id),
+                  editing=(agentsEditingFor != "" and agentsEditingFor == agentsSessionScope),
+                  titleDraft=agentsTitleDraft,
+                  busy=pending(agentsManaged),
+                  feedback=(agentsManagementError != "" ? agentsManagementError : agentsCopyStatus),
+                  prompt=agentsPromptResult,
+                  promptLoading=(pending(agentsFetchedPrompt) or agentsPromptResult.scope != agentsPromptScope),
+                  beginRename=agentsBeginRename,
+                  editTitle=agentsEditTitle,
+                  cancelRename=agentsCancelRename,
+                  rename=agentsRename,
+                  askDelete=agentsAskDelete,
+                  remove=agentsDelete,
+                  copyLink=agentsCopyLink,
+                  shareLink=agentsShareLink,
+                  openPrompt=agentsOpenPrompt,
+                  retryPrompt=agentsFetchPrompt,
+                  dismissPrompt=agentsDismissPrompt,
                   loading=pending(agentsThread),
                   runs=agentsRuns,
                   error=(agentsError != "" ? agentsError : agentsRunError),
-                  draft=agentsDraft,
+                  draft=(agentsDraftFor == agentsSessionScope ? agentsDraft : ""),
                   optimistic=agentsVisibleOptimistic,
                   sending=pending(agentsChanged),
                   edit=agentsEdit,

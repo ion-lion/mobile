@@ -305,3 +305,75 @@ test "timer waits show a countdown and budget pauses resume through SignalRun"
   clock settle
   tap "answer-run-budget-pause"
   clock until state agentsRuns.0 .label == "Done" within 15000
+
+test "a writer manages a conversation and only confirmed deletion removes it"
+  request POST "/dev/reset" { }
+  request POST "/dev/session-management" { "role": "writer" }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  expect text "agents-session-metadata" == "mock-1 · Normal"
+  tap "agents-rename"
+  expect disabled "agents-title-save"
+  type "agents-title-input" "Fixture notes"
+  request POST "/dev/session-management" { "reject": true }
+  tap "agents-title-save"
+  clock settle
+  expect text "agents-management-feedback" == "Could not rename session: Permission denied."
+  expect text "agents-title-input" == "Fixture notes"
+  expect text "agents-chat-title" == "A place to think"
+  tap "agents-title-save"
+  clock settle
+  expect text "agents-chat-title" == "Fixture notes"
+  tap "agents-actions"
+  tap "agents-copy-url"
+  clock settle
+  expect text "agents-management-feedback" == "Session URL copied"
+  tap "agents-actions"
+  tap "agents-show-prompt"
+  clock settle
+  expect tree has "agents-prompt-text"
+  tap "agents-prompt-done"
+  request POST "/dev/session-management" { "prompt": "" }
+  tap "agents-actions"
+  tap "agents-show-prompt"
+  clock settle
+  expect tree has "agents-prompt-empty"
+  tap "agents-prompt-done"
+  tap "agents-actions"
+  tap "agents-delete"
+  tap "agents-delete-cancel"
+  expect text "agents-chat-title" == "Fixture notes"
+  request POST "/dev/session-management" { "reject": true }
+  tap "agents-actions"
+  tap "agents-delete"
+  tap "agents-delete-confirm"
+  clock settle
+  expect text "agents-management-feedback" == "Could not delete session: Permission denied."
+  tap "agents-actions"
+  tap "agents-delete"
+  tap "agents-delete-confirm"
+  clock settle
+  expect text "agent-title" == "Mock"
+  expect text "agents-deleted" == "Session deleted"
+  expect tree missing "session-mock-session"
+
+test "a reader cannot start, rename, delete or message a session"
+  request POST "/dev/reset" { }
+  request POST "/dev/session-management" { "role": "reader" }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  expect tree missing "agent-new-session"
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  expect text "agents-read-only" == "You have read-only access to this agent."
+  expect tree missing "agents-composer"
+  expect tree missing "agents-rename"
+  tap "agents-actions"
+  expect tree has "agents-show-prompt"
+  expect tree missing "agents-delete"

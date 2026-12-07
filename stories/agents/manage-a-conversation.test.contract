@@ -1,0 +1,44 @@
+epoch now
+at "/agents-test"
+
+test "manage a child conversation reached from a different agent"
+  request POST "/dev/reset" { }
+  request POST "/dev/parity" { }
+  request POST "/dev/session-management" { "childOwner": true, "role": "reader" }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "session-parity-parent"
+  clock until state agentsThread.connection == "Live" within 15000
+  expect tree has "agents-read-only"
+  screenshot ".exact/us-agent-14-reader.png"
+  tap "child-parity-child-run"
+  clock until state agentsThread.sessionId == "parity-child" within 15000
+  clock until state agentsThread.connection == "Live" within 15000
+  expect tree has "agents-parent"
+  tap "agents-rename"
+  type "agents-title-input" "Review notes"
+  screenshot ".exact/us-agent-14-edit.png"
+  tap "agents-title-save"
+  clock settle
+  expect text "agents-chat-title" == "Review notes"
+  tap "agents-actions"
+  tap "agents-copy-url"
+  clock settle
+  expect text "agents-management-feedback" == "Session URL copied"
+  screenshot ".exact/us-agent-14-link.png"
+  tap "agents-actions"
+  tap "agents-show-prompt"
+  clock settle
+  expect tree has "agents-prompt-text"
+  screenshot ".exact/us-agent-14-prompt.png"
+  tap "agents-prompt-done"
+  tap "agents-actions"
+  tap "agents-delete"
+  screenshot ".exact/us-agent-14-confirm.png"
+  tap "agents-delete-confirm"
+  clock settle
+  expect text "agent-title" == "Fixture reviewer"
+  expect text "agents-deleted" == "Session deleted"
+  screenshot ".exact/us-agent-14-deleted.png"

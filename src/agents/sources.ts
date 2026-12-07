@@ -1,3 +1,4 @@
+import {accessRole, sessionMetadata, sessionLink, safeReason} from './session-management'
 import {PROVIDER_METADATA, PROVIDER_TYPE_ORDER, providerLabel, isModelProviderType} from './provider-registry'
 import {curateProviderModels, pickDefaultProviderModel, modelLabel} from './model-utils'
 import {decode} from '../crypto/cbor'
@@ -95,6 +96,7 @@ function emptyOverview(identity: string, agentId: string) {
   return {
     owner: identity,
     agentId,
+    role: '',
     agents: [],
     providerOptions: PROVIDER_TYPE_ORDER.map((type) => ({
       type,
@@ -121,6 +123,9 @@ function emptyThread(identity: string, sessionId: string) {
     sessionId,
     agentId: '',
     title: 'Conversation',
+    role: '',
+    metadata: '',
+    url: '',
     parentId: '',
     rows: [] as ReturnType<typeof chatRows>,
     text: '',
@@ -186,6 +191,7 @@ export const sources: Partial<Sources> = {
       const d = (detail as Wire).agent?.definition
       return {
         ...empty,
+        role: accessRole((detail as Wire).agent, agentId, account),
         health: 'Online',
         agents: list.agents.map((a: Wire) => ({
           id: a.id,
@@ -258,16 +264,24 @@ export const sources: Partial<Sources> = {
       return {owner: identity, defaultId: '', models: [], error: message(error)}
     }
   },
-  agentsSession: async ([base, account, sessionId, enabled, now], store) => {
+  agentsSession: async ([base, account, sessionId, enabled, now, gateway], store) => {
     const state = emptyThread(owner(base, account), sessionId)
     if (!enabled || !account || !sessionId) return state
     try {
       const result = await request(store, base, account, {_: 'GetSession', sessionId}, now)
+      const session = result.session
+      if (session?.id !== sessionId || !session.agentId) throw new Error('Session unavailable.')
+      // A failed role lookup must not turn a readable conversation into a failed transcript.
+      const detail = await request(store, base, account, {_: 'GetAgent', agentId: session.agentId}, now).catch(() => ({} as Wire))
+      const agent = detail.agent?.id === session.agentId ? detail.agent : undefined
       sessionEvents.set(`${state.owner}|${sessionId}`, result.events)
       sessionTriggers.set(`${state.owner}|${sessionId}`, result.triggerContext)
       sessionPlans.set(`${state.owner}|${sessionId}`, result.session.plan)
       return {
         ...state,
+        role: accessRole(agent, session.agentId, account),
+        metadata: sessionMetadata(session, agent?.definition || {}),
+        url: sessionLink(base, session.agentId, sessionId, gateway),
         title: result.session.title || 'Conversation',
         agentId: result.session.agentId,
         parentId: result.session.parentSessionId || '',
@@ -278,6 +292,30 @@ export const sources: Partial<Sources> = {
     } catch (error) {
       return {...state, error: message(error), connection: 'Disconnected'}
     }
+  },
+  agentsCurrentPrompt: async ([base, account, sessionId, agentId, scope, now], store) => {
+    try {
+      const reply = await request(store, base, account, {_: 'GetSession', sessionId, limit: 1}, now)
+      if (reply.session?.id !== sessionId || reply.session.agentId !== agentId || typeof reply.systemPromptMarkdown !== 'string')
+        throw new Error('Invalid prompt response')
+      return {scope, text: reply.systemPromptMarkdown, error: ''}
+    } catch (error) { return {scope, text: '', error: safeReason(error)} }
+  },
+  agentsManageSession: async ([base, account, sessionId, agentId, scope, command, title, now], store) => {
+    const result = {scope, command, agentId, error: ''}
+    try {
+      if (!sessionId || !agentId) throw new Error('Missing destination')
+      if (command === 'rename' && title.trim()) {
+        const reply = await request(store, base, account, {_: 'UpdateSession', sessionId, title: title.trim()}, now, 'command')
+        if (reply._ !== 'UpdateSessionResponse' || reply.session?.id !== sessionId || reply.session.agentId !== agentId || reply.session.title !== title.trim())
+          throw new Error('Invalid rename response')
+      } else if (command === 'delete') {
+        const reply = await request(store, base, account, {_: 'DeleteSession', sessionId}, now, 'command')
+        if (reply._ !== 'DeleteSessionResponse' || reply.sessionId !== sessionId || reply.agentId !== agentId)
+          throw new Error('Invalid delete response')
+      } else throw new Error('Invalid session action')
+      return result
+    } catch (error) { return {...result, error: safeReason(error)} }
   },
   agentsSessionStream: ([base, account, sessionId, enabled, now, initial], store) => {
     let state = {...initial}
@@ -457,7 +495,7 @@ export const sources: Partial<Sources> = {
       }),
     ) as any
   },
-  agentsCommand: async ([base, account, command, id, text, provider, model, prompt, now], store) => {
+  agentsCommand: async ([base, account, command, id, text, provider, model, prompt, now, scope], store) => {
     try {
       const clientRequestId = nonce()
       let action: Wire
@@ -489,9 +527,9 @@ export const sources: Partial<Sources> = {
       else if (command === 'signal') action = {_: 'SignalRun', runId: id, signal: text}
       else throw new Error('Unknown agents action.')
       const reply = await request(store, base, account, action, now, 'command')
-      return {id: reply.continuedToSessionId || reply.sessionId || reply.agentId || id, command, error: ''}
+      return {scope, id: reply.continuedToSessionId || reply.sessionId || reply.agentId || id, command, error: ''}
     } catch (error) {
-      return {id, command, error: message(error)}
+      return {scope, id, command, error: message(error)}
     }
   },
   agentsSaveProvider: async ([base, account, type, name, apiKey, baseUrl, now], store) => {

@@ -59,13 +59,14 @@ function agentFor(account: string, id = AGENT_ID): AgentInfo {
       systemPrompt: 'A scripted agent used to demo the mobile UI without spending a model call.',
       modelProvider: 'Mock provider',
       model: 'mock-1',
+      thoroughness: 'normal',
       tools: ['search', 'web_search', 'execute', 'publish'],
     },
     stateDir: '/tmp/mock-agent',
     status: 'idle',
     createdAt: BOOT_TIME,
     updatedAt: BOOT_TIME,
-    accessRole: 'owner',
+    accessRole: fixtureRole,
   }
 }
 
@@ -299,6 +300,9 @@ async function resumeParkedRun(run: RunInfo): Promise<void> {
 
 // ─── Action handling ─────────────────────────────────────────────────────────
 
+let fixtureRole = 'owner'
+let fixturePrompt = '**Synthetic** current instructions.'
+let rejectManagement = false
 let rejectNextMessage = false
 let subscriptionCount = 0
 let lastReadTimestamp = 0
@@ -309,6 +313,10 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
   if (['ListAgents', 'GetAgent', 'GetSession', 'ListRuns'].includes(action._)) {
     lastReadTimestamp = action.ts
     readCount++
+  }
+  if (['DeleteSession', 'UpdateSession'].includes(action._) && (rejectManagement || !['owner', 'writer'].includes(agentFor(account, sessions.get(action.sessionId)?.info.agentId).accessRole))) {
+    rejectManagement = false
+    return {_: 'Error', message: 'Permission denied'}
   }
   switch (action._) {
     case 'ListAgents':
@@ -405,7 +413,7 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
         session: session.info,
         events: session.events,
         triggerContext: session.triggerContext,
-        systemPromptMarkdown: agentFor(account).definition.systemPrompt as string,
+        systemPromptMarkdown: fixturePrompt,
       }
     }
 
@@ -501,9 +509,12 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
       return {_: 'StopSessionResponse', sessionId: action.sessionId}
     }
 
-    case 'DeleteSession':
+    case 'DeleteSession': {
+      const session = sessions.get(action.sessionId)
+      if (!session) return {_: 'Error', message: 'Session not found'}
       sessions.delete(action.sessionId)
-      return {_: 'DeleteSessionResponse', sessionId: action.sessionId}
+      return {_: 'DeleteSessionResponse', sessionId: action.sessionId, agentId: session.info.agentId}
+    }
 
     case 'ListAgentInvites':
       return {_: 'ListAgentInvitesResponse', invites: []}
@@ -705,6 +716,9 @@ function seedParity() {
 }
 
 function reset() {
+  fixtureRole = 'owner'
+  fixturePrompt = '**Synthetic** current instructions.'
+  rejectManagement = false
   rejectNextMessage = false
   subscriptionCount = 0
   readCount = 0
@@ -754,6 +768,20 @@ const server = Bun.serve({
 
     if (url.pathname === '/dev/reset' && request.method === 'POST') {
       reset()
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/session-management' && request.method === 'POST') {
+      const body = await request.json() as Record<string, unknown>
+      if (body.childOwner === true) {
+        const child = sessions.get('parity-child')!
+        const id = 'hm://fixture/agents/reviewer'
+        const agent = agentFor('fixture')
+        agents.set(id, {...agent, id, accessRole: 'writer', definition: {...agent.definition, name: 'Fixture reviewer'}})
+        child.info.agentId = id
+      }
+      if (typeof body.role === 'string') fixtureRole = body.role
+      if (typeof body.prompt === 'string') fixturePrompt = body.prompt
+      rejectManagement = body.reject === true
       return Response.json({ok: true}, {headers: CORS_HEADERS})
     }
     if (url.pathname === '/dev/parity' && request.method === 'POST') {

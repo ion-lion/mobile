@@ -31,6 +31,7 @@ shape AgentLive
   error: string
 
 shape AgentsOverview
+  role: string
   owner: string
   agentId: string
   agents: AgentListRow[]
@@ -69,6 +70,9 @@ shape AgentChatRow
   childSessionId: string
   childTitle: string
 shape AgentThread
+  role: string
+  metadata: string
+  url: string
   owner: string
   sessionId: string
   agentId: string
@@ -127,6 +131,20 @@ shape AgentTimeline
   message: option<AgentChatRow>
   run: option<AgentRun>
 
+shape AgentManaged
+  scope: string
+  command: string
+  agentId: string
+  error: string
+shape AgentScopedText
+  scope: string
+  text: string
+  error: string
+shape AgentCommandReply
+  scope: string
+  id: string
+  command: string
+  error: string
 shape AgentReply
   id: string
   command: string
@@ -210,7 +228,7 @@ component AgentsScreen
               header display="flex" align-items="center" gap=8
                 text "Your agents"
               for a in data.agents key = a.id
-                button press=follow(`/agents/${a.id}`) testId=`agent-${a.id}`
+                button press=follow(path("agent", a.id)) testId=`agent-${a.id}`
                   Avatar(name=a.name, url="", size=28)
                   column flex=1 min-width=0 gap=4
                     text a.name font="-exact-headline"
@@ -228,6 +246,7 @@ component AgentsScreen
 
 component AgentDetailScreen
   props
+    deleted: bool
     more: action
     ready: bool
     eid: string
@@ -252,6 +271,8 @@ component AgentDetailScreen
         min-height=0
         refresh=retry
         section
+          if deleted
+            text "Session deleted" role="status" testId="agents-deleted"
           if loading
             text "Loading agent…" color="-exact-secondary-label"
           AgentError(message=(error != "" ? error : data.error), retry=retry)
@@ -270,9 +291,10 @@ component AgentDetailScreen
           section
             header display="flex" align-items="center" gap=8
               text "Conversations"
-            button press=create disabled=loading testId="agent-new-session"
-              image "symbol:add"
-              text "New conversation"
+            if data.role == "owner" or data.role == "writer" or data.role == "chatter"
+              button press=create disabled=loading testId="agent-new-session"
+                image "symbol:add"
+                text "New conversation"
             for s in data.sessions key = s.id
               button press=follow(`/s/${s.id}`) testId=`session-${s.id}`
                 column flex=1 min-width=0 gap=4
@@ -281,7 +303,7 @@ component AgentDetailScreen
                     text s.preview font="-exact-footnote" color="-exact-secondary-label"
                 text s.updated font="-exact-caption1" color="-exact-secondary-label"
             if data.sessions.length == 0 and not loading
-              text "No conversations yet. Start one to talk to this agent." color="-exact-secondary-label"
+              text (data.role == "reader" ? "No conversations yet." : "No conversations yet. Start one to talk to this agent.") color="-exact-secondary-label"
             if data.more
               button press=more disabled=loading testId="agents-more-sessions"
                 text "Load more conversations"
@@ -417,6 +439,7 @@ fn agentDuration(ms: number): string = ms >= 3600000 ? `${floor(ms / 3600000)}h 
 
 component AgentRunCard
   props
+    chat: bool
     now: number
     run: AgentRun
     cancel: action
@@ -457,10 +480,10 @@ component AgentRunCard
         text `${agentDuration((run.live ? now : run.endedAt) - run.startedAt)}${run.tokens == "" ? "" : " · " + run.tokens}` flex=1
           font="-exact-caption1"
           color="-exact-secondary-label"
-        if run.waiting and run.signal != ""
+        if chat and run.waiting and run.signal != ""
           button press=signal(run.id, run.signal) testId=`answer-${run.id}`
             text (run.signal == "resume" ? "Resume" : "Answer")
-        if run.live
+        if chat and run.live
           button press=cancel(run.id) destructive=true testId=`cancel-${run.id}`
             text "Cancel"
         if run.child and run.sessionId != ""
@@ -469,6 +492,25 @@ component AgentRunCard
 
 component AgentSessionScreen
   props
+    manage: bool
+    chat: bool
+    editing: bool
+    titleDraft: string
+    busy: bool
+    feedback: string
+    prompt: AgentScopedText
+    promptLoading: bool
+    beginRename: action
+    editTitle: action
+    cancelRename: action
+    rename: action
+    askDelete: action
+    remove: action
+    copyLink: action
+    shareLink: action
+    openPrompt: action
+    retryPrompt: action
+    dismissPrompt: action
     now: number
     eid: string
     thread: AgentThread
@@ -511,9 +553,62 @@ component AgentSessionScreen
       inset=0
       interactive-widget="resizes-content"
       header display="flex" align-items="center" gap=8
-        text thread.title role="heading" aria-level=2 flex=1 testId="agents-chat-title"
+        if manage
+          text thread.title role="heading" aria-level=2 flex=1 press=beginRename testId="agents-chat-title"
+        else
+          text (ready ? thread.title : "Conversation") role="heading" aria-level=2 flex=1 testId="agents-chat-title"
+        if ready and thread.metadata != ""
+          text thread.metadata font="-exact-caption1" color="-exact-secondary-label" testId="agents-session-metadata"
+        if manage
+          button press=beginRename aria-label="Rename session" testId="agents-rename"
+            image "symbol:pencil"
+        if ready and thread.agentId != ""
+          button popovertarget="agents-actions-menu" aria-label="Session actions" testId="agents-actions"
+            image "symbol:ellipsis"
         button press=retry aria-label="Reconnect" testId="agents-reconnect"
           image "symbol:refresh"
+      if ready and thread.agentId != ""
+        column id="agents-actions-menu" popover="auto" role="menu"
+          if thread.url != ""
+            button press=copyLink popovertarget="agents-actions-menu" popovertargetaction="hide" testId="agents-copy-url"
+              text "Copy session URL"
+            button press=shareLink popovertarget="agents-actions-menu" popovertargetaction="hide" testId="agents-share-url"
+              text "Share"
+          button press=openPrompt popovertarget="agents-actions-menu" popovertargetaction="hide" testId="agents-show-prompt"
+            text "Show current system prompt"
+          if manage
+            button press=askDelete destructive=true disabled=busy popovertarget="agents-actions-menu" popovertargetaction="hide" testId="agents-delete"
+              text "Delete session"
+        dialog id="agents-prompt-sheet" aria-label="Current System Prompt" cancel=dismissPrompt
+          column width="100%" padding=16 gap=12
+            text "Current System Prompt" role="heading" aria-level=2
+            if promptLoading
+              text "Loading current system prompt…" role="status"
+            else if prompt.error != ""
+              AgentError(message=prompt.error, retry=retryPrompt)
+            else if prompt.text == ""
+              text "No current system prompt." testId="agents-prompt-empty"
+            else
+              scroll max-height="60vh"
+                text prompt.text markup="markdown" testId="agents-prompt-text"
+            button press=dismissPrompt commandfor="agents-prompt-sheet" command="close" testId="agents-prompt-done"
+              text "Done"
+        if manage
+          dialog id="agents-delete-dialog" role="alertdialog" aria-label="Delete session?"
+            text `Delete “${thread.title}”? This cannot be undone.`
+            button commandfor="agents-delete-dialog" command="close" testId="agents-delete-cancel"
+              text "Cancel"
+            button press=remove destructive=true disabled=busy commandfor="agents-delete-dialog" command="close" testId="agents-delete-confirm"
+              text "Delete"
+          if editing
+            row gap=8 padding=12 align-items="center"
+              input id="agents-title-input" value=titleDraft input=editTitle aria-label="Session title" flex=1 testId="agents-title-input"
+              button press=cancelRename disabled=busy testId="agents-title-cancel"
+                text "Cancel"
+              button press=rename disabled=(busy or titleDraft.trim() == "" or titleDraft.trim() == thread.title) testId="agents-title-save"
+                text "Save"
+        if feedback != ""
+          text feedback role="status" padding=8 testId="agents-management-feedback"
       if loading and not ready
         text "Loading conversation…" padding=16 color="-exact-secondary-label" flex=1
       if ready
@@ -547,8 +642,9 @@ component AgentSessionScreen
                             color="-exact-secondary-label"
                             flex=1
                             testId="agents-activity"
-                          button press=stop testId="agents-stop"
-                            text "Stop"
+                          if chat
+                            button press=stop testId="agents-stop"
+                              text "Stop"
                       else if m.kind == "tool"
                         AgentToolRow(item=m, follow=follow)
                       else if m.kind == "trigger" or m.kind == "raw"
@@ -573,7 +669,7 @@ component AgentSessionScreen
                       else if m.kind == "error" or m.kind == "message-error"
                         column padding=16 gap=8
                           text m.text color="-exact-system-red"
-                          if m.kind == "error" and m.id == retryableId and thread.status != "streaming"
+                          if chat and m.kind == "error" and m.id == retryableId and thread.status != "streaming"
                             button press=retryTurn disabled=sending testId="agents-retry-turn"
                               text "Retry reply"
                       else
@@ -591,13 +687,15 @@ component AgentSessionScreen
                     case none
                       match item.run
                         case some(r)
-                          AgentRunCard(now=now, run=r, cancel=cancel, signal=signal, follow=follow)
+                          AgentRunCard(chat=chat, now=now, run=r, cancel=cancel, signal=signal, follow=follow)
                         case none
                           text ""
         if thread.parentId != ""
           button press=follow(`/s/${thread.parentId}`) padding=16 testId="agents-parent"
             text "Driven by a parent conversation. Open it to intervene." font="-exact-footnote"
-        else
+        if thread.role == "reader"
+          text "You have read-only access to this agent." padding=16 testId="agents-read-only"
+        else if chat and thread.parentId == ""
           column flex-shrink=0 background-color="-exact-background" testId="agents-composer-bar"
             row align-items="flex-end"
               margin="6px 12px"

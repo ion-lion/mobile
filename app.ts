@@ -11,6 +11,7 @@ import {sources as me} from './src/me/sources'
 import {bookmarkSources} from './src/read/bookmark-reader'
 import {sources as read} from './src/read/sources'
 import {readTrailCommand} from './src/read/trail-source'
+import {writeText} from '@exact/clipboard'
 import {sources as agentsSources} from './src/agents/sources'
 import {sources as vault} from './src/vault/sources'
 // <<< imports
@@ -45,6 +46,10 @@ const parts: Array<Partial<Sources>> = [
   read,
   {readTrailCommand},
   bookmarkSources,
+  {agentsCopyUrl: async ([scope, url]) => {
+    try { await writeText(url); return {scope, text: '', error: ''} }
+    catch { return {scope, text: '', error: 'Could not copy session URL.'} }
+  }}, // pkg:agents: report success only after the host pasteboard answers
   agentsSources, // pkg:agents
   vault,
   // <<< parts
