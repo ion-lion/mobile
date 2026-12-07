@@ -1,34 +1,43 @@
-// pkg:discuss — the sources app.contract's discuss resources and mutation ask. `epoch` (discussEpoch + readEpoch)
-// drops the server's cached listings, so pull to refresh re-reads; a post drops its document's listing itself.
+// pkg:discuss — discussion read resources and the signed comment mutation.
 import type {Sources} from '../../app.contract.d.ts'
 import type {Discussion, ThreadPage} from './logic'
-import {forget, loadDiscussions, loadThreads, postComment} from './load'
+import {DiscussionReads, loadDiscussions, loadThreads, postComment} from './load'
 
-const epochs = new Map<string, number>()
-function epochSeen(server: string, epoch: number) {
-  if (epoch !== (epochs.get(server) ?? 0)) {
-    forget(server)
+type Pane = {visit: string; server: string; lists: Discussion[]; threads: ThreadPage[]}
+type Visit = {reads: DiscussionReads; epoch: number; settled?: Pane}
+
+export function discussionPanes(): Sources['discussPanes'] {
+  const visits = new Map<string, Visit>()
+  let latest = 0
+
+  return async ([mounted, visit, server, targets, ids, epoch]) => {
+    const request = ++latest
+    for (const key of visits.keys()) if (!mounted.includes(key)) visits.delete(key)
+    if (mounted.includes(visit) && server && (targets.length || ids.length)) {
+      let current = visits.get(visit)
+      if (!current || current.reads.server !== server || current.epoch !== epoch) {
+        current = {reads: new DiscussionReads(server), epoch, settled: current?.settled}
+        visits.set(visit, current)
+      }
+      const [lists, threads] = await Promise.all([
+        loadDiscussions(server, targets, current.reads),
+        loadThreads(server, ids, current.reads),
+      ])
+      // Older work must never install a snapshot, even when the same pane is mounted again.
+      if (request === latest) current.settled = {visit, server, lists, threads}
+    }
+    return [...visits.values()].flatMap((v) => v.settled ? [v.settled] : [])
   }
-  epochs.set(server, epoch)
 }
 
-// One display snapshot per mounted visit, never a source of network targets. A request that
-// finishes after a newer navigation/refresh must not overwrite that visit's newer snapshot.
-type Pane = {visit: string; server: string; lists: Discussion[]; threads: ThreadPage[]}
-const settled = new Map<string, Pane>()
-let latest = 0
-
 export const sources: Partial<Sources> = {
-  discussPanes: async ([mounted, visit, server, targets, ids, epoch]) => {
-    const request = ++latest
-    for (const key of settled.keys()) if (!mounted.includes(key)) settled.delete(key)
-    epochSeen(server, epoch)
-    const [lists, threads] = await Promise.all([loadDiscussions(server, targets), loadThreads(server, ids)])
-    if (request === latest && mounted.includes(visit) && (lists.length || threads.length)) {
-      settled.set(visit, {visit, server, lists, threads})
+  discussPanes: discussionPanes(),
+  discussPost: async ([configuredServer, readServer, account, target, parent, text, nowMs], store) => {
+    // Read origins can come from content links and bookmarks. Never use one as a write destination,
+    // or silently post to the configured server when the composer shows another gateway's view.
+    if (!configuredServer || readServer !== configuredServer) {
+      return {ok: false, error: 'This discussion is read-only on this gateway.', value: ''}
     }
-    return [...settled.values()]
+    return postComment(store, configuredServer, account, target, parent, text, nowMs)
   },
-  discussPost: async ([server, account, target, parent, text, nowMs], store) =>
-    postComment(store, server, account, target, parent, text, nowMs),
 }

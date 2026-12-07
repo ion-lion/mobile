@@ -32,6 +32,8 @@ function gateway(row, post, holdListing) {
     if (req.method === 'OPTIONS') return new Response(null, {headers})
     const url = new URL(req.url)
     switch (url.pathname) {
+      case '/hm/api/config':
+        return Response.json({registeredAccountUid: uid}, {headers})
       case '/api/ListComments':
         assert.equal(JSON.parse(url.searchParams.get('targetId')).id, `hm://${ref}`)
         lists++
@@ -112,6 +114,13 @@ async function run(which) {
     assert.equal(await text('all-title'), '1 comment')
     if (posting) {
       await tap('tab-me')
+      // The read route cannot authorize writes: select the loopback fixture in Me.
+      await tap('me-server')
+      await s.type('me-server-input', a.origin)
+      await tap('me-server-connect')
+      assert.equal((await state()).slots.server, a.origin)
+      await s.back()
+      await settle()
       await tap('me-import')
       await s.type('me-import-text', 'legal winner thank year wave sausage worth useful legal winner thank yellow')
       await settle()
@@ -171,7 +180,7 @@ async function run(which) {
       await openThread(rootText)
       if (!posting) {
         await rows(discussion, rootText, otherText)
-        assert.equal(a.lists, listCalls, 'covering the list must not refetch its rows')
+        assert.equal(a.lists, listCalls + 1, 'the new thread visit reads its own rows once')
         console.log(JSON.stringify({listId: `all-${discussion}`, covered: await listText(discussion), listCallsBefore: listCalls, listCallsAfter: a.lists}))
         return
       }

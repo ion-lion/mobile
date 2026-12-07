@@ -46,6 +46,7 @@ shape DiscussPane
 
 shape CommentDraft
   owner: string
+  visit: string
   revision: number
   text: string
   parent: string
@@ -179,9 +180,12 @@ component DiscussComposer
   props
     active: bool
     signedIn: bool
+    canPost: bool
+    destination: string
     draft: string
     placeholder: string
     replyName: string
+    parentAvailable: bool
     posting: bool
     error: string
     edit: action
@@ -190,12 +194,14 @@ component DiscussComposer
     openCreate: action
   view
     column gap=4 padding="6px 12px 10px 12px" border-top-style="solid" border-top-width=1 border-color="-exact-separator"
-      if not signedIn
+      if signedIn or not canPost
+        text destination font="-exact-footnote" color="-exact-secondary-label" padding="0 4px" testId=dtid(active, "compose-destination")
+      if not signedIn and canPost
         row gap=8 align-items="center" padding="6px 4px" flex-wrap="wrap"
           text "Create an identity to reply." font="-exact-callout" color="-exact-secondary-label" flex=1 flex-basis="12rem" min-width=0 testId=dtid(active, "compose-need-identity")
           button press=openCreate buttonStyle="bordered" testId=dtid(active, "compose-create-identity")
             text "Create"
-      else
+      if signedIn
         if replyName != ""
           row gap=6 align-items="center" padding="0 4px"
             text `Replying to ${replyName}` font="-exact-footnote" color="-exact-secondary-label" flex=1 min-width=0 testId=dtid(active, "reply-to")
@@ -205,7 +211,7 @@ component DiscussComposer
           text error font="-exact-footnote" color="-exact-system-red" padding="0 4px" testId=dtid(active, "compose-error")
         row align-items="flex-end" padding="0 4px 0 12px" border-radius=20 border="1px solid -exact-separator"
           textarea id="reply-composer" value=draft input=edit rows=1 field-sizing="content" max-height=140 placeholder=placeholder aria-label=placeholder testId=dtid(active, "reply-composer") flex=1 min-width=0 padding="12px 0" border="none" background-color="transparent"
-          button press=send disabled=(draft.trim() == "" or posting) buttonStyle="filled" margin="4px 0" retainFocus=true aria-label="Send" testId=dtid(active, "reply-send")
+          button press=send disabled=(not canPost or not parentAvailable or draft.trim() == "" or posting) buttonStyle="filled" margin="4px 0" retainFocus=true aria-label="Send" testId=dtid(active, "reply-send")
             image "symbol:send"
 
 // A thread: the root large, then every reply under the comment it answers; Reply on any comment targets it.
@@ -222,6 +228,8 @@ component DiscussThreadScreen
     now: number
     utc: number
     signedIn: bool
+    canPost: bool
+    destination: string
     draft: string
     replyTo: string
     posting: bool
@@ -238,10 +246,14 @@ component DiscussThreadScreen
   derive defaultParent = savedAddress != "" ? id : rootId
   derive selectedParent = replyTo == "" ? defaultParent : replyTo
   derive exactPresent = page.comments.filter(c => c.id == id).length > 0
-  derive target = match first(page.comments.filter(c => c.id == selectedParent and selectedParent != rootId)) { case some(c) => c, case none => DiscussComment(id="", href="", author="", name="", avatar="", authorHref="", at=0, md="", depth=0, replies=0, parentName="") }
-  // Cancelling a reply selects the root explicitly: "" would fall back to a bookmarked reply.
+  derive knownParent = page.comments.filter(c => c.id == selectedParent)
+  derive parentAvailable = knownParent.length > 0
+  derive replyName = selectedParent == rootId ? "" : (match first(knownParent) { case some(c) => c.name, case none => "an unavailable comment" })
+  action editReply(text: string)
+    edit(text, selectedParent)
   action send
-    post(page.ref, (target.id != "" ? target.id : (selectedParent == rootId ? rootId : defaultParent)))
+    if active and canPost and parentAvailable
+      post(page.ref, selectedParent)
   state aimed = ""
   action aim(id: string)
     aimed = id
@@ -280,7 +292,7 @@ component DiscussThreadScreen
           button press=toggleComment(c.id, (c.md != "" ? c.md : "Comment"), page.targetUrl, c.author) popovertarget=`comment-bookmark-${eid}` popovertargetaction="hide" testId=dtid(active, "thread-bookmark")
             text (savedUrls.includes(`hm://${c.id}`) ? "Remove bookmark" : "Bookmark")
       if page.id != "" and page.error == "" and (savedAddress == "" or exactPresent)
-        DiscussComposer(active=active, signedIn=signedIn, draft=draft, placeholder="Write a reply…", replyName=target.name, posting=posting, error=error, edit=edit, send=send, cancelReply=clearReply, openCreate=openCreate)
+        DiscussComposer(active=active, signedIn=signedIn, canPost=canPost, destination=destination, draft=draft, placeholder="Write a reply…", replyName=replyName, parentAvailable=parentAvailable, posting=posting, error=error, edit=editReply, send=send, cancelReply=clearReply, openCreate=openCreate)
 
 // The compose sheet: a new top-level comment on a document.
 component DiscussComposeScreen
@@ -289,6 +301,8 @@ component DiscussComposeScreen
     target: string
     active: bool
     signedIn: bool
+    canPost: bool
+    destination: string
     accountName: string
     draft: string
     posting: bool
@@ -297,8 +311,11 @@ component DiscussComposeScreen
     post: action
     cancel: action
     openCreate: action
+  action editComment(text: string)
+    edit(text, "")
   action send
-    post(target, "")
+    if active and canPost
+      post(target, "")
   view
     column navigationKey=eid navigationPresentation="modal" position="absolute" inset=0 display="flex" flex-direction="column"
       header display="flex" align-items="center"
@@ -306,18 +323,20 @@ component DiscussComposeScreen
           text "Cancel"
         text "New comment" role="heading" aria-level=2 flex=1 testId=dtid(active, "compose-title")
         if signedIn
-          button press=send disabled=(draft.trim() == "" or posting) testId=dtid(active, "compose-post")
+          button press=send disabled=(not canPost or draft.trim() == "" or posting) testId=dtid(active, "compose-post")
             text (posting ? "Posting…" : "Post")
       column padding=20 gap=10 flex=1 min-height=0 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
-        if not signedIn
+        if signedIn or not canPost
+          text destination font="-exact-footnote" color="-exact-secondary-label" testId=dtid(active, "compose-destination")
+        if not signedIn and canPost
           column gap=12 align-items="center" padding-top=40
             image "symbol:person" color="-exact-secondary-label" aria-label=""
             text "Create an identity to reply." font="-exact-headline" color="-exact-label" testId=dtid(active, "compose-need-identity")
             text "Comments are signed with an identity kept on this device." font="-exact-callout" color="-exact-secondary-label" text-align="center"
             button press=openCreate buttonStyle="filled" testId=dtid(active, "compose-create-identity")
               text "Create an identity"
-        else
+        if signedIn
           text `Commenting as ${accountName}` font="-exact-footnote" color="-exact-secondary-label" testId=dtid(active, "compose-as")
           if error != ""
             text error font="-exact-footnote" color="-exact-system-red" testId=dtid(active, "compose-error")
-          textarea id="compose-text" value=draft input=edit placeholder="Write a comment…" aria-label="Comment" border="none" flex=1 min-height=160 font="-exact-body" testId=dtid(active, "compose-text")
+          textarea id="compose-text" value=draft input=editComment placeholder="Write a comment…" aria-label="Comment" border="none" flex=1 min-height=160 font="-exact-body" testId=dtid(active, "compose-text")
