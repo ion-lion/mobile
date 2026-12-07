@@ -243,3 +243,27 @@ test('background at the same offset retries a failed position write before cold 
   expect(tab.cursor).toBe(1)
   expect(tab.entries).toHaveLength(2)
 })
+
+test('agent trail reload, Back and Forward keep exact selectors and origin without a web frame', async () => {
+  const f = fixture()
+  const uid = 'z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno'
+  const server = 'https://service.example:8443'
+  const base = `hm://${uid}/agent`
+  const first = await f.cmd('navigate-bookmark', '', 'seed', `${base}/:sessions`, server)
+  expect(first).toMatchObject({kind: 'seed', lookup: 'bookmark', server, frameId: ''})
+  const stripped = await f.cmd('commit', first.token, 'seed', base, server, 'Not the session')
+  expect(stripped.error).toContain('Invalid commit')
+  expect((await f.cmd('commit', first.token, 'seed', first.url, server, 'Session')).error).toBe('')
+  const site = `service.example:8443/agent/:memory?file=notes%2fDay+One.md`
+  const next = await f.cmd('navigate-site', first.token, 'seed', site, '')
+  expect(next).toMatchObject({kind: 'seed', url: site, lookup: 'site', server, frameId: ''})
+  expect((await f.cmd('commit', next.token, 'seed', site, server, 'Memory')).error).toBe('')
+  f.reopen()
+  const restored = await f.cmd('resume')
+  expect(restored).toMatchObject({url: site, lookup: 'site', server})
+  const reload = await f.cmd('reload', restored.token)
+  expect(reload).toMatchObject({url: site, lookup: 'site', server})
+  const back = await f.cmd('back', reload.token)
+  expect(back).toMatchObject({url: first.url, lookup: 'bookmark', server})
+  expect(await f.cmd('forward', back.token)).toMatchObject({url: site, lookup: 'site', server})
+})

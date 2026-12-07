@@ -1,3 +1,4 @@
+import {hasAgentViewPath, parseSeedAddress} from './address'
 import {TRAIL_LIMITS, TrailSession, type TrailCommand, type TrailFiles, type TrailIntent, type TrailResult} from './trails'
 
 // Source arguments are positional in Contract but arrive at the data module as a tuple.
@@ -98,6 +99,13 @@ async function apply(session: TrailSession, [op, token, kind, url, server, title
       if (kind !== 'seed' && kind !== 'web') return reject(r, 'Unknown trail renderer.')
       const lookup = op === 'navigate-bookmark' ? 'bookmark' : op === 'navigate-scoped' ? 'scoped' :
         op === 'navigate-site' ? 'site' : op === 'commit' ? intent?.target.lookup : undefined
+      if (kind === 'seed' && op.startsWith('navigate')) {
+        const address = parseSeedAddress(url)
+        if (address.kind !== 'invalid' && hasAgentViewPath(address.rawPath)) {
+          const origin = address.kind === 'seed' ? address.source.origin : address.origin
+          if (origin) server = origin
+        }
+      }
       const target = lookup ? {kind, url, server, lookup} as const : {kind, url, server} as const
       if (op !== 'commit' && op !== 'web-link') {
         if (tabId > 0 && tabId !== selected) return reject(r, 'The originating tab is no longer selected.')

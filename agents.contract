@@ -6,6 +6,7 @@ atom agentDocument link="hm:" color="brand"
 
 shape AgentListRow
   id: string
+  document: string
   name: string
   model: string
   provider: string
@@ -48,6 +49,20 @@ shape AgentsOverview
 shape AgentModel
   id: string
   name: string
+shape AgentDocumentLive
+  owner: string
+  address: string
+  agentId: string
+  canChat: bool
+  sessions: AgentSessionRow[]
+  more: bool
+  error: string
+shape AgentDocumentReply
+  owner: string
+  address: string
+  agentId: string
+  sessionId: string
+  error: string
 shape AgentModels
   defaultId: string
   owner: string
@@ -210,7 +225,7 @@ component AgentsScreen
               header display="flex" align-items="center" gap=8
                 text "Your agents"
               for a in data.agents key = a.id
-                button press=follow(`/agents/${a.id}`) testId=`agent-${a.id}`
+                button press=follow(a.document != "" ? a.document : `/agents/${a.id}`) testId=`agent-${a.id}`
                   Avatar(name=a.name, url="", size=28)
                   column flex=1 min-width=0 gap=4
                     text a.name font="-exact-headline"

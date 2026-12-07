@@ -23,6 +23,17 @@ export type SeedOrigin =
   | {kind: 'gateway'; uid: string; origin: string}
   | {kind: 'alias' | 'site'; origin: string}
 
+export const agentTabs = ['sessions', 'triggers', 'memory', 'access', 'settings'] as const
+
+export function hasAgentViewPath(rawPath: string): boolean {
+  try {
+    const view = rawPath.split('/').map(decodeURIComponent).find((segment) => segment.startsWith(':'))
+    return agentTabs.some((tab) => view === `:${tab}`)
+  } catch {
+    return false
+  }
+}
+
 const views = [
   'directory',
   'comments',

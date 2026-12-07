@@ -141,3 +141,73 @@ describe('transcript rows', () => {
     expect(rows[19999]!.status).toBe('Done')
   })
 })
+
+const documentId = 'hm://space/my-agent'
+const address = `${documentId}?v=requested`
+describe('signed agent document adapter', () => {
+  test('foreign runtime, disabled route and missing signer issue no requests', async () => {
+    const account = useTestKey()
+    const server = mockServer()
+    for (const [advertised, enabled, identity] of [
+      ['https://other.test', true, account],
+      [MOCK_AGENTS_URL, false, account],
+      [MOCK_AGENTS_URL, true, ''],
+    ]) {
+      const args = [MOCK_AGENTS_URL, identity, address, documentId, advertised, enabled]
+      expect(await (sources.agentsDocument as any)([...args, 1, NOW], {})).toMatchObject({canChat: false, sessions: []})
+      expect(await (sources.agentsDocumentStart as any)([...args, 'hello', NOW], {})).toMatchObject({sessionId: ''})
+    }
+    expect(server.posted).toEqual([])
+  })
+  test('refuses reader, unknown/missing role and different document before writes or listing', async () => {
+    const account = useTestKey()
+    const args = [MOCK_AGENTS_URL, account, address, documentId, MOCK_AGENTS_URL, true]
+    for (const agent of [
+      {id: documentId, accessRole: 'reader'},
+      {id: documentId, accessRole: 'other'},
+      {id: documentId},
+      {id: 'other', accessRole: 'owner'},
+    ]) {
+      const server = mockServer(() => cborResponse({_: 'GetAgentResponse', agent}))
+      expect(await (sources.agentsDocument as any)([...args, 1, NOW], {})).toMatchObject({
+        owner: `${MOCK_AGENTS_URL}|${account}`,
+        address,
+        agentId: documentId,
+        canChat: false,
+        sessions: [],
+      })
+      expect((await (sources.agentsDocumentStart as any)([...args, 'hello', NOW], {})).error).toBeTruthy()
+      expect(server.posted.map((e) => e.action._)).toEqual(['GetAgent', 'GetAgent'])
+    }
+  })
+  test('chatter reads ordered pages then sends the first message under a fresh access check', async () => {
+    const account = useTestKey()
+    const args = [MOCK_AGENTS_URL, account, address, documentId, MOCK_AGENTS_URL, true]
+    const cursor = {updatedBefore: NOW, idBefore: 'z'}
+    const server = mockServer((a) => {
+      if (a._ === 'GetAgent')
+        return cborResponse({_: 'GetAgentResponse', agent: {id: a.agentId, accessRole: 'chatter'}})
+      if (a._ === 'ListSessions')
+        return cborResponse({
+          _: 'ListSessionsResponse',
+          sessions: [{agentId: documentId, id: a.cursor ? 'old' : 'new', updatedAt: NOW}],
+          ...(a.cursor ? {} : {nextCursor: cursor}),
+        })
+      if (a._ === 'CreateSession') return cborResponse({_: 'CreateSessionResponse', sessionId: 'created'})
+      return cborResponse({_: 'MessageSessionResponse', sessionId: a.sessionId})
+    })
+    const read = await (sources.agentsDocument as any)([...args, 2, NOW], {})
+    expect(read).toMatchObject({canChat: true, more: false, error: ''})
+    expect(read.sessions.map((s: any) => s.id)).toEqual(['new', 'old'])
+    expect(server.posted[2].action.cursor).toEqual(cursor)
+    expect(await (sources.agentsDocumentStart as any)([...args, ' hello ', NOW], {})).toEqual({
+      owner: `${MOCK_AGENTS_URL}|${account}`,
+      address,
+      agentId: documentId,
+      sessionId: 'created',
+      error: '',
+    })
+    expect(server.posted.slice(3).map((e) => e.action._)).toEqual(['GetAgent', 'CreateSession', 'MessageSession'])
+    expect(server.posted.at(-1).action.content[0].text).toBe('hello')
+  })
+})

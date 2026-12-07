@@ -4,10 +4,10 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 // blocks (there is one in the component's declarations, one in actions, one in the view's route switch).
 use BookmarkItem, BookmarksScreen, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
-use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
+use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, AgentProfile from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
-use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
+use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentDocumentLive, AgentDocumentReply, AgentSettingReply from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
@@ -256,6 +256,27 @@ component App
   // <<< pkg:activity decl
   // >>> pkg:agents decl
   state agentServer = "https://agentic.seed.hyper.media" persist
+  derive agentPage = first(docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error == "" and d.agentView != ""))
+  derive agentPageId = match agentPage { case some(d) => d.agentId, case none => "" }
+  derive agentPageServer = match agentPage { case some(d) => d.agentServerUrl, case none => "" }
+  derive agentPageView = match agentPage { case some(d) => d.agentView, case none => "" }
+  derive agentPageEnabled = trailVisible and agentPageId != "" and agentPageView != "comments"
+  derive agentPageContext = `${agentsOwner}|${trail.token}|${agentPageId}`
+  state agentPageIntent = ""
+  state agentPageText = ""
+  state agentPagePages = 1
+  state agentPageClock = 0
+  derive agentPageDraft = agentPageIntent == agentPageContext ? agentPageText : ""
+  resource agentPageLive = agentsDocument(agentServer, agentsAccount, trail.token, agentPageId, agentPageServer, agentPageEnabled, (agentPageIntent == agentPageContext ? agentPagePages : 1), time.epochAtZero + agentPageClock) as shape AgentDocumentLive else empty()
+  resource agentPageProfile = readAgentProfile(agentServer, agentsAccount, trail.token, agentPageId, agentPageServer, agentPageEnabled, time.epochAtZero + agentPageClock) as shape AgentProfile else empty()
+  derive agentPageProfileReady = agentPageEnabled and not pending(agentPageProfile) and not failed(agentPageProfile) and agentPageProfile.owner == agentsOwner and agentPageProfile.address == trail.token and agentPageProfile.agentId == agentPageId
+  derive agentPageReady = agentPageEnabled and not pending(agentPageLive) and not failed(agentPageLive) and agentPageLive.owner == agentsOwner and agentPageLive.address == trail.token and agentPageLive.agentId == agentPageId
+  derive agentPageLoading = agentPageEnabled and pending(agentPageLive)
+  mutation agentPageStarted as shape AgentDocumentReply then agentPageAfterSend
+  derive agentPageSending = pending(agentPageStarted)
+  derive agentPageError = match agentPageStarted { case some(r) => (r.owner == agentsOwner and r.address == trail.token and r.agentId == agentPageId ? r.error : ""), case none => "" }
+  task agentPageVisit when agentPageEnabled key = agentPageContext
+    after(1, agentPageRetry)
   state agentsTestAccount = ""
   state agentsDraft = ""
   state agentsOptimistic = ""
@@ -274,7 +295,7 @@ component App
   state agentsOptimisticAfter = 0
   derive agentsAccount = agentsTestAccount != "" ? agentsTestAccount : currentAccount
   derive agentsOwner = `${agentServer}|${agentsAccount}`
-  derive agentsActive = nav.tab == "agents"
+  derive agentsActive = nav.tab == "agents" or top(nav).name == "session"
   derive agentsAgentId = match stack(nav).filter(e => e.name == "agent").at(-1) { case some(e) => e.params.id, case none => "" }
   derive agentsSessionId = match stack(nav).filter(e => e.name == "session").at(-1) { case some(e) => e.params.id, case none => "" }
   resource agentsData = agentsOverview(agentServer, agentsAccount, agentsAgentId, agentsActive, agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentsOverview else empty()
@@ -710,6 +731,40 @@ component App
         activityEmail = activityEmail
   // <<< pkg:activity actions
   // >>> pkg:agents actions
+  action agentPageTab(view: string)
+    if agentPageId != "" and view != agentPageView and not trailBusy
+      let address = view == "home" ? agentPageId : `${agentPageId}/:${view}`
+      trailOpen("seed", address, readLookupServer, "")
+  action agentPageRetry
+    agentPageClock = performanceNow()
+    refresh agentPageLive
+  action agentPageMore
+    if agentPageReady and agentPageLive.more
+      if agentPageIntent != agentPageContext
+        agentPageText = ""
+      agentPagePages = agentPageIntent == agentPageContext ? agentPagePages + 1 : 2
+      agentPageIntent = agentPageContext
+      agentPageClock = performanceNow()
+  action agentPageEdit(value: string)
+    if agentPageReady and agentPageLive.canChat and not agentPageSending
+      if agentPageIntent != agentPageContext
+        agentPagePages = 1
+      agentPageIntent = agentPageContext
+      agentPageText = value
+  action agentPageSend
+    if agentPageReady and agentPageLive.canChat and agentPageDraft.trim() != "" and not agentPageSending and agentPageError == ""
+      send agentPageStarted = agentsDocumentStart(agentServer, agentsAccount, trail.token, agentPageId, agentPageServer, true, agentPageDraft, time.epochAtZero + performanceNow())
+  action agentPageAfterSend
+    match agentPageStarted
+      case some(r)
+        if trailVisible and r.owner == agentsOwner and r.address == trail.token and r.agentId == agentPageId and r.error == "" and r.sessionId != ""
+          agentPageText = ""
+          agentPageSession(r.sessionId)
+      case none
+        agentPageText = agentPageText
+  action agentPageSession(id: string)
+    if trailVisible and agentPageReady and agentPageLive.canChat
+      agentsNavigate(`/s/${encodeURIComponent(id)}`)
   action agentsNavigate(url: string)
     agentsRequestTime = performanceNow()
     agentsReadTime = performanceNow()
@@ -718,7 +773,7 @@ component App
     agentsOptimistic = ""
     agentsChanged = none
     if url.startsWith("hm://")
-      nav = go(nav, path("doc", url))
+      nav = open(nav, path("doc", url))
     else if url.startsWith("https://") or url.startsWith("http://")
       openURL(url)
     else
@@ -1057,6 +1112,20 @@ component App
     trailScrolled
     readNow = time.epochAtZero + readTick
     readUtc = time.utcOffset
+    agentPageLive
+    agentPageReady
+    agentPageProfileHref = agentPageProfileReady ? agentPageProfile.agentProfileHref : ""
+    agentPageProfileName = agentPageProfileReady ? agentPageProfile.agentProfileName : ""
+    agentPageLoading
+    agentPageDraft
+    agentPageError
+    agentPageSending
+    agentPageEdit
+    agentPageSend
+    agentPageRetry
+    agentPageMore
+    agentPageTab
+    agentPageSession
   // <<< pkg:discuss provide
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app" width="100%" height="100%" accent-color="brand"

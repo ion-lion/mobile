@@ -8,8 +8,10 @@ import {
   type BookmarkCheck,
   type BookmarkSnapshot,
 } from './bookmarks'
+import {emptyAgentDocument, loadAgentDocument, type AgentDocument} from './agent'
+export type {AgentCard} from './agent'
 import {CID} from 'multiformats/cid'
-import {parseSeedAddress, planSeedRead, type Fragment, type ReadPlan} from './address'
+import {agentTabs, parseSeedAddress, planSeedRead, type Fragment, type ReadPlan} from './address'
 import {api, siteConfig} from './client'
 import {
   addressRouteOfRef,
@@ -40,7 +42,8 @@ import {
 } from './markdown'
 
 export type {Person} from './markdown'
-export type DocPage = {
+export type DocPage = AgentDocument & {
+  agentView: string
   ref: string
   server: string
   uid: string
@@ -462,6 +465,9 @@ async function buildPage(server: string, requested: string, link: string | undef
   let version: string | undefined
   let focus: Fragment | null = null
   let appPages = false
+  let agentView = ''
+  let agentAddress = ''
+  let allowAgent = true
   if (link !== undefined) {
     const plan = await resolveAddress(link)
     if (plan.kind !== 'read') {
@@ -471,8 +477,20 @@ async function buildPage(server: string, requested: string, link: string | undef
     const {target, fragment} = plan.address
     appPages = target.kind === 'view' && target.view.name === 'app' && target.view.args[0] === 'pages' &&
       target.version.kind === 'latest' && !fragment
-    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages)
+    // A fixed revision or block opens as signed document content, not a live runtime.
+    allowAgent = target.version.kind === 'latest' && !fragment
+    if (allowAgent && target.kind === 'view' && target.view.placement === 'path' && !target.view.args.length &&
+      (agentTabs.some((tab) => tab === target.view.name) || target.view.name === 'comments') &&
+      !plan.address.query.some(({key}) => key === 'file' || key === 'trigger'))
+      agentView = target.view.name
+    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages && !agentView)
       throw new Error(`This reader cannot display the requested ${target.kind}.`)
+    if (allowAgent) {
+      // Keep exact path escapes and query spelling; replace only the gateway/alias authority.
+      const raw = plan.address.rawPath
+      const path = plan.address.source.kind === 'gateway' ? raw.replace(/^\/[^/]+\/[^/]+/, '') : raw
+      agentAddress = `hm://${plan.uid}${path}${plan.address.rawQuery === null ? '' : '?' + plan.address.rawQuery}`
+    }
     focus = fragment
     server = plan.origin ?? server
     requestedRef = refOf(plan.uid, target.path)
@@ -482,7 +500,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     requestedRef = requested === '' ? await siteHomeUid(server) : refOf(uid, path)
     if (!requestedRef) throw new Error('This link is not a document.')
   }
-  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || requested.startsWith('bookmark:'))
+  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || !!agentView || requested.startsWith('bookmark:'))
   const {uid, path} = parseRef(ref)
   const allContent: HMBlockNode[] = doc.content ?? []
   if (appPages) {
@@ -494,9 +512,12 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', shareUrl: link!,
+      ...emptyAgentDocument(), agentView: '',
       appPages: true, unlistedPages: unlisted,
     }
   }
+  const agent = allowAgent ? await loadAgentDocument(server, uid, path, doc) : emptyAgentDocument()
+  if (agentView && !agent.agentId) throw new Error('This reader cannot display that view on a non-agent document.')
   let content = allContent
   if (focus) {
     const pending = [...allContent].reverse()
@@ -566,6 +587,8 @@ async function buildPage(server: string, requested: string, link: string | undef
     ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
     : canonicalBookmarkUrl(hmUrl(requestedRef))
   return {
+    ...agent,
+    agentView: agent.agentId ? agentView || 'home' : '',
     ref: requested,
     server,
     uid,
@@ -580,7 +603,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     blocks,
     children,
     dirHref: directoryHref(uid),
-    bookmarkUrl: ref === requestedRef ? address ?? '' : '',
+    bookmarkUrl: ref === requestedRef ? ((agent.agentId && agentAddress) || address || '') : '',
     version: typeof doc.version === 'string' ? doc.version : '',
     appPages: false,
     unlistedPages: [],
@@ -596,6 +619,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
   }
   const {uid, path} = link === undefined ? parseRef(ref) : {uid: '', path: [] as string[]}
   return {
+    ...emptyAgentDocument(), agentView: '',
     ref,
     server,
     uid,
