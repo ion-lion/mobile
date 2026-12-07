@@ -53,7 +53,25 @@ test('plain block text cannot inject headings, lists, entities or images on late
 test('web link routes survive Markdown parentheses and an already escaped backslash', () => {
   const md = inlineMarkdown('link', [{type: 'Link', starts: [0], ends: [4], link: 'https://example.com/a)b%5Cc'}], ctx)
   expect(md).toBe('[link](/web/https%3A%2F%2Fexample.com%2Fa%29b%255Cc)')
-  expect(linkTarget('https://example.com/a)b\\c')).toBe('')
+})
+
+test('raw space and backslash in an inline path survive Markdown and one trail-route decode', () => {
+  for (const [link, wanted] of [
+    ['https://example.com/a b', 'https://example.com/a%20b'],
+    ['https://example.com/a)b\\c', 'https://example.com/a%29b%5Cc'],
+    ['https://example.com/a b/%2f?q=%20#part', 'https://example.com/a%20b/%2f?q=%20#part'],
+  ] as const) {
+    const rendered = html('link', [{type: 'Link', starts: [0], ends: [4], link}])
+    const route = /^<p><a href="\/web\/([^"]+)">link<\/a><\/p>$/.exec(rendered)
+    expect(route).not.toBeNull()
+    expect(decodeURIComponent(route![1]!)).toBe(wanted)
+  }
+})
+
+test('path escaping does not repair a malformed authority, userinfo or a control character', () => {
+  for (const link of ['https://exa mple.com/a b', 'https://example.com\\other/a b', 'https://user@example.com/a b', 'https://example.com/a\tb c']) {
+    expect(html('link', [{type: 'Link', starts: [0], ends: [4], link}])).toBe('<p>link</p>')
+  }
 })
 
 test('document links cannot execute active URL schemes', () => {

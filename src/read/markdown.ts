@@ -3,6 +3,7 @@
 // frontend/packages/client/src/comment.ts), so text is sliced by code point, not UTF-16 unit.
 
 import {linkTarget, mediaUrl, refFromUrl} from './ids'
+import {isTrailWebUrl} from './web-url'
 
 export type HMAnnotation = {type: string; starts?: number[]; ends?: number[]; link?: string; attributes?: any}
 export type HMBlock = {
@@ -103,6 +104,18 @@ function escapeUrl(u: string): string {
   return u.replace(/[()\\\s<>]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))
 }
 
+// Raw path spaces and backslashes used to be quoted by Markdown before opening the link.
+// Quote them before route selection instead. Never let URL interpret a backslash as a slash.
+function inlineTarget(link: string, server: string): string {
+  const dest = linkTarget(link, server)
+  if (dest) return dest
+  const match = /^(https?:\/\/[^/?#@\\\s]+)(\/[^?#]*)/i.exec(link)
+  if (!match || !/[ \\]/.test(match[2]!)) return ''
+  const path = match[2]!.replace(/[() \\]/g, escapeUrl)
+  const escaped = match[1] + path + link.slice(match[0].length)
+  return isTrailWebUrl(escaped) ? linkTarget(escaped, server) : ''
+}
+
 function spansOf(len: number, annotations: HMAnnotation[] | undefined): Span[] {
   const spans: Span[] = []
   for (const a of annotations ?? []) {
@@ -167,7 +180,7 @@ export function inlineMarkdown(text: string, annotations: HMAnnotation[] | undef
               right,
               rest.filter((m) => m.type !== 'Link' && m.type !== 'Embed'),
             )
-      const dest = linkTarget(mark.link, ctx.server)
+      const dest = inlineTarget(mark.link, ctx.server)
       body = dest ? `[${label}](${escapeUrl(dest)})` : label
     } else {
       const inner = render(left, right, rest)

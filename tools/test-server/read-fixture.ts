@@ -70,6 +70,13 @@ const glossaryButton = {
 const glossaryIdnButton = {
   block: {id: 'browse-idn', type: 'Button', text: 'Open international site', link: 'https://bücher.example/catalog'},
 }
+// Real inline annotations (not buttons) for the reader → web → Back journey.
+const glossaryRawPaths = [
+  ['space', 'Open path with space', 'https://example.com/a b'],
+  ['backslash', 'Open path with backslash', 'https://example.com/a)b\\c'],
+].map(([id, text, link]) => ({
+  block: {id: `raw-${id}`, type: 'Paragraph', text, annotations: [{type: 'Link', starts: [0], ends: [text!.length], link}]},
+}))
 const glossaryEscapedButton = {
   block: {id: 'browse-escaped', type: 'Button', text: 'Open escaped hostname', link: 'https://%65xample.com/docs'},
 }
@@ -162,7 +169,7 @@ export function readFixture(url: URL): Response {
           authors: [site],
           content: [
             {block: {id: 'intro', type: 'Paragraph', text: `Welcome to ${name}.`}},
-            ...(id === `${root}/glossary` ? [glossaryButton, glossaryIdnButton, glossaryEscapedButton] : []),
+            ...(id === `${root}/glossary` ? [glossaryButton, glossaryIdnButton, glossaryEscapedButton, ...glossaryRawPaths] : []),
           ],
         },
       })
