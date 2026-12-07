@@ -303,3 +303,81 @@ test "search: a single-label host address keeps Open and Browse and is never sea
   expect tree missing "search-ask"
   expect state readSearch.query == "localhost:4790/bookmark-fixture?fixture=1"
   expect state readSearch.hits == []
+
+// Ion's review of #13 at 6e986da: the input forms of src/read/__tests__/search-go.test.ts's table, on screen. Every
+// address form (single-label hosts with only a query or fragment included) keeps Open and Browse and never reaches
+// Search: the fixture server would answer "fixture" with a hit. Words, a trailing "?" included, are searched.
+test "search: every address form keeps Open and Browse and is never searched; words are"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  type "site-url" "intranet?q=fixture"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "wiki#fixture"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "wiki?q=1#fixture"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "localhost:4790/fixture"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "intranet/fixture"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "fixture.example/doc"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "fixture.example?x=1"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "fixture notes"
+  clock data
+  clock settle
+  expect tree missing "site-url-open"
+  expect tree has "search-network"
+  expect tree has "search-hit-0"
+  type "site-url" "fixture?"
+  clock data
+  clock settle
+  expect tree missing "site-url-open"
+  expect tree has "search-network"
+  expect tree has "search-hit-0"

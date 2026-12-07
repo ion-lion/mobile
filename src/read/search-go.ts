@@ -13,15 +13,25 @@ export type SearchGo = {server: string; query: string; hits: SearchHit[]; error:
 export const MIN_QUERY = 2
 const MAX_HITS = 8
 
+/** A single-label host followed only by a non-empty query or fragment: intranet?q=1, wiki#intro (sgLabelQualified). */
+function labelQualified(value: string): boolean {
+  const at = Math.min(...['?', '#'].map((c) => value.indexOf(c)).filter((i) => i >= 0), value.length)
+  return at > 0 && at < value.length - 1 && /^[a-z0-9_-]+$/i.test(value.slice(0, at))
+}
+
 /**
  * Whether typed text reads as an address (search-go.contract's sgLooksAddress, the same rule): one word with a scheme,
- * a dot, a slash or a colon, which includes a single-label host with a port or path (localhost:4790/page).
+ * a dot, a slash or a colon, which includes a single-label host with a port or path (localhost:4790/page), or a
+ * single-label host followed only by a query or fragment (intranet?q=1, wiki#intro).
  */
 export function looksAddress(value: string): boolean {
   return (
     value !== '' &&
     !value.includes(' ') &&
-    (value.includes('://') || value.toLowerCase().startsWith('hm:') || ['.', '/', ':'].some((c) => value.includes(c)))
+    (value.includes('://') ||
+      value.toLowerCase().startsWith('hm:') ||
+      ['.', '/', ':'].some((c) => value.includes(c)) ||
+      labelQualified(value))
   )
 }
 

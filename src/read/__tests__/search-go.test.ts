@@ -1,5 +1,5 @@
 import {afterEach, expect, spyOn, test} from 'bun:test'
-import {loadSearchGo, searchHits, searchText} from '../search-go'
+import {loadSearchGo, looksAddress, searchHits, searchText} from '../search-go'
 
 const server = 'https://search.test'
 const site = 'z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3'
@@ -98,4 +98,38 @@ test('a link never reaches the network, and a failed search says so without resu
   expect(calls).toBe(1)
   expect(failed.hits).toEqual([])
   expect(failed.error).toBe('The server answered 503.')
+})
+
+
+// Every input form Search and go classifies, in one table (search-go.contract's sgLooksAddress and sgTyped use the
+// same rule): whether it is offered Open/Browse (address) and whether any of it reaches Search (searched).
+const inputForms: [input: string, address: boolean, searched: boolean][] = [
+  ['seed browser', false, true], // words
+  ['protocol', false, true], // one word
+  ['what?', false, true], // a question mark ends a word, it is not a query
+  ['c#', false, true], // nor is a trailing hash
+  ['hyper.media', true, true], // a bare dotted host: also searched as words
+  ['hyper.media/protocol', true, false], // dotted host + path
+  ['example.com?q=secret', true, false], // dotted host + query
+  ['a.b#frag', true, false], // dotted host + fragment
+  ['hyper.media:443', true, false], // dotted host + port
+  ['localhost:4790', true, false], // single-label host + port
+  ['localhost:4790/page?q=1', true, false], // single-label host + port, path, query
+  ['intranet/notes#x', true, false], // single-label host + path
+  ['intranet?q=1', true, false], // single-label host + query only
+  ['wiki#intro', true, false], // single-label host + fragment only
+  ['wiki?q=1#intro', true, false], // single-label host + query and fragment
+  ['https://hyper.media/x', true, false], // a link with a scheme
+  ['hm://z6Mk/doc', true, false], // a Seed link
+  ['https://not a url', false, false], // a scheme with spaces is a link to Open (and refuse), never searched
+]
+
+test.each(inputForms)('%p: address %p, searched %p, and no request unless searched', async (input, address, searched) => {
+  expect(looksAddress(input)).toBe(address)
+  expect(searchText(input) !== '').toBe(searched)
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({json: {entities: []}}))
+  await loadSearchGo(server, input)
+  expect(fetchSpy.mock.calls.length).toBe(searched ? 1 : 0)
+  fetchSpy.mockRestore()
+  fetchSpy = undefined
 })
