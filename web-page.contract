@@ -59,9 +59,6 @@ component WebPageScreen
   // The identity notice is about the site, so it is keyed by the origin in view (else the one being opened).
   derive noticeSite = origin != "" ? origin : webOrigin(attempted != "" ? attempted : address)
   derive showNotice = mounted and noticeSite != "" and not webNoticeSeen.includes(noticeSite)
-  // A healthy HTTPS page needs no strip: the pill names it. Loading, failure, Stop, "Not secure" and a page that moved
-  // outside its trail still say so.
-  derive quiet = hasPage and not loading and origin.startsWith("https://") and not outsideTrail
   derive status = not mounted ? "Unsupported web address" : (failure != "" ? failure : (hasPage ? pageLabel : waitingLabel))
   action started(e: FrameNavigation)
     if active and not stopped and e.partitioned and e.navigationId > flight
@@ -183,19 +180,17 @@ component WebPageScreen
         column flex=1 justify-content="center" padding=16 gap=12
           text "This address can’t be shown in this browser. Go back to continue." font="-exact-body"
           button "Back" press=close min-height=44 testId=tid(active, "web-close")
-      // The origin is always read from the native frame, never the page; while healthy it is kept for VoiceOver only.
-      if quiet
-        text status role="status" aria-label=`Web address: ${status}` display="none" testId=tid(active, "web-origin")
-      else
-        row align-items="center" gap=8 padding="4px 8px 4px 16px" min-height=44
-          text status role="status" aria-label=`Web address: ${status}` font="-exact-footnote" color=(failure != "" ? "-exact-label" : "-exact-secondary-label") flex=1 min-width=0 line-clamp=2 testId=tid(active, "web-origin")
-          row role="group" aria-label="Web page actions" flex-shrink=0
-            if loading and mounted
-              button "Stop" press=halt min-height=44 min-width=44 testId=tid(active, "web-stop")
-            else if failure != ""
-              button "Retry" press=retryPage disabled=(not canRetry) min-height=44 min-width=44 testId=tid(active, "web-retry")
-            else
-              button "Reload" press=refreshPage disabled=(not hasPage) min-height=44 min-width=44 testId=tid(active, "web-reload")
-        if outsideTrail
-          text `This page changed address outside its saved trail: ${committed}` role="status" font="-exact-footnote" padding="0 16px 4px 16px"
+      // The committed origin, read from the native frame (never the page), with Reload (or Stop, or Retry): the web
+      // page design keeps this strip visible on every page, a healthy HTTPS page included.
+      row align-items="center" gap=8 padding="4px 8px 4px 16px" min-height=44
+        text status role="status" aria-label=`Web address: ${status}` font="-exact-footnote" color=(failure != "" ? "-exact-label" : "-exact-secondary-label") flex=1 min-width=0 line-clamp=2 testId=tid(active, "web-origin")
+        row role="group" aria-label="Web page actions" flex-shrink=0
+          if loading and mounted
+            button "Stop" press=halt min-height=44 min-width=44 testId=tid(active, "web-stop")
+          else if failure != ""
+            button "Retry" press=retryPage disabled=(not canRetry) min-height=44 min-width=44 testId=tid(active, "web-retry")
+          else
+            button "Reload" press=refreshPage disabled=(not hasPage) min-height=44 min-width=44 testId=tid(active, "web-reload")
+      if outsideTrail
+        text `This page changed address outside its saved trail: ${committed}` role="status" font="-exact-footnote" padding="0 16px 4px 16px"
       TrailBar(active=active, canShare=(hasPage and not loading), share=sharePage, bookmarkSaved=savedUrls.includes(committed), canBookmark=(shelfReady and hasPage and not loading and origin.startsWith("https://")), bookmarkReason="No HTTPS page is committed.", bookmark=toggleCurrent, bookmarkId="web-bookmark-star", mark="", site="", status=(failure != "" ? "failed" : ""))
