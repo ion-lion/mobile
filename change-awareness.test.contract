@@ -7,6 +7,7 @@ test "Start lists a changed bookmark, says what changed, and clears it once open
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data

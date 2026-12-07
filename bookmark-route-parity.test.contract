@@ -5,6 +5,7 @@ test "Directory opened from a document has the same bookmark star as a pasted ad
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data
@@ -27,6 +28,7 @@ test "Discussion opened from a document with an encoded path is saved, reopened 
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data

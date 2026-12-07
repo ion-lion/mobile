@@ -5,6 +5,7 @@ test "a saved fixed block fails offline and Retry opens the exact block after re
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data

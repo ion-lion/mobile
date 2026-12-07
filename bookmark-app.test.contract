@@ -5,6 +5,7 @@ test "a saved app Pages address shows its native page list after reopen and Retr
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data

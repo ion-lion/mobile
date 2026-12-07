@@ -66,8 +66,11 @@ shape Time
   epochAtZero: number
   utcOffset: number
 
+// Seed Browser: one stack, no tab bar. The browser is the root; Identity (me), Inbox (activity) and Agents are
+// sheets: the first of their routes on the stack is presented as a sheet over the browser, and the routes pushed
+// after it push inside that sheet (Exact: "a sheet and its navigation stack", ModalStackIOSTests).
 routes nav
-  tab read "/"
+  read "/"
     doc "/d/:ref"
     // >>> pkg:read routes
     trail-tabs "/read/tabs"
@@ -83,33 +86,36 @@ routes nav
     comments "/comments/:ref"
     compose "/compose/:ref"
     // <<< pkg:discuss routes
-  tab activity "/activity"
-    // >>> pkg:activity routes
-    activity-email "/activity/email"
-    // <<< pkg:activity routes
-  tab agents "/agents"
-    // >>> pkg:agents routes
-    new-agent "/agents/new"
-    agent-server "/agents/server"
-    agent "/agents/:id"
-    session "/s/:id"
-    providers "/providers"
-    agents-test "/agents-test"
-    // <<< pkg:agents routes
-  tab me "/me"
-    // >>> pkg:me routes
-    identity "/me/id/:uid"
-    create "/me/create"
-    import "/me/import"
-    server "/me/server"
-    // <<< pkg:me routes
-    // >>> pkg:profile routes
-    profile-edit "/me/id/:uid/edit"
-    // <<< pkg:profile routes
-    // >>> pkg:vault routes
-    vault "/me/vault"
-    vault-connect "/me/vault/connect"
-    // <<< pkg:vault routes
+    activity "/activity"
+      // >>> pkg:activity routes
+      activity-email "/activity/email"
+      // <<< pkg:activity routes
+    agents "/agents"
+      // >>> pkg:agents routes
+      new-agent "/agents/new"
+      agent-server "/agents/server"
+      agent "/agents/:id"
+      session "/s/:id"
+      providers "/providers"
+      agents-test "/agents-test"
+      // <<< pkg:agents routes
+    me "/me"
+      // >>> pkg:me routes
+      identity "/me/id/:uid"
+      create "/me/create"
+      import "/me/import"
+      server "/me/server"
+      // <<< pkg:me routes
+      // >>> pkg:profile routes
+      profile-edit "/me/id/:uid/edit"
+      // <<< pkg:profile routes
+      // >>> pkg:vault routes
+      vault "/me/vault"
+      vault-connect "/me/vault/connect"
+      // <<< pkg:vault routes
+
+// The routes of the Identity, Inbox and Agents sheets. The first of them on the stack is the sheet's root.
+fn appSheetRoute(name: string): bool = ["activity", "activity-email", "agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test", "me", "identity", "create", "import", "server", "profile-edit", "vault", "vault-connect"].includes(name)
 
 // >>> pkg:crypto shapes
 shape CryptoSelfTest
@@ -143,7 +149,12 @@ component App
     after(8000, trailCancelNative)
   derive trailBusy = trailNativeOp != "" or trailLeaving or pending(trailReply) or failed(trailReply) or trail.selected == 0
   derive trailError = failed(trailReply) ? "Could not load or save browser tabs on this device." : trail.error
-  derive trailVisible = nav.tab == "read" and top(nav).name == "read"
+  // Where the open sheet (Identity, Inbox or Agents) starts on the stack, -1 when none is open.
+  derive appSheetAt = stack(nav).map(e => appSheetRoute(e.name)).indexOf(true)
+  // The open sheet's root entry (its key, "" when none) and the browser's location under it.
+  derive appSheetKey = appSheetAt < 0 ? "" : stack(nav).slice(appSheetAt, appSheetAt + 1).map(e => `${e.id}`).join("")
+  derive appSheetUnder = appSheetAt <= 0 ? "/" : stack(nav).slice(appSheetAt - 1, appSheetAt).map(e => e.url).join("")
+  derive trailVisible = top(nav).name == "read"
   // Never accept an event from an invalidated lifetime, even after the same tab/URL is visible again.
   task trailHidden when not trailVisible and trail.frameId != "" key = trail.frameId
     after(1, trailParkFrame)
@@ -181,7 +192,7 @@ component App
   task readClock mount
     every(60000, readClockStep)
   state dirQuery = ""
-  derive readStack = nav.tabs.filter(t => t.name == "read").map(t => t.stack).flat()
+  derive readStack = appSheetAt < 0 ? stack(nav) : stack(nav).slice(0, appSheetAt)
   derive readRefs = trail.kind == "seed" ? [trailLaunch] : []
   derive readLookupServer = trail.kind == "seed" ? trail.server : server
   derive readActivityContext = readStack.filter(e => e.name == "thread" and searchParam(e, "from") == "activity").length > 0
@@ -199,7 +210,7 @@ component App
   task readRecentLoaded when trailVisible and trail.kind == "seed" and not pending(docs) and not failed(docs) and readRecentPages.length > 0 key = `${trail.token}|${readLookupServer}|${readContextRef}`
     after(1, readRememberDoc)
   // Deep links, Activity/Agents document opens and scoped in-app links are ingress, not history entries in nav.
-  task trailIncoming when nav.tab == "read" and (top(nav).name == "doc" or top(nav).name == "web-page") and not trailBusy key = top(nav).id
+  task trailIncoming when appSheetAt < 0 and (top(nav).name == "doc" or top(nav).name == "web-page") and not trailBusy key = top(nav).id
     after(1, trailAcceptIncoming)
 
   resource directory = readDirectory(readContextServer, dirUid, readEpoch) as shape DirPage else empty()
@@ -214,7 +225,7 @@ component App
   derive readShelfReady = not pending(readShelf) and not failed(readShelf) and readShelf.owner == currentAccount
   derive readSavedUrls = readShelfReady ? readShelf.saved : []
   // The read stack root also hosts Seed documents and web frames, not only Start.
-  derive readOnShelf = readShelfReady and nav.tab == "read" and ((trailVisible and trail.kind == "") or top(nav).name == "bookmarks")
+  derive readOnShelf = readShelfReady and ((trailVisible and trail.kind == "") or top(nav).name == "bookmarks")
   resource readCounts = readBookmarkCounts(server, currentAccount, (readOnShelf ? readShelf.eligible : []), (readOnShelf ? readShelf.seen : []), readEpoch, (readOnShelf ? readShelf.items : [])) as shape BookmarkCounts else empty()
   derive readLiveCounts = readOnShelf and not pending(readCounts) and not failed(readCounts) and readCounts.server == server and readCounts.owner == currentAccount and readCounts.epoch == readEpoch
   derive readShelfItems = readShelfReady ? (readLiveCounts ? readCounts.items : readShelf.items) : []
@@ -258,7 +269,7 @@ component App
   state activityAskServer = ""
   state activityAskAccount = ""
   state activityAskAt = 0
-  derive activityActive = nav.tab == "activity"
+  derive activityActive = appSheetAt >= 0 and stack(nav).slice(appSheetAt).filter(e => e.name == "activity" or e.name == "activity-email").length > 0
   resource activityData = activityLoad(activityAskServer, activityAskAccount, activityAskAt > 0, time.utcOffset) with activityAskAt as shape ActivityPage else empty()
   mutation activityChanged as shape ActivityReply refreshes activityData then activityAfterChange
   derive activityReady = activityData.account == currentAccount and activityData.server == server
@@ -296,7 +307,7 @@ component App
   state agentsOptimisticAfter = 0
   derive agentsAccount = agentsTestAccount != "" ? agentsTestAccount : currentAccount
   derive agentsOwner = `${agentServer}|${agentsAccount}`
-  derive agentsActive = nav.tab == "agents"
+  derive agentsActive = appSheetAt >= 0 and stack(nav).slice(appSheetAt).filter(e => ["agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test"].includes(e.name)).length > 0
   derive agentsAgentId = match stack(nav).filter(e => e.name == "agent").at(-1) { case some(e) => e.params.id, case none => "" }
   derive agentsSessionId = match stack(nav).filter(e => e.name == "session").at(-1) { case some(e) => e.params.id, case none => "" }
   resource agentsData = agentsOverview(agentServer, agentsAccount, agentsAgentId, agentsActive, agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentsOverview else empty()
@@ -403,27 +414,27 @@ component App
     after(2000, back)
   // <<< pkg:vault decl
 
-  action pick(name: string)
-    if name != nav.tab and trailVisible
-      trailParkFrame()
-    nav = select(nav, name)
   // The toolbar's Identity and Ask buttons and Start's Inbox bell. The Seed Browser has no tab bar: Identity (me),
-  // Inbox (activity) and Agents keep their own navigation stacks, opened over the browser and closed with Done.
-  // Opening one parks the live web frame (pick) and Read keeps its tab and entry when the person comes back.
+  // Inbox (activity) and Agents are sheets over the browser, each with its own navigation stack, that a swipe down or
+  // Done closes. The browser's entry stays under the sheet, so closing one returns to the same page.
   action browserOpen(name: string)
     if trailVisible
-      pick(name)
+      trailParkFrame()
+      nav = push(nav, name == "me" ? path("me") : (name == "activity" ? path("activity") : path("agents")))
+  // Closes the open sheet with everything pushed inside it.
   action browserClose
-    pick("read")
+    if appSheetAt > 0
+      nav = go(nav, appSheetUnder)
+  // From inside the Identity sheet: Agents and the Inbox push inside it, under Back.
   action browserAgents
-    pick("agents")
+    nav = push(nav, path("agents"))
   action browserInbox
-    pick("activity")
+    nav = push(nav, path("activity"))
   action follow(url: string)
     if trailVisible
       trailParkFrame()
     let href = readScopedHref(url, readContextServer)
-    nav = url.startsWith("/d/") and nav.tab != "read" ? open(nav, href) : go(nav, href)
+    nav = url.startsWith("/d/") and appSheetAt > 0 ? go(go(nav, appSheetUnder), href) : go(nav, href)
   action back
     if trailVisible and trail.canBack
       trailStep("back", trail.selected)
@@ -502,7 +513,7 @@ component App
     trailLeaving = true
     send trailReply = readTrailCommand(op, trail.token, kind, url, (kind == "web" ? "" : context), "", trail.selected, trailLiveY)
   action trailAcceptIncoming
-    if nav.tab == "read" and not trailBusy
+    if appSheetAt < 0 and not trailBusy
       if top(nav).name == "doc"
         let ref = top(nav).params.ref
         if ref.startsWith("bookmark:")
@@ -561,9 +572,9 @@ component App
     nav = push(back(nav), path("doc", url))
   action readDetailsDir(uid: string)
     nav = push(back(nav), path("directory", uid))
-  // The web frame was already parked when Page details opened, so this only pops the sheet and switches tabs.
+  // The web frame was already parked when Page details opened, so this pops that sheet and opens Agents.
   action readDetailsAsk
-    nav = select(back(nav), "agents")
+    nav = push(back(nav), path("agents"))
   action readShowOpenSite
     if trailVisible and not trailBusy
       readSiteOwner = trail.token
@@ -619,7 +630,7 @@ component App
     let question = readSiteDraft.trim()
     agentsAsk = question
     agentsDraft = question
-    nav = select(back(nav), "agents")
+    nav = push(back(nav), path("agents"))
   action agentsClearAsk
     agentsAsk = ""
     agentsDraft = ""
@@ -744,7 +755,7 @@ component App
   action activityRefresh
     activityAsk()
   action activityMe
-    nav = select(nav, "me")
+    nav = push(nav, path("me"))
   action activitySettings
     activityEmailOwner = currentAccount
     activityEmailServer = server
@@ -765,7 +776,7 @@ component App
     send activityChanged = activityApply(server, currentAccount, "mark-all-read", "", 0, time.epochAtZero + performanceNow(), time.utcOffset)
   action activityOpenRow(id: string, at: number, href: string)
     send activityChanged = activityApply(server, currentAccount, "mark-event-read", id, at, time.epochAtZero + performanceNow(), time.utcOffset)
-    let readNav = select(nav, "read")
+    let readNav = appSheetAt > 0 ? go(nav, appSheetUnder) : nav
     nav = go(readNav, href.startsWith("/c/") ? `${href}?from=activity` : href)
   action activityAfterChange
     match activityChanged
@@ -786,7 +797,7 @@ component App
     agentsOptimistic = ""
     agentsChanged = none
     if url.startsWith("hm://")
-      nav = go(nav, path("doc", url))
+      nav = go(appSheetAt > 0 ? go(nav, appSheetUnder) : nav, path("doc", url))
     else if url.startsWith("https://") or url.startsWith("http://")
       openURL(url)
     else
@@ -1090,7 +1101,8 @@ component App
     refresh meIds
   action vaultRefreshIdentities
     refresh meIds
-    if vaultStatus.error == "" and not vaultStatus.ids.includes(currentAccount) and not vaultStatus.locked
+    // "No identity" is a choice the vault keeps: only an identity the vault no longer has is replaced.
+    if vaultStatus.error == "" and currentAccount != "" and not vaultStatus.ids.includes(currentAccount) and not vaultStatus.locked
       currentAccount = vaultStatus.ids.slice(0, 1).join("")
   action vaultCancel
     send vaultChanged = vaultCommand("cancel", time.epochAtZero + performanceNow())
@@ -1131,12 +1143,9 @@ component App
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app" width="100%" height="100%" accent-color="brand"
       display="flex" flex-direction="column"
-      if failed(readShelf) or failed(readBookmarkChanged)
-        text "Could not access bookmarks on this device." role="alert" testId="bookmark-storage-error"
-      column flex=1 min-height=0 position="relative"
-        for t in nav.tabs key=t.name
-          column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
-            for e in t.stack key=e.id
+      // Without tabs the routes are the root's own children. The routes keep the indentation they had inside the
+      // former tab panels, so the view's blocks line up with every branch that edits them.
+      for e in stack(nav) key=e.id
               if e.name == "read"
                 for surface in [(trail.kind == "web" ? trail.frameId : trail.token)] key=surface
                   if trail.kind == ""
@@ -1191,7 +1200,7 @@ component App
               // <<< pkg:discuss view
               // >>> pkg:activity view
               if e.name == "activity"
-                ActivityScreen(eid=`${e.id}`, title="Inbox", ready=activityReady, hasIdentity=(currentAccount != ""), page=activityData, loading=pending(activityData), error=activityError, saving=pending(activityChanged), saveError=(pending(activityChanged) ? "" : activitySaveError), now=(time.epochAtZero + activityTick), offset=time.utcOffset, retry=activityRefresh, openMe=activityMe, settings=activitySettings, markAll=activityMarkAll, openRow=activityOpenRow, close=browserClose)
+                ActivityScreen(eid=`${e.id}`, title="Inbox", ready=activityReady, hasIdentity=(currentAccount != ""), page=activityData, loading=pending(activityData), error=activityError, saving=pending(activityChanged), saveError=(pending(activityChanged) ? "" : activitySaveError), now=(time.epochAtZero + activityTick), offset=time.utcOffset, retry=activityRefresh, openMe=activityMe, settings=activitySettings, markAll=activityMarkAll, openRow=activityOpenRow, sheet=(appSheetKey == `${e.id}`), close=browserClose)
               if e.name == "activity-email"
                 ActivityEmailScreen(eid=`${e.id}`, ready=activityReady, hasIdentity=(currentAccount != ""), page=activityData, draft=activityDraft, saving=pending(activityChanged), error=(pending(activityChanged) ? "" : activitySaveError), loadError=activityError, edit=activityEditEmail, save=activitySetEmail, resend=activityResend, remove=activityRemoveEmail, retry=activityRefresh, openMe=activityMe)
               // <<< pkg:activity view
@@ -1206,6 +1215,7 @@ component App
                   account=agentsAccount,
                   retry=agentsRefresh,
                   follow=agentsNavigate,
+                  sheet=(appSheetKey == `${e.id}`),
                   close=browserClose,
                   ask=agentsAsk,
                   clearAsk=agentsClearAsk
@@ -1291,7 +1301,7 @@ component App
                     text "Use mock agents"
               // <<< pkg:agents view
               if e.name == "me"
-                MeScreen(eid=`${e.id}`, title="Identity", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, agentServer=agentServer, loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry, close=browserClose, openAgents=browserAgents, openInbox=browserInbox)
+                MeScreen(eid=`${e.id}`, title="Identity", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, vaultIds=(vaultStatus.connection == "connected" ? vaultStatus.ids : []), sheet=(appSheetKey == `${e.id}`), loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry, close=browserClose, openAgents=browserAgents, openInbox=browserInbox, openEmail=activitySettings)
               // >>> pkg:me view
               if e.name == "identity"
                 MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport)
@@ -1352,15 +1362,7 @@ component App
                   openBrowser=vaultOpenBrowser
                 )
               // <<< pkg:vault view
-      // Seed Browser: no tab bar. Read is the browser; Identity (me), Inbox (activity) and Agents open from the
-      // toolbar, Start's bell and the Identity sheet, and close with Done. Exact keeps each panel's routes and stack
-      // only while the root tablist exists, so it stays, hidden (recipes/tabs.md: display="none", never `if`).
-      row role="tablist" display="none" aria-hidden=true
-        button role="tab" aria-controls="panel-read" aria-selected=(nav.tab == "read") press=pick("read")
-          text "Browser"
-        button role="tab" aria-controls="panel-activity" aria-selected=(nav.tab == "activity") press=pick("activity")
-          text "Inbox"
-        button role="tab" aria-controls="panel-agents" aria-selected=(nav.tab == "agents") press=pick("agents")
-          text "Agents"
-        button role="tab" aria-controls="panel-me" aria-selected=(nav.tab == "me") press=pick("me")
-          text "Identity"
+      // Without tabs the routes are the root's own children; this alert paints over them.
+      if failed(readShelf) or failed(readBookmarkChanged)
+        text "Could not access bookmarks on this device." role="alert" position="absolute" top=0 left=0 right=0 padding=8
+          background-color="-exact-background" testId="bookmark-storage-error"

@@ -19,6 +19,7 @@ test "a pasted account address uses configured origin after visiting another gat
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data
@@ -45,6 +46,7 @@ test "a saved fixed block reopens at its saved gateway after settings change"
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data
@@ -68,6 +70,7 @@ test "a saved fixed block reopens at its saved gateway after settings change"
   tap "me-server-connect"
   clock data
   back
+  clock settle
   tap "me-done"
   clock settle
   clock data

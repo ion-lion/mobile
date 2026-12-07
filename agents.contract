@@ -161,16 +161,20 @@ component AgentsScreen
     account: string
     retry: action
     follow: action
-    // Seed Browser: Agents is opened from Ask and the identity sheet and closes back to the browser.
+    // Seed Browser: Agents is a sheet opened from Ask, closed by Done or a swipe down. `sheet` is false when the
+    // Identity sheet pushed it, so it has Back instead of Done.
+    sheet: bool
     close: action
     // A question from Search and go's Ask, waiting in the composer of the next conversation opened ("" when none).
     ask: string
     clearAsk: action
   view
-    column navigationKey=eid navigationScroll=`agents-${eid}` position="absolute" inset=0
+    column navigationKey=eid navigationPresentation=(sheet ? "modal" : "push") navigationDetent="medium large" navigationInitialDetent="large" navigationGrabber="visible"
+      navigationScroll=`agents-${eid}` position="absolute" inset=0
       header display="flex" align-items="center" gap=8
-        button press=close testId="agents-done"
-          text "Done"
+        if sheet
+          button id="back" press=close testId="agents-done"
+            text "Done"
         text "Agents" role="heading" aria-level=1 flex=1
         button press=follow("/agents/new")
           disabled=(account == "")
