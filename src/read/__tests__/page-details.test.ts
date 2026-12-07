@@ -50,11 +50,19 @@ test('a pinned version gets its own number and signer; the history strip is newe
   expect(d.pageUrl).toBe(`${server}/hm/${uid}/notes`)
 })
 
-test('a compound version counts its newest head', async () => {
+test('a compound version counts its newest head and names every distinct head signer', async () => {
   transport()
   const d = await loadPageDetails(server, `${uid}/notes`, 'c.d')
   expect(d.number).toBe(4)
-  expect(d.signer).toBe('Grace')
+  // Heads c (Ada) and d (Grace): both signed this version, newest first.
+  expect(d.signer).toBe('Grace, Ada')
+})
+
+test('a view the reader decodes (an encoded App Pages view) gets no pin link', () => {
+  const app = `hm://${uid}/notes`
+  expect(pinAddress(`${app}/:app/pages`, 'b')).toBe('')
+  expect(pinAddress(`${app}/%3Aapp/pages`, 'b')).toBe('')
+  expect(pinAddress(`${app}#blk`, 'b')).toBe(`${app}?v=b#blk`)
 })
 
 test('a failed summary shows no invented counts and says so', async () => {

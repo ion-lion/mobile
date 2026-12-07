@@ -3,7 +3,7 @@
 // history. Every number comes from the server; a count it did not return is -1 (shown as Unknown) with `error` set,
 // never a guess.
 import {api} from './client'
-import {parseQuery} from './address'
+import {parseQuery, parseSeedAddress} from './address'
 import {hmUrl, parseRef} from './ids'
 import {person} from './load'
 
@@ -48,8 +48,9 @@ const empty = (ref: string, server: string, version: string, address: string): P
 /**
  * The reader's exact address `address` ("hm://uid/path?…#…", as it was opened) pinned to `version`: every `v` and `l`
  * (follow latest) field is replaced by `v=<version>`, matched by the decoded key as the reader's parser does, while
- * the block or text range and every other field keep their spelling. A view (`/:name`) has no pinned form this reader
- * can open, so it gets no pin link ('').
+ * the block or text range and every other field keep their spelling. Only a document (a publication, as the reader's own
+ * parser reads the address, so `%3A`-encoded views count as views) has a pinned form this reader can open: any other
+ * target, such as App Pages, gets no pin link ('').
  */
 export function pinAddress(address: string, version: string): string {
   const hash = address.indexOf('#')
@@ -57,7 +58,17 @@ export function pinAddress(address: string, version: string): string {
   const head = hash < 0 ? address : address.slice(0, hash)
   const q = head.indexOf('?')
   const base = q < 0 ? head : head.slice(0, q)
-  if (base.slice('hm://'.length).split('/').some((s) => s.startsWith(':'))) return ''
+  const parsed = parseSeedAddress(address)
+  if (parsed.kind === 'seed' && parsed.target.kind !== 'publication') return ''
+  // An address the parser refuses (such as a placeholder version) is still checked for a view by its decoded segments.
+  const isView = (s: string) => {
+    try {
+      return decodeURIComponent(s).startsWith(':')
+    } catch {
+      return true
+    }
+  }
+  if (parsed.kind !== 'seed' && base.slice('hm://'.length).split('/').some(isView)) return ''
   let fields: string[]
   try {
     fields = parseQuery(q < 0 ? null : head.slice(q + 1))
@@ -127,9 +138,12 @@ export async function loadPageDetails(
       if (!signers.has(who)) signers.set(who, (await person(server, who)).name)
       return signers.get(who) as string
     }
-    if (current?.c.author) {
-      out.signerUid = current.c.author
-      out.signer = await nameOf(current.c.author)
+    // A compound version has several heads: every distinct signer of them is shown, newest first, so the sheet's
+    // "Signed by" never attributes the whole version to one of them.
+    const headAuthors = [...new Set(shown.map(({c}) => c.author ?? '').filter(Boolean).reverse())]
+    if (headAuthors.length) {
+      out.signerUid = headAuthors[0]!
+      out.signer = (await Promise.all(headAuthors.map(nameOf))).join(', ')
     }
     const recent = ordered
       .map((c, i) => ({c, n: i + 1}))

@@ -333,3 +333,29 @@ test "details: a page that failed to load says Couldn't load, not Signed"
   expect tree missing "details-version"
   expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#wanted[0:6]"
   expect disabled "details-pin"
+
+// Ion's review of #13 at c0c8407: the pin guard reads the parsed target, so a view spelled %3A is still a view.
+test "details: an encoded App Pages view offers no Pin version either"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app/%3Aapp/pages"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "app-pages-title" == "Pages"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect state readDetails.ref == "z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app"
+  expect state readDetails.pinUrl == ""
+  expect disabled "details-pin"
