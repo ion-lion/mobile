@@ -1,0 +1,63 @@
+test: bun tools/test-server/index.ts at http://127.0.0.1:4790, without a database
+# bookmark-encoded-gateway.test.contract
+test "the reader star saves a bare encoded gateway and All bookmarks reopens its pinned passage": ok
+1 passed, 0 failed
+# discussion-visits.test.contract
+test "discussion: a different read gateway cannot post or silently use the configured server": ok
+  note: line 4: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "discussion: a fresh nested bookmark ignores past empty selections but restores an unsent draft": ok
+  note: line 46: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+2 passed, 0 failed
+# bookmark-origin.test.contract
+test "Open hands a bare Seed site address to the native trail": ok
+test "a pasted account address uses configured origin after visiting another gateway": ok
+test "a saved fixed block reopens at its saved gateway after settings change": ok
+3 passed, 0 failed
+# discuss.test.contract
+test "discuss: a document with comments shows the summary": ok
+test "discuss: a thread shows its root and replies": ok
+test "discuss: a thread row from the summary opens the thread": ok
+test "discuss: composing without an identity prompts to create one": ok
+test "discuss: post a comment and replies on dev.hyper.media with a throwaway key": ok
+test "discuss: comment times are relative and follow the clock": ok
+6 passed, 0 failed
+# read.test.contract
+test "the site home loads with its title and blocks": ok
+  note: line 6: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "a child document pushes and Back returns home": ok
+  note: line 40: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "the directory opens, search filters, and a row opens its document": ok
+  note: line 66: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "an author chip opens the author's profile": ok
+  note: line 104: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "an embed renders as a card and a query lists documents": ok
+test "a Card query renders a card grid with face piles": ok
+test "document rows name their authors": ok
+  note: line 160: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "a failed load shows Retry and recovers": ok
+  note: line 176: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "a plain hm deep link opens its document in Read, and Back returns to Start": ok
+test "a pinned range deep link retains its exact address on Retry instead of opening latest": ok
+  note: line 220: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "a site URL deep link resolves through the site's home account": ok
+test "a deep link that is not a document says so": ok
+test "a document's date shows (absolute when it is newer than the test clock)": ok
+  note: line 253: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+13 passed, 0 failed
+# open-site.test.contract
+test "open a typed Seed site URL in the native reader and return": ok
+test "invalid URL stays editable; cancel returns to Start": ok
+test "failed site loading exposes retry and never substitutes the default home": ok
+test "a submitted revision cannot apply to an edited or reopened form with identical text": ok
+4 passed, 0 failed
+# browser-trails.test.contract
+test "Browse rejects a Seed document link but Open still accepts the same input": ok
+test "Browse opens ordinary web content; Back restores the originating reader entry": ok
+test "Browse accepts an ordinary .html path without requiring a Seed document": ok
+3 passed, 0 failed
+# bookmark-trails.test.contract
+test "a bookmarked block stays exact across Start, another tab, and Back and Forward": ok
+  note: line 3: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+1 passed, 0 failed
+exact: if anything in this task was confusing or needed a workaround: bun exact.mjs feedback note "<what happened>"
+EXIT 0

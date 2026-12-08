@@ -1,0 +1,69 @@
+Source commit: ea66cec4af34697e816ce02e98828c4bb3efc3b7
+Exact checkout: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed executable SHA-256: 53ef7383a483f54a186b35b1c6a547b51fd089ca2dee8ba41f1ac8a26578531c  /Users/ericvicenti/Library/Developer/CoreSimulator/Devices/AF3013BD-A2EA-4236-BC94-667844220154/data/Containers/Bundle/Application/6829BDEC-5A59-4F01-8FB5-72FD1E8B902E/Seed.app/Seed
+Simulator: AF3013BD-A2EA-4236-BC94-667844220154
+== Devices ==
+-- iOS 27.0 --
+    cc-read14 (AF3013BD-A2EA-4236-BC94-667844220154) (Booted) 
+    iPhone 18 Pro (EEF043CB-8145-4860-BC4C-2BB3EA818E3B) (Booted) 
+    Night stack (1333D9A9-240F-4388-AF85-7255E2A6185F) (Booted) 
+-- iOS 27.1 --
+
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=3):
+Simulator device failed to terminate media.hyper.seed.
+found nothing to terminate
+Underlying error (domain=NSPOSIXErrorDomain, code=3):
+	The request to terminate "media.hyper.seed" failed. found nothing to terminate
+	found nothing to terminate
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/bare-star/input.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/bare-star/before-reader.png
+before-reader: selected Mobile
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/bare-star/before-share.png
+Estimating resolution as 604
+Warning: ios snapshots are slow in this run: p95 1613ms over 34 captures. Possible causes: device load, app or dev server stuck, helper fallback, or stale daemon.
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/bare-star/before-paste.png
+before: 207 bytes sha256=c4ac62b98d87439024f63c7cb8b38c5fe37e0774132e5b31359786745182f213 match=True
+Warning: ios snapshots are slow in this run: p95 1588ms over 43 captures. Possible causes: device load, app or dev server stuck, helper fallback, or stale daemon.
+Warning: ios snapshots are slow in this run: p95 1588ms over 47 captures. Possible causes: device load, app or dev server stuck, helper fallback, or stale daemon.
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/bare-star/saved.png
+Warning: ios snapshots are slow in this run: p95 1588ms over 51 captures. Possible causes: device load, app or dev server stuck, helper fallback, or stale daemon.
+Warning: ios snapshots are slow in this run: p95 1588ms over 53 captures. Possible causes: device load, app or dev server stuck, helper fallback, or stale daemon.
+Warning: ios snapshots are slow in this run: p95 1588ms over 54 captures. Possible causes: device load, app or dev server stuck, helper fallback, or stale daemon.
+Warning: ios snapshots are slow in this run: p95 1588ms over 58 captures. Possible causes: device load, app or dev server stuck, helper fallback, or stale daemon.
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/bare-star/shelf.png
+Error (COMMAND_FAILED): Ref @e13 is covered by another visible element and cannot be tapped safely. Not dispatched. Next: Covered by the element "Document · z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno" at (88, 271 282x54). Dismiss or close that element, scroll the target clear of it, or inspect with snapshot/screenshot before retrying.
+Log: /Users/ericvicenti/.agent-device/sessions/seed-exact/requests/d79717535ccf1ea5.ndjson
+Error (COMMAND_FAILED): Ref @e13 is covered by another visible element and cannot be tapped safely. Not dispatched. Next: Covered by the element "Document · z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno" at (88, 271 282x54). Dismiss or close that element, scroll the target clear of it, or inspect with snapshot/screenshot before retrying.
+shelf row button reported covered by its own subtitle; tapping its title text by OCR
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/bare-star/shelf-ocr.png
+Estimating resolution as 410
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/bare-star/reopened-reader.png
+reopened-reader: selected Mobile
+Warning: ios snapshots are slow in this run: p95 1588ms over 69 captures. Possible causes: device load, app or dev server stuck, helper fallback, or stale daemon.
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/bare-star/after-share.png
+Estimating resolution as 591
+Warning: ios snapshots are slow in this run: p95 1588ms over 82 captures. Possible causes: device load, app or dev server stuck, helper fallback, or stale daemon.
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/bare-star/after-paste.png
+after: 195 bytes sha256=def88b63efe62d85a99df998a66f717f43359bc017ade2b876573c2e6ae35a73 match=True
+PASS: bare-star

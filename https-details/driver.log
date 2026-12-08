@@ -1,0 +1,64 @@
+Source commit: ea66cec4af34697e816ce02e98828c4bb3efc3b7
+Exact checkout: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed executable SHA-256: d258f1b63b073d8d163cb8fd637aaab03386fc1275938203f19dbeca458e8244  /Users/ericvicenti/Library/Developer/CoreSimulator/Devices/AF3013BD-A2EA-4236-BC94-667844220154/data/Containers/Bundle/Application/DC341F8C-E1FA-451E-ADD4-62211C4E1B5C/Seed.app/Seed
+Simulator: AF3013BD-A2EA-4236-BC94-667844220154
+== Devices ==
+-- iOS 27.0 --
+    cc-read14 (AF3013BD-A2EA-4236-BC94-667844220154) (Booted) 
+    iPhone 18 Pro (EEF043CB-8145-4860-BC4C-2BB3EA818E3B) (Booted) 
+    Night stack (1333D9A9-240F-4388-AF85-7255E2A6185F) (Booted) 
+-- iOS 27.1 --
+
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=3):
+Simulator device failed to terminate media.hyper.seed.
+found nothing to terminate
+Underlying error (domain=NSPOSIXErrorDomain, code=3):
+	The request to terminate "media.hyper.seed" failed. found nothing to terminate
+	found nothing to terminate
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/https-details/input.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/https-details/before-reader.png
+before-reader: selected obile
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/https-details/before-share.png
+Estimating resolution as 602
+Warning: ios snapshots are slow in this run: p95 2154ms over 33 captures. Possible causes: device load, app or dev server stuck, helper fallback, or stale daemon.
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/https-details/before-paste.png
+before: 215 bytes sha256=3b084064d854785d8308ebb3de9c75d2bae18a4a6be3ea34df69f2d03ff40d70 match=True
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/https-details/details.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/https-details/saved.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/https-details/shelf.png
+Error (COMMAND_FAILED): Ref @e13 is covered by another visible element and cannot be tapped safely. Not dispatched. Next: Covered by the element "Document · z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno" at (88, 271 282x54). Dismiss or close that element, scroll the target clear of it, or inspect with snapshot/screenshot before retrying.
+Log: /Users/ericvicenti/.agent-device/sessions/seed-exact/requests/ba1f68f51bc9eaf6.ndjson
+Error (COMMAND_FAILED): Ref @e13 is covered by another visible element and cannot be tapped safely. Not dispatched. Next: Covered by the element "Document · z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno" at (88, 271 282x54). Dismiss or close that element, scroll the target clear of it, or inspect with snapshot/screenshot before retrying.
+shelf row button reported covered by its own subtitle; tapping its title text by OCR
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/https-details/shelf-ocr.png
+Estimating resolution as 410
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/https-details/reopened-reader.png
+reopened-reader: selected obile
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/https-details/after-share.png
+Estimating resolution as 580
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E21884A-FDC6-402E-A870-64CA33BF89D1 (screenID: 1, name: LCD)
+Wrote screenshot to: /private/tmp/ccw-ev/https-details/after-paste.png
+after: 195 bytes sha256=7cefbbf3ac06d8257523993da0572cc3678e8f62f1049e4960d1e9f2c638393c match=True
+PASS: https-details

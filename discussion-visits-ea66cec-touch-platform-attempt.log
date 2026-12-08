@@ -1,0 +1,8 @@
+test: bun tools/test-server/index.ts at http://127.0.0.1:4790, without a database
+test "discussion: a different read gateway cannot post or silently use the configured server": ok
+  note: line 4: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "discussion: a fresh nested bookmark ignores past empty selections but restores an unsent draft": FAIL
+  discussion: a fresh nested bookmark ignores past empty selections but restores an unsent draft: line 48: tap #94: no touch reached the app's window within 1 s; the runner finished at 1796709063814.232 (log: []); a real touch played while native work still moves (a push, a sheet, the keyboard) can be lost, so `clock settle` first
+  note: line 46: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+1 passed, 1 failed
+exact: if this was unclear or slow, tell the exact2 team in one line: bun exact.mjs feedback note "<what happened>"

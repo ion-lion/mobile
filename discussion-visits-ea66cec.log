@@ -1,0 +1,6 @@
+test: bun tools/test-server/index.ts at http://127.0.0.1:4790, without a database
+test "discussion: a different read gateway cannot post or silently use the configured server": ok
+  note: line 4: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+test "discussion: a fresh nested bookmark ignores past empty selections but restores an unsent draft": ok
+  note: line 46: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+2 passed, 0 failed

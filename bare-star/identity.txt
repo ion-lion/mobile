@@ -1,0 +1,11 @@
+Source commit: ea66cec4af34697e816ce02e98828c4bb3efc3b7
+Exact checkout: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed executable SHA-256: 53ef7383a483f54a186b35b1c6a547b51fd089ca2dee8ba41f1ac8a26578531c  /Users/ericvicenti/Library/Developer/CoreSimulator/Devices/AF3013BD-A2EA-4236-BC94-667844220154/data/Containers/Bundle/Application/6829BDEC-5A59-4F01-8FB5-72FD1E8B902E/Seed.app/Seed
+Simulator: AF3013BD-A2EA-4236-BC94-667844220154
+== Devices ==
+-- iOS 27.0 --
+    cc-read14 (AF3013BD-A2EA-4236-BC94-667844220154) (Booted) 
+    iPhone 18 Pro (EEF043CB-8145-4860-BC4C-2BB3EA818E3B) (Booted) 
+    Night stack (1333D9A9-240F-4388-AF85-7255E2A6185F) (Booted) 
+-- iOS 27.1 --
