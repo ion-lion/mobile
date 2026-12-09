@@ -8,8 +8,8 @@ const uid = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
 const home = `hm://${uid}`
 const url = `${home}/page`
 
-function fixture() {
-  let file: Uint8Array | undefined
+function fixture(initial?: unknown[]) {
+  let file: Uint8Array | undefined = initial && new TextEncoder().encode(JSON.stringify(initial))
   let failNextWrite = false
   const storage = {
     fs: {
@@ -256,15 +256,14 @@ test('retry after a failed atomic write saves exactly one bookmark', async () =>
 })
 
 test('only a scoped live home gets an identity key; projection does not rewrite shelf records', async () => {
-  const f = fixture()
   const pinned = `${home}?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su`
-  for (const target of [home, pinned, `${home}/:profile`, `${home}#block`, url, `${server}/hm/${uid}`]) {
-    await f.write(server, 'alice', 'toggle', target, 'Stored', 'v1', 0, 1, '', '', '')
-  }
-  const stored = f.dump()
+  const urls = [home, pinned, `${home}/:profile`, `${home}#block`, url, `${server}/hm/${uid}`]
+  const stored = [{owner: 'alice', items: urls.map(url => ({url, title: 'Stored'})),
+    contexts: urls.map(url => ({url, server})), seen: [], hidden: []}]
+  const f = fixture(stored)
   const shelf = await f.shelf('alice')
   expect(shelf.items.filter(b => b.identityKey)).toMatchObject([{url: home, title: 'Stored', identityKey: `${server}/hm/${uid}`}])
   expect(f.dump()).toEqual(stored)
-  expect(stored[0].items).toContainEqual({url: pinned, title: 'Stored'})
+  expect(shelf.saved).toEqual(urls)
   expect((await f.shelf('bob')).items.every(b => !b.identityKey)).toBe(true)
 })
