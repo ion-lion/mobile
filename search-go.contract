@@ -50,6 +50,7 @@ component SearchGoScreen
     openBookmark: action
     ask: action
     openWeb: action
+    openPeople: action
     close: action
   derive text = draft.trim()
   // The shared rule's answer when it is for this text, else its mirror.
@@ -163,6 +164,11 @@ component SearchGoScreen
                   column flex=1 min-width=0 gap=2
                     text h.title font="-exact-body" testId=sgTid(active, `search-hit-${i}-title`)
                     text h.detail font="-exact-footnote" color="-exact-secondary-label"
+        if text == "" or kind == "words"
+          section
+            button press=openPeople("all", text) min-height=44 testId=sgTid(active, "search-people")
+              image "symbol:person" color="brand" aria-hidden=true
+              text "People"
         if typed
           section testId=sgTid(active, "search-ask-section")
             header

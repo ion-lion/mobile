@@ -1,0 +1,157 @@
+// Contacts uses the local HTTP fixture in tools/test-server/contacts-fixture.ts.
+// Import only the public BIP39 test vector, never an existing identity.
+
+test "contacts: Identity opens Saved, local filtering works in both scopes, and Back restores Identity before opening a profile"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "me-done"
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-contacts"
+  clock settle
+  clock data
+  expect text "contacts-title" == "Contacts"
+  expect state contactsScope == "saved"
+  expect text "contacts-name-z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB" == "Workshop friend"
+  expect tree missing "contacts-row-z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3"
+  type "contacts-search" "  ADA  "
+  expect tree has "contacts-row-z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB"
+  type "contacts-search" "workshop"
+  tap "contacts-all"
+  clock data
+  clock settle
+  expect text "contacts-name-z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB" == "Ada Fixture"
+  expect tree missing "contacts-row-z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3"
+  type "contacts-search" "unmatched"
+  expect tree has "contacts-no-matches"
+  expect tree missing "contacts-empty"
+  expect tree missing "contacts-row-z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB"
+  type "contacts-search" ""
+  expect text "contacts-name-z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3" == "Robin Fixture"
+  tap "contacts-saved"
+  clock data
+  clock settle
+  expect tree missing "contacts-row-z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3"
+  tap "contacts-back"
+  clock settle
+  expect tree has "me-contacts"
+  expect tree missing "contacts-title"
+  tap "me-contacts"
+  clock settle
+  clock data
+  tap "contacts-row-z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB"
+  clock settle
+  clock data
+  expect text "author-title" == "Ada Fixture"
+  expect tree missing "contacts-title"
+  expect tree missing "me-contacts"
+  back
+  clock settle
+  expect tree has "start-title"
+
+test "contacts: Saved for a different identity is empty, not an error"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "me-done"
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-contacts"
+  clock settle
+  clock data
+  expect tree has "contacts-empty"
+  expect tree missing "contacts-error"
+
+test "contacts: People opens All without an identity; a failed load can retry and open a public profile"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  tap "trail-address"
+  clock settle
+  expect tree has "search-people"
+  request POST "/contacts-fixture/fail-list-once" { }
+  tap "search-people"
+  clock settle
+  clock data
+  expect state contactsScope == "all"
+  expect tree has "contacts-error"
+  expect tree missing "contacts-empty"
+  tap "retry"
+  clock data
+  clock settle
+  expect tree missing "contacts-error"
+  expect text "contacts-name-z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB" == "Ada Fixture"
+  tap "contacts-back"
+  clock settle
+  expect tree has "search-title"
+  type "site-url" "robin fixture"
+  clock data
+  clock settle
+  tap "search-people"
+  clock settle
+  clock data
+  expect state contactsQuery == "robin fixture"
+  expect tree missing "contacts-row-z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB"
+  tap "contacts-row-z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3"
+  clock settle
+  clock data
+  expect text "author-title" == "Robin Fixture"
+  expect tree missing "contacts-title"
+  expect tree missing "search-title"
+  back
+  clock settle
+  expect tree has "start-title"
+
+test "contacts: an exact HM address does not offer People and still opens the pinned document"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  tap "trail-address"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+  expect tree missing "search-people"
+  expect tree has "site-url-open"
+  expect tree missing "site-url-browse"
+  type "site-url" key "Enter"
+  clock data
+  clock settle
+  clock data
+  expect text "doc-title" == "Archived fixture"
+  expect tree missing "contacts-title"

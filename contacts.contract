@@ -1,0 +1,79 @@
+// A pushed screen inside Identity or Search and go, never a browser trail entry.
+use Avatar, StatusLine from "./ui.contract"
+use EmptyState from "exact:content"
+
+shape ContactRow
+  id: string
+  publicName: string
+  contactName: string
+  avatar: string
+  shortId: string
+  displayName: string
+
+shape ContactsPage
+  server: string
+  owner: string
+  scope: string
+  visit: string
+  rows: ContactRow[]
+  error: string
+
+component ContactsScreen
+  props
+    eid: string
+    scope: string
+    query: string
+    rows: ContactRow[]
+    hasIdentity: bool
+    loading: bool
+    error: bool
+    changeScope: action
+    edit: action
+    retry: action
+    openProfile: action
+    close: action
+  derive needle = query.trim().toLowerCase()
+  derive matches = needle == "" ? rows : rows.filter(r => r.publicName.toLowerCase().includes(needle) or r.contactName.toLowerCase().includes(needle))
+  view
+    column navigationKey=eid navigationScroll=`contacts-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header
+        button id="back" press=close aria-label="Back" min-height=44 testId="contacts-back"
+          text "Back"
+        text "Contacts" role="heading" aria-level=2 testId="contacts-title"
+      list id=`contacts-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 keyboardDismissMode="on-drag"
+        section
+          row role="radiogroup" aria-label="Contacts scope" min-height=44
+            button role="radio" aria-checked=(scope == "saved") press=changeScope("saved") testId="contacts-saved"
+              text "Saved"
+            button role="radio" aria-checked=(scope == "all") press=changeScope("all") testId="contacts-all"
+              text "All"
+          input type="search" value=query input=edit placeholder="Search people" aria-label="Search people" testId="contacts-search"
+          if query != ""
+            button press=edit("") min-height=44 testId="contacts-clear"
+              text "Clear search"
+        if scope == "saved" and not hasIdentity
+          section
+            EmptyState(title="No identity selected", message="Choose or create an identity in Identity to see its saved contacts.", symbol="symbol:person")
+        else if error
+          section testId="contacts-error"
+            StatusLine(message="Couldn't load contacts.", retry=retry)
+        else if loading
+          section
+            text "Loading contacts…" role="status" testId="contacts-loading"
+        else if rows.length == 0
+          section testId="contacts-empty"
+            EmptyState(title=(scope == "saved" ? "No contacts yet." : "No people found on this server."), message=(scope == "saved" ? "Follow someone or give them a name and they appear here." : ""), symbol="symbol:person")
+        else if matches.length == 0
+          section testId="contacts-no-matches"
+            EmptyState(title="No people match your search.", message="", symbol="symbol:search")
+        else
+          section
+            for person in matches key=person.id
+              button press=openProfile(person.id) min-height=44 aria-label=(person.displayName == person.shortId ? person.shortId : `${person.displayName}, ${person.shortId}`) testId=`contacts-row-${person.id}`
+                row aria-hidden=true
+                  Avatar(name=person.displayName, url=person.avatar, size=40)
+                column flex=1 min-width=0 gap=2
+                  text person.displayName font="-exact-body" testId=`contacts-name-${person.id}`
+                  if person.displayName != person.shortId
+                    text person.shortId font="-exact-footnote" color="-exact-secondary-label"
+                image "symbol:forward-chevron" aria-hidden=true
