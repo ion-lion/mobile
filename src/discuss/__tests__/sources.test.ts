@@ -15,7 +15,7 @@ const storage = {} as Storage
 const readSource = () => {
   const source = discussionPanes()
   return (mounted: string[], visit: string, epoch = 0, origin = server) => {
-    const args: Args<'discussPanes'> = [mounted, visit, origin, visit ? [ref] : [], [], epoch]
+    const args: Args<'discussPanes'> = [mounted, visit, origin, visit ? [ref] : [], [], epoch, '', '']
     return source(args, store, storage)
   }
 }

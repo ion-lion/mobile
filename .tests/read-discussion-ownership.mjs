@@ -1,10 +1,10 @@
 // Build: EXACT_APP_DIR="$PWD" ./dev "$EXACT2/host/web/build.mjs" mobile-web (set EXACT_WEB_DIST for both steps).
-// Run ./dev .tests/read-discussion-ownership.mjs [covered|late|aba|failed|origin|compose].
+// Run ./dev .tests/read-discussion-ownership.mjs [covered|late|aba|failed|redirect|origin|compose].
 // No argument runs every mode. Signed fixture comments are accepted only on loopback.
 import assert from 'node:assert/strict'
 import {resolve} from 'node:path'
 
-const modes = ['covered', 'late', 'aba', 'failed', 'origin', 'compose']
+const modes = ['covered', 'late', 'aba', 'failed', 'redirect', 'origin', 'compose']
 const mode = process.argv[2]
 assert.ok(!mode || modes.includes(mode), `Expected one of: ${modes.join(', ')}`)
 const app = resolve(import.meta.dirname, '..')
@@ -57,9 +57,14 @@ function gateway(row, post, holdListing) {
 const scopedList = (origin) => `/comments/${encodeURIComponent(ref)}?bookmarkServer=${encodeURIComponent(origin)}`
 
 async function run(which) {
-  const posting = ['late', 'aba', 'failed', 'compose'].includes(which)
+  const posting = ['late', 'aba', 'failed', 'redirect', 'compose'].includes(which)
   const sent = Promise.withResolvers()
   const release = Promise.withResolvers()
+  // Count even a preflight. Neither local fixture stores or forwards the request body.
+  let redirectRequests = 0
+  const destination = which === 'redirect' ? Bun.serve({hostname: '127.0.0.1', port: 0,
+    fetch() { redirectRequests++; return new Response(null, {status: 204, headers}) },
+  }) : null
   let publishes = 0
   const a = gateway(rootText, posting ? async (req, comments, root) => {
     publishes++
@@ -68,6 +73,7 @@ async function run(which) {
     assert.ok((await req.arrayBuffer()).byteLength > 0)
     sent.resolve()
     await release.promise
+    if (destination) return new Response(null, {status: 307, headers: {...headers, Location: `${destination.url.origin}/unused`}})
     if (which === 'failed') return Response.json({error: refused}, {status: 422, headers})
     comments.push({...comment('reply', replyText, 2000), threadRoot: root.id, replyParent: root.id})
     return json({})
@@ -204,11 +210,13 @@ async function run(which) {
       await settle()
       assert.equal(await readTop(), expectedTop, 'completion did not navigate')
       const {ok, error} = (await state()).slots.discussPosted
-      assert.equal(ok, which !== 'failed', `unexpected publish result: ${error}`)
+      const rejected = which === 'failed' || which === 'redirect'
+      assert.equal(ok, !rejected, `unexpected publish result: ${error}`)
       assert.equal(publishes, 1, 'exactly one loopback POST')
-      if (which === 'failed') {
-        assert.ok(error.includes(refused), 'the result is the deliberate HTTP refusal')
-        assert.ok((await text('compose-error')).includes(refused), 'the thread shows the refusal')
+      if (rejected) {
+        if (destination) assert.equal(redirectRequests, 0, 'no request reached the redirect destination')
+        else assert.ok(error.includes(refused), 'the result is the deliberate HTTP refusal')
+        assert.ok(error && (await text('compose-error')).includes(error), 'the thread shows the publish error')
         assert.equal(await composer(), replyText, 'failed publish retains the unsent draft')
         assert.equal(await sendDisabled(), false, 'failed draft can be retried')
         await s.back()
@@ -228,7 +236,7 @@ async function run(which) {
     }
   } finally {
     release.resolve()
-    try { await s?.close() } finally { a.stop(); b?.stop() }
+    try { await s?.close() } finally { a.stop(); b?.stop(); destination?.stop(true) }
   }
 }
 

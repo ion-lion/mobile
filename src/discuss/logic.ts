@@ -52,6 +52,7 @@ export type ThreadPage = {
   docTitle: string
   docHref: string
   error: string
+  offline: boolean
   comments: CommentRow[]
 }
 

@@ -1,28 +1,31 @@
 // pkg:discuss — network: ListComments per document (deduped within a visit; failures never kept),
 // comment lookups (`Resource hm://author/tsid`), and publishing a signed comment (`POST /api/PublishBlobs`, DAG-CBOR).
-import {api, SeedError} from '../read/client'
+import {api, ConnectivityError, SeedError} from '../read/client'
 import {hmUrl} from '../read/ids'
 import {createComment, commentRecordIdFromBlob, principalFromEd25519} from '../crypto/index'
 import {encode as cborEncode} from '../crypto/cbor'
 import {signerFor} from '../identity/index'
 import {
+  isPublic,
   pathSegments,
   paragraphContent,
   parseRef,
   refOf,
   replyVersions,
+  rowOf,
   summarize,
   targetIdJson,
   threadRows,
   docHref,
   threadHref,
   type Authors,
+  type CommentRow,
   type Discussion,
   type RawComment,
   type ThreadPage,
 } from './logic'
 
-type Listing = {comments: RawComment[]; authors: Authors}
+export type Listing = {comments: RawComment[]; authors: Authors}
 
 const base = (server: string) => server.replace(/\/+$/, '')
 
@@ -77,8 +80,9 @@ async function listing(server: string, ref: string, cache: ReadCache): Promise<L
   const {uid, path} = parseRef(ref)
   const p = (async () => {
     const res = await api(base(server), 'ListComments', {targetId: targetIdJson(uid, path)})
+    if (!Array.isArray(res?.comments) || res.error) throw new SeedError('The comment list is unavailable.')
     const result: Listing = {
-      comments: Array.isArray(res?.comments) ? res.comments : [],
+      comments: res.comments.filter((c: RawComment) => commentRef(c) === ref),
       authors: res?.authors && typeof res.authors === 'object' ? res.authors : {},
     }
     for (const c of result.comments) cache.comments.set(c.id, c)
@@ -121,11 +125,17 @@ export async function loadDiscussions(server: string, targets: string[], reads =
   )
 }
 
+function commentRef(c: RawComment): string {
+  return refOf(c.targetAccount, pathSegments(c.targetPath))
+}
+
 async function fetchComment(server: string, id: string, cache?: ReadCache): Promise<RawComment> {
   const hit = cache?.comments.get(id)
   if (hit) return hit
   const res = await api(base(server), 'Resource', {id: hmUrl(id)})
-  if (res?.type !== 'comment' || !res.comment) throw new SeedError('This comment is unavailable.')
+  if (res?.type !== 'comment' || res.error || res.comment?.id !== id || !isPublic(res.comment)) {
+    throw new SeedError('This comment is unavailable.')
+  }
   cache?.comments.set(id, res.comment)
   return res.comment
 }
@@ -133,34 +143,93 @@ async function fetchComment(server: string, id: string, cache?: ReadCache): Prom
 async function docTitle(server: string, ref: string, cache: ReadCache): Promise<string> {
   const hit = cache.titles.get(ref)
   if (hit !== undefined) return hit
-  try {
-    const res = await api(base(server), 'ResourceMetadata', {id: hmUrl(ref)})
-    const name = String(res?.metadata?.name ?? '').trim()
-    const {path} = parseRef(ref)
-    const title = name || path[path.length - 1] || 'Document'
-    cache.titles.set(ref, title)
-    return title
-  } catch {
-    return 'Document'
+  const res = await api(base(server), 'ResourceMetadata', {id: hmUrl(ref)})
+  // ResourceMetadata can encode a failed document lookup as a successful envelope with metadata: null.
+  if (res?.error || !res?.metadata || typeof res.metadata !== 'object' || Array.isArray(res.metadata)) {
+    throw new SeedError('The document is unavailable.')
   }
+  const name = String(res?.metadata?.name ?? '').trim()
+  const {path} = parseRef(ref)
+  const title = name || path[path.length - 1] || 'Document'
+  cache.titles.set(ref, title)
+  return title
 }
 
 export async function loadThread(server: string, id: string, reads = readsFor(server)): Promise<ThreadPage> {
   const cache = reads.data
   try {
     const c = await fetchComment(server, id, cache)
-    const ref = refOf(c.targetAccount, pathSegments(c.targetPath))
+    const ref = commentRef(c)
     const rootId = c.threadRoot || c.id
-    const [{comments, authors}, title] = await Promise.all([listing(server, ref, cache), docTitle(server, ref, cache)])
+    const [{comments, authors}, title] = await Promise.all([
+      listing(server, ref, cache),
+      docTitle(server, ref, cache).catch(() => 'Document'),
+    ])
     let rows = threadRows(rootId, comments, authors, base(server))
     if (rows.length === 0) {
       // The listing may lag a fresh comment: show what we can look up directly.
       const root = rootId === c.id ? c : await fetchComment(server, rootId, cache)
       rows = threadRows(rootId, [root, ...(root.id === c.id ? [] : [c])], authors, base(server))
     }
-    return {server, id, ref, targetUrl: hmUrl(ref), docTitle: title, docHref: docHref(ref), error: '', comments: rows}
+    return {server, id, ref, targetUrl: hmUrl(ref), docTitle: title, docHref: docHref(ref), error: '', offline: false, comments: rows}
   } catch (e) {
-    return {server, id, ref: '', targetUrl: '', docTitle: '', docHref: '', error: message(e), comments: []}
+    return threadError(server, id, e)
+  }
+}
+
+function threadError(server: string, id: string, e: unknown): ThreadPage {
+  return {server, id, ref: '', targetUrl: '', docTitle: '', docHref: '', error: message(e), offline: false, comments: []}
+}
+
+// Absence here means a transport failure, never an HTTP or application-level refusal.
+async function unlessDisconnected<T>(read: Promise<T>): Promise<T | null> {
+  try {
+    return await read
+  } catch (e) {
+    if (e instanceof ConnectivityError) return null
+    throw e
+  }
+}
+
+/** A listed root has two independent authorities: the exact Resource and its target's list.
+ * Check both even if one is unreachable. Never use a listed comment to satisfy the Resource read.
+ */
+export async function loadListedThread(
+  server: string,
+  ref: string,
+  id: string,
+  reads: DiscussionReads,
+  previous?: () => CommentRow[],
+): Promise<ThreadPage> {
+  const cache = reads.data
+  try {
+    const [comment, fresh, title] = await Promise.all([
+      unlessDisconnected(fetchComment(server, id)),
+      unlessDisconnected(listing(server, ref, cache)),
+      unlessDisconnected(docTitle(server, ref, cache)),
+    ])
+    if (comment && (commentRef(comment) !== ref || comment.threadRoot)) throw new SeedError('This thread is unavailable.')
+    const offline = !comment || !fresh
+    if (offline && !previous) throw new ConnectivityError()
+
+    let rows: CommentRow[]
+    if (fresh) {
+      // A successful listing supersedes every old row (including replies that disappeared).
+      if (!fresh.comments.some(c => c.id === id && !c.threadRoot && isPublic(c))) {
+        throw new SeedError('This thread is unavailable.')
+      }
+      rows = threadRows(id, fresh.comments, fresh.authors, server)
+    } else {
+      rows = previous!()
+      if (comment) {
+        const root = rows[0]!
+        const live = rowOf(comment, {}, server, 0, root.replies)
+        rows = [live.author === root.author ? {...live, name: root.name, avatar: root.avatar} : live, ...rows.slice(1)]
+      }
+    }
+    return {server, ref, id, targetUrl: hmUrl(ref), docHref: docHref(ref), docTitle: title ?? '', error: '', offline, comments: rows}
+  } catch (e) {
+    return threadError(server, id, e)
   }
 }
 

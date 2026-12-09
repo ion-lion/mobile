@@ -238,11 +238,14 @@ component App
   derive discussVisit = trailVisible ? discussDocVisit : (match first(readVisible.filter(e => e.name == "comments" or e.name == "thread")) { case some(e) => `${e.id}`, case none => "" })
   derive discussMounted = readStack.filter(e => e.name == "read" or e.name == "comments" or e.name == "thread").map(e => e.name == "read" ? discussDocVisit : `${e.id}`)
   derive discussTargets = docs.filter(d => d.uid != "" and d.error == "" and d.server == readContextServer).map(d => d.path == "" ? d.uid : `${d.uid}/${d.path}`).concat(readVisible.filter(e => e.name == "comments").map(e => e.params.ref))
+  // Only a row link from the immediately covered list may supply offline display data.
+  derive discussListVisit = match first(readStack.slice(-2, -1).filter(e => e.name == "read" or e.name == "comments")) { case some(e) => (e.name == "read" ? discussDocVisit : `${e.id}`), case none => "" }
+  derive discussListedRef = match first(readVisible.filter(e => e.name == "thread")) { case some(e) => searchParam(e, "listed"), case none => "" }
   derive discussThreadIds = readVisible.filter(e => e.name == "thread").map(e => `${e.params.uid}/${e.params.comment}`)
   derive discussSignedIn = currentAccount != "" and meIds.filter(i => i.accountId == currentAccount).length > 0
   derive discussAccountName = match first(meProfiles.filter(p => p.accountId == currentAccount and p.name != "")) { case some(p) => p.name, case none => (match first(meIds.filter(i => i.accountId == currentAccount)) { case some(i) => (i.keyName != "" ? i.keyName : i.shortId), case none => "" }) }
   // Only the visible pane has load targets. Covered panes draw their own settled answer.
-  resource discussPanes = discussPanes(discussMounted, discussVisit, readContextServer, discussTargets, discussThreadIds, discussEpoch + readEpoch) as shape DiscussPane[] else empty()
+  resource discussPanes = discussPanes(discussMounted, discussVisit, readContextServer, discussTargets, discussThreadIds, discussEpoch + readEpoch, discussListVisit, discussListedRef) as shape DiscussPane[] else empty()
   derive discussDisplay = discussPanes.filter(p => p.visit != discussVisit or p.server == readContextServer)
   derive discussions = discussDisplay.filter(p => p.visit == discussDocVisit).map(p => p.lists).flat()
 

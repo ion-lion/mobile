@@ -1,16 +1,16 @@
 // pkg:discuss — discussion read resources and the signed comment mutation.
 import type {Sources} from '../../app.contract.d.ts'
-import type {Discussion, ThreadPage} from './logic'
-import {DiscussionReads, loadDiscussions, loadThreads, postComment} from './load'
+import {threadRows, type Discussion, type ThreadPage} from './logic'
+import {DiscussionReads, loadDiscussions, loadListedThread, loadThreads, postComment, type Listing} from './load'
 
 type Pane = {visit: string; server: string; lists: Discussion[]; threads: ThreadPage[]}
-type Visit = {reads: DiscussionReads; epoch: number; settled?: Pane}
+type Visit = {reads: DiscussionReads; epoch: number; settled?: {pane: Pane; listings: Map<string, Listing>}}
 
 export function discussionPanes(): Sources['discussPanes'] {
   const visits = new Map<string, Visit>()
   let latest = 0
 
-  return async ([mounted, visit, server, targets, ids, epoch]) => {
+  return async ([mounted, visit, server, targets, ids, epoch, listVisit, listedRef]) => {
     const request = ++latest
     for (const key of visits.keys()) if (!mounted.includes(key)) visits.delete(key)
     if (mounted.includes(visit) && server && (targets.length || ids.length)) {
@@ -19,14 +19,34 @@ export function discussionPanes(): Sources['discussPanes'] {
         current = {reads: new DiscussionReads(server), epoch, settled: current?.settled}
         visits.set(visit, current)
       }
+      // Read the covered pane's settled display, not its live cache (which can be mid-refresh).
+      const parent = visits.get(listVisit)?.settled
+      const id = ids[0]
+      const listed = parent?.pane.server === server && parent.pane.lists.some(
+        d => d.ref === listedRef && d.threads.some(t => t.id === id),
+      ) ? parent.listings.get(listedRef) : undefined
+      // After a partial retry, never resurrect rows a newer settled read removed.
+      const last = current.settled?.pane.threads.find(t => t.server === server && t.ref === listedRef && t.id === id && !t.error)
+      const previous = listed && id ? () => last?.comments ?? threadRows(id, listed.comments, listed.authors, server) : undefined
       const [lists, threads] = await Promise.all([
         loadDiscussions(server, targets, current.reads),
-        loadThreads(server, ids, current.reads),
+        listedRef && ids.length === 1
+          ? Promise.all([loadListedThread(server, listedRef, ids[0]!, current.reads, previous)])
+          : loadThreads(server, ids, current.reads),
       ])
       // Older work must never install a snapshot, even when the same pane is mounted again.
-      if (request === latest) current.settled = {visit, server, lists, threads}
+      if (request === latest) {
+        // A refusal supersedes the covered list, including on subsequent disconnected retries.
+        if (listed && threads.some(t => t.error)) visits.delete(listVisit)
+        const listings = new Map<string, Listing>()
+        for (const d of lists) {
+          const data = current.reads.data.lists.get(d.ref)
+          if (!d.error && data) listings.set(d.ref, data)
+        }
+        current.settled = {pane: {visit, server, lists, threads}, listings}
+      }
     }
-    return [...visits.values()].flatMap((v) => v.settled ? [v.settled] : [])
+    return [...visits.values()].flatMap((v) => v.settled ? [v.settled.pane] : [])
   }
 }
 
