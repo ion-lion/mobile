@@ -19,14 +19,14 @@ const draftSchema = z.object({
 
 export type CreationDraft = z.infer<typeof draftSchema>
 export type DraftFiles = {
-  readFile(path: string): Promise<Uint8Array>
+  readFile(path: string): Promise<ArrayBuffer | Uint8Array>
   atomicWriteFile(path: string, data: Uint8Array): Promise<void>
 }
 
 export const CREATION_DRAFT_FILE = 'app:/data/creation-drafts-v1.json'
 
 async function readRows(fs: DraftFiles): Promise<unknown[]> {
-  let bytes: Uint8Array
+  let bytes: ArrayBuffer | Uint8Array
   try {
     bytes = await fs.readFile(CREATION_DRAFT_FILE)
   } catch (e) {
