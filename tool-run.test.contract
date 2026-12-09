@@ -1,0 +1,131 @@
+// Only the public throwaway identity and loopback fixtures are used.
+test "published no-input tool signs once, and only after Run"
+  fail fetch "https:"
+  epoch "2026-01-01T12:00:00Z"
+  request POST "/tool-run-fixture/reset" {}
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/hm/z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z/tool-run-fixture/hello"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "tool-run-heading" == "Run"
+  expect disabled "tool-run"
+  expect tree missing "tool-result"
+  request POST "/tool-run-fixture/assert" {"actions":[],"resources":["hello","app"]}
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z"
+  tap "tab-read"
+  clock settle
+  clock data
+  expect enabled "tool-run"
+  tap "tool-definition"
+  expect tree missing "tool-result"
+  request POST "/tool-run-fixture/assert" {"actions":[]}
+  tap "tool-run"
+  clock data
+  clock settle
+  expect text "tool-result" == "Succeeded · 7 ms"
+  expect text "tool-output" == "\"Hello from the fixture\""
+  request POST "/tool-run-fixture/assert" {"actions":["GetAppRun","CallAppTool"]}
+
+  // The historical tool remains readable, but must never resolve a runnable host.
+test "a pinned tool shows its definition but cannot run"
+  fail fetch "https:"
+  epoch "2026-01-01T12:00:00Z"
+  request POST "/tool-run-fixture/reset" {}
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/hm/z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z/tool-run-fixture/hello?v=bafyreigxjkkjfsd6whn67oetiqc7kcicnlmumhxjkysaoma4yvibb3mtku"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "tool-run-heading" == "Run"
+  expect text "tool-context-error" == "Run is unavailable for this historical, focused or redirected view. Open the latest tool instead."
+  expect tree missing "tool-run"
+  tap "tool-definition"
+  request POST "/tool-run-fixture/assert" {"actions":[],"resources":["pinned"]}
+
+test "a stopped app is checked only on Run and never receives CallAppTool"
+  fail fetch "https:"
+  epoch "2026-01-01T12:00:00Z"
+  request POST "/tool-run-fixture/reset" {"stopped":true}
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/hm/z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z/tool-run-fixture/hello"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "tool-run-heading" == "Run"
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z"
+  tap "tab-read"
+  clock settle
+  clock data
+  expect enabled "tool-run"
+  request POST "/tool-run-fixture/assert" {"actions":[],"resources":["hello","app"]}
+  tap "tool-run"
+  clock data
+  clock settle
+  expect text "tool-run-error" == "This app is not running. Run it from the app’s settings."
+  expect tree missing "tool-result"
+  request POST "/tool-run-fixture/assert" {"actions":["GetAppRun"]}
+
+test "schema field validation does not contact the app environment"
+  fail fetch "https:"
+  epoch "2026-01-01T12:00:00Z"
+  request POST "/tool-run-fixture/reset" {}
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/hm/z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z/tool-run-fixture/count"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "tool-run-heading" == "Run"
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z"
+  tap "tab-read"
+  clock settle
+  clock data
+  expect tree has "tool-field-0"
+  expect disabled "tool-run"
+  type "tool-field-0" "0"
+  expect enabled "tool-run"
+  tap "tool-run"
+  clock data
+  clock settle
+  expect text "tool-input-error-0" == "count: number is outside the allowed bounds"
+  expect tree missing "tool-result"
+  request POST "/tool-run-fixture/assert" {"actions":[],"resources":["count","app"]}

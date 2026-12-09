@@ -4,7 +4,7 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 // blocks (there is one in the component's declarations, one in actions, one in the view's route switch).
 use BookmarkItem, BookmarksScreen, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
-use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
+use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, ToolEdit, ToolForm, ToolReply, ToolPicked, ToolSaveReply from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
@@ -185,6 +185,21 @@ component App
   derive authorUids = readVisible.filter(e => e.name == "author").map(e => e.params.uid)
   derive readCurrent = match first(docs.filter(d => d.ref == readContextRef)) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
   resource docs = readDocs(readLookupServer, readRefs, readEpoch) with trail.token as shape DocPage[] else empty()
+  derive toolPages = docs.filter(d => trailVisible and not trailLeaving and not pending(docs) and not failed(docs) and d.ref == trailLaunch and d.server == readLookupServer and d.tool.ref != "")
+  derive toolRef = match first(toolPages) { case some(d) => d.tool.ref, case none => "" }
+  derive toolVersion = match first(toolPages) { case some(d) => d.version, case none => "" }
+  derive toolLive = match first(toolPages) { case some(d) => d.tool.live, case none => false }
+  resource toolForm = readToolForm(readLookupServer, toolRef, toolVersion, toolLive) with readEpoch as shape ToolForm else empty()
+  derive toolReady = not pending(toolForm) and not failed(toolForm) and toolForm.server == readLookupServer and toolForm.ref == toolRef and toolForm.version == toolVersion and toolForm.live == toolLive
+  mutation toolRan as shape ToolReply
+  mutation toolFileSaved as shape ToolSaveReply then readShareToolFile
+  derive toolSaveError = match toolFileSaved { case some(r) => (r.owner == toolOwner ? r.error : ""), case none => "" }
+  derive toolOwner = `${trail.token}|${currentAccount}|${readLookupServer}|${toolRef}|${toolVersion}|${toolForm.environment}`
+  state toolStarted = 0
+  state toolElapsed = 0
+  task toolClock when pending(toolRan) key = toolStarted
+    every(1000, toolTick)
+  derive toolResult = match toolRan { case some(r) => (r.owner == toolOwner and not pending(toolRan) ? some(r) : none), case none => none }
   // Record only the visible, completed Seed load, never validation or covered responses.
   derive readRecentPages = docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.uid != "" and d.error == "")
   task readRecentLoaded when trailVisible and trail.kind == "seed" and not pending(docs) and not failed(docs) and readRecentPages.length > 0 key = `${trail.token}|${readLookupServer}|${readContextRef}`
@@ -408,6 +423,23 @@ component App
     else
       nav = back(nav)
   // >>> pkg:read actions
+  action readSaveToolFile(index: number)
+    if not pending(toolFileSaved)
+      send toolFileSaved = readSaveToolFile(toolOwner, index)
+  action readShareToolFile
+    match toolFileSaved
+      case some(r)
+        if r.owner == toolOwner and r.path != ""
+          share(files=[r.path])
+      case none
+        toolElapsed = toolElapsed
+  action toolTick
+    toolElapsed = floor((performanceNow() - toolStarted) / 1000)
+  action readSubmitTool(edits: ToolEdit[], files: ToolPicked[])
+    if toolReady and toolLive and toolRef != "" and toolForm.environment != "" and currentAccount != "" and toolForm.error == "" and toolForm.schemaError == "" and not pending(toolRan)
+      toolStarted = performanceNow()
+      toolElapsed = 0
+      send toolRan = readRunTool(toolOwner, readLookupServer, toolRef, toolVersion, toolForm.environment, currentAccount, edits, files, time.epochAtZero + performanceNow())
   action trailRetryStore
     if failed(trailReply) and not pending(trailReply)
       trailResume()
@@ -1097,7 +1129,7 @@ component App
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
                   if trail.kind == "seed"
-                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
+                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions), runForm=toolForm, runReply=toolResult, runReady=toolReady, runBusy=pending(toolRan), runElapsed=toolElapsed, runAccount=currentAccount, runTool=readSubmitTool, saveToolFile=readSaveToolFile, toolSaveError=toolSaveError, toolCanShare=vaultPage.canShareFiles)
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view

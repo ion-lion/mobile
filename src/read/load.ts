@@ -1,3 +1,4 @@
+import {toolDefinition, toolType, toolTarget, type ToolDefinition} from './tool-page'
 // pkg:read — loaders behind the Read tab's resources. Module-level caches (per server + ref) keep every doc on the
 // stack answered instantly when the stack changes, so going Back never flashes. Failures are never cached.
 
@@ -42,6 +43,7 @@ import {
 export type {Person} from './markdown'
 type PublicationKind = 'App' | 'Agent'
 export type DocPage = {
+  tool: ToolDefinition & {live: boolean; ref: string}
   publicationKind: PublicationKind | ''
   ref: string
   server: string
@@ -303,6 +305,7 @@ async function fetchDocument(
   version?: string,
   visited = new Set<string>(),
   exact = false,
+  direct = false,
 ): Promise<{ref: string; doc: any}> {
   if (visited.has(ref) || visited.size >= 10)
     throw new Error('This document has a redirect loop or too many redirects.')
@@ -310,6 +313,7 @@ async function fetchDocument(
   const id = hmUrl(ref) + (version ? `?v=${encodeURIComponent(version)}` : '')
   const res = await api(server, 'Resource', {id})
   if (res?.type === 'redirect') {
+    if (direct) throw new Error('The publication moved. Reopen the tool before running it.')
     // A move is not proof that another document is the requested revision.
     const republish = res.republish === true
     if (exact && !republish) throw new Error('The saved address redirects to another document.')
@@ -502,6 +506,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', shareUrl: link!,
+      tool: {input: '', output: '', code: '', live: false, ref: ''},
       publicationKind: '', appPages: true, unlistedPages: unlisted,
     }
   }
@@ -574,6 +579,9 @@ async function buildPage(server: string, requested: string, link: string | undef
     ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
     : canonicalBookmarkUrl(hmUrl(requestedRef))
   return {
+    tool: doc.metadata?.type === toolType
+      ? {...toolDefinition(doc), live: !version && !focus && ref === requestedRef && doc.account === uid && doc.path === (path.length ? `/${path.join('/')}` : ''), ref}
+      : {input: '', output: '', code: '', live: false, ref: ''},
     publicationKind: publicationKind(doc.metadata?.type),
     ref: requested,
     server,
@@ -605,6 +613,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
   }
   const {uid, path} = link === undefined ? parseRef(ref) : {uid: '', path: [] as string[]}
   return {
+    tool: {input: '', output: '', code: '', live: false, ref: ''},
     publicationKind: '',
     ref,
     server,
@@ -787,4 +796,17 @@ export function forgetAll(server: string) {
   forget(server)
   for (const m of [dirCache, authorCache] as Map<string, unknown>[])
     for (const k of [...m.keys()]) if (k.startsWith(server + '|')) m.delete(k)
+}
+
+/** Re-resolve current publications without using the reader cache or following moves. */
+export async function loadToolContext(server: string, ref: string, version: string, live: boolean) {
+  const {doc} = await fetchDocument(server, ref, live ? undefined : version, new Set(), true, live)
+  if (doc.metadata?.type !== toolType || doc.version !== version) throw new Error('The tool changed. Refresh this page before running it.')
+  const {uid, path} = parseRef(ref)
+  let host
+  if (live && path.length) {
+    try { host = (await fetchDocument(server, refOf(uid, path.slice(0, -1)), undefined, new Set(), true, true)).doc }
+    catch (cause) { if (!(cause instanceof Error) || cause.message !== "This document doesn't exist on this server.") throw cause }
+  }
+  return {doc, target: toolTarget(doc, ref, host, live)}
 }
