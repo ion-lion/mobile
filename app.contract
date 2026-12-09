@@ -12,6 +12,10 @@ use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, Dis
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
 
+// >>> pkg:read imports
+use ContactNameScreen, ContactNames, ContactNameReply, ContactMentions, PeopleSearchReply, contactLabel from "./contact-name.contract"
+// <<< pkg:read imports
+
 // >>> pkg:profile imports
 use ProfileScreen, ProfilePage, ProfileReply from "./profile.contract"
 // <<< pkg:profile imports
@@ -74,6 +78,7 @@ routes nav
     web-page "/web/:address"
     directory "/dir/:uid"
     author "/a/:uid"
+    contact-name "/contact-name"
     // <<< pkg:read routes
     // >>> pkg:discuss routes
     thread "/c/:uid/:comment"
@@ -157,6 +162,10 @@ component App
   mutation readRecentSaved as shape ReadRecent[] queue refreshes readRecents
   state readSiteDraft = ""
   state readSiteError = ""
+  mutation readPeopleSearched as shape PeopleSearchReply
+  derive readPeopleResult = pending(readPeopleSearched) ? none : match readPeopleSearched { case some(r) => (r.owner == currentAccount and r.server == server and r.revision == readSiteRevision and r.visit == top(nav).id ? some(r) : none), case none => none }
+  derive readPeopleMatches = match readPeopleResult { case some(r) => r.rows, case none => [] }
+  derive readPeopleMessage = match readPeopleResult { case some(r) => (r.error != "" ? r.error : (r.rows.length == 0 ? "No people found." : "")), case none => "" }
   // A single submission may be pending. Edits and new modal visits invalidate its reply.
   state readSiteRevision = 0
   state readSiteSubmittedRevision = 0
@@ -177,10 +186,10 @@ component App
   derive readLookupServer = trail.kind == "seed" ? trail.server : server
   derive readActivityContext = readStack.filter(e => e.name == "thread" and searchParam(e, "from") == "activity").length > 0
   derive readContextRef = readActivityContext ? "" : trailLaunch
-  derive readDetailServer = match first(readStack.slice(-1).filter(e => e.name == "directory" or e.name == "author" or e.name == "comments" or e.name == "thread")) { case some(e) => searchParam(e, "bookmarkServer"), case none => "" }
+  derive readDetailServer = match first(readVisible.filter(e => e.name == "directory" or e.name == "author" or e.name == "comments" or e.name == "thread")) { case some(e) => searchParam(e, "bookmarkServer"), case none => "" }
   derive readContextServer = readActivityContext ? server : (webOrigin(readDetailServer) == readDetailServer and readDetailServer != "" ? readDetailServer : readLookupServer)
   // Do not request covered detail routes on the visible entry's server.
-  derive readVisible = readStack.slice(-1)
+  derive readVisible = readStack.filter(e => e.name != "contact-name").slice(-1)
   derive dirUid = match first(readVisible.filter(e => e.name == "directory")) { case some(e) => e.params.uid, case none => "" }
   derive authorUids = readVisible.filter(e => e.name == "author").map(e => e.params.uid)
   derive readCurrent = match first(docs.filter(d => d.ref == readContextRef)) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
@@ -195,6 +204,28 @@ component App
 
   resource directory = readDirectory(readContextServer, dirUid, readEpoch) as shape DirPage else empty()
   resource authors = readAuthors(readContextServer, authorUids, readEpoch) as shape AuthorPage[] else empty()
+  derive readNameServer = nav.tab == "read" and top(nav).name != "open-site" ? readContextServer : server
+  resource readContactNames = readLoadContactNames(readNameServer, currentAccount) as shape ContactNames else empty()
+  derive readContactReady = not pending(readContactNames) and not failed(readContactNames) and readContactNames.owner == currentAccount and readContactNames.server == readNameServer and readContactNames.error == ""
+  derive readLabels = readContactReady ? readContactNames.labels : []
+  derive readMentionKey = `${readNameServer}|${currentAccount}|${trail.token}|${readEpoch}|${readLabels.map(l => `${l.uid}:${l.name.length}:${l.name}`).join(",")}`
+  resource readMentions = readMentionLabels(readLookupServer, (readLookupServer == readNameServer and trail.kind == "seed" ? trailLaunch : ""), readLabels, readMentionKey) as shape ContactMentions else empty()
+  derive readContactLookupError = currentAccount != "" and not pending(readContactNames) and (failed(readContactNames) or readContactNames.error != "")
+  derive readContactSubject = match first(readVisible.filter(e => e.name == "author")) { case some(e) => e.params.uid, case none => "" }
+  derive readContactProfile = authors.filter(a => a.uid == readContactSubject and a.server == readContextServer and a.error == "")
+  derive readContactEditable = currentAccount != "" and readContactSubject != "" and readContactSubject != currentAccount and readContactReady and not pending(authors) and readContactProfile.length > 0
+  state readContactOwner = ""
+  state readContactServer = ""
+  state readContactConfiguredServer = ""
+  state readContactTarget = ""
+  state readContactSigner = ""
+  state readContactOriginal = ""
+  state readContactDraft = ""
+  derive readContactContext = nav.tab == "read" and top(nav).name == "contact-name" and readContactOwner == currentAccount and readContactServer == readContextServer and readContactConfiguredServer == server and readContactTarget == readContactSubject and readContactTarget != ""
+  task readContactDiscard when top(nav).name == "contact-name" and not readContactContext key = top(nav).id
+    after(1, readContactCloseStale)
+  mutation readContactWritten as shape ContactNameReply then readContactAfterWrite
+  derive readContactError = match readContactWritten { case some(r) => r.visit == top(nav).id and not r.ok ? r.error : "", case none => "" }
   state readBookmarkFilter = "All"
   state readBookmarkOpenedOwner = ""
   state readBookmarkAckEntry = ""
@@ -538,6 +569,13 @@ component App
     readSiteRevision = readSiteRevision + 1
     readSiteDraft = v
     readSiteError = ""
+  action readSearchPeople
+    if top(nav).name == "open-site" and not pending(readPeopleSearched) and readSiteDraft.trim() != ""
+      send readPeopleSearched = readPeopleSearch(server, currentAccount, readSiteDraft.trim(), readSiteRevision, top(nav).id, readLabels)
+  action readOpenPerson(uid: string)
+    if top(nav).name == "open-site" and readPeopleMatches.filter(p => p.uid == uid).length > 0
+      let n = back(nav)
+      nav = push(n, path("author", uid) + "?bookmarkServer=" + encodeURIComponent(server))
   action readSubmitSite(asWeb: bool)
     if not pending(readSiteOpened) and readSiteDraft.trim() != ""
       readSiteRoute = `${top(nav).id}`
@@ -573,6 +611,47 @@ component App
     refresh directory
   action readAuthorRetry
     refresh authors
+    refresh readContactNames
+  action readContactOpen
+    if readContactEditable and top(nav).name == "author" and not pending(readContactWritten)
+      readContactOwner = currentAccount
+      readContactServer = readContextServer
+      readContactConfiguredServer = server
+      readContactTarget = readContactSubject
+      readContactSigner = discussAccountName
+      let original = contactLabel(readLabels, readContactSubject, "")
+      readContactOriginal = original
+      readContactDraft = original
+      nav = push(nav, path("contact-name"))
+  action readContactCloseStale
+    close("contact-name-confirm")
+    nav = back(nav)
+  action readContactCancel
+    if not pending(readContactWritten)
+      nav = back(nav)
+  action readContactEdit(value: string)
+    if readContactContext and not pending(readContactWritten)
+      readContactDraft = value
+      readContactWritten = none
+  action readContactSave
+    if readContactContext and not pending(readContactWritten) and readContactDraft.trim() != readContactOriginal
+      if readContactDraft.trim() == ""
+        showModal("contact-name-confirm")
+      else
+        readContactSend()
+  action readContactSend
+    if readContactContext and not pending(readContactWritten) and readContactDraft.trim() != readContactOriginal
+      send readContactWritten = readWriteContactName(readContactServer, readContactOwner, readContactTarget, readContactDraft.trim(), time.epochAtZero + performanceNow(), top(nav).id)
+  action readContactAfterWrite
+    match readContactWritten
+      case some(r)
+        if r.ok
+          refresh readContactNames
+          if readContactContext and r.visit == top(nav).id
+            nav = back(nav)
+            haptic("success")
+      case none
+        readContactDraft = readContactDraft
   action readOpenDir(uid: string)
     dirQuery = ""
     nav = push(nav, path("directory", uid))
@@ -1039,6 +1118,9 @@ component App
 
   // >>> pkg:discuss provide (read's DocDiscussionSlot injects these)
   provide
+    readLabels
+    readMentionRows = readMentions.key == readMentionKey and not pending(readMentions) and not failed(readMentions) ? readMentions.rows : []
+    readInboxLabels = nav.tab == "activity" ? readLabels : []
     readShelfReady
     readShelfItems
     readSavedUrls
@@ -1104,7 +1186,7 @@ component App
               if e.name == "bookmarks"
                 BookmarksScreen(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, selectedFilter=readBookmarkFilter, setFilter=readSetBookmarkFilter, open=readOpenBookmark, remove=readRemoveBookmark, back=back, refresh=readRefresh)
               if e.name == "open-site"
-                OpenSiteScreen(eid=`${e.id}`, active=(e.id == top(nav).id), draft=readSiteDraft, error=readSiteError, busy=pending(readSiteOpened), edit=readEditSite, submit=readSubmitSite, close=back)
+                OpenSiteScreen(eid=`${e.id}`, active=(e.id == top(nav).id), draft=readSiteDraft, error=readSiteError, busy=pending(readSiteOpened), edit=readEditSite, submit=readSubmitSite, close=back, searchPeople=readSearchPeople, openPerson=readOpenPerson, matches=readPeopleMatches, searchBusy=pending(readPeopleSearched), searchMessage=readPeopleMessage)
               if e.name == "doc" or e.name == "web-page"
                 column navigationKey=`${e.id}` position="absolute" inset=0
                   text "Opening address…" role="status"
@@ -1113,7 +1195,9 @@ component App
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirQuery, search=readDirSearch, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"
-                AuthorScreen(eid=`${e.id}`, uid=e.params.uid, active=(e.id == top(nav).id), authors=authors, loading=pending(authors), retry=readAuthorRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"))
+                AuthorScreen(eid=`${e.id}`, uid=e.params.uid, active=(e.id == top(nav).id), authors=authors, loading=pending(authors), editable=readContactEditable, editContact=readContactOpen, contactError=readContactLookupError, retry=readAuthorRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"))
+              if e.name == "contact-name" and readContactContext
+                ContactNameScreen(eid=`${e.id}`, signer=readContactSigner, draft=readContactDraft, original=readContactOriginal, saving=pending(readContactWritten), error=(pending(readContactWritten) ? "" : readContactError), edit=readContactEdit, save=readContactSave, remove=readContactSend, cancel=readContactCancel)
               // <<< pkg:read view
               // >>> pkg:discuss view
               if e.name == "thread"

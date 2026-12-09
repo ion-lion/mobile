@@ -1,3 +1,4 @@
+import {loadContactNames, publishContactName, searchPeople} from '../contacts/load'
 import {recentVisits, saveRecent} from './recents'
 // pkg:read — the sources app.contract's read resources ask. `epoch` is bumped by pull to refresh: a new epoch drops
 // the module caches for that server, so the next answer is fresh (the old one stays on screen while it loads).
@@ -5,8 +6,8 @@ import type {Bookmark, BookmarkCheck} from './bookmarks'
 import {parseSeedAddress} from './address'
 import {openSite} from './open-site'
 import type {Sources} from '../../app.contract.d.ts'
-import {nativeViewHref} from './ids'
-import {forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadDocs} from './load'
+import {mediaUrl, nativeViewHref} from './ids'
+import {forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadDocs, loadMentionLabels} from './load'
 
 const epochs = new Map<string, number>()
 function epochSeen(server: string, epoch: number) {
@@ -32,6 +33,37 @@ export function readBookmarkChanges([server, refs, _epoch]: [string, Bookmark[],
 }
 
 const readSources: Partial<Sources> = {
+  readMentionLabels: async ([server, ref, labels, key]) => ({key, rows: await loadMentionLabels(server, ref, labels)}),
+  readLoadContactNames: async ([server, owner]) => {
+    try {
+      const labels = new Map<string, string>()
+      for (const row of await loadContactNames(server, owner)) {
+        if (row.name && !labels.has(row.subject)) labels.set(row.subject, row.name)
+      }
+      return {server, owner, labels: [...labels].map(([uid, name]) => ({uid, name})), error: ''}
+    } catch {
+      return {server, owner, labels: [], error: 'Could not load contact names.'}
+    }
+  },
+  readPeopleSearch: async ([server, owner, query, revision, visit, labels]) => {
+    const aliases = new Map(labels.map(({uid, name}) => [uid, name]))
+    const reply = {server, owner, revision, visit, error: ''}
+    const rows = new Map(labels.filter(l => l.name.toLowerCase().includes(query.toLowerCase()))
+      .map(l => [l.uid, {...l, icon: ''}]))
+    try {
+      for (const hit of await searchPeople(server, owner, query)) {
+        rows.set(hit.uid, {uid: hit.uid, name: aliases.get(hit.uid) || hit.name || 'Unnamed person',
+          icon: mediaUrl(server, hit.icon, 'S')})
+      }
+      return {...reply, rows: [...rows.values()]}
+    } catch {
+      return {...reply, rows: [...rows.values()], error: 'Could not search the server. Try again.'}
+    }
+  },
+  readWriteContactName: async ([server, owner, subject, name, nowMs, visit], store) => {
+    const result = await publishContactName(store, server, owner, subject, name, nowMs)
+    return {visit, ok: result.ok, error: result.ok ? '' : 'Could not save contact name. Try again.'}
+  },
   readRecentVisits: (_args, store) => recentVisits(store),
   readSaveRecent: ([kind, url, server, title], store) => saveRecent(store, kind, url, server, title),
   readOpenSite: async ([input, asWeb]) => {

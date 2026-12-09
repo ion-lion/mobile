@@ -1,0 +1,76 @@
+shape ContactLabel
+  uid: string
+  name: string
+
+shape ContactNames
+  owner: string
+  server: string
+  labels: ContactLabel[]
+  error: string
+
+shape ContactNameReply
+  visit: number
+  ok: bool
+  error: string
+
+fn contactLabel(labels: ContactLabel[], uid: string, fallback: string): string = match first(labels.filter(entry => entry.uid == uid)) { case some(entry) => entry.name, case none => fallback }
+
+component ContactNameScreen
+  props
+    eid: string
+    signer: string
+    draft: string
+    original: string
+    saving: bool
+    error: string
+    edit: action
+    save: action
+    remove: action
+    cancel: action
+  view
+    column navigationKey=eid navigationPresentation="modal" navigationScroll=`contact-form-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header
+        button id="back" press=cancel disabled=saving testId="contact-name-cancel"
+          text "Cancel"
+        text "Contact name" role="heading" aria-level=2
+      list id=`contact-form-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        section
+          header
+            text `Signing as ${signer}`
+          input value=draft input=edit disabled=saving aria-label="Contact name" testId="contact-name-input"
+          footer
+            text "Contact names are published, not private. Leave blank to use the public name."
+        if error != ""
+          section
+            text error role="alert" color="-exact-system-red" testId="contact-name-error"
+        section
+          button press=save disabled=(saving or draft.trim() == original) testId="contact-name-save"
+            text (saving ? "Saving…" : "Save")
+      dialog id="contact-name-confirm" role="alertdialog" aria-label="Remove contact name?"
+        text "This person’s public name will be shown again. Previously published names may still exist."
+        button press=remove destructive=true commandfor="contact-name-confirm" command="close" testId="contact-name-remove"
+          text "Remove"
+        button commandfor="contact-name-confirm" command="close" testId="contact-name-remove-cancel"
+          text "Cancel"
+
+shape PeopleMatch
+  uid: string
+  name: string
+  icon: string
+
+shape PeopleSearchReply
+  owner: string
+  server: string
+  revision: number
+  visit: number
+  rows: PeopleMatch[]
+  error: string
+
+shape ContactMentionText
+  id: string
+  md: string
+  caption: string
+
+shape ContactMentions
+  rows: ContactMentionText[]
+  key: string

@@ -1,3 +1,4 @@
+use ContactLabel, contactLabel from "./contact-name.contract"
 use Avatar from "./ui.contract"
 use EmptyState from "exact:content"
 
@@ -5,6 +6,8 @@ shape ActivityRow
   id: string
   at: number
   author: string
+  authorUid: string
+  verb: string
   avatar: string
   label: string
   title: string
@@ -33,6 +36,8 @@ shape ActivityReply
   page: ActivityPage
 
 component ActivityScreen
+  inject
+    readInboxLabels: ContactLabel[]
   props
     eid: string
     title: string
@@ -97,9 +102,9 @@ component ActivityScreen
                 for item in day.rows key=item.id
                   button press=openRow(item.id, item.at, item.href) testId=`activity-row-${item.id}`
                     row gap=12 align-items="center" padding-top=8 padding-bottom=8
-                      Avatar(name=item.author, url=item.avatar, size=40)
+                      Avatar(name=contactLabel(readInboxLabels, item.authorUid, item.author), url=item.avatar, size=40)
                       column flex=1 min-width=0 gap=4
-                        text item.label font="-exact-subheadline" color="-exact-secondary-label"
+                        text `${contactLabel(readInboxLabels, item.authorUid, item.author)} ${item.verb}` font="-exact-subheadline" color="-exact-secondary-label"
                         text item.title font="-exact-headline" color="-exact-label"
                         text formatDay(item.at, now, offset, "list") font="-exact-caption1" color="-exact-secondary-label"
                       if item.unread

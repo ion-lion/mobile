@@ -1,3 +1,4 @@
+use ContactLabel, ContactMentionText, PeopleMatch, contactLabel from "./contact-name.contract"
 use TrailBar from "./trail-browser.contract"
 use BookmarkStar, BookmarkItem, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
@@ -89,6 +90,7 @@ shape AuthorPage
   uid: string
   server: string
   name: string
+  publicName: string
   avatar: string
   shortId: string
   summary: string
@@ -104,6 +106,8 @@ fn readWhen(at: number, date: string, now: number, utc: number): string = at == 
 // Two accounts may share a name (one person, two keys): list each name once.
 fn authorNames(ps: Person[]): string = ps.filter((p, i) => p.name != "" and ps.slice(0, i).filter(q => q.name == p.name).length == 0).map(p => p.name).join(", ")
 fn docRef(p: DocPage): string = (p.path == "" ? p.uid : `${p.uid}/${p.path}`)
+
+fn namedPeople(ps: Person[], labels: ContactLabel[]): Person[] = ps.map(p => Person(uid=p.uid, name=contactLabel(labels, p.uid, p.name), avatar=p.avatar, href=p.href, shortId=p.shortId))
 
 // pkg:cards — up to three overlapping author avatars and "+N" for the rest (RN DocumentCard's face pile).
 component FacePile
@@ -133,6 +137,7 @@ component CommentCount
 // A document row: title, summary line, authors and date (and comments); pushes the doc.
 component DocItemRow
   inject
+    readLabels: ContactLabel[]
     readNow: number
     readUtc: number
   props
@@ -149,7 +154,7 @@ component DocItemRow
         if item.date != "" or item.authors.length > 0 or item.comments > 0
           row gap=6 align-items="center" flex-wrap="wrap"
             if item.authors.length > 0
-              text `${authorNames(item.authors)}${item.moreAuthors > 0 ? ` +${item.moreAuthors}` : ""}` font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 flex-shrink=1 min-width=0 testId=(testId == "" ? "" : `${testId}-authors`)
+              text `${authorNames(namedPeople(item.authors, readLabels))}${item.moreAuthors > 0 ? ` +${item.moreAuthors}` : ""}` font="-exact-footnote" color="-exact-secondary-label" line-clamp=1 flex-shrink=1 min-width=0 testId=(testId == "" ? "" : `${testId}-authors`)
             if item.authors.length > 0 and item.date != ""
               text "·" font="-exact-footnote" color="-exact-tertiary-label" aria-hidden=true
             if item.date != ""
@@ -161,6 +166,7 @@ component DocItemRow
 // the face pile, date and comment count. `banner`: the full-width first card, with a taller cover.
 component DocCard
   inject
+    readLabels: ContactLabel[]
     readNow: number
     readUtc: number
   props
@@ -179,7 +185,7 @@ component DocCard
         if item.authors.length > 0 or item.date != "" or item.comments > 0
           row gap=8 align-items="center" padding-top=6
             if item.authors.length > 0
-              FacePile(authors=item.authors, more=item.moreAuthors, testId=(testId == "" ? "" : `${testId}-faces`))
+              FacePile(authors=namedPeople(item.authors, readLabels), more=item.moreAuthors, testId=(testId == "" ? "" : `${testId}-faces`))
             if item.date != ""
               text readWhen(item.at, item.date, readNow, readUtc) font="-exact-caption1" color="-exact-secondary-label" flex=1 min-width=0 line-clamp=1
             else
@@ -188,21 +194,25 @@ component DocCard
 
 // One block of a document.
 component DocBlockView
+  inject
+    readLabels: ContactLabel[]
+    readMentionRows: ContactMentionText[]
   props
     b: DocBlock
     active: bool
     index: number
+  derive shown = match first(readMentionRows.filter(row => row.id == b.id)) { case some(row) => row, case none => ContactMentionText(id=b.id, md=b.md, caption=b.caption) }
   view
     row padding-left=(b.depth * 16) gap=8 align-items="flex-start" testId=tid(active, `block-${index}`)
       if b.marker != ""
         text b.marker font="-exact-body" color="-exact-secondary-label" min-width=18 text-align="end"
       column flex=1 min-width=0 gap=6 padding-left=(b.quote ? 12 : 0) border-left-style=(b.quote ? "solid" : "none") border-left-width=(b.quote ? 3 : 0) border-color="-exact-separator"
         if b.kind == "text"
-          text b.md markup="markdown" font="type.reading" color="-exact-label" user-select="text"
+          text shown.md markup="markdown" font="type.reading" color="-exact-label" user-select="text"
         if b.kind == "heading"
-          text b.md markup="markdown" font=(b.level == 0 ? "-exact-title2" : "-exact-title3") font-weight=700 color="-exact-label" padding-top=(b.level == 0 ? 16 : 8)
+          text shown.md markup="markdown" font=(b.level == 0 ? "-exact-title2" : "-exact-title3") font-weight=700 color="-exact-label" padding-top=(b.level == 0 ? 16 : 8)
         if b.kind == "table"
-          text b.md markup="markdown" font="-exact-callout" color="-exact-label"
+          text shown.md markup="markdown" font="-exact-callout" color="-exact-label"
         if b.kind == "code" or b.kind == "math"
           column background-color="-exact-secondary-background" border-radius=10 padding="12px 14px" gap=6
             if b.caption != ""
@@ -213,7 +223,7 @@ component DocBlockView
             if b.src != ""
               image b.src width="100%" max-height=480 border-radius=10 object-fit="contain" aria-label=(b.title == "" ? "Image" : b.title) testId=tid(active, "doc-image")
             if b.caption != ""
-              text b.caption markup="markdown" font="-exact-footnote" color="-exact-secondary-label"
+              text shown.caption markup="markdown" font="-exact-footnote" color="-exact-secondary-label"
         if b.kind == "embed"
           link href=b.href display="flex" flex-direction="column" gap=6 padding=14 border-radius=12 background-color="-exact-secondary-background" border-left-style="solid" border-left-width=3 border-color="brand" color="-exact-label" text-decoration-line="none" testId=tid(active, "embed-card")
             if b.src != ""
@@ -225,8 +235,8 @@ component DocBlockView
               text b.summary font="-exact-subheadline" color="-exact-secondary-label" line-clamp=3
             if b.authors.length > 0
               row gap=6 align-items="center"
-                FacePile(authors=b.authors, more=b.moreAuthors, testId=tid(active, "embed-faces"))
-                text authorNames(b.authors) font="-exact-footnote" color="-exact-secondary-label" flex=1 min-width=0 line-clamp=1
+                FacePile(authors=namedPeople(b.authors, readLabels), more=b.moreAuthors, testId=tid(active, "embed-faces"))
+                text authorNames(namedPeople(b.authors, readLabels)) font="-exact-footnote" color="-exact-secondary-label" flex=1 min-width=0 line-clamp=1
         if b.kind == "query"
           column gap=0 testId=tid(active, "query-block")
             if b.items.length == 0
@@ -278,6 +288,7 @@ component DocDiscussionSlot
 
 component DocScreen
   inject
+    readLabels: ContactLabel[]
     trailScrolled: action
     readShelfReady: bool
     readShelfItems: BookmarkItem[]
@@ -389,11 +400,11 @@ component DocScreen
             if page.authors.length > 0
               row gap=8 align-items="center" flex-wrap="wrap"
                 row gap=0 align-items="center" flex-shrink=0
-                  for a, k in page.authors key=a.uid
+                  for a, k in namedPeople(page.authors, readLabels) key=a.uid
                     link href=a.href display="flex" align-items="center" justify-content="center" min-width=44 min-height=44 aria-label=a.name testId=tid(active, `doc-author-${k}`)
                       Avatar(name=a.name, url=a.avatar, size=28)
                 column flex=1 flex-basis="8rem" min-width=0 gap=0
-                  text authorNames(page.authors) font="-exact-footnote" font-weight=600 color="-exact-label"
+                  text authorNames(namedPeople(page.authors, readLabels)) testId=tid(active, "doc-byline") font="-exact-footnote" font-weight=600 color="-exact-label"
                   if page.date != ""
                     text readWhen(page.at, page.date, readNow, readUtc) testId=tid(active, "doc-date") font="-exact-footnote" color="-exact-secondary-label"
             // L2: iOS draws the bar's discussion button as its symbol alone, so the count is also a line in the page.
@@ -495,12 +506,17 @@ component DirectoryScreen
 
 // An account's profile: avatar, name, short id, its home document and top-level documents.
 component AuthorScreen
+  inject
+    readLabels: ContactLabel[]
   props
     eid: string
     uid: string
     active: bool
     authors: AuthorPage[]
     loading: bool
+    editable: bool
+    editContact: action
+    contactError: bool
     retry: action
     toggleBookmark: action
     savedUrls: string[]
@@ -508,12 +524,21 @@ component AuthorScreen
   derive profileUrl = savedAddress == "" ? `hm://${uid}/:profile` : savedAddress
   action toggleProfile
     toggleBookmark(profileUrl, p.name, "", 0, 0)
-  derive p = match first(authors.filter(a => a.uid == uid)) { case some(a) => a, case none => AuthorPage(uid="", server="", name="", avatar="", shortId="", summary="", homeHref="", error="", docs=[]) }
+  derive p = match first(authors.filter(a => a.uid == uid)) { case some(a) => a, case none => AuthorPage(uid="", server="", name="", publicName="", avatar="", shortId="", summary="", homeHref="", error="", docs=[]) }
+  derive alias = contactLabel(readLabels, uid, "")
+  derive label = alias == "" ? p.name : alias
   view
     column navigationKey=eid navigationScroll=`author-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
       header display="flex" align-items="center"
-        text (p.name == "" ? "Profile" : p.name) role="heading" aria-level=2 flex=1 testId=tid(active, "author-title")
+        text (label == "" ? "Profile" : label) role="heading" aria-level=2 flex=1 testId=tid(active, "author-title")
         BookmarkStar(saved=savedUrls.includes(profileUrl), enabled=(not loading and p.uid == uid and p.error == ""), reason="No profile is loaded.", toggle=toggleProfile, testId=tid(active, "profile-bookmark-star"))
+        if editable and p.error == "" and p.uid == uid
+          button popovertarget=`author-actions-${eid}` aria-label="Profile actions" testId=tid(active, "profile-actions")
+            image "symbol:ellipsis" aria-label=""
+      if editable and p.error == "" and p.uid == uid
+        column id=`author-actions-${eid}` popover="auto" role="menu"
+          button press=editContact popovertarget=`author-actions-${eid}` popovertargetaction="hide" testId=tid(active, "edit-contact-name")
+            text "Edit contact name"
       list id=`author-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
         if p.uid == ""
           section
@@ -521,9 +546,15 @@ component AuthorScreen
         else
           section
             row gap=12 align-items="center" padding-top=8 padding-bottom=8
-              Avatar(name=p.name, url=p.avatar, size=56)
+              Avatar(name=label, url=p.avatar, size=56)
               column flex=1 min-width=0 gap=2
-                text p.name font="-exact-title3" font-weight=700 color="-exact-label" testId=tid(active, "author-name")
+                if editable and p.error == ""
+                  button press=editContact aria-label=`Edit contact name for ${label}` text-align="start" min-height=44 testId=tid(active, "author-name")
+                    text label font="-exact-title3" font-weight=700 color="-exact-label"
+                else
+                  text label font="-exact-title3" font-weight=700 color="-exact-label" testId=tid(active, "author-name")
+                if alias != "" and p.publicName != ""
+                  text p.publicName aria-label=`Public name: ${p.publicName}` font="-exact-footnote" color="-exact-secondary-label" testId=tid(active, "author-public-name")
                 text p.shortId font="-exact-footnote" color="-exact-secondary-label"
             if p.summary != ""
               text p.summary font="-exact-callout" color="-exact-secondary-label"
@@ -531,6 +562,8 @@ component AuthorScreen
               if savedAddress != ""
                 text savedAddress testId=tid(active, "bookmark-failed-url")
               StatusLine(message=p.error, retry=retry)
+            if contactError and p.error == ""
+              StatusLine(message="Could not load contact names.", retry=retry)
             link href=p.homeHref testId=tid(active, "author-home")
               image "symbol:home" aria-label=""
               text "Home document" flex=1
@@ -559,6 +592,11 @@ component OpenSiteScreen
     edit: action
     submit: action
     close: action
+    searchPeople: action
+    openPerson: action
+    matches: PeopleMatch[]
+    searchBusy: bool
+    searchMessage: string
   view
     column navigationKey=eid navigationPresentation="modal" navigationScroll=`open-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
       header
@@ -580,3 +618,13 @@ component OpenSiteScreen
             text (busy ? "Opening…" : "Open")
           button press=submit(true) disabled=(busy or draft.trim() == "") testId=tid(active, "site-url-browse")
             text "Browse as web page"
+        section
+          button press=searchPeople disabled=(searchBusy or busy or draft.trim() == "") testId=tid(active, "site-search-people")
+            text (searchBusy ? "Searching…" : "Search people")
+          if searchMessage != ""
+            text searchMessage role="status" testId=tid(active, "site-people-status")
+          for result in matches key=result.uid
+            button press=openPerson(result.uid) testId=tid(active, `site-person-${result.uid}`)
+              row align-items="center" gap=8
+                Avatar(name=result.name, url=result.icon, size=32)
+                text result.name flex=1

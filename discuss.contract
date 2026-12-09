@@ -1,3 +1,4 @@
+use ContactLabel, contactLabel from "./contact-name.contract"
 use Avatar, StatusLine from "./ui.contract"
 
 // pkg:discuss — the discussion under a document, a thread, all threads of a document, and the compose sheet.
@@ -16,6 +17,7 @@ shape DiscussComment
   depth: number
   replies: number
   parentName: string
+  parentAuthor: string
 
 shape Discussion
   key: string
@@ -49,6 +51,8 @@ fn whenText(at: number, now: number, utc: number): string = at == 0 ? "" : ((now
 
 // One comment: avatar, name, time, Markdown body. `big` is a thread's root.
 component DiscussBubble
+  inject
+    readLabels: ContactLabel[]
   props
     c: DiscussComment
     now: number
@@ -57,13 +61,13 @@ component DiscussBubble
     testId: string
   view
     row gap=10 align-items="flex-start" padding-left=(c.depth > 0 ? (c.depth - 1) * 16 : 0)
-      Avatar(name=c.name, url=c.avatar, size=28)
+      Avatar(name=contactLabel(readLabels, c.author, c.name), url=c.avatar, size=28)
       column flex=1 min-width=0 gap=4
         row gap=6 align-items="baseline" flex-wrap="wrap"
-          text c.name font="-exact-subheadline" font-weight=600 color="-exact-label"
+          text contactLabel(readLabels, c.author, c.name) font="-exact-subheadline" font-weight=600 color="-exact-label"
           text whenText(c.at, now, utc) font="-exact-footnote" color="-exact-secondary-label" testId=(testId == "" ? "" : `${testId}-when`)
         if c.parentName != ""
-          text `Replying to ${c.parentName}` font="-exact-caption1" color="-exact-secondary-label"
+          text `Replying to ${contactLabel(readLabels, c.parentAuthor, c.parentName)}` font="-exact-caption1" color="-exact-secondary-label"
         column align-self="flex-start" max-width="100%" padding="8px 12px" border-radius=18 background-color="-exact-secondary-background"
           text (c.md == "" ? "(empty comment)" : c.md) markup="markdown" font=(big ? "-exact-body" : "-exact-callout") color="-exact-label" overflow-wrap="break-word" user-select="text" testId=testId
 
@@ -192,6 +196,8 @@ component DiscussComposer
 
 // A thread: the root large, then every reply under the comment it answers; Reply on any comment targets it.
 component DiscussThreadScreen
+  inject
+    readLabels: ContactLabel[]
   props
     toggleComment: action
     savedUrls: string[]
@@ -220,7 +226,7 @@ component DiscussThreadScreen
   derive defaultParent = savedAddress != "" ? id : rootId
   derive selectedParent = replyTo == "" ? defaultParent : replyTo
   derive exactPresent = page.comments.filter(c => c.id == id).length > 0
-  derive target = match first(page.comments.filter(c => c.id == selectedParent and selectedParent != rootId)) { case some(c) => c, case none => DiscussComment(id="", href="", author="", name="", avatar="", authorHref="", at=0, md="", depth=0, replies=0, parentName="") }
+  derive target = match first(page.comments.filter(c => c.id == selectedParent and selectedParent != rootId)) { case some(c) => c, case none => DiscussComment(id="", href="", author="", name="", avatar="", authorHref="", at=0, md="", depth=0, replies=0, parentName="", parentAuthor="") }
   // Cancelling a reply selects the root explicitly: "" would fall back to a bookmarked reply.
   action send
     post(page.ref, (target.id != "" ? target.id : (selectedParent == rootId ? rootId : defaultParent)))
@@ -261,7 +267,7 @@ component DiscussThreadScreen
           button press=toggleComment(c.id, (c.md != "" ? c.md : "Comment"), page.targetUrl, c.author) popovertarget=`comment-bookmark-${eid}` popovertargetaction="hide" testId=dtid(active, "thread-bookmark")
             text (savedUrls.includes(`hm://${c.id}`) ? "Remove bookmark" : "Bookmark")
       if page.id != "" and page.error == "" and (savedAddress == "" or exactPresent)
-        DiscussComposer(active=active, signedIn=signedIn, draft=draft, placeholder="Write a reply…", replyName=target.name, posting=posting, error=error, edit=edit, send=send, cancelReply=clearReply, openCreate=openCreate)
+        DiscussComposer(active=active, signedIn=signedIn, draft=draft, placeholder="Write a reply…", replyName=contactLabel(readLabels, target.author, target.name), posting=posting, error=error, edit=edit, send=send, cancelReply=clearReply, openCreate=openCreate)
 
 // The compose sheet: a new top-level comment on a document.
 component DiscussComposeScreen
