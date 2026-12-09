@@ -1,5 +1,7 @@
+import {CONTACT_NAME_PORT} from './ports'
 import {handleContactsFixture} from './contacts-fixture'
 import {handleRead14Contact} from './read14-contact'
+import {handleContactFixture} from './contact-fixture'
 import {handleProfileFixture} from './profile-fixture'
 import {startRead15Fixtures, read15, read15Secondary} from './read15'
 import {isBookmarkDocumentFixture, publishReadFixture, queryReadFixture, readFixture} from './read-fixture'
@@ -49,8 +51,12 @@ async function route(req: Request): Promise<Response> {
   const url = new URL(req.url)
   const directContact = await handleRead14Contact(req, url)
   if (directContact) return directContact
-  const contacts = await handleContactsFixture(req, url)
-  if (contacts) return contacts
+  const contact = await handleContactFixture(req, url)
+  if (contact) return contact
+  if (url.port !== String(CONTACT_NAME_PORT)) {
+    const contacts = await handleContactsFixture(req, url)
+    if (contacts) return contacts
+  }
   // Only READ15 binds the two synthetic site origins. Other Exact suites still need just 4790.
   if (req.method === 'POST' && url.pathname === '/read15/start') {
     startRead15()
@@ -95,7 +101,7 @@ async function route(req: Request): Promise<Response> {
   const profile = await handleProfileFixture(req, url)
   if (profile) return profile
   // Distinct loopback host: leave the existing 127.0.0.1 proxy and package mocks untouched.
-  if (url.hostname === 'localhost') {
+  if (url.hostname === 'localhost' || url.port === String(CONTACT_NAME_PORT)) {
     if (req.method === 'GET') return readFixture(url)
     if (req.method === 'POST' && url.pathname === '/api/QueryDocuments') return queryReadFixture(req)
     if (req.method === 'POST' && url.pathname === '/api/ListAccounts') return readFixture(url)

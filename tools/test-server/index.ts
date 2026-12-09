@@ -5,7 +5,7 @@
 // - acts as a Seed "server" for tests that point the app at http://127.0.0.1:4790: /hm/api/config is the activity
 //   mock's config, and every other /hm/* and /api/* GET is proxied read-only to https://hyper.media.
 import {MOCK_AGENTS_URL} from '../mock-agents/settings'
-import {PORT} from './ports'
+import {CONTACT_NAME_PORT, PORT} from './ports'
 import {handle, startRead15} from './routes'
 
 const server = Bun.serve({
@@ -13,6 +13,7 @@ const server = Bun.serve({
   hostname: '127.0.0.1',
   fetch: handle,
 })
+Bun.serve({port: CONTACT_NAME_PORT, hostname: '127.0.0.1', fetch: handle})
 // If another run holds the agents mock's port, keep serving this one (agents tests will then fail
 // loudly against the wrong mock rather than every other package's tests failing to start).
 try {

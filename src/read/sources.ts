@@ -1,3 +1,4 @@
+import {loadContactNames, publishContactName} from '../contacts/load'
 import {recentVisits, saveRecent} from './recents'
 // pkg:read — the sources app.contract's read resources ask. `epoch` is bumped by pull to refresh: a new epoch drops
 // the module caches for that server, so the next answer is fresh (the old one stays on screen while it loads).
@@ -7,7 +8,7 @@ import {exportSources} from './export-source'
 import {openSite} from './open-site'
 import type {Sources} from '../../app.contract.d.ts'
 import {nativeViewHref} from './ids'
-import {fetchDocPage, forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadInteractions, type DocPage} from './load'
+import {fetchDocPage, forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadInteractions, loadMentionLabels, type DocPage} from './load'
 import {loadProfileList} from './profile-lists'
 import {loadPageDetails} from './page-details'
 import {explorePassageRuns, loadExploreResults} from './explore'
@@ -42,6 +43,22 @@ let currentDoc: {token: string; server: string; ref: string; epoch: number; page
 
 const readSources: Partial<Sources> = {
   ...exportSources,
+  readMentionLabels: async ([server, ref, labels, key]) => ({key, rows: await loadMentionLabels(server, ref, labels)}),
+  readLoadContactNames: async ([server, owner]) => {
+    try {
+      const labels = new Map<string, string>()
+      for (const row of await loadContactNames(server, owner)) {
+        if (row.name && !labels.has(row.subject)) labels.set(row.subject, row.name)
+      }
+      return {server, owner, labels: [...labels].map(([uid, name]) => ({uid, name})), error: ''}
+    } catch {
+      return {server, owner, labels: [], error: 'Could not load contact names.'}
+    }
+  },
+  readWriteContactName: async ([server, owner, subject, name, nowMs, visit], store) => {
+    const result = await publishContactName(store, server, owner, subject, name, nowMs)
+    return {visit, ok: result.ok, error: result.ok ? '' : 'Could not save contact name. Try again.'}
+  },
   readRecentVisits: (_args, store) => recentVisits(store),
   readSaveRecent: ([kind, url, server, title], store) => saveRecent(store, kind, url, server, title),
   readOpenSite: async ([input, asWeb]) => {
@@ -88,7 +105,7 @@ const readSources: Partial<Sources> = {
       ...row, passageRuns: row.kind === 'Text blocks' ? explorePassageRuns(row.title, query) : [],
     }))}
   },
-  readSearchGo: async ([server, query]) => loadSearchGo(server, query),
+  readSearchGo: async ([server, query, owner, labels]) => ({...await loadSearchGo(server, query, labels), owner}),
 }
 
 // The reserved-source workaround (comment above): typed outside `Sources`, which has no `exactTime` key.

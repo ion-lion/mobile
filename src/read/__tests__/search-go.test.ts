@@ -236,3 +236,23 @@ test.each(schemelessForms)('%p: Browse as on main, never searched unless it is p
   fetchSpy.mockRestore()
   fetchSpy = undefined
 })
+
+
+test('search by a current contact name finds the same profile and does not show a foreign alias', async () => {
+  const target = `hm://${site}`
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(String(input))
+    expect(url.searchParams.has('perspectiveAccountUid')).toBe(false)
+    return Response.json({json: {entities: [
+      {type: 'contact', id: {id: target}, title: 'Foreign Friend'},
+      {type: 'profile', id: {id: target}, title: 'Ion'},
+    ]}})
+  })
+  const label = {uid: site, name: 'My Friend'}
+  expect((await loadSearchGo(server, 'My Friend', [label])).hits).toEqual([
+    {kind: 'Person', url: target, title: 'My Friend', detail: 'Profile'},
+  ])
+  expect((await loadSearchGo(server, 'Foreign Friend')).hits).toEqual([
+    {kind: 'Person', url: target, title: 'Ion', detail: 'Profile'},
+  ])
+})

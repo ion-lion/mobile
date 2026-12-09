@@ -93,6 +93,8 @@ export type ActivityRow = {
   id: string
   at: number
   author: string
+  authorUid: string
+  verb: string
   avatar: string
   label: string
   title: string
@@ -163,6 +165,8 @@ export function present(snapshot: Snapshot, server: string, offset: number): Act
       id: event.feedEventId,
       at: event.eventAtMs,
       author,
+      authorUid: event.author.uid,
+      verb: reasons[event.reason] || 'posted in',
       avatar: mediaUrl(server, event.author.icon, 'S'),
       label: `${author} ${reasons[event.reason] || 'posted in'}`,
       title: event.target.name || 'Untitled document',

@@ -19,6 +19,10 @@ use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, Co
 use MeScreen, MeIdentityScreen, MeConnectedSpacesScreen, MeConnectedSpaces, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport from "./me.contract"
 
 
+// >>> pkg:read imports
+use ContactNameScreen, ContactNames, ContactNameReply, ContactMentions, contactLabel from "./contact-name.contract"
+// <<< pkg:read imports
+
 // >>> pkg:profile imports
 use ProfileScreen, ProfilePage, ProfileReply from "./profile.contract"
 // <<< pkg:profile imports
@@ -149,6 +153,7 @@ routes nav
     author "/a/:uid"
     scoped-activity "/scoped-activity/:address"
     scoped-publication "/scoped-publication/:ref"
+    contact-name "/contact-name"
     // <<< pkg:read routes
     // >>> pkg:discuss routes
     thread "/c/:uid/:comment"
@@ -270,8 +275,8 @@ component App
   derive readSearchActive = top(nav).name == "open-site" and readSiteOwner == trail.token and readSiteTab == trail.selected
   derive readSearchDraft = readSearchActive ? readSiteDraft : ""
   derive readSearchServer = readSearchActive ? readLookupServer : ""
-  resource readSearch = readSearchGo(readSearchServer, readSearchDraft) as shape SearchGo else empty()
-  derive readSearchCurrent = readSearchActive and readSearch.query == readSearchDraft and readSearch.server == readSearchServer
+  resource readSearch = readSearchGo(readSearchServer, readSearchDraft, currentAccount, (readNameServer == readSearchServer ? readLabels : [])) as shape SearchGo else empty()
+  derive readSearchCurrent = readSearchActive and readSearch.query == readSearchDraft and readSearch.server == readSearchServer and readSearch.owner == currentAccount
   derive readSearchNeedle = readSearchDraft.trim().toLowerCase()
   derive readSearchBookmarks = readSearchNeedle.length < 2 ? [] : readShelfItems.filter(b => b.title.toLowerCase().includes(readSearchNeedle) or b.url.toLowerCase().includes(readSearchNeedle)).slice(0, 5)
   // The journal persists only the local destination and its origin. Query/filter drafts stay in memory.
@@ -330,10 +335,10 @@ component App
   derive readLookupServer = trail.kind == "seed" or trail.kind == "explore" ? trail.server : server
   derive readActivityContext = readStack.filter(e => e.name == "thread" and searchParam(e, "from") == "activity").length > 0
   derive readContextRef = readActivityContext ? "" : trailLaunch
-  derive readDetailServer = match first(readStack.slice(-1).filter(e => e.name == "directory" or e.name == "author" or e.name == "comments" or e.name == "thread" or e.name == "compose" or e.name == "scoped-publication")) { case some(e) => searchParam(e, "bookmarkServer"), case none => "" }
+  derive readDetailServer = match first(readStack.filter(e => e.name != "contact-name").slice(-1).filter(e => e.name == "directory" or e.name == "author" or e.name == "comments" or e.name == "thread" or e.name == "compose" or e.name == "scoped-publication")) { case some(e) => searchParam(e, "bookmarkServer"), case none => "" }
   derive readContextServer = webOrigin(readDetailServer) == readDetailServer and readDetailServer != "" ? readDetailServer : (readActivityContext ? server : readLookupServer)
   // Do not request covered detail routes on the visible entry's server.
-  derive readVisible = nav.tab == "read" ? readStack.slice(-1) : []
+  derive readVisible = nav.tab == "read" ? readStack.filter(e => e.name != "contact-name").slice(-1) : []
   derive dirUid = match first(readVisible.filter(e => e.name == "directory")) { case some(e) => e.params.uid, case none => "" }
   derive authorUids = readVisible.filter(e => e.name == "author").map(e => e.params.uid)
   derive readCurrent = match first(readDisplayDocs.filter(d => d.ref == readContextRef and d.server == readContextServer)) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
@@ -377,6 +382,28 @@ component App
   derive profileListError = profileListFresh ? profileList.error : (failed(profileList) ? "Couldn't load this list." : "")
   task profileListSettled when profileListFresh and profileList.error == "" key = `${profileVisit}|${readContextServer}|${authorListUid}|${profileView}|${currentAccount}|${profileListEpoch}|${server}`
     after(1, profileListRemember)
+  derive readNameServer = nav.tab == "read" ? (readSearchActive ? readSearchServer : readContextServer) : server
+  resource readContactNames = readLoadContactNames(readNameServer, currentAccount) as shape ContactNames else empty()
+  derive readContactReady = not pending(readContactNames) and not failed(readContactNames) and readContactNames.owner == currentAccount and readContactNames.server == readNameServer and readContactNames.error == ""
+  derive readLabels = readContactReady ? readContactNames.labels : []
+  derive readMentionKey = `${readNameServer}|${currentAccount}|${trail.token}|${readEpoch}|${readLabels.map(l => `${l.uid}:${l.name.length}:${l.name}`).join(",")}`
+  resource readMentions = readMentionLabels(readLookupServer, (readLookupServer == readNameServer and trail.kind == "seed" ? trailLaunch : ""), readLabels, readMentionKey) as shape ContactMentions else empty()
+  derive readContactLookupError = currentAccount != "" and not pending(readContactNames) and (failed(readContactNames) or readContactNames.error != "")
+  derive readContactSubject = match first(readVisible.filter(e => e.name == "author")) { case some(e) => e.params.uid, case none => "" }
+  derive readContactProfile = authors.filter(a => a.uid == readContactSubject and a.server == readContextServer and a.error == "")
+  derive readContactEditable = currentAccount != "" and readContactSubject != "" and readContactSubject != currentAccount and readContactReady and not pending(authors) and readContactProfile.length > 0
+  state readContactOwner = ""
+  state readContactServer = ""
+  state readContactConfiguredServer = ""
+  state readContactTarget = ""
+  state readContactSigner = ""
+  state readContactOriginal = ""
+  state readContactDraft = ""
+  derive readContactContext = nav.tab == "read" and top(nav).name == "contact-name" and readContactOwner == currentAccount and readContactServer == readContextServer and readContactConfiguredServer == server and readContactTarget == readContactSubject and readContactTarget != ""
+  task readContactDiscard when top(nav).name == "contact-name" and not readContactContext key = top(nav).id
+    after(1, readContactCloseStale)
+  mutation readContactWritten as shape ContactNameReply then readContactAfterWrite
+  derive readContactError = match readContactWritten { case some(r) => r.visit == top(nav).id and not r.ok ? r.error : "", case none => "" }
   state readBookmarkFilter = "All"
   state readBookmarkOpenedOwner = ""
   state readBookmarkAckEntry = ""
@@ -788,7 +815,9 @@ component App
       let href = profileScopedHref(discussScopedHref(readScopedHref(url, readContextServer), readContextServer), readContextServer)
       nav = url.startsWith("/d/") and appSheetAt > 0 ? go(go(nav, appSheetUnder), href) : go(nav, href)
   action back
-    if trailVisible and trail.canBack
+    if top(nav).name == "contact-name" and pending(readContactWritten)
+      readContactDraft = readContactDraft
+    else if trailVisible and trail.canBack
       trailStep("back", trail.selected)
     else
       nav = back(nav)
@@ -1186,6 +1215,7 @@ component App
     refresh directory
   action readAuthorRetry
     refresh authors
+    refresh readContactNames
   action profileListRemember
     if profileListFresh and profileList.error == ""
       profileListLast = profileList
@@ -1202,6 +1232,48 @@ component App
         nav = push(nav, path("scoped-publication", uid) + "?bookmarkServer=" + encodeURIComponent(readContextServer))
       else
         nav = push(nav, path("author", uid) + "?bookmarkServer=" + encodeURIComponent(readContextServer))
+  action readContactOpen
+    if readContactEditable and top(nav).name == "author" and not pending(readContactWritten)
+      readContactOwner = currentAccount
+      readContactServer = readContextServer
+      readContactConfiguredServer = server
+      readContactTarget = readContactSubject
+      readContactSigner = discussAccountName
+      let original = contactLabel(readLabels, readContactSubject, "")
+      readContactOriginal = original
+      readContactDraft = original
+      nav = push(nav, path("contact-name"))
+  action readContactCloseStale
+    close("contact-name-confirm")
+    nav = back(nav)
+  action readContactCancel
+    if not pending(readContactWritten)
+      nav = back(nav)
+  action readContactEdit(value: string)
+    if readContactContext and not pending(readContactWritten)
+      readContactDraft = value
+      readContactWritten = none
+  action readContactSave
+    if readContactContext and not pending(readContactWritten) and readContactDraft.trim() != readContactOriginal
+      if readContactDraft.trim() == ""
+        showModal("contact-name-confirm")
+      else
+        readContactSend()
+  action readContactSend
+    if readContactContext and not pending(readContactWritten) and readContactDraft.trim() != readContactOriginal
+      send readContactWritten = readWriteContactName(readContactServer, readContactOwner, readContactTarget, readContactDraft.trim(), time.epochAtZero + performanceNow(), top(nav).id)
+  action readContactAfterWrite
+    match readContactWritten
+      case some(r)
+        if r.ok
+          refresh readContactNames
+          refresh contactsPage
+          profileListEpoch = profileListEpoch + 1
+          if readContactContext and r.visit == top(nav).id
+            nav = back(nav)
+            haptic("success")
+      case none
+        readContactDraft = readContactDraft
   action readOpenDir(uid: string)
     dirQuery = ""
     dirSearchTerm = ""
@@ -1885,6 +1957,9 @@ component App
 
   // >>> pkg:discuss provide (read's DocDiscussionSlot injects these)
   provide
+    readLabels
+    readMentionRows = readMentions.key == readMentionKey and not pending(readMentions) and not failed(readMentions) ? readMentions.rows : []
+    readInboxLabels = nav.tab == "activity" ? readLabels : []
     readShelfReady
     readShelfItems
     readSavedUrls
@@ -1955,7 +2030,7 @@ component App
               if e.name == "explore-filters" and e.id == top(nav).id
                 ExploreFilters(eid=`${e.id}`, active=true, authorDraft=exploreAuthor, selectedAuthors=exploreAuthors, authorRows=(not pending(exploreAuthorResults) and exploreAuthorResults.request == `${trail.entry}:author:${exploreAuthor}` ? exploreAuthorResults.rows : []), start=exploreStartDate, end=exploreEndDate, key=exploreAttrKey, operator=exploreAttrOperator, value=exploreAttrValue, error=exploreAuthorResults.error, editAuthor=exploreSetAuthor, toggleAuthor=exploreToggleAuthor, setStart=exploreSetStart, setEnd=exploreSetEnd, setKey=exploreSetKey, setOperator=exploreSetOperator, setValue=exploreSetValue, clear=exploreResetDraft, apply=exploreApply, close=back)
               if e.name == "open-site"
-                SearchGoScreen(eid=`${e.id}`, active=(e.id == top(nav).id), draft=readSiteDraft, error=readSiteError, busy=pending(readSiteOpened), result=(readSearchCurrent ? readSearch : SearchGo(server="", query="", kind="", hits=[], error="")), loading=pending(readSearch), bookmarks=readSearchBookmarks, edit=readEditSite, submit=readSubmitSite, openHit=readSearchOpen, openBookmark=readSearchBookmark, ask=readSearchAsk, openWeb=readSearchWeb, openPeople=contactsOpen, explore=exploreEnter, close=back)
+                SearchGoScreen(eid=`${e.id}`, active=(e.id == top(nav).id), draft=readSiteDraft, error=readSiteError, busy=pending(readSiteOpened), result=(readSearchCurrent ? readSearch : SearchGo(server="", owner="", query="", kind="", hits=[], error="")), loading=pending(readSearch), bookmarks=readSearchBookmarks, edit=readEditSite, submit=readSubmitSite, openHit=readSearchOpen, openBookmark=readSearchBookmark, ask=readSearchAsk, openWeb=readSearchWeb, openPeople=contactsOpen, explore=exploreEnter, close=back)
               if e.name == "doc" or e.name == "web-page"
                 column navigationKey=`${e.id}` position="absolute" inset=0
                   text "Opening address…" role="status"
@@ -1966,7 +2041,9 @@ component App
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"
-                AuthorScreen(eid=`${e.id}`, uid=e.params.uid, active=(e.id == top(nav).id), authors=authors, loading=pending(authors), retry=readAuthorRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), origin=readContextServer, shareSelection=readShareDoc, shelfReady=readShelfReady, open=readAuthorOpen, view=searchParam(e, "view"), select=profileSelect, rows=(profileVisit == `${e.id}` ? profileRows : []), listBusy=(profileVisit == `${e.id}` and not profileListFresh and not failed(profileList)), listReady=(profileVisit == `${e.id}` and (profileListFresh or profileListKeep)), listError=(profileVisit == `${e.id}` ? profileListError : ""), listCapped=(profileVisit == `${e.id}` and (profileListFresh and profileList.error == "" ? profileList.capped : (profileListKeep and profileListLast.capped))), listRefresh=profileListRefresh, openRow=profileOpenRow)
+                AuthorScreen(eid=`${e.id}`, uid=e.params.uid, active=(e.id == top(nav).id), authors=authors, loading=pending(authors), editable=readContactEditable, editContact=readContactOpen, contactError=readContactLookupError, retry=readAuthorRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), origin=readContextServer, shareSelection=readShareDoc, shelfReady=readShelfReady, open=readAuthorOpen, view=searchParam(e, "view"), select=profileSelect, rows=(profileVisit == `${e.id}` ? profileRows : []), listBusy=(profileVisit == `${e.id}` and not profileListFresh and not failed(profileList)), listReady=(profileVisit == `${e.id}` and (profileListFresh or profileListKeep)), listError=(profileVisit == `${e.id}` ? profileListError : ""), listCapped=(profileVisit == `${e.id}` and (profileListFresh and profileList.error == "" ? profileList.capped : (profileListKeep and profileListLast.capped))), listRefresh=profileListRefresh, openRow=profileOpenRow)
+              if e.name == "contact-name" and readContactContext
+                ContactNameScreen(eid=`${e.id}`, signer=readContactSigner, draft=readContactDraft, original=readContactOriginal, saving=pending(readContactWritten), error=(pending(readContactWritten) ? "" : readContactError), edit=readContactEdit, save=readContactSave, remove=readContactSend, cancel=readContactCancel)
               // <<< pkg:read view
               // >>> pkg:discuss view
               if e.name == "thread"

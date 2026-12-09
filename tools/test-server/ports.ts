@@ -8,3 +8,5 @@ export const PORT = Number(process.env.PORT || 4790)
 export const ORIGIN = `http://127.0.0.1:${PORT}`
 /** READ15's primary and secondary synthetic site ports. */
 export const READ15_PORTS = [PORT + 1, PORT + 2] as const
+/** Contact-name fixture, isolated from the existing Contacts/read mocks. */
+export const CONTACT_NAME_PORT = PORT + 4

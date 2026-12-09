@@ -35,7 +35,11 @@ function hmUrl(id: any): string {
 }
 
 /** Map the Search API's entities to rows. A comment opens the document it is on. */
-export function searchHits(entities: any[]): SearchHit[] {
+type ContactLabel = {uid: string; name: string}
+
+export function searchHits(entities: any[], labels: ContactLabel[] = [], query = ''): SearchHit[] {
+  const aliases = new Map(labels.map(({uid, name}) => [`hm://${uid}`, name]))
+  const profiles = new Map((entities ?? []).filter(e => e?.type === 'profile').map(e => [hmUrl(e.id), e.title]))
   const hits: SearchHit[] = []
   const seen = new Set<string>()
   for (const e of entities ?? []) {
@@ -48,31 +52,36 @@ export function searchHits(entities: any[]): SearchHit[] {
     // A title match comes back cut short; the last parent name is then the whole title.
     const last = names[names.length - 1] ?? ''
     const whole = snippet !== '' && last !== snippet && last.startsWith(snippet)
-    const title = whole ? last : snippet
-    if (!url || !title) continue
     const kind = e.type === 'profile' || e.type === 'contact' ? 'Person' : e.type === 'comment' ? 'Comment' : 'Doc'
+    // A contact hit can locate a person, but its title may be another signer's alias.
+    const publicTitle = e.type === 'contact' ? profiles.get(url) : whole ? last : snippet
+    const title = kind === 'Person' ? aliases.get(url) || publicTitle || 'Unnamed person' : publicTitle
+    if (!url || !title) continue
     const key = `${kind}|${url}|${e.commentId ?? ''}`
     if (seen.has(key)) continue
     seen.add(key)
     // Where it lives: the site, then the nearest parent, never the result's own title.
-    const parents = names.filter((n) => n !== title)
+    const parents = kind === 'Person' ? [] : names.filter((n) => n !== title)
     const place = parents.length > 1 ? `${parents[0]} › ${parents[parents.length - 1]}` : parents[0] ?? ''
     const label = kind === 'Doc' ? 'Document' : kind === 'Person' ? 'Profile' : 'Comment'
     hits.push({kind, url, title, detail: place ? `${label} · ${place}` : label})
     if (hits.length === MAX_HITS) break
   }
-  return hits
+  const matching = [...aliases].filter(([, name]) => query && name.toLowerCase().includes(query.toLowerCase()))
+    .map(([url, title]): SearchHit => ({kind: 'Person', url, title, detail: 'Profile'}))
+  const known = new Set(matching.map(hit => hit.url))
+  return [...matching, ...hits.filter(hit => hit.kind !== 'Person' || !known.has(hit.url))].slice(0, MAX_HITS)
 }
 
 /** Answer the Search and go field for one server and text. Only typed words reach the network. */
-export async function loadSearchGo(server: string, query: string): Promise<SearchGo> {
+export async function loadSearchGo(server: string, query: string, labels: ContactLabel[] = []): Promise<SearchGo> {
   const base = {server, query, kind: inputKind(query), hits: [] as SearchHit[], error: ''}
   const text = searchText(query)
   if (!text || server === '') return base
   try {
     const payload = await searchAnonymously(server, text)
-    return {...base, hits: searchHits(payload?.entities)}
+    return {...base, hits: searchHits(payload?.entities, labels, text)}
   } catch (e: any) {
-    return {...base, error: e?.message || 'Search failed.'}
+    return {...base, hits: searchHits([], labels, text), error: e?.message || 'Search failed.'}
   }
 }

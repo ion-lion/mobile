@@ -1,0 +1,224 @@
+// US-PEOPLE-03. Local synthetic subject and public recovery vectors only.
+// This is executable Exact coverage, not a new story runner.
+test "contact name: signed out has no edit action"
+  at "/me/server"
+  request POST "/contact-fixture/reset" { }
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4794"
+  tap "me-server-connect"
+  clock data
+  tap "tab-read"
+  clock settle
+  type "app" "/d/hm%3A%2F%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Fglossary"
+  clock settle
+  clock data
+  tap "doc-author-0"
+  clock settle
+  clock data
+  expect text "author-name" == "Hypermedia"
+  expect tree missing "edit-contact-name"
+  expect tree missing "contact-name-input"
+  request POST "/contact-fixture/assert" { "writes": 0, "name": null }
+
+test "contact name: save, rename failure and retry, cancel, remove and signer isolation"
+  at "/me/server"
+  epoch now
+  request POST "/contact-fixture/reset" { }
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4794"
+  tap "me-server-connect"
+  clock data
+  tap "tab-me"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  type "me-import-name" "alice"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "tab-read"
+  clock settle
+  type "app" "/d/hm%3A%2F%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Fglossary"
+  clock settle
+  clock data
+  tap "doc-author-0"
+  clock settle
+  clock data
+  tap "author-name"
+  clock settle
+  expect text "contact-name-input" == ""
+  expect disabled "contact-name-save"
+  type "contact-name-input" "  Exact friend  "
+  tap "contact-name-save"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "contact-name-input"
+  expect text "author-name" == "Exact friend"
+  expect text "author-public-name" == "Hypermedia"
+  request POST "/contact-fixture/assert" { "writes": 1, "name": "Exact friend" }
+  back
+  clock settle
+  clock data
+  expect text "doc-authors" == "Exact friend"
+  tap "trail-address"
+  clock settle
+  type "site-url" "Exact friend"
+  clock data
+  clock settle
+  expect text "search-hit-0-title" == "Exact friend"
+  back
+  clock settle
+  tap "doc-author-0"
+  clock settle
+  clock data
+  tap "profile-actions"
+  clock settle
+  tap "edit-contact-name"
+  clock settle
+  expect text "contact-name-input" == "Exact friend"
+  expect disabled "contact-name-save"
+  type "contact-name-input" "Exact renamed"
+  request POST "/contact-fixture/fail-once" { }
+  tap "contact-name-save"
+  clock data
+  expect text "contact-name-error" == "Could not save contact name. Try again."
+  expect text "contact-name-input" == "Exact renamed"
+  expect enabled "contact-name-save"
+  request POST "/contact-fixture/assert" { "writes": 1, "name": "Exact friend" }
+  tap "contact-name-save"
+  clock data
+  clock settle
+  clock data
+  expect text "author-name" == "Exact renamed"
+  request POST "/contact-fixture/assert" { "writes": 2, "name": "Exact renamed" }
+  tap "author-name"
+  clock settle
+  type "contact-name-input" "Not published"
+  tap "contact-name-cancel"
+  clock settle
+  expect text "author-name" == "Exact renamed"
+  request POST "/contact-fixture/assert" { "writes": 2, "name": "Exact renamed" }
+  // Another imported signer cannot inherit Alice's label.
+  tap "tab-me"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-name" "bob"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "tab-read"
+  clock settle
+  clock data
+  expect text "author-name" == "Hypermedia"
+  tap "author-name"
+  clock settle
+  expect text "contact-name-input" == ""
+  tap "contact-name-cancel"
+  clock settle
+  tap "tab-me"
+  clock settle
+  tap "me-id-alice"
+  clock settle
+  tap "tab-read"
+  clock settle
+  clock data
+  expect text "author-name" == "Exact renamed"
+  tap "author-name"
+  clock settle
+  type "contact-name-input" "   "
+  tap "contact-name-save"
+  clock settle
+  tap "contact-name-remove-cancel"
+  clock settle
+  expect tree has "contact-name-input"
+  request POST "/contact-fixture/assert" { "writes": 2, "name": "Exact renamed" }
+  tap "contact-name-save"
+  clock settle
+  tap "contact-name-remove"
+  clock data
+  clock settle
+  clock data
+  expect text "author-name" == "Hypermedia"
+  expect tree missing "author-public-name"
+  request POST "/contact-fixture/assert" { "writes": 3, "name": null }
+
+// Removing a name is not an unfollow; Saved should still contain the public profile.
+test "contact name: lookup retry and Saved preserve an existing follow"
+  at "/me/server"
+  epoch now
+  request POST "/contact-fixture/reset" { }
+  request POST "/contact-fixture/follow" { }
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4794"
+  tap "me-server-connect"
+  clock data
+  tap "tab-me"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  type "me-import-name" "alice"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  request POST "/contact-fixture/lookup" { "unavailable": true }
+  tap "tab-read"
+  clock settle
+  type "app" "/d/hm%3A%2F%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Fglossary"
+  clock settle
+  clock data
+  tap "doc-author-0"
+  clock settle
+  clock data
+  expect text "author-name" == "Hypermedia"
+  expect tree has "retry"
+  expect tree missing "edit-contact-name"
+  request POST "/contact-fixture/assert" { "writes": 0, "name": "", "follows": true }
+  request POST "/contact-fixture/lookup" { "unavailable": false }
+  tap "retry"
+  clock data
+  clock settle
+  tap "author-name"
+  clock settle
+  type "contact-name-input" "Saved friend"
+  tap "contact-name-save"
+  clock data
+  clock settle
+  clock data
+  expect text "author-name" == "Saved friend"
+  request POST "/contact-fixture/assert" { "writes": 1, "name": "Saved friend", "follows": true }
+  tap "tab-me"
+  clock settle
+  tap "me-done"
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-contacts"
+  clock data
+  expect text "contacts-name-z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53" == "Saved friend"
+  tap "contacts-row-z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
+  clock settle
+  clock data
+  tap "author-name"
+  clock settle
+  type "contact-name-input" " "
+  tap "contact-name-save"
+  clock settle
+  tap "contact-name-remove"
+  clock data
+  clock settle
+  clock data
+  expect text "author-name" == "Hypermedia"
+  request POST "/contact-fixture/assert" { "writes": 2, "name": "", "follows": true }
+  tap "trail-identity"
+  clock settle
+  tap "me-contacts"
+  clock data
+  expect text "contacts-name-z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53" == "Hypermedia"

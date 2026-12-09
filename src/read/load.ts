@@ -93,6 +93,7 @@ export type AuthorPage = {
   uid: string
   server: string
   name: string
+  publicName: string
   avatar: string
   shortId: string
   summary: string
@@ -181,6 +182,33 @@ export async function loadBookmarkChanges(
 }
 
 // ─── caches ────────────────────────────────────────────────────────────────
+
+// The cache holds public text only. Re-render mention spans from their original annotations,
+// so a contact name cannot alter link destinations, ordinary hyperlinks, or cached public text.
+const mentionInputs = new WeakMap<DocPage, {content: HMBlockNode[]; names: Record<string, string>}>()
+
+export async function loadMentionLabels(server: string, ref: string, labels: {uid: string; name: string}[]) {
+  if (!ref || !labels.length) return []
+  const page = await loadDoc(server, ref)
+  const input = mentionInputs.get(page)
+  if (!input) return []
+  const names = {...input.names}
+  const aliases = new Map(labels.map(({uid, name}) => [uid, name]))
+  let changed = false
+  for (const link of Object.keys(names)) {
+    const ref = refFromUrl(link)
+    if (!ref) continue
+    const {uid, path} = parseRef(ref)
+    const alias = (!path.length || (path.length === 1 && path[0] === ':profile')) ? aliases.get(uid) : undefined
+    if (!alias) continue
+    changed = true
+    names[link] = alias
+  }
+  if (!changed) return []
+  return blocksToRows(input.content, {server, names}, {embeds: new Map(), queries: new Map()})
+    .filter((block, i) => block.md !== page.blocks[i]?.md || block.caption !== page.blocks[i]?.caption)
+    .map(({id, md, caption}) => ({id, md, caption}))
+}
 
 const docCache = new Map<string, DocPage>()
 const inflight = new Map<string, Promise<DocPage>>()
@@ -679,7 +707,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       const r = refFromUrl(link)
       if (!r) return
       const p = parseRef(r)
-      if (p.path.length === 0) {
+      if (p.path.length === 0 || (p.path.length === 1 && p.path[0] === ':profile')) {
         names[link] = (await accountMeta(server, p.uid).catch(() => ({name: ''}))).name
       } else {
         const m = await api(server, 'ResourceMetadata', {id: hmUrl(r)}).catch(() => null)
@@ -729,7 +757,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   const address = link
     ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
     : canonicalBookmarkUrl(hmUrl(requestedRef))
-  return {
+  const page: DocPage = {
     ...noAttributes, ...noComment, ...noContact,
     publicationKind: publicationKind(doc.metadata?.type),
     ref: requested,
@@ -755,6 +783,8 @@ async function buildPage(server: string, requested: string, link: string | undef
     exactUrl,
     ...shareFields(link || `${server}/hm/${hmUrl(ref).slice(5)}`),
   }
+  if (Object.keys(names).length) mentionInputs.set(page, {content, names})
+  return page
 }
 
 /** One document's interaction counts, shared by the reader's per-block counts and Page details. -1 is unknown. */
@@ -1027,6 +1057,7 @@ export async function loadAuthor(server: string, uid: string): Promise<AuthorPag
     uid,
     server,
     name: shortId(uid),
+    publicName: '',
     avatar: '',
     shortId: shortId(uid),
     summary: '',
@@ -1043,6 +1074,7 @@ export async function loadAuthor(server: string, uid: string): Promise<AuthorPag
     const page: AuthorPage = {
       ...base,
       name: String(a?.metadata?.name || shortId(uid)),
+      publicName: String(a?.metadata?.name ?? ''),
       avatar: mediaUrl(server, a?.metadata?.icon, 'S'),
       summary: String(a?.metadata?.summary ?? ''),
       docs: results.map((r: any) => itemOf(server, r, names)),

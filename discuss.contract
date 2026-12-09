@@ -1,3 +1,4 @@
+use ContactLabel, contactLabel from "./contact-name.contract"
 use Avatar, StatusLine from "./ui.contract"
 
 // pkg:discuss — the discussion under a document, a thread, all threads of a document, and the compose sheet.
@@ -17,6 +18,7 @@ shape DiscussComment
   replies: number
   parentName: string
   block: string
+  parentAuthor: string
 
 shape Discussion
   server: string
@@ -67,6 +69,8 @@ fn whenText(at: number, now: number, utc: number): string = at == 0 ? "" : ((now
 
 // One comment: avatar, name, time, Markdown body. `big` is a thread's root.
 component DiscussBubble
+  inject
+    readLabels: ContactLabel[]
   props
     c: DiscussComment
     now: number
@@ -75,13 +79,13 @@ component DiscussBubble
     testId: string
   view
     row gap=10 align-items="flex-start" padding-left=(c.depth > 0 ? (c.depth - 1) * 16 : 0)
-      Avatar(name=c.name, url=c.avatar, size=28)
+      Avatar(name=contactLabel(readLabels, c.author, c.name), url=c.avatar, size=28)
       column flex=1 min-width=0 gap=4
         row gap=6 align-items="baseline" flex-wrap="wrap"
-          text c.name font="-exact-subheadline" font-weight=600 color="-exact-label"
+          text contactLabel(readLabels, c.author, c.name) font="-exact-subheadline" font-weight=600 color="-exact-label"
           text whenText(c.at, now, utc) font="-exact-footnote" color="-exact-secondary-label" testId=(testId == "" ? "" : `${testId}-when`)
         if c.parentName != ""
-          text `Replying to ${c.parentName}` font="-exact-caption1" color="-exact-secondary-label"
+          text `Replying to ${contactLabel(readLabels, c.parentAuthor, c.parentName)}` font="-exact-caption1" color="-exact-secondary-label"
         column align-self="flex-start" max-width="100%" padding="8px 12px" border-radius=18 background-color="-exact-secondary-background"
           text (c.md == "" ? "(empty comment)" : c.md) markup="markdown" font=(big ? "-exact-body" : "-exact-callout") color="-exact-label" overflow-wrap="break-word" user-select="text" testId=testId
 
@@ -219,6 +223,8 @@ component DiscussComposer
 
 // A thread: the root large, then every reply under the comment it answers; Reply on any comment targets it.
 component DiscussThreadScreen
+  inject
+    readLabels: ContactLabel[]
   props
     toggleComment: action
     savedUrls: string[]
@@ -251,7 +257,7 @@ component DiscussThreadScreen
   derive exactPresent = page.comments.filter(c => c.id == id).length > 0
   derive knownParent = page.comments.filter(c => c.id == selectedParent)
   derive parentAvailable = knownParent.length > 0
-  derive replyName = selectedParent == rootId ? "" : (match first(knownParent) { case some(c) => c.name, case none => "an unavailable comment" })
+  derive replyName = selectedParent == rootId ? "" : (match first(knownParent) { case some(c) => contactLabel(readLabels, c.author, c.name), case none => "an unavailable comment" })
   action editReply(text: string)
     edit(text, selectedParent)
   action send

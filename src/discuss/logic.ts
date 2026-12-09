@@ -34,6 +34,7 @@ export type CommentRow = {
   parentName: string
   /** The block of the discussed document this comment quotes (its paragraph's margin note), or "". */
   block: string
+  parentAuthor: string
 }
 
 export type Discussion = {
@@ -153,6 +154,7 @@ export function rowOf(
   depth = 0,
   replies = 0,
   parentName = '',
+  parentAuthor = '',
 ): CommentRow {
   return {
     id: c.id,
@@ -167,6 +169,7 @@ export function rowOf(
     replies,
     parentName,
     block: '',
+    parentAuthor,
   }
 }
 
@@ -265,7 +268,7 @@ export function threadRows(rootId: string, comments: RawComment[], authors: Auth
       const parent = byId.get(c.replyParent || rootId)
       // Show who a reply answers when indentation alone can't (capped depth, or not the root).
       const parentName = parent && parent.id !== rootId ? authorName(authors, parent.author) : ''
-      out.push(rowOf(c, authors, server, Math.min(depth, MAX_DEPTH), (kids.get(c.id) ?? []).length, parentName))
+      out.push(rowOf(c, authors, server, Math.min(depth, MAX_DEPTH), (kids.get(c.id) ?? []).length, parentName, parentName ? (parent?.author ?? '') : ''))
       walk(c.id, depth + 1)
     }
   }

@@ -12,6 +12,7 @@ shape SearchHit
 
 shape SearchGo
   server: string
+  owner: string
   query: string
   // The query's kind from src/read/input-kind.ts ("link", "address", "host", "words"): the one rule for Open, Browse
   // and Search, shared with the submission path.
