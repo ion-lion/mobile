@@ -5,6 +5,7 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 use BookmarkItem, BookmarksScreen, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
 use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
+use ReadExportPackage, ReadExportOutcome from "./document-export.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ScopedActivityScreen, ScopedActivityPage, ScopedActivityRow from "./scoped-activity.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
@@ -135,6 +136,16 @@ component App
   state currentAccount = "" persist
   resource time = exactTime() as shape Time
   // >>> pkg:read decl
+  state readExportOwner = ""
+  state readExportOpen = ""
+  state readExportStatus = ""
+  state readExportTitle = ""
+  state readExportError = ""
+  state readExportMissing = 0
+  derive readExportBusy = pending(readExportPrepared) or pending(readExportShared)
+  derive readExportCurrent = readExportOwner != "" and readExportOwner == readExportOpen and top(nav).name == "read" and readExportOwner == trail.token
+  mutation readExportPrepared as shape ReadExportPackage then readExportAfterPrepare
+  mutation readExportShared as shape ReadExportOutcome then readExportAfterShare
   state trail = TrailView(frameId="", frameSrc="", liveBack="", liveForward="", token="", kind="", url="", server="", lookup="", title="", y=-1, tabs=[], selected=0, canBack=false, canForward=false, canUndo=false, error="")
   mutation trailReply as shape TrailView queue then trailApplied
   state trailLaunch = ""
@@ -481,6 +492,48 @@ component App
     else
       nav = back(nav)
   // >>> pkg:read actions
+  action readExportVisibility(owner: string, showing: bool)
+    if showing
+      readExportOpen = owner
+    else if readExportOpen == owner
+      readExportOpen = ""
+      if readExportStatus == "preparing"
+        readExportOwner = ""
+  action readExportStart(owner: string, page: DocPage)
+    if not readExportBusy and owner == readExportOpen and owner == trail.token
+      readExportOwner = owner
+      readExportStatus = "preparing"
+      readExportTitle = page.title == "" ? "Document" : page.title
+      readExportError = ""
+      readExportMissing = 0
+      send readExportPrepared = readPrepareExport(page.server, page.uid, page.path, page.version)
+  action readExportAfterPrepare
+    match readExportPrepared
+      case some(r)
+        if r.error != ""
+          if readExportCurrent
+            readExportStatus = "failed"
+            readExportError = r.error
+        else
+          let present = readExportCurrent
+          if present
+            readExportTitle = r.title
+            readExportMissing = r.missing
+            readExportStatus = "sharing"
+          send readExportShared = readShareExport(r.id, r.folder, present)
+      case none
+        if readExportCurrent
+          readExportStatus = "failed"
+          readExportError = "The export could not be prepared."
+  action readExportAfterShare
+    if readExportCurrent
+      match readExportShared
+        case some(r)
+          readExportStatus = r.status
+          readExportError = r.error
+        case none
+          readExportStatus = "failed"
+          readExportError = "The destination did not confirm the export."
   action trailRetryStore
     if failed(trailReply) and not pending(trailReply)
       trailResume()
@@ -1227,6 +1280,14 @@ component App
     trailScrolled
     readNow = time.epochAtZero + readTick
     readUtc = time.utcOffset
+    readExportOwner
+    readExportStatus
+    readExportTitle
+    readExportError
+    readExportMissing
+    readExportBusy
+    readExportVisibility
+    readExportStart
   // <<< pkg:discuss provide
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app" width="100%" height="100%" accent-color="brand"

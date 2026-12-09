@@ -1,0 +1,20 @@
+test "a reader without an identity can export from Page details without changing the reader"
+  clock settle
+  clock data
+  request POST "/read15/start" { }
+  fail fetch "https://hyper.media"
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4791/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/mobile"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect state currentAccount == ""
+  expect text "doc-title" == "Mobile"
+  tap "page-details"
+  clock settle
+  expect enabled "page-details-share"
+  expect enabled "page-details-export"
+  expect text "page-details-export" == "Export"
+  expect tree missing "page-details-export-result"
+  request POST "/read15/assert-read-only" { }

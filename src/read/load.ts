@@ -298,7 +298,7 @@ function sameVersion(requested: string, returned: unknown): boolean {
   }
 }
 
-async function fetchDocument(
+export async function fetchDocument(
   server: string,
   ref: string,
   version?: string,

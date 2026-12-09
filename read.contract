@@ -283,6 +283,14 @@ component DocDiscussionSlot
 
 component DocScreen
   inject
+    readExportOwner: string
+    readExportStatus: string
+    readExportTitle: string
+    readExportError: string
+    readExportMissing: number
+    readExportBusy: bool
+    readExportVisibility: action
+    readExportStart: action
     trailScrolled: action
     readShelfReady: bool
     readShelfItems: BookmarkItem[]
@@ -329,6 +337,9 @@ component DocScreen
   action scrolled(x: number, y: number)
     if active and loaded and token != ""
       trailScrolled(token, y)
+  derive exportStatus = readExportOwner == token ? readExportStatus : ""
+  action detailsToggle(e: ToggleEvent)
+    readExportVisibility(token, e.newState == "open")
   action shareDoc
     // Exact accepts only absolute HTTP(S) in url. Pass hm:// and bare-site addresses verbatim as a single text item.
     if page.shareAsUrl
@@ -440,13 +451,26 @@ component DocScreen
         button press=toggleBlock disabled=(not readShelfReady or bookmarkBlockUrl == "") popovertarget=`block-bookmark-${eid}` popovertargetaction="hide" testId=tid(active, "block-bookmark-toggle")
           text (readSavedUrls.includes(bookmarkBlockUrl) ? "Remove bookmark" : "Bookmark block")
 
-      column id=`page-details-${eid}` popover="auto" role="menu"
+      column id=`page-details-${eid}` popover="auto" role="dialog" aria-label="Page details" toggle=detailsToggle
         text page.bookmarkUrl
         if loaded and not eventDestination
           button press=openActivity(docRef(page), "document", page.title) popovertarget=`page-details-${eid}` popovertargetaction="hide" min-height=44 testId=tid(active, "document-activity")
             text "Activity"
         button press=toggleCurrent disabled=(not readShelfReady or not loaded or loading or page.bookmarkUrl == "") popovertarget=`page-details-${eid}` popovertargetaction="hide" testId=tid(active, "page-details-bookmark")
           text (readSavedUrls.includes(page.bookmarkUrl) ? "Remove bookmark" : "Bookmark")
+
+        button press=shareDoc min-height=44 testId=tid(active, "page-details-share")
+          text "Share"
+        if loaded
+          button press=readExportStart(token, page) disabled=readExportBusy min-height=44 testId=tid(active, "page-details-export")
+            row gap=8 align-items="center"
+              if readExportBusy and exportStatus == "preparing"
+                progress aria-label="Preparing export"
+              text (readExportBusy and exportStatus == "preparing" ? "Exporting…" : (exportStatus == "failed" ? "Try again" : "Export"))
+          if exportStatus == "shared" or exportStatus == "failed"
+            text (exportStatus == "shared" ? `Exported “${readExportTitle}”` : `Couldn’t export “${readExportTitle}”. ${readExportError}`) role="status" testId=tid(active, "page-details-export-result")
+          if readExportMissing > 0 and (exportStatus == "sharing" or exportStatus == "shared")
+            text `${readExportMissing} ${readExportMissing == 1 ? "file missing" : "files missing"}` role="status" testId=tid(active, "page-details-export-missing")
 
       if not eventDestination
         TrailBar(active=active, canShare=(page.shareUrl != ""), share=shareDoc)
