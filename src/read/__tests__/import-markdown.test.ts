@@ -113,7 +113,7 @@ describe('importMarkdown', () => {
       {type: 'Code', starts: [15], ends: [21]},
     ])
     expect(warnings(result)).toEqual(['link-title'])
-    expect(blocksToRows(result.blocks, {server})[0]?.md).toContain('[**café**](https://example.com/a_%28b%29?x=1&y=2)')
+    expect(blocksToRows(result.blocks, {server})[0]?.md).toContain('[**café**](/web/https%3A%2F%2Fexample.com%2Fa_%28b%29%3Fx%3D1%26y%3D2)')
   })
 
   test('keeps safe standalone image sources, captions and IPFS CIDs without fetching', () => {
