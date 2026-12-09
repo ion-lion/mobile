@@ -1,0 +1,8 @@
+literal before: 59 bytes, exact, sha256 8b81b907d6d0e6f7d53eba1ed72f3e903756926314d9963e04642869c9b889dd
+literal after: 59 bytes, exact, sha256 8b81b907d6d0e6f7d53eba1ed72f3e903756926314d9963e04642869c9b889dd
+literal.mp4: 1206×2622, 84.28 s, 24875372 bytes
+literal.gif: 390×848, 84.30 s, 2197624 bytes
+encoded before: 63 bytes, exact, sha256 3ce5b53b324e20464c0bd7c02726634d44f779b329d0bc0cbdd7ac28ca96beba
+encoded after: 63 bytes, exact, sha256 3ce5b53b324e20464c0bd7c02726634d44f779b329d0bc0cbdd7ac28ca96beba
+encoded.mp4: 1206×2622, 81.09 s, 27192661 bytes
+encoded.gif: 390×848, 81.10 s, 2321897 bytes

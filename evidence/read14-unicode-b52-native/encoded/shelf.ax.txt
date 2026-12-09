@@ -1,0 +1,35 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 31 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "app"
+@e4 [other] "exact-navigation-B371DB14-7A54-4280-980D-461C522FEA75"
+@e5 [other] "exact-navigation-1F4C1E36-E0B9-45A6-BEE0-DF7F23B9BB16"
+@e6 [navigation-bar] "Bookmarks"
+@e7 [button] "Back"
+@e8 [text] "Bookmarks"
+@e9 [other] "bookmarks-screen"
+@e10 [other] "bookmarks-list"
+@e11 [collection] "bookmarks-list"
+  [content below collection hidden]
+@e12 [cell]
+@e13 [button] "Unicode bookmark fixture, Document · z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
+@e14 [cell]
+@e15 [button] "Seed documentation, Document · z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB, Example"
+@e16 [cell]
+@e17 [button] "Agent guide, Document · z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB, Example"
+@e18 [other] "Filter bookmarks"
+@e19 [segmented-control] "Filter bookmarks"
+@e20 [button] "All" [selected]
+@e21 [button] "Docs"
+@e22 [button] "People"
+@e23 [button] "Comments"
+@e24 [button] "Agents"
+@e25 [button] "Web"
+@e26 [toolbar] "Toolbar"
+@e27 [tab-bar] "Tab Bar"
+@e28 [button] "Read" [selected]
+@e29 [button] "Activity"
+@e30 [button] "Agents"
+@e31 [button] "Me"

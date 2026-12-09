@@ -1,0 +1,42 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 36 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "app"
+@e4 [other] "Toolbar"
+@e5 [navigation-bar] "Inbox"
+@e6 [button] "Inbox"
+@e7 [button] "Open site"
+@e8 [text] "New tab"
+@e9 [other] "Browser navigation"
+@e10 [other] "Recent visits"
+@e11 [scroll-area] "Bookmarks" [scrollable]
+  [content below scroll-area hidden]
+@e12 [other] "Bookmarks"
+@e13 [other] "Unicode bookmark fixture, Document · z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
+@e14 [button] "bookmark-tile-0"
+@e15 [button] "Seed documentation, Document · z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB, Example"
+@e16 [button] "Agent guide, Document · z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB, Example"
+@e17 [button] "All bookmarks"
+@e18 [button] "Unicode bookmark fixture"
+@e19 [button] "Unicode bookmark fixture"
+@e20 [button] "Mobile: full Seed URL and read fidelity"
+@e21 [other] "Identity: z6Mk…vnUw"
+@e22 [button] "Identity: z6Mk…vnUw"
+@e23 [button] "Search or enter address"
+@e24 [button] "Tabs, 1 open"
+@e25 [button] "Back" [disabled]
+@e26 [button] "Forward"
+@e27 [button] "Share" [disabled]
+@e28 [button] "Ask an agent"
+@e29 [toolbar] "Toolbar"
+@e30 [other] "Tab Bar"
+@e31 [tab-bar] "Tab Bar"
+@e32 [other] "Read"
+@e33 [button] "Read" [selected]
+@e34 [button] "Activity"
+@e35 [button] "Agents"
+@e36 [button] "Me"
+
+Warning: Simulator AX snapshot unavailable (circuit-disabled); used XCTest for this app generation.

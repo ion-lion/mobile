@@ -1,0 +1,30 @@
+{
+  "success": true,
+  "data": {
+    "selector": "role=text-field",
+    "text": "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/café",
+    "node": {
+      "focused": true,
+      "hittable": true,
+      "value": "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/café",
+      "label": "Seed site URL",
+      "rect": {
+        "y": 172.33333333333334,
+        "height": 52,
+        "width": 370,
+        "x": 16
+      },
+      "enabled": true,
+      "parentIndex": 9,
+      "depth": 5,
+      "type": "TextField",
+      "index": 10,
+      "placeholder": "https://hyper.media",
+      "identifier": "site-url",
+      "password": false,
+      "editable": true,
+      "ref": "e11",
+      "kind": "text-field"
+    }
+  }
+}

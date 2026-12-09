@@ -1,0 +1,33 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 25 visible nodes (31 total)
+@e1 [application] "Seed"
+@e2 [other] "exact-navigation-882ECC08-8935-44E4-9FAC-7DAEE123B31C"
+@e3 [navigation-bar] "Open site"
+@e4 [button] "Cancel"
+@e5 [text] "Open site"
+@e6 [collection]
+  [content below collection hidden]
+@e7 [cell] "Seed site URL"
+@e8 [text] "Seed site URL"
+@e9 [cell] "site-url"
+@e10 [text-field] "Seed site URL" [focused] [editable]
+@e11 [cell] "Open a Seed site or hm:// link in the reader, or browse an HTTP or HTTPS address as a web page."
+@e12 [text] [same label as parent]
+@e13 [cell] "Open" [disabled]
+@e14 [text] "Open"
+@e15 [cell] "Browse as web page" [disabled]
+@e16 [text] "Browse as web page"
+@e17 [toolbar] "Toolbar"
+@e18 [collection]
+@e19 [menu-item] "Paste"
+@e20 [image] "Document on a clipboard" [unmeasured]
+@e21 [text] "Paste"
+@e22 [menu-item] "AutoFill"
+@e23 [text] "AutoFill"
+@e24 [button] "Previous Page"
+@e25 [button] "Next Page"
+[off-screen below] 6 interactive items: "Padding-Left", "Padding-Right"
+
+Warning: Detected an overly complex or slow accessibility tree. Fell back to the private-ax snapshot backend. It is OK to continue; use --json to inspect snapshotQuality.reason if you need recovery details.
+Warning: Simulator AX snapshot unavailable (circuit-disabled); used XCTest for this app generation.

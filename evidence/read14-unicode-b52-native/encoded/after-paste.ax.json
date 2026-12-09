@@ -1,0 +1,30 @@
+{
+  "success": true,
+  "data": {
+    "selector": "role=text-field",
+    "text": "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/caf%C3%A9",
+    "node": {
+      "rect": {
+        "x": 16,
+        "height": 52,
+        "y": 172.33333333333334,
+        "width": 370
+      },
+      "focused": true,
+      "index": 10,
+      "enabled": true,
+      "value": "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/caf%C3%A9",
+      "hittable": true,
+      "type": "TextField",
+      "parentIndex": 9,
+      "placeholder": "https://hyper.media",
+      "label": "Seed site URL",
+      "identifier": "site-url",
+      "depth": 5,
+      "password": false,
+      "editable": true,
+      "ref": "e11",
+      "kind": "text-field"
+    }
+  }
+}

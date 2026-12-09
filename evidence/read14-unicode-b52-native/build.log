@@ -1,0 +1,164 @@
++ git rev-parse HEAD
+b52cee3383aa8cde6801e01e94b33c5045535794
++ git status --porcelain
+++ cat exact.rev
+++ git -C /Users/ionexact/Code/exact rev-parse HEAD
++ test 94b8671f70fe2e25b307a40e7fce66dc27c9f802 = 94b8671f70fe2e25b307a40e7fce66dc27c9f802
++ bun install --frozen-lockfile
+bun install v1.4.2 (744846f84)
+
++ playwright-core@1.62.1
++ @ipld/dag-cbor@9.2.7
++ @noble/ciphers@2.4.0
++ @noble/curves@2.4.0
++ @noble/hashes@2.4.0
++ @scure/base@2.4.0
++ @scure/bip39@2.4.0
++ cborg@4.5.8
++ fflate@0.8.3
++ multiformats@13.4.2
++ superjson@2.2.1
++ zod@4.6.7
+
+15 packages installed [39.00ms]
++ seed-exact build
+[0mdirenv: loading ~/.config/seed-exact/.envrc
+/Users/ionexact/work/read14-b52-native/mobile/.exact/shells: the native workspace (web, apple), generated from app.json
+host/apple: no Metal toolchain, so no ExactSvgFilter.metallib: SVG filter pictures draw with Core Image. Install it with `xcodebuild -downloadComponent MetalToolchain`.
+host/apple: no Metal toolchain, so no Canvas 2D GPU module: canvases draw with Core Graphics. Install it with `xcodebuild -downloadComponent MetalToolchain`.
+host/apple: /Users/ionexact/work/read14-b52-native/mobile/target starts with the 307 registry units this machine has compiled (~/.cache/exact/apple-crates/1.97.0-host-dev/app/gen-1796036093483-21231)
+warning: mobile: me.contract:269:37 warning [lower-key-position] this key reads `n#101`, the row's position: after a row is inserted or removed before others, their keys name other records, so what a row holds (its state, a field's text, its motion) follows the position and rows may be built again; key by something the record keeps, such as its id
+warning: mobile: bookmarks.contract:243:15 warning [lower-empty-state-in-list] `EmptyState` inside a `list` is drawn as one of its rows; it centres in the screen in place of the list: `if items.length == 0 and not pending(items)`, the `EmptyState`, `else` the `list` (pattern list-detail)
+warning: mobile: app.contract:1123:119 warning [tamber-unreachable] accent-color on iOS and the web: the platform's look stands on iOS disabled prominent buttons (iOS draws a disabled prominent glass button grey; style a pressable instead); the web's selects (a browser's select takes no accent-color); the web's disabled prominent buttons (the neutral look draws a disabled button grey; style a pressable instead) (the first at line 216). The app ships ios (app.json `host.ios`, app.json `deploy.store.ios`); not shipping it? delete those keys
+warning: patch `accesskit_windows v0.35.2 (/Users/ionexact/Code/exact/vendor/accesskit-windows)` was not used in the crate graph
+warning: patch `fontique v0.11.1 (/Users/ionexact/Code/exact/vendor/fontique)` was not used in the crate graph
+warning: patch `parley v0.11.1 (/Users/ionexact/Code/exact/vendor/parley)` was not used in the crate graph
+warning: patch `wgpu-hal v30.0.1 (/Users/ionexact/Code/exact/vendor/wgpu-hal)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+   Compiling exact-num v0.1.0 (/Users/ionexact/Code/exact/num)
+   Compiling exact-plan v0.1.0 (/Users/ionexact/Code/exact/plan)
+   Compiling exact-kernel v0.1.0 (/Users/ionexact/Code/exact/kernel)
+   Compiling hermes-lean-sys v0.1.0 (/Users/ionexact/Code/exact/vendor/ibex/crates/hermes-lean-sys)
+   Compiling taffy v0.14.0 (/Users/ionexact/Code/exact/vendor/taffy)
+   Compiling exact-route v0.1.0 (/Users/ionexact/Code/exact/route)
+   Compiling exact-svg-filter v0.1.0 (/Users/ionexact/Code/exact/svg-filter)
+   Compiling exact-grants v0.1.0 (/Users/ionexact/Code/exact/grants)
+   Compiling contract-syntax v0.1.0 (/Users/ionexact/Code/exact/contract/syntax)
+   Compiling contract-lower v0.1.0 (/Users/ionexact/Code/exact/contract/lower)
+   Compiling ibex2 v0.1.0 (/Users/ionexact/Code/exact/vendor/ibex/crates/ibex2)
+   Compiling exact-gpu-reflect v0.1.0 (/Users/ionexact/Code/exact/gpu/reflect)
+   Compiling exact-color v0.1.0 (/Users/ionexact/Code/exact/color)
+   Compiling exact-textflow v0.1.0 (/Users/ionexact/Code/exact/textflow)
+   Compiling exact-motion v0.1.0 (/Users/ionexact/Code/exact/motion)
+   Compiling exact-update v0.1.0 (/Users/ionexact/Code/exact/update)
+   Compiling exact-filesystem v0.1.0 (/Users/ionexact/Code/exact/filesystem)
+   Compiling exact-markdown v0.1.0 (/Users/ionexact/Code/exact/markdown)
+   Compiling exact-logic v0.1.0 (/Users/ionexact/Code/exact/logic)
+   Compiling exact-raster v0.1.0 (/Users/ionexact/Code/exact/host/raster)
+   Compiling exact-canvas v0.1.0 (/Users/ionexact/Code/exact/canvas)
+   Compiling exact-tamber v0.1.0 (/Users/ionexact/Code/exact/tamber)
+   Compiling exact-js-value v0.1.0 (/Users/ionexact/Code/exact/js/value)
+   Compiling contract-types v0.1.0 (/Users/ionexact/Code/exact/contract/types)
+   Compiling exact-markdown-editor v0.1.0 (/Users/ionexact/Code/exact/markdown/editor)
+   Compiling contract-analyze v0.1.0 (/Users/ionexact/Code/exact/contract/analyze)
+   Compiling exact-js v0.1.0 (/Users/ionexact/Code/exact/js)
+   Compiling exact-runner v0.1.0 (/Users/ionexact/Code/exact/runner)
+   Compiling exact-svg-file v0.1.0 (/Users/ionexact/Code/exact/host/svg-file)
+   Compiling ibex2-sqlite v0.1.0 (/Users/ionexact/Code/exact/vendor/ibex/crates/ibex2-sqlite)
+   Compiling contract v0.1.0 (/Users/ionexact/Code/exact/contract/cli)
+   Compiling exact-data v0.1.0 (/Users/ionexact/Code/exact/data)
+   Compiling exact-logic-abi v0.1.0 (/Users/ionexact/Code/exact/logic/abi)
+   Compiling exact-apple v0.1.0 (/Users/ionexact/Code/exact/host/apple)
+   Compiling exact-bake v0.1.0 (/Users/ionexact/Code/exact/bake)
+   Compiling exact-js-bake v0.1.0 (/Users/ionexact/Code/exact/js/bake)
+   Compiling exact-apple-update v0.1.0 (/Users/ionexact/Code/exact/host/apple-update)
+   Compiling mobile-apple v0.1.0 (/Users/ionexact/work/read14-b52-native/mobile/.exact/shells/apple)
+    Finished `host-dev` profile [optimized] target(s) in 1m 11s
+host/apple: baked L=0; Swift embedded composition
+Building for debugging...
+[Planning deferred tasks]
+[28 / 47]
+[30 / 48] CExactLaunch
+[39 / 61]
+[43 / 61]
+[45 / 61] ExactCore
+[56 / 140]
+[58 / 140]
+[66 / 140]
+[68 / 140]
+[70 / 140]
+[73 / 140]
+[75 / 140]
+[76 / 140]
+[78 / 140]
+[82 / 140]
+[85 / 140]
+[97 / 140]
+[99 / 140]
+[101 / 140]
+[103 / 140]
+[105 / 140]
+[123 / 140] ExactCore
+[124 / 140] ExactCore
+[131 / 141] ExactCore
+[142 / 238]
+[145 / 238] ExactCore
+[149 / 238]
+[153 / 238]
+[156 / 238]
+[157 / 238]
+[160 / 238] ExactCore
+[163 / 238]
+[167 / 238]
+[172 / 238]
+[175 / 238]
+[192 / 238]
+[197 / 238]
+[199 / 238]
+[202 / 238]
+[207 / 238]
+[208 / 238]
+[222 / 238] ExactCore
+[224 / 238] ExactKit
+[227 / 238] ExactKit
+[227 / 238] ExactCore
+[228 / 238] ExactCore
+[230 / 238] ExactKit
+[236 / 238] ExactKit
+[238 / 238] ExactKit
+Build complete! (67,60 secs)
+Building for debugging...
+[Pre-planning 1 / 299]
+[Planning deferred tasks]
+[41 / 103]
+[46 / 99] ExactLaunchParts
+[64 / 148] ExactLaunchParts
+[75 / 148]
+[91 / 148] ExactSurfaces
+[97 / 148] ExactGroupedLists
+[102 / 148] ExactSurfaces
+[104 / 148] ExactSurfaces
+[107 / 148] ExactSurfaces
+[107 / 148] ExactMarkdown
+[109 / 148] ExactMarkdown
+[111 / 148] ExactSurfaces
+[119 / 148] ExactDrag
+[122 / 148] ExactDrag
+[124 / 148] ExactDrag
+[130 / 149] ExactDrag
+[130 / 149] ExactSurfaces
+[132 / 151] ExactDrag
+[140 / 152] ExactDrag
+[142 / 152] ExactIOS-product
+[144 / 154] ExactSurfaces
+[145 / 154] ExactSurfaces
+[145 / 154] ExactIOS-product
+[146 / 154] ExactSurfaces
+[148 / 154] ExactGroupedLists
+[152 / 154] ExactIOS-product
+Build complete! (7,15 secs)
+host/apple: /Users/ionexact/work/read14-b52-native/mobile/target/clients/095a0d3fd7c44b86a321387c/media.hyper.seed/ios-simulator/aarch64-apple-ios-sim/embedded/development/standalone/Seed.app on Ion Seed Exact 032E400E-A0D2-479F-9D3F-A3ABB3B5991F (cargo 76.3 s, swift 9.4 s, arms 9.6 s, modules 0.0 s, package 1.4 s); GPU: no GPU crate; no SVG filter kernels (no Metal toolchain); web arm: libexact_web.dylib
++ cd ..

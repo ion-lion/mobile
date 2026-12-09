@@ -1,0 +1,4 @@
+Source: b52cee3383aa8cde6801e01e94b33c5045535794
+Command: seed-exact test bookmark-unicode.test.contract bookmark-app.test.contract bookmark-directory.test.contract bookmark-encoded-gateway.test.contract bookmark-origin.test.contract bookmark-owner-ack.test.contract bookmark-retry.test.contract bookmark-route-parity.test.contract bookmark-shelf-reads.test.contract bookmark-shelf.test.contract bookmark-trails.test.contract bookmarks-exact.test.contract bookmarks.test.contract
+[0mdirenv: loading ~/.config/seed-exact/.envrc
+port 4790: waiting for test: tools/test-server/index.ts in /Users/ericvicenti/night-ask/mobile (pid 9273, since 2026-12-09T20:26:07.485Z) to finish

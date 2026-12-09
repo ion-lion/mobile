@@ -1,0 +1,40 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 36 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "app"
+@e4 [other] "exact-navigation-9D7CBABE-E33D-49BB-B2DA-73A615381154"
+@e5 [other] "exact-navigation-E83E6513-7010-4670-A25F-A4CACB54CA6B"
+@e6 [navigation-bar] "New tab"
+@e7 [button] "Inbox"
+@e8 [button] "Open site"
+@e9 [text] "New tab"
+@e10 [scroll-area] [scrollable]
+  [content below scroll-area hidden]
+@e11 [other] "bookmarks-grid"
+@e12 [text] "Bookmarks"
+@e13 [button] "Seed documentation, Document · z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB, Example"
+@e14 [button] "Agent guide, Document · z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB, Example"
+@e15 [other] "bookmarks-all"
+@e16 [button] "All bookmarks"
+@e17 [text] "Recent visits"
+@e18 [button] "Unicode bookmark fixture"
+@e19 [button] "Unicode bookmark fixture"
+@e20 [button] "Mobile: full Seed URL and read fidelity"
+@e21 [button] "Mobile: full Seed URL and read fidelity"
+@e22 [button] "Mobile: full Seed URL and read fidelity"
+@e23 [button] "Identity: z6Mk…vnUw"
+@e24 [button] "Search or enter address"
+@e25 [button] "Tabs, 1 open"
+@e26 [other] "Browser navigation"
+@e27 [button] "Back" [disabled]
+@e28 [button] "Forward" [disabled]
+@e29 [button] "Share" [disabled]
+@e30 [button] "Ask an agent"
+@e31 [toolbar] "Toolbar"
+@e32 [tab-bar] "Tab Bar"
+@e33 [button] "Read" [selected]
+@e34 [button] "Activity"
+@e35 [button] "Agents"
+@e36 [button] "Me"
