@@ -1,5 +1,6 @@
 import {isBookmarkDocumentFixture, publishReadFixture, readFixture} from './read-fixture'
 import {isHostToolFixture, readHostToolFixture} from './host-tools-fixture'
+import {routeHostToolWriteFixture} from './host-tool-write-fixture'
 import {MOCK_AGENTS_URL} from '../mock-agents/settings'
 import {handle as activity} from '../mock-notify/routes'
 import {handle as vault} from '../mock-vault/routes'
@@ -37,6 +38,8 @@ async function route(req: Request): Promise<Response> {
   if (url.pathname === '/api/DocumentInfo' && url.searchParams.get('id')?.endsWith('/bookmark-fixture')) {
     console.log(`bookmark fixture DocumentInfo #${++bookmarkInfoReads}`)
   }
+  const writableHost = await routeHostToolWriteFixture(req, url)
+  if (writableHost) return writableHost
   // Synthetic host docs are available at either loopback origin; other reads
   // retain the existing localhost-only fixture / 127.0.0.1 proxy split.
   if (req.method === 'GET' && isHostToolFixture(url)) return readHostToolFixture(url)

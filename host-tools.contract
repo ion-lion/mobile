@@ -7,6 +7,18 @@ shape HostToolRow
   error: string
   latestError: bool
   tool: bool
+  version: string
+  latestVersion: string
+  pinned: bool
+
+shape HostToolIntent
+  kind: string
+  url: string
+  version: string
+
+shape HostToolWrite
+  error: string
+  stale: bool
 
 shape HostTools
   token: string
@@ -32,9 +44,20 @@ component HostToolListRow
   props
     item: HostToolRow
     index: string
+    uid: string
+    hostName: string
+    writer: bool
+    unlisted: bool
+    edit: action
+    writing: bool
+    writeKind: string
+    writeVersion: string
+    writeError: string
     busy: bool
     open: action
     retry: action
+  derive menuId = `host-tool-menu-${uid}-${index}`
+  derive confirmId = `host-tool-confirmation-${uid}-${index}`
   view
     column gap=4
       if item.error == ""
@@ -55,10 +78,55 @@ component HostToolListRow
       if item.error != "" or item.latestError
         button press=retry(item) disabled=busy min-height=44 aria-label=`Retry ${item.title}` testId=`host-tool-retry-${index}`
           text "Retry"
+      if writer
+        row gap=8 flex-wrap="wrap"
+          if unlisted
+            button press=edit("add", item.url, "") disabled=busy min-height=44 aria-label=`Add ${item.title}` testId=`host-tool-add-${index}`
+              text "Add"
+          else
+            if item.pinned and not item.latestError and item.error == "" and item.latestVersion != "" and item.version != "" and item.latestVersion != item.version
+              button press=edit("update", item.url, item.latestVersion) disabled=busy min-height=44 aria-label=`Update ${item.title}` testId=`host-tool-update-${index}`
+                text "Update"
+            button popovertarget=menuId disabled=busy min-height=44 aria-label=`More actions for ${item.title}` testId=`host-tool-more-${index}`
+              text "More"
+        if not unlisted
+          column id=menuId popover="auto" role="menu"
+            if item.pinned
+              button press=edit("follow", item.url, "") disabled=busy popovertarget=menuId popovertargetaction="hide" min-height=44 aria-label=`Follow latest for ${item.title}. Runs new versions as the author publishes them.` testId=`host-tool-follow-${index}`
+                column gap=4
+                  text "Follow latest"
+                  text "Runs new versions as the author publishes them." font="-exact-footnote"
+            else if item.version != "" and item.error == ""
+              button press=edit("pin", item.url, item.version) disabled=busy popovertarget=menuId popovertargetaction="hide" min-height=44 aria-label=`Pin ${item.title}` testId=`host-tool-pin-${index}`
+                text "Pin"
+            button command="show-modal" commandfor=confirmId popovertarget=menuId popovertargetaction="hide" disabled=busy destructive=true min-height=44 aria-label=`Remove ${item.title}` testId=`host-tool-remove-${index}`
+              text "Remove"
+          dialog id=confirmId role="alertdialog" aria-label=`Remove ${item.title}?`
+            text `Remove ${item.title}?` role="heading" aria-level=2 testId="host-tool-remove-title"
+            text `This takes it off ${hostName}’s tools list. The tool itself won’t be deleted.`
+            button "Cancel" command="close" commandfor=confirmId testId="host-tool-cancel"
+            button press=edit("remove", item.url, "") command="close" commandfor=confirmId disabled=busy destructive=true testId="host-tool-confirm"
+              text "Remove"
+        if writing
+          text "Publishing…" role="status" testId=`host-tool-pending-${index}`
+        else if writeError != ""
+          text writeError role="alert" testId=`host-tool-write-error-${index}`
+          button press=edit(writeKind, item.url, writeVersion) disabled=busy min-height=44 aria-label=`Retry change to ${item.title}` testId=`host-tool-write-retry-${index}`
+            text "Retry"
 
 component HostToolList
   props
     kind: string
+    uid: string
+    hostName: string
+    edit: action
+    writeUrl: string
+    writeKind: string
+    writeVersion: string
+    writing: bool
+    writeError: string
+    writeStale: bool
+    writeNotice: string
     listed: HostToolRow[]
     unlisted: HostToolRow[]
     loading: bool
@@ -72,11 +140,15 @@ component HostToolList
   view
     column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
       text "Tools" role="heading" aria-level=2
+      if writeNotice != ""
+        text writeNotice role="status"
+      if writeStale and writeError != ""
+        text writeError role="alert"
       if writer
         row gap=8 flex-wrap="wrap"
           button "New tool" disabled=true testId="host-tools-new"
           button "Add existing tool" disabled=true testId="host-tools-add"
-        text "Creating or adding tools is not available here yet." font="-exact-footnote" color="-exact-secondary-label"
+        text "Creating a tool or adding one from elsewhere is not available here yet." font="-exact-footnote" color="-exact-secondary-label"
       if failed
         text "Could not load the tools list." role="alert"
         button "Retry" press=refresh min-height=44
@@ -86,7 +158,7 @@ component HostToolList
         if listed.length == 0
           text `A tool is one function of this ${kind}: what it takes, what it returns, and its code.` testId="host-tools-empty"
         for item, i in listed key=item.url
-          HostToolListRow(item=item, index=`${i}`, busy=busy, open=open, retry=retry)
+          HostToolListRow(item=item, index=`${i}`, busy=busy, open=open, retry=retry, uid=uid, hostName=hostName, writer=writer, unlisted=false, edit=edit, writing=(item.url == writeUrl and writing), writeKind=writeKind, writeVersion=writeVersion, writeError=(item.url == writeUrl and not writeStale ? writeError : ""))
         if directoryError
           text "Could not load unlisted tools." role="status"
           button "Retry unlisted tools" press=refresh min-height=44
@@ -94,4 +166,4 @@ component HostToolList
           text `Not in this ${kind}` role="heading" aria-level=3 testId="host-tools-unlisted"
           text `These are under this ${kind} but it does not list them, so it does not use them.` font="-exact-footnote"
           for item, i in unlisted key=item.url
-            HostToolListRow(item=item, index=`unlisted-${i}`, busy=busy, open=open, retry=retry)
+            HostToolListRow(item=item, index=`unlisted-${i}`, busy=busy, open=open, retry=retry, uid=uid, hostName=hostName, writer=writer, unlisted=true, edit=edit, writing=(item.url == writeUrl and writing), writeKind=writeKind, writeVersion=writeVersion, writeError=(item.url == writeUrl and not writeStale ? writeError : ""))

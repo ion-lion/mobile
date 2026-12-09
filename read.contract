@@ -316,6 +316,14 @@ component DocScreen
     toolsDirectoryError: bool
     toolsWriter: bool
     toolsBusy: bool
+    toolsWrite: action
+    toolsWriteUrl: string
+    toolsWriteKind: string
+    toolsWriteVersion: string
+    toolsWriting: bool
+    toolsWriteError: string
+    toolsWriteStale: bool
+    toolsWriteNotice: string
     toolsSwitch: action
     toolsOpen: action
     toolsRetry: action
@@ -396,7 +404,7 @@ component DocScreen
         else if toolsPane == "tools" and page.hostKind != ""
           if page.hostKind == "agent"
             button "Back to agent settings" press=toolsBack min-height=44 testId=tid(active, "host-tools-back")
-          HostToolList(kind=page.hostKind, listed=toolsRows, unlisted=toolsUnlisted, loading=toolsLoading, failed=toolsFailed, directoryError=toolsDirectoryError, writer=toolsWriter, busy=toolsBusy, open=toolsOpen, retry=toolsRetry, refresh=toolsReload)
+          HostToolList(kind=page.hostKind, listed=toolsRows, unlisted=toolsUnlisted, loading=toolsLoading, failed=toolsFailed, directoryError=toolsDirectoryError, writer=toolsWriter, busy=toolsBusy, open=toolsOpen, retry=toolsRetry, refresh=toolsReload, uid=`${eid}-${token}`, hostName=page.title, edit=toolsWrite, writeUrl=toolsWriteUrl, writeKind=toolsWriteKind, writeVersion=toolsWriteVersion, writing=toolsWriting, writeError=toolsWriteError, writeStale=toolsWriteStale, writeNotice=toolsWriteNotice)
         else if toolsPane == "settings" and page.hostKind == "agent"
           column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             text "Tools" role="heading" aria-level=2

@@ -1,4 +1,4 @@
-use HostTools, HostToolRow, HostToolPatch, HostToolsWriter, HostToolsVisit from "./host-tools.contract"
+use HostTools, HostToolRow, HostToolPatch, HostToolsWriter, HostToolsVisit, HostToolIntent, HostToolWrite from "./host-tools.contract"
 use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contract"
 // Seed on Exact: the root. Routes, tabs, and every resource/mutation (Exact allows them only here).
 // OWNERSHIP: the lead owns this file. Each package edits ONLY inside its own `// >>> pkg:<name>` … `// <<< pkg:<name>`
@@ -192,6 +192,12 @@ component App
   state readToolsOpenTab = 0
   state readToolsPatches: HostToolPatch[] = []
   state readToolsEpoch = 0
+  state readToolsWriteIntent = HostToolIntent(kind="", url="", version="")
+  state readToolsWriteOwner = ""
+  state readToolsWriteError = ""
+  state readToolsWriteStale = false
+  state readToolsWriteNotice = ""
+  mutation readToolsWritten as shape HostToolWrite then readToolsAfterWrite
   derive readToolsVisit = match first(readToolsVisits.filter(v => v.token == trail.entry)) { case some(v) => v, case none => HostToolsVisit(token="", pane="", parent="") }
   derive readToolsPage = docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.hostKind != "" and d.error == "")
   derive readToolsHost = match first(readToolsPage) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
@@ -202,6 +208,8 @@ component App
   derive readToolsAccount = readToolsListToken != "" and readToolsPage.filter(d => not d.hostPinned).length > 0 and meIds.filter(i => i.accountId == currentAccount).length > 0 ? currentAccount : ""
   resource readToolsWriter = readHostWriter(readToolsListToken, readLookupServer, readToolsHost, readToolsAccount) as shape HostToolsWriter else empty()
   derive readToolsWritable = readToolsAccount != "" and readToolsWriter.token == trail.entry and readToolsWriter.account == readToolsAccount and not pending(readToolsWriter) and not failed(readToolsWriter) and readToolsWriter.allowed
+  derive readToolsWriteScope = `${readToolsListToken}|${readLookupServer}|${readToolsHost}|${readToolsAccount}`
+  derive readToolsWriteHere = readToolsWriteScope == readToolsWriteOwner
   derive readToolsRows = readTools.token == trail.entry ? readTools.listed.map(item => match first(readToolsPatches.filter(p => p.token == trail.entry and p.row.url == item.url)) { case some(p) => p.row, case none => item }).filter(item => item.tool) : []
   mutation readToolsRetried as shape HostToolPatch then readToolsApplyRetry
   // Record only the visible, completed Seed load, never validation or covered responses.
@@ -476,6 +484,29 @@ component App
         readToolsPatches = readToolsPatches.filter(p => p.token != patch.token or p.row.url != patch.row.url).slice(-127).concat([patch])
       case none
         readToolsEpoch = readToolsEpoch
+  action readToolsWrite(kind: string, url: string, version: string)
+    if readToolsWritable and readToolsVisit.pane == "tools" and not pending(readToolsWritten) and not pending(readTools) and not pending(docs) and not pending(readToolsRetried) and not trailBusy
+      let listed = readToolsRows.filter(item => item.url == url)
+      let unlisted = readTools.unlisted.filter(item => item.url == url)
+      if (kind == "add" and unlisted.length == 1) or (kind == "remove" and listed.length == 1) or (kind == "follow" and listed.filter(item => item.pinned).length == 1) or (kind == "pin" and version != "" and listed.filter(item => not item.pinned and item.version == version).length == 1) or (kind == "update" and version != "" and listed.filter(item => item.pinned and item.latestVersion == version).length == 1)
+        let intent = HostToolIntent(kind=kind, url=url, version=version)
+        readToolsWriteOwner = readToolsWriteScope
+        readToolsWriteIntent = intent
+        readToolsWriteError = ""
+        readToolsWriteNotice = ""
+        readToolsWriteStale = false
+        send readToolsWritten = readWriteHostTool(readLookupServer, readToolsHost, readToolsAccount, intent, time.epochAtZero + performanceNow())
+  action readToolsAfterWrite
+    match readToolsWritten
+      case some(result)
+        readToolsWriteError = result.error
+        readToolsWriteStale = result.stale
+        if result.error == "" or result.stale
+          readToolsWriteNotice = result.error == "" ? "Tools list updated." : ""
+          readToolsReload()
+          readEpoch = readEpoch + 1
+      case none
+        readToolsWriteError = "Could not publish the tool change. Try again."
   action readToolsReload
     readToolsPatches = readToolsPatches.filter(p => p.token != trail.entry)
     readToolsEpoch = readToolsEpoch + 1
@@ -1142,7 +1173,7 @@ component App
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
                   if trail.kind == "seed"
-                    DocScreen(eid=`${e.id}`, token=surface, toolsPane=readToolsVisit.pane, toolContext=(readToolsVisit.parent != ""), toolsRows=readToolsRows, toolsUnlisted=(readTools.token == trail.entry ? readTools.unlisted : []), toolsLoading=(pending(readTools) or readTools.token != trail.entry), toolsFailed=failed(readTools), toolsDirectoryError=(readTools.token == trail.entry and readTools.directoryError), toolsWriter=readToolsWritable, toolsBusy=(trailBusy or pending(readToolsRetried)), toolsSwitch=readToolsSetPane, toolsOpen=readToolsOpen, toolsRetry=readToolsRetry, toolsReload=readToolsReload, toolsBack=readToolsBack, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
+                    DocScreen(eid=`${e.id}`, token=surface, toolsPane=readToolsVisit.pane, toolContext=(readToolsVisit.parent != ""), toolsRows=readToolsRows, toolsUnlisted=(readTools.token == trail.entry ? readTools.unlisted : []), toolsLoading=(pending(readTools) or readTools.token != trail.entry), toolsFailed=failed(readTools), toolsDirectoryError=(readTools.token == trail.entry and readTools.directoryError), toolsWriter=readToolsWritable, toolsBusy=(trailBusy or pending(readToolsRetried) or pending(readToolsWritten) or pending(docs)), toolsWrite=readToolsWrite, toolsWriteUrl=(readToolsWriteHere ? readToolsWriteIntent.url : ""), toolsWriteKind=readToolsWriteIntent.kind, toolsWriteVersion=readToolsWriteIntent.version, toolsWriting=(readToolsWriteHere and pending(readToolsWritten)), toolsWriteError=(readToolsWriteHere ? readToolsWriteError : ""), toolsWriteStale=readToolsWriteStale, toolsWriteNotice=(readToolsWriteHere ? readToolsWriteNotice : ""), toolsSwitch=readToolsSetPane, toolsOpen=readToolsOpen, toolsRetry=readToolsRetry, toolsReload=readToolsReload, toolsBack=readToolsBack, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view

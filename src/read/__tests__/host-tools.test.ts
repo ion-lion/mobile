@@ -103,6 +103,9 @@ test('signed order wins, only verified tools or unresolved declarations are list
       error: '',
       latestError: false,
       tool: true,
+      version: v1,
+      latestVersion: v2,
+      pinned: true,
     },
     {
       url: outside,
@@ -113,6 +116,9 @@ test('signed order wins, only verified tools or unresolved declarations are list
       error: '',
       latestError: false,
       tool: true,
+      version: v1,
+      latestVersion: '',
+      pinned: false,
     },
     {
       url: broken,
@@ -123,6 +129,9 @@ test('signed order wins, only verified tools or unresolved declarations are list
       error: 'Could not load',
       latestError: false,
       tool: true,
+      version: '',
+      latestVersion: '',
+      pinned: true,
     },
   ])
   expect(list.unlisted).toEqual([
@@ -135,6 +144,9 @@ test('signed order wins, only verified tools or unresolved declarations are list
       error: '',
       latestError: false,
       tool: true,
+      version: '',
+      latestVersion: '',
+      pinned: false,
     },
   ])
   expect(fetch).toHaveBeenCalledTimes(1)
@@ -166,6 +178,7 @@ test('latest-only retry reads only latest, preserves exact pinned metadata and c
   read.mockClear()
   expect(await loadHostTool(server, host, link, read, pinned)).toEqual({
     ...pinned,
+    latestVersion: [v1, v2].sort().join('.'),
     status: 'Pinned to this version.',
     latestError: false,
   })

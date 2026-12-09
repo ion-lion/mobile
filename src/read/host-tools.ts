@@ -18,6 +18,9 @@ export type HostToolRow = {
   error: string
   latestError: boolean
   tool: boolean
+  version: string
+  latestVersion: string
+  pinned: boolean
 }
 
 export type HostToolRead = (server: string, ref: string, version?: string) => Promise<{ref: string; doc: any}>
@@ -67,6 +70,9 @@ function row(url: string, metadata?: {name?: unknown; summary?: unknown; type?: 
     error: '',
     latestError: false,
     tool: metadata?.type === TOOL,
+    version: '',
+    latestVersion: '',
+    pinned: !!targetOf(url)?.version,
   }
 }
 
@@ -95,7 +101,7 @@ async function checkLatest(
     const latest = versionKey(doc?.version)
     // A redirect, a changed resource kind or missing version cannot answer this check.
     if (ref === target.ref && doc?.metadata?.type === TOOL && latest) {
-      return {...current, status: versionKey(target.version) === latest ? PINNED : OLDER, latestError: false}
+      return {...current, status: versionKey(target.version) === latest ? PINNED : OLDER, latestError: false, latestVersion: latest}
     }
   } catch {
     // Keep the verified pin even when the latest read fails.
@@ -146,7 +152,7 @@ async function resolveTool(
     }
     return {row: failed, ref: target.ref}
   }
-  const current = row(url, resolved.doc.metadata)
+  const current = {...row(url, resolved.doc.metadata), version: resolved.ref === target.ref ? versionKey(resolved.doc.version) : ''}
   if (!current.tool) return {row: current, ref: resolved.ref}
   const [versionRow, location] = await Promise.all([
     target.version ? checkLatest(current, source, target, read) : {...current, status: FOLLOWING},

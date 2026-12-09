@@ -6,8 +6,7 @@ import {parseSeedAddress} from './address'
 import {openSite} from './open-site'
 import type {Sources} from '../../app.contract.d.ts'
 import {loadHostTool, loadHostTools} from './host-tools'
-import {api} from './client'
-import {hmUrl, parseRef} from './ids'
+import {canWriteHostTools, writeHostTool} from './host-tool-write'
 import {nativeViewHref} from './ids'
 import {fetchDocument, forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadDocs} from './load'
 
@@ -62,24 +61,10 @@ const readSources: Partial<Sources> = {
   readRetryHostTool: async ([token, server, host, row]) => ({
     token, row: await loadHostTool(server, host, row.url, fetchDocument, row),
   }),
-  readHostWriter: async ([token, server, host, account]) => {
-    if (!token || !host || !account) return {token, account, allowed: false}
-    const {uid, path} = parseRef(host)
-    if (uid === account) return {token, account, allowed: true}
-    const scope = path.length ? `/${path.join('/')}` : ''
-    try {
-      const reply = await api(server, 'ListCapabilities', {targetId: hmUrl(host)})
-      const allowed = Array.isArray(reply?.capabilities) && reply.capabilities.some((cap: any) => {
-        const prefix = typeof cap?.path === 'string' ? cap.path : ''
-        return cap?.delegate === account && (!cap.account || cap.account === uid) &&
-          (cap.role === 'WRITER' || cap.role === 'AGENT') &&
-          (scope === prefix || (!cap.noRecursive && !cap.isExact && (!prefix || scope.startsWith(`${prefix}/`))))
-      })
-      return {token, account, allowed}
-    } catch {
-      return {token, account, allowed: false}
-    }
-  },
+  readHostWriter: async ([token, server, host, account], store) => ({
+    token, account, allowed: !!(token && host && account) && await canWriteHostTools(store, server, host, account),
+  }),
+  readWriteHostTool: async ([server, host, account, intent, now], store) => writeHostTool(store, server, host, account, intent, now),
   readDirectory: async ([server, uid, epoch]) => {
     epochSeen(server, epoch)
     return loadDirectory(server, uid)

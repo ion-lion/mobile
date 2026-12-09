@@ -1,0 +1,128 @@
+// All identities, documents, and writes are synthetic and served on loopback.
+// Each flow resets only its own host; the readonly host fixture is independent.
+test "App owner retries an unconfirmed Update and adds a companion without duplicating cards"
+  at "/me/server"
+  fail fetch "https:"
+  request POST "/host-tool-write-fixture/app/reset" {"failNext":true}
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE\"}"
+  type "me-import-name" "fixture-writer"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect text "me-current-name" == "fixture-writer"
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkuEUybFgDhSyrmvPMUbezRNH8hHdv8PYpg6PsTcrLXswS/tools-write-app"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Writable weather app"
+  tap "host-tools-tab"
+  clock settle
+  clock data
+  expect text "host-tool-name-0" == "Writable forecast (earlier)"
+  expect text "host-tool-status-0" == "Pinned to an earlier version. A newer one is published."
+  tap "host-tool-update-0"
+  clock data
+  expect tree has "host-tool-write-retry-0"
+  expect text "host-tool-name-0" == "Writable forecast (earlier)"
+  request POST "/host-tool-write-fixture/app/expect" {"links":["earlier-pin"],"attempts":1,"accepted":0}
+  tap "host-tool-write-retry-0"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "host-tool-write-retry-0"
+  expect text "host-tool-name-0" == "Writable forecast"
+  expect text "host-tool-status-0" == "Pinned to this version."
+  expect tree missing "host-tool-update-0"
+  request POST "/host-tool-write-fixture/app/expect" {"links":["latest-pin"],"attempts":2,"accepted":1}
+  tap "host-tool-add-unlisted-0"
+  clock data
+  clock settle
+  clock data
+  expect text "host-tool-name-1" == "Writable companion"
+  expect tree missing "host-tools-unlisted"
+  expect tree missing "host-tool-name-2"
+  request POST "/host-tool-write-fixture/app/expect" {"links":["latest-pin","companion"],"attempts":3,"accepted":2}
+
+test "Agent Settings lets a scoped writer pin, follow latest, and confirm removal without deleting the tool"
+  at "/me/server"
+  fail fetch "https:"
+  request POST "/host-tool-write-fixture/agent/reset" {}
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE\"}"
+  type "me-import-name" "fixture-writer"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect text "me-current-name" == "fixture-writer"
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkghLt1e8m1fmANsdJJco3aCLV8Xnigr5UWwC3u5iZFPd3/tools-write-agent"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Writable research agent"
+  tap "host-settings-tab"
+  clock settle
+  clock data
+  tap "host-tools-entry"
+  clock settle
+  clock data
+  expect text "host-tool-status-0" == "Follows the latest version."
+  tap "host-tool-more-0"
+  clock settle
+  tap "host-tool-pin-0"
+  clock data
+  clock settle
+  clock data
+  expect text "host-tool-status-0" == "Pinned to this version."
+  request POST "/host-tool-write-fixture/agent/expect" {"links":["latest-pin"],"attempts":1,"accepted":1}
+  tap "host-tool-more-0"
+  clock settle
+  tap "host-tool-follow-0"
+  clock data
+  clock settle
+  clock data
+  expect text "host-tool-status-0" == "Follows the latest version."
+  request POST "/host-tool-write-fixture/agent/expect" {"links":["latest"],"attempts":2,"accepted":2}
+  tap "host-tool-more-0"
+  clock settle
+  tap "host-tool-remove-0"
+  clock settle
+  expect text "host-tool-remove-title" == "Remove Writable lookup?"
+  tap "host-tool-cancel"
+  clock settle
+  request POST "/host-tool-write-fixture/agent/expect" {"links":["latest"],"attempts":2,"accepted":2}
+  tap "host-tool-more-0"
+  clock settle
+  tap "host-tool-remove-0"
+  clock settle
+  tap "host-tool-confirm"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "host-tool-name-0"
+  expect text "host-tool-name-unlisted-0" == "Writable lookup"
+  request POST "/host-tool-write-fixture/agent/expect" {"links":[],"attempts":3,"accepted":3}
