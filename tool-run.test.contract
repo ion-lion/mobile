@@ -29,7 +29,7 @@ test "published no-input tool signs once, and only after Run"
   clock settle
   clock data
   expect enabled "tool-run"
-  tap "tool-definition"
+  tap "tool-draft-definition"
   expect tree missing "tool-result"
   request POST "/tool-run-fixture/assert" {"actions":[]}
   tap "tool-run"
@@ -55,6 +55,7 @@ test "a pinned tool shows its definition but cannot run"
   expect text "tool-run-heading" == "Run"
   expect text "tool-context-error" == "Run is unavailable for this historical, focused or redirected view. Open the latest tool instead."
   expect tree missing "tool-run"
+  expect tree missing "tool-draft-editor"
   tap "tool-definition"
   request POST "/tool-run-fixture/assert" {"actions":[],"resources":["pinned"]}
 

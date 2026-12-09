@@ -1,3 +1,4 @@
+use ToolDraftEditor from "./tool-definition.contract"
 use TrailBar from "./trail-browser.contract"
 use BookmarkStar, BookmarkItem, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
@@ -66,7 +67,26 @@ shape ToolField
   choices: string[]
   initial: string
 
+shape ToolDraftReply
+  owner: string
+  editable: bool
+  dirty: bool
+  error: string
+  conflict: bool
+  uncertain: bool
+  signer: string
+  name: string
+  description: string
+  source: string
+  inputSchema: string
+  outputSchema: string
+  publicConfigSchema: string
+  privateConfigSchema: string
+  revision: string
+  published: bool
+
 shape ToolForm
+  revision: string
   server: string
   ref: string
   version: string
@@ -99,6 +119,8 @@ shape ToolReply
   detail: string
   duration: string
   output: string
+  printed: string
+  mismatch: string
   files: ToolFile[]
 
 shape DocPage
@@ -368,8 +390,25 @@ component DocScreen
     saveToolFile: action
     toolSaveError: string
     toolCanShare: bool
+    draftAvailable: bool
+    draft: option<ToolDraftReply>
+    draftBusy: bool
+    editDraft: action
+    draftOperation: action
     follow: action
   derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(tool=ToolDefinition(ref="", live=false, input="", output="", code=""), publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
+  derive draftEditable = match draft { case some(d) => d.editable, case none => false }
+  derive hasDraft = match draft { case some(d) => d.dirty, case none => false }
+  action publishDraft
+    draftOperation("publish")
+  action discardDraft
+    draftOperation("discard")
+  action retryDraft
+    draftOperation("retry")
+  action reconcileDraft
+    draftOperation("reconcile")
+  action reviewDraft
+    draftOperation("review")
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
   derive commentCount = match first(discussions.filter(d => d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
@@ -468,8 +507,19 @@ component DocScreen
                 text (commentCount == 1 ? "1 comment" : `${commentCount} comments`) font="-exact-subheadline" color="brand"
           if page.tool.ref != ""
             column padding="12px 20px" gap=4
-              text "Description" role="heading" aria-level=2
-              text (page.summary == "" ? "No description." : page.summary)
+              if active and page.tool.live and draftAvailable
+                match draft
+                  case some(d)
+                    if d.editable
+                      ToolDraftEditor(ready=true, editable=true, dirty=d.dirty, error=d.error, conflict=d.conflict, uncertain=d.uncertain, busy=draftBusy, signer=d.signer, name=d.name, description=d.description, source=d.source, inputSchema=d.inputSchema, outputSchema=d.outputSchema, publicConfigSchema=d.publicConfigSchema, privateConfigSchema=d.privateConfigSchema, edit=editDraft, publish=publishDraft, discard=discardDraft, retry=retryDraft, reconcile=reconcileDraft, review=reviewDraft)
+                    else
+                      text "Description" role="heading" aria-level=2
+                      text (page.summary == "" ? "No description." : page.summary)
+                  case none
+                    text "Checking editing access…" color="-exact-secondary-label"
+              else
+                text "Description" role="heading" aria-level=2
+                text (page.summary == "" ? "No description." : page.summary)
               text "Documentation" role="heading" aria-level=2
           if page.blocks.length == 0
             column padding=20 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
@@ -480,7 +530,7 @@ component DocScreen
                 DocBlockView(b=b, active=active, index=i)
           if page.tool.ref != ""
             for identity in [`${token}|${page.version}|${runAccount}`] key=identity
-              ToolRunPanel(active=active, form=runForm, result=runReply, ready=runReady, busy=runBusy, elapsed=runElapsed, account=runAccount, definition=page.tool, run=runTool, save=saveToolFile, saveError=toolSaveError, canShare=toolCanShare)
+              ToolRunPanel(active=active, form=runForm, result=runReply, ready=runReady, busy=runBusy, elapsed=runElapsed, account=runAccount, definition=page.tool, run=runTool, save=saveToolFile, saveError=toolSaveError, canShare=toolCanShare, draft=(active and page.tool.live and hasDraft), editor=(active and page.tool.live and draftEditable))
           if page.children.length > 0
             column padding="24px 20px 0 20px" gap=4 max-width="40rem" width="100%" box-sizing="border-box" align-self="center" testId=tid(active, "doc-children")
               text "In this space" font="-exact-footnote" color="-exact-secondary-label" text-transform="uppercase"
@@ -668,6 +718,8 @@ component ToolRunPanel
     save: action
     saveError: string
     canShare: bool
+    draft: bool
+    editor: bool
   state picked: ToolPicked[] = []
   state edits: ToolEdit[] = []
   state showDefinition = false
@@ -696,11 +748,13 @@ component ToolRunPanel
         text "Loading tool…" color="-exact-secondary-label"
       else
         if form.host != ""
-          text `${form.host} · Published version` color="-exact-secondary-label"
+          text `${form.host} · ${draft ? "Draft test" : "Published version"}` color="-exact-secondary-label"
           text form.environment overflow-wrap="anywhere" color="-exact-secondary-label"
         if form.error != ""
           text form.error testId=tid(active, "tool-context-error")
-        if form.schemaError != ""
+        if draft and form.revision == ""
+          text "Resolve the draft error before running a test."
+        else if form.schemaError != ""
           text form.schemaError color="-exact-system-red"
         else if form.error == ""
           if form.fields.length == 0
@@ -716,7 +770,7 @@ component ToolRunPanel
             case none
               text ""
           button press=run(effective, picked) disabled=(busy or missing or account == "") min-height=44 testId=tid(active, "tool-run")
-            text (busy ? `Running… ${elapsed}s` : "Run")
+            text (busy ? `Running… ${elapsed}s` : (draft ? "Run draft test" : "Run"))
           match result
             case some(r)
               if r.status != ""
@@ -725,6 +779,11 @@ component ToolRunPanel
                   text (r.output == "" or r.output == "null" ? "No output." : r.output) user-select="text" overflow-wrap="anywhere" testId=tid(active, "tool-output")
               if r.detail != ""
                 text r.detail color="-exact-system-red" testId=tid(active, "tool-run-error")
+              if r.mismatch != ""
+                text r.mismatch role="alert" testId=tid(active, "tool-output-mismatch")
+              if r.printed != ""
+                text "Printed" role="heading" aria-level=3
+                text r.printed user-select="text" testId=tid(active, "tool-printed")
               for file, j in r.files key=j
                 row gap=8 align-items="center"
                   text `${file.name} · ${file.size} B` flex=1 overflow-wrap="anywhere"
@@ -737,15 +796,18 @@ component ToolRunPanel
               text ""
       text "Calls" role="heading" aria-level=2
       text "Each call is kept with its input and result." color="-exact-secondary-label"
-      button press=toggleDefinition min-height=44 aria-expanded=showDefinition testId=tid(active, "tool-definition")
-        text "Definition"
-      if showDefinition
-        text "Input schema" font="-exact-headline"
-        text (definition.input == "" ? "None" : definition.input) user-select="text" overflow-wrap="anywhere"
-        text "Output schema" font="-exact-headline"
-        text (definition.output == "" ? "None" : definition.output) user-select="text" overflow-wrap="anywhere"
-        text "Code" font="-exact-headline"
-        text (definition.code == "" ? "None" : definition.code) user-select="text" overflow-wrap="anywhere"
+      if draft
+        text "Draft tests aren’t recorded in Calls. They can still have side effects." color="-exact-secondary-label"
+      if not editor
+        button press=toggleDefinition min-height=44 aria-expanded=showDefinition testId=tid(active, "tool-definition")
+          text "Definition"
+        if showDefinition
+          text "Input schema" font="-exact-headline"
+          text (definition.input == "" ? "None" : definition.input) user-select="text" overflow-wrap="anywhere"
+          text "Output schema" font="-exact-headline"
+          text (definition.output == "" ? "None" : definition.output) user-select="text" overflow-wrap="anywhere"
+          text "Code" font="-exact-headline"
+          text (definition.code == "" ? "None" : definition.code) user-select="text" overflow-wrap="anywhere"
 
 fn toolEditValue(edits: ToolEdit[], name: string): string = match first(edits.filter(e => e.name == name)) { case some(e) => e.value, case none => "" }
 

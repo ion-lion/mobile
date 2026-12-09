@@ -4,7 +4,7 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 // blocks (there is one in the component's declarations, one in actions, one in the view's route switch).
 use BookmarkItem, BookmarksScreen, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
-use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, ToolEdit, ToolForm, ToolReply, ToolPicked, ToolSaveReply from "./read.contract"
+use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, ToolEdit, ToolForm, ToolReply, ToolPicked, ToolSaveReply, ToolDraftReply from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
@@ -189,12 +189,19 @@ component App
   derive toolRef = match first(toolPages) { case some(d) => d.tool.ref, case none => "" }
   derive toolVersion = match first(toolPages) { case some(d) => d.version, case none => "" }
   derive toolLive = match first(toolPages) { case some(d) => d.tool.live, case none => false }
-  resource toolForm = readToolForm(readLookupServer, toolRef, toolVersion, toolLive) with readEpoch as shape ToolForm else empty()
-  derive toolReady = not pending(toolForm) and not failed(toolForm) and toolForm.server == readLookupServer and toolForm.ref == toolRef and toolForm.version == toolVersion and toolForm.live == toolLive
+  derive draftOwner = toolLive and currentAccount != "" and toolRef != "" ? `${trail.token}|${readLookupServer}|${toolRef}|${toolVersion}|${currentAccount}` : ""
+  mutation draftEdited as shape ToolDraftReply then readDraftUpdated
+  derive draftReply = match draftEdited { case some(r) => (r.owner == draftOwner ? some(r) : none), case none => none }
+  derive draftRevision = match draftReply { case some(r) => r.revision, case none => "" }
+  derive draftDirty = match draftReply { case some(r) => r.dirty, case none => false }
+  task readDraftOpened when draftOwner != "" key = `${draftOwner}|${readEpoch}`
+    after(1, readLoadDraft)
+  resource toolForm = readToolForm(readLookupServer, toolRef, toolVersion, toolLive, currentAccount, draftRevision) with readEpoch as shape ToolForm else empty()
+  derive toolReady = not pending(toolForm) and not failed(toolForm) and toolForm.server == readLookupServer and toolForm.ref == toolRef and toolForm.version == toolVersion and toolForm.live == toolLive and toolForm.revision == draftRevision and not pending(draftEdited) and (draftOwner == "" or draftReply != none)
   mutation toolRan as shape ToolReply
   mutation toolFileSaved as shape ToolSaveReply then readShareToolFile
   derive toolSaveError = match toolFileSaved { case some(r) => (r.owner == toolOwner ? r.error : ""), case none => "" }
-  derive toolOwner = `${trail.token}|${currentAccount}|${readLookupServer}|${toolRef}|${toolVersion}|${toolForm.environment}`
+  derive toolOwner = `${trail.token}|${currentAccount}|${readLookupServer}|${toolRef}|${toolVersion}|${toolForm.environment}|${draftRevision}`
   state toolStarted = 0
   state toolElapsed = 0
   task toolClock when pending(toolRan) key = toolStarted
@@ -435,11 +442,30 @@ component App
         toolElapsed = toolElapsed
   action toolTick
     toolElapsed = floor((performanceNow() - toolStarted) / 1000)
+  action readLoadDraft
+    if draftOwner != ""
+      send draftEdited = readEditTool(draftOwner, readLookupServer, toolRef, toolVersion, toolLive, currentAccount, "load", "", "", 0)
+  action readChangeDraft(field: string, value: string)
+    if draftOwner != ""
+      send draftEdited = readEditTool(draftOwner, readLookupServer, toolRef, toolVersion, toolLive, currentAccount, "edit", field, value, 0)
+  action readDraftOperation(op: string)
+    if draftOwner != "" and not pending(draftEdited) and not pending(toolRan)
+      if op == "review"
+        readEpoch = readEpoch + 1
+      else
+        send draftEdited = readEditTool(draftOwner, readLookupServer, toolRef, toolVersion, toolLive, currentAccount, op, "", "", time.epochAtZero + performanceNow())
+  action readDraftUpdated
+    match draftEdited
+      case some(r)
+        if r.owner == draftOwner and r.published
+          readEpoch = readEpoch + 1
+      case none
+        readEpoch = readEpoch
   action readSubmitTool(edits: ToolEdit[], files: ToolPicked[])
-    if toolReady and toolLive and toolRef != "" and toolForm.environment != "" and currentAccount != "" and toolForm.error == "" and toolForm.schemaError == "" and not pending(toolRan)
+    if toolReady and toolLive and toolRef != "" and toolForm.environment != "" and currentAccount != "" and toolForm.error == "" and toolForm.schemaError == "" and not pending(toolRan) and (not draftDirty or draftRevision != "")
       toolStarted = performanceNow()
       toolElapsed = 0
-      send toolRan = readRunTool(toolOwner, readLookupServer, toolRef, toolVersion, toolForm.environment, currentAccount, edits, files, time.epochAtZero + performanceNow())
+      send toolRan = readRunTool(toolOwner, readLookupServer, toolRef, toolVersion, toolForm.environment, currentAccount, draftRevision, edits, files, time.epochAtZero + performanceNow())
   action trailRetryStore
     if failed(trailReply) and not pending(trailReply)
       trailResume()
@@ -1129,7 +1155,7 @@ component App
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
                   if trail.kind == "seed"
-                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions), runForm=toolForm, runReply=toolResult, runReady=toolReady, runBusy=pending(toolRan), runElapsed=toolElapsed, runAccount=currentAccount, runTool=readSubmitTool, saveToolFile=readSaveToolFile, toolSaveError=toolSaveError, toolCanShare=vaultPage.canShareFiles)
+                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions), runForm=toolForm, runReply=toolResult, runReady=toolReady, runBusy=pending(toolRan), runElapsed=toolElapsed, runAccount=currentAccount, runTool=readSubmitTool, saveToolFile=readSaveToolFile, toolSaveError=toolSaveError, toolCanShare=vaultPage.canShareFiles, draftAvailable=(draftOwner != ""), draft=draftReply, draftBusy=pending(draftEdited), editDraft=readChangeDraft, draftOperation=readDraftOperation)
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view

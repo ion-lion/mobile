@@ -408,6 +408,21 @@ export async function loadToolForm(server: string, schemaRef: string): Promise<T
   const load = schemaLoader(server)
   const {key, node} = await load(ref)
   const root = await compiler(load)(node, '$', [key])
+  return toolFieldsForRoot(root)
+}
+
+export async function loadDraftToolForm(server: string, schema: unknown): Promise<ToolField[]> {
+  if (schema === null) return []
+  return toolFieldsForRoot(await compiler(schemaLoader(server))(schema, '$', []))
+}
+
+export async function checkDraftOutput(server: string, schema: unknown, value: unknown): Promise<string> {
+  if (schema === null) return ''
+  try { return (await compiler(schemaLoader(server))(schema, '$', [])).check(value, 'Output') || '' }
+  catch (cause) { return cause instanceof Error ? cause.message : 'Unsupported output schema.' }
+}
+
+function toolFieldsForRoot(root: Rule): ToolField[] {
   if (root.kind !== 'struct' || root.open)
     throw new Error('Tool input must be a closed Hypermedia struct with properties.')
   if (root.fields!.length > 48) throw new Error('This tool has too many fields to render on mobile.')

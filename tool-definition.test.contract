@@ -1,0 +1,166 @@
+// The loopback fixture accepts only the throwaway account's signed actions. It never executes code.
+test "draft input schema drives the form; testing and discarding never publish"
+  fail fetch "https:"
+  epoch "2026-01-01T12:00:00Z"
+  request POST "/tool-run-fixture/reset" {}
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/hm/z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z/tool-run-fixture/hello"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "tool-run-heading" == "Run"
+  expect disabled "tool-run"
+  expect tree missing "tool-result"
+  expect tree missing "tool-draft-editor"
+  request POST "/tool-run-fixture/assert" {"actions":[],"resources":["hello","app"]}
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z"
+  tap "tab-read"
+  clock settle
+  clock data
+  expect text "tool-draft-status" == "No unpublished changes"
+  expect tree missing "tool-field-0"
+  tap "tool-draft-definition"
+  type "tool-draft-source" "export default ({count}: {count: number}) => count * 2"
+  clock data
+  clock settle
+  type "tool-draft-input-schema" "{\"type\":\"hm://hyper.media/struct\",\"properties\":{\"count\":{\"required\":true,\"value\":{\"type\":\"hm://hyper.media/integer\",\"minimum\":1}}}}"
+  clock data
+  clock settle
+  expect text "tool-draft-status" == "Unpublished changes"
+  expect text "tool-run" == "Run draft test"
+  expect disabled "tool-run"
+  type "tool-field-0" "0"
+  tap "tool-run"
+  clock data
+  clock settle
+  expect text "tool-input-error-0" == "count: number is outside the allowed bounds"
+  request POST "/tool-run-fixture/assert" {"actions":[],"resources":["app","hello","hello-code"]}
+  type "tool-field-0" "3"
+  tap "tool-run"
+  clock data
+  clock settle
+  expect text "tool-result" == "Succeeded · 4 ms"
+  expect text "tool-output" == "6"
+  expect text "tool-printed" == "Draft fixture log"
+  request POST "/tool-run-fixture/assert" {"actions":["TestAppTool"]}
+  tap "tool-draft-discard"
+  clock settle
+  tap "tool-draft-discard-cancel"
+  clock settle
+  expect text "tool-draft-status" == "Unpublished changes"
+  tap "tool-draft-discard"
+  clock settle
+  tap "tool-draft-discard-confirm"
+  clock data
+  clock settle
+  expect text "tool-draft-status" == "No unpublished changes"
+  expect tree missing "tool-field-0"
+  expect tree missing "tool-result"
+  expect text "tool-run" == "Run"
+  tap "tool-run"
+  clock data
+  clock settle
+  expect text "tool-output" == "\"Hello from the fixture\""
+  request POST "/tool-run-fixture/assert" {"actions":["TestAppTool","GetAppRun","CallAppTool"]}
+
+test "invalid schema blocks testing and publication without contacting either endpoint"
+  fail fetch "https:"
+  epoch "2026-01-01T12:00:00Z"
+  request POST "/tool-run-fixture/reset" {}
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/hm/z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z/tool-run-fixture/hello"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "tool-run-heading" == "Run"
+  expect disabled "tool-run"
+  expect tree missing "tool-result"
+  expect tree missing "tool-draft-editor"
+  request POST "/tool-run-fixture/assert" {"actions":[],"resources":["hello","app"]}
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z"
+  tap "tab-read"
+  clock settle
+  clock data
+  tap "tool-draft-definition"
+  type "tool-draft-input-schema" "{"
+  clock data
+  clock settle
+  expect tree missing "tool-run"
+  tap "tool-draft-publish"
+  clock data
+  clock settle
+  expect text "tool-draft-error" == "Input schema: enter a valid JSON object."
+  expect text "tool-draft-status" == "Unpublished changes"
+  request POST "/tool-run-fixture/assert" {"actions":[]}
+
+test "Publish sends one signed tool title change and clears the confirmed draft"
+  fail fetch "https:"
+  epoch "2026-01-01T12:00:00Z"
+  request POST "/tool-run-fixture/reset" {}
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/hm/z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z/tool-run-fixture/hello"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "tool-run-heading" == "Run"
+  expect disabled "tool-run"
+  expect tree missing "tool-result"
+  expect tree missing "tool-draft-editor"
+  request POST "/tool-run-fixture/assert" {"actions":[],"resources":["hello","app"]}
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkvDqGT54cXesYGvABpF1UapVNwjCqRcafi4Px6Thv5T3Z"
+  tap "tab-read"
+  clock settle
+  clock data
+  type "tool-draft-name" "Published fixture title"
+  clock data
+  clock settle
+  expect text "tool-draft-status" == "Unpublished changes"
+  request POST "/tool-run-fixture/assert" {"actions":[]}
+  tap "tool-draft-publish"
+  clock data
+  clock settle
+  clock data
+  clock settle
+  expect text "tool-draft-status" == "No unpublished changes"
+  expect text "doc-title" == "Published fixture title"
+  expect text "tool-draft-name" == "Published fixture title"
+  expect tree missing "tool-draft-error"
+  expect tree missing "tool-draft-publish"
+  expect text "tool-run" == "Run"
+  request POST "/tool-run-fixture/assert" {"actions":[],"publications":["PublishBlobs"],"resources":["hello-history","hello-code"]}

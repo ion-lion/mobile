@@ -1,3 +1,6 @@
+import {toolEditSession, readDraftSnapshot} from './tool-edit-session'
+import {testToolDraft} from './tool-runs'
+import {loadDraftToolForm, checkDraftOutput, validateToolInput} from './tool-form'
 import {base64} from '@scure/base'
 import {signerFor} from '../identity'
 import {executePublishedTool, toolFields, toolOutput} from './tool-page'
@@ -53,26 +56,31 @@ const readSources: Partial<Sources> = {
       return {owner, path, error: ''}
     } catch { return {owner, path: '', error: 'Could not prepare the file. Try Save again.'} }
   },
-  readToolForm: async ([server, ref, version, live]) => {
-    const empty = {server, ref, version, live, fields: [], host: '', environment: '', error: '', schemaError: ''}
+  readEditTool: (args, store, storage) => toolEditSession(args, store, storage),
+  readToolForm: async ([server, ref, version, live, account, revision], store, storage) => {
+    const empty = {server, ref, version, live, revision, fields: [], host: '', environment: '', error: '', schemaError: ''}
     if (!ref) return empty
     try {
       const {doc, target} = await loadToolContext(server, ref, version, live)
       const form = {...empty, host: target.server ? target.label : '', environment: target.server, error: target.error}
-      try { return {...form, fields: await toolFields(server, doc)} }
+      try {
+        const draft = live && revision ? await readDraftSnapshot(server, ref, version, account, revision, store, storage) : undefined
+        return {...form, fields: draft ? await loadDraftToolForm(server, draft.inputSchema) : await toolFields(server, doc)}
+      }
       catch (cause) { return {...form, schemaError: cause instanceof Error ? cause.message : 'Could not load the tool input schema.'} }
     } catch (cause) { return {...empty, error: cause instanceof Error ? cause.message : 'Could not load the tool context.'} }
   },
-  readRunTool: async ([owner, server, ref, version, environment, account, edits, pickedFiles, now], store, storage) => {
+  readRunTool: async ([owner, server, ref, version, environment, account, revision, edits, pickedFiles, now], store, storage) => {
     latestFiles = undefined
-    const empty = {owner, errors: [], status: '', detail: '', duration: '', output: '', files: []}
+    const empty = {owner, errors: [], status: '', detail: '', duration: '', output: '', printed: '', mismatch: '', files: []}
     try {
       const signer = signerFor(store, account)
       if (!signer) throw new Error('Choose an identity in Me before running a tool.')
       const {doc, target} = await loadToolContext(server, ref, version, true)
       if (target.error) throw new Error(target.error)
       if (target.server !== environment) throw new Error('The host changed. Refresh this page before running it.')
-      const fields = await toolFields(server, doc)
+      const draft = revision ? await readDraftSnapshot(server, ref, version, account, revision, store, storage) : undefined
+      const fields = draft ? await loadDraftToolForm(server, draft.inputSchema) : await toolFields(server, doc)
       const inputs = edits.filter(e => !pickedFiles.some(f => f.field === e.name))
       let total = 0
       for (const file of pickedFiles) {
@@ -88,11 +96,21 @@ const readSources: Partial<Sources> = {
           inputs.push({name: file.field, value: JSON.stringify({name: file.name, mimeType: file.type || 'application/octet-stream', data: base64.encode(bytes)})})
         } catch { return {...empty, errors: [`${file.field}: could not read the selected file.`]} }
       }
-      const {errors, result} = await executePublishedTool(target, doc, fields, inputs, signer, now)
+      const run = async () => {
+        if (!draft) return executePublishedTool(target, doc, fields, inputs, signer, now)
+        const checked = validateToolInput(fields, inputs)
+        if (checked.missing || checked.errors.length) return {errors: checked.errors}
+        // After file IO and schema resolution, reject a superseded snapshot before dispatch.
+        await readDraftSnapshot(server, ref, version, account, revision, store, storage)
+        return {errors: [], result: await testToolDraft(target, {source: draft.source}, checked.input, signer, now)}
+      }
+      const {errors, result} = await run()
       if (!result) return {...empty, errors}
       const {text, files} = toolOutput(result.output)
       latestFiles = {owner, files}
       return {...empty, status: result.error === undefined ? 'Succeeded' : 'Failed', detail: result.error ?? '',
+        printed: result.logs?.slice(0, 32000) ?? '',
+        mismatch: draft && result.error === undefined ? await checkDraftOutput(server, draft.outputSchema, result.output) : '',
         duration: result.durationMs === undefined ? '' : `${result.durationMs} ms`, output: text,
         files: files.map(({name, size}) => ({name, size}))}
     } catch (cause) { return {...empty, detail: cause instanceof Error ? cause.message : 'Could not complete this run.'} }

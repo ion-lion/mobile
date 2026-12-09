@@ -1,0 +1,273 @@
+// The reader owns access, persistence, validation and signing. This view never
+// parses or regenerates schemas: unknown keys and nested details remain intact.
+component ToolDraftEditor
+  props
+    ready: bool
+    editable: bool
+    dirty: bool
+    error: string
+    conflict: bool
+    uncertain: bool
+    busy: bool
+    signer: string
+    name: string
+    description: string
+    source: string
+    inputSchema: string
+    outputSchema: string
+    publicConfigSchema: string
+    privateConfigSchema: string
+    edit: action
+    publish: action
+    discard: action
+    retry: action
+    reconcile: action
+    review: action
+  // The reader may place Documentation, Run and Calls between editor sections.
+  slot
+  state definitionOpen = false
+  derive canEdit = ready and editable and not busy
+  derive canPublish = canEdit and dirty and signer != "" and not conflict and not uncertain
+  derive canDiscard = canEdit and dirty and not uncertain
+  derive toolName = name.trim() == "" ? "this tool" : `“${name}”`
+
+  action toggleDefinition
+    if ready and editable
+      definitionOpen = not definitionOpen
+  action changeDraft(field: string, value: string)
+    if ready and editable and not uncertain
+      edit(field, value)
+  action submitDraft
+    if canPublish
+      publish()
+  action discardDraft
+    if canDiscard
+      discard()
+  action retryDraft
+    if not busy and error != "" and (not ready or (editable and not conflict and not uncertain))
+      retry()
+  action checkVersion
+    if canEdit and (conflict or uncertain)
+      reconcile()
+
+  view
+    column min-width=0 gap=16
+      if not ready
+        column gap=8 testId="tool-draft-load"
+          if error == ""
+            progress aria-label="Loading tool definition…"
+            text "Loading tool definition…" color="-exact-secondary-label"
+              testId="tool-draft-loading"
+          else
+            text "Couldn’t load the tool definition" role="heading" aria-level=2
+            text error role="alert" overflow-wrap="anywhere" testId="tool-draft-error"
+            button press=retryDraft disabled=busy min-height=44 testId="tool-draft-retry"
+              text "Retry"
+      else if editable
+        column gap=16 min-width=0 testId="tool-draft-editor"
+          column gap=4
+            padding="8px 12px"
+            background-color="-exact-secondary-background"
+            border-radius=12
+            testId="tool-draft-actions"
+            row gap=8 flex-wrap="wrap" align-items="center"
+              text (dirty ? "Unpublished changes" : "No unpublished changes") role="status"
+                font="-exact-headline"
+                testId="tool-draft-status"
+              if dirty or busy
+                button press=submitDraft
+                  disabled=(not canPublish)
+                  buttonStyle="filled"
+                  min-height=44
+                  testId="tool-draft-publish"
+                  text (busy and not conflict and not uncertain ? "Publishing…" : "Publish")
+                button commandfor="tool-draft-discard-dialog"
+                  command="show-modal"
+                  disabled=(not canDiscard)
+                  min-height=44
+                  testId="tool-draft-discard"
+                  text "Discard changes"
+            if signer != ""
+              text `Publish signed as ${signer}` font="-exact-footnote"
+                color="-exact-secondary-label"
+                overflow-wrap="anywhere"
+                testId="tool-draft-signer"
+            else
+              text "A signing identity is required to publish." font="-exact-footnote"
+                color="-exact-secondary-label"
+                testId="tool-draft-signer"
+          if uncertain
+            column gap=4 testId="tool-draft-uncertain"
+              text "Publish result not confirmed" role="heading" aria-level=2
+              text "Your draft was kept. Check the published version before attempting to publish again."
+              button press=checkVersion
+                disabled=busy
+                buttonStyle="bordered"
+                min-height=44
+                testId="tool-draft-reconcile"
+                text (busy ? "Checking…" : "Check published version")
+          else if conflict
+            column gap=4 testId="tool-draft-conflict"
+              text "A newer version was published" role="heading" aria-level=2
+              text "Your draft was kept. Review the newer version before publishing your changes."
+              button commandfor="tool-draft-review-dialog"
+                command="show-modal"
+                disabled=busy
+                buttonStyle="bordered"
+                min-height=44
+                testId="tool-draft-review"
+                text (busy ? "Checking…" : "Review newer version")
+          if error != ""
+            column gap=4
+              text error role="alert" overflow-wrap="anywhere" testId="tool-draft-error"
+              if not conflict and not uncertain
+                button press=retryDraft disabled=busy min-height=44 testId="tool-draft-retry"
+                  text "Retry"
+          column gap=4
+            text "Title" font="-exact-headline"
+            input value=name
+              input=changeDraft("name")
+              disabled=uncertain
+              aria-label="Title"
+              testId="tool-draft-name"
+          column gap=4
+            text "Description" role="heading" aria-level=2
+            textarea value=description
+              input=changeDraft("description")
+              disabled=uncertain
+              rows=3
+              aria-label="Description"
+              testId="tool-draft-description"
+      children
+      if ready and editable
+        column gap=12
+          button press=toggleDefinition
+            min-height=44
+            aria-expanded=definitionOpen
+            testId="tool-draft-definition"
+            text "Definition"
+          if definitionOpen
+            text "What the tool takes, what it returns, and its code. Changes stay in a draft until you publish them." color="-exact-secondary-label"
+            text "Edit schemas as JSON. Existing keys and nested details are kept unless you change them." font="-exact-footnote"
+              color="-exact-secondary-label"
+            ToolDraftSchema(
+              label="Input schema",
+              field="inputSchema",
+              value=inputSchema,
+              disabled=uncertain,
+              edit=changeDraft,
+              testId="tool-draft-input-schema"
+            )
+            ToolDraftSchema(
+              label="Output schema",
+              field="outputSchema",
+              value=outputSchema,
+              disabled=uncertain,
+              edit=changeDraft,
+              testId="tool-draft-output-schema"
+            )
+            column gap=4
+              text "index.ts" font="-exact-headline"
+              textarea value=source
+                input=changeDraft("source")
+                disabled=uncertain
+                rows=12
+                font-family="monospace"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck=false
+                aria-label="index.ts source"
+                testId="tool-draft-source"
+            button commandfor="tool-draft-config-dialog"
+              command="show-modal"
+              min-height=44
+              disabled=busy
+              buttonStyle="bordered"
+              testId="tool-draft-config"
+              text "Config fields"
+        dialog id="tool-draft-config-dialog"
+          aria-label="Config fields"
+          testId="tool-draft-config-sheet"
+          column gap=12
+            text "Config fields" role="heading" aria-level=2
+            text "Edit public and private field declarations as JSON. Do not enter secret values here."
+            text "Field names use letters, digits and _. A name can’t start with a digit or appear in both sections." font="-exact-footnote"
+              color="-exact-secondary-label"
+            ToolDraftSchema(
+              label="Public config schema",
+              field="publicConfigSchema",
+              value=publicConfigSchema,
+              disabled=uncertain,
+              edit=changeDraft,
+              testId="tool-draft-public-config-schema"
+            )
+            ToolDraftSchema(
+              label="Private config schema",
+              field="privateConfigSchema",
+              value=privateConfigSchema,
+              disabled=uncertain,
+              edit=changeDraft,
+              testId="tool-draft-private-config-schema"
+            )
+          button commandfor="tool-draft-config-dialog"
+            command="close"
+            min-height=44
+            testId="tool-draft-config-done"
+            text "Done"
+        dialog id="tool-draft-discard-dialog"
+          role="alertdialog"
+          aria-label=`Discard changes to ${toolName}?`
+          text `Discard unpublished changes to ${toolName}? The published version won’t change.`
+          button commandfor="tool-draft-discard-dialog"
+            command="close"
+            testId="tool-draft-discard-cancel"
+            text "Cancel"
+          button press=discardDraft
+            disabled=(not canDiscard)
+            destructive=true
+            commandfor="tool-draft-discard-dialog"
+            command="close"
+            testId="tool-draft-discard-confirm"
+            text "Discard changes"
+        if conflict and not uncertain
+          dialog id="tool-draft-review-dialog" aria-label="Review newer version"
+            text "Review the newer published version. Reconcile checks it against your draft without publishing your edits."
+            button commandfor="tool-draft-review-dialog"
+              command="close"
+              testId="tool-draft-review-cancel"
+              text "Cancel"
+            button press=review
+              commandfor="tool-draft-review-dialog"
+              command="close"
+              testId="tool-draft-review-refresh"
+              text "Refresh published page"
+            button press=checkVersion
+              disabled=(not canEdit)
+              commandfor="tool-draft-review-dialog"
+              command="close"
+              testId="tool-draft-reconcile"
+              text "Reconcile"
+
+component ToolDraftSchema
+  props
+    label: string
+    field: string
+    value: string
+    disabled: bool
+    edit: action
+    testId: string
+  view
+    column gap=4 min-width=0
+      text label font="-exact-headline"
+      if value.trim() == "" or value.trim() == "{}"
+        text "No schema declared." font="-exact-footnote" color="-exact-secondary-label"
+      textarea value=value
+        input=edit(field)
+        disabled=disabled
+        rows=5
+        font-family="monospace"
+        autocapitalize="none"
+        autocorrect="off"
+        spellcheck=false
+        aria-label=label
+        testId=testId
