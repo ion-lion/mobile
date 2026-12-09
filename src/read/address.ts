@@ -209,6 +209,14 @@ function classify(parts: Parts, source: SeedOrigin, segments: string[]): SeedRef
   return seed({kind: 'view', path, view, version})
 }
 
+/** Split the gateway namespace from its escaped document path. Decode the marker and account once only. */
+export function gatewayPath(path: string) {
+  const [, marker = '', account = '', ...rest] = path.split('/')
+  if (decodeURIComponent(marker) !== 'hm') return null
+  const name = decodeURIComponent(account)
+  return {name, uid: isUid(name) ? name : null, rawPath: rest.length ? '/' + rest.join('/') : ''}
+}
+
 /** Validate a host with the native URL parser, but never feed it the path (URL normalizes dot segments). */
 function webOrigin(scheme: string, authority: string): string | null {
   if (!authority || /[@%]/.test(authority)) return null
@@ -244,12 +252,11 @@ export function parseSeedAddress(input: string): SeedAddress {
     }
     const origin = webOrigin(scheme, authority)
     if (!origin) return bad('authority')
-    const [, first = '', second = '', ...rest] = rawPath.split('/')
-    if (decodeURIComponent(first) === 'hm') {
-      const uid = decodeURIComponent(second)
-      if (!isUid(uid)) return unsupported(parts, origin, 'service', uid || 'hm')
-      const segments = pathSegments('/' + rest.join('/'))
-      return segments ? classify(parts, {kind: 'gateway', origin, uid}, segments) : bad('path')
+    const gateway = gatewayPath(rawPath)
+    if (gateway) {
+      if (!gateway.uid) return unsupported(parts, origin, 'service', gateway.name || 'hm')
+      const segments = pathSegments(gateway.rawPath)
+      return segments ? classify(parts, {kind: 'gateway', origin, uid: gateway.uid}, segments) : bad('path')
     }
     return {...parts, kind: 'web', origin}
   } catch {

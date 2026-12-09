@@ -38,6 +38,9 @@ const discussionReply = {
   threadRootVersion: discussionVersion,
 }
 
+// The encoded-path document owns a different thread, not a copy of the first document’s IDs.
+const encodedRoot = {...discussionRoot, id: `${bookmarkUid}/z6A3zqSiLpTfq7`, targetPath: encodedDiscussionPath}
+
 // A post to the thread root or a top-level comment must fail even if the UI looks correct.
 export async function publishReadFixture(req: Request): Promise<Response> {
   try {
@@ -94,6 +97,11 @@ export function isBookmarkDocumentFixture(url: URL): boolean {
     const [include] = JSON.parse(url.searchParams.get('includes') ?? '[]')
     return include?.space === bookmarkUid && include.path === appPath && include.mode === 'Children'
   }
+  const idParam = url.searchParams.get('id')
+  if (url.pathname === '/api/ListComments')
+    return JSON.parse(url.searchParams.get('targetId') ?? '{}')?.id === discussionRef
+  if (['/api/Resource', '/api/DocumentInfo', '/api/ResourceMetadata'].includes(url.pathname) && idParam === discussionRef) return true
+  if (url.pathname === '/api/Resource' && idParam === `hm://${rootId}`) return true
   if (url.pathname !== '/api/Resource' && url.pathname !== '/api/DocumentInfo') return false
   const id = url.searchParams.get('id')
   return id === appRef || id === bookmarkRef || id === `${bookmarkRef}?v=${oldVersion}`
@@ -119,7 +127,7 @@ export function readFixture(url: URL): Response {
         })
       break
     case '/api/ResourceMetadata':
-      if (id === discussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
+      if (id === discussionRef || id === encodedDiscussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
       if (id === appRef)
@@ -133,6 +141,7 @@ export function readFixture(url: URL): Response {
             {block: {id: 'page-card', type: 'Embed', link: `${appRef}/forecast`}},
           ],
         }})
+      if (id === `hm://${encodedRoot.id}`) return api({type: 'comment', comment: encodedRoot})
       if (id === `hm://${rootId}` || id === `hm://${replyId}`)
         return api({type: 'comment', comment: id === `hm://${rootId}` ? discussionRoot : discussionReply})
       if (id === discussionRef || id === encodedDiscussionRef)
@@ -198,10 +207,11 @@ export function readFixture(url: URL): Response {
       if ((url.searchParams.get('query') ?? '').toLowerCase().includes('fixture'))
         return api({entities: [{type: 'document', id: {id: bookmarkRef}, title: 'Latest fixture', parentNames: ['Latest fixture']}]})
       return api({entities: []})
-    case '/api/ListComments':
-      if ([discussionRef, encodedDiscussionRef].includes(JSON.parse(url.searchParams.get('targetId') ?? '{}').id))
-        return api({comments: [discussionRoot, discussionReply], authors: {[bookmarkUid]: {metadata: {name: 'Fixture writer'}}}})
-      return api({comments: [], authors: {}})
+    case '/api/ListComments': {
+      const target = JSON.parse(url.searchParams.get('targetId') ?? '{}').id
+      const comments = target === discussionRef ? [discussionRoot, discussionReply] : target === encodedDiscussionRef ? [encodedRoot] : []
+      return api({comments, authors: {[bookmarkUid]: {metadata: {name: 'Fixture writer'}}}})
+    }
   }
   return new Response('No such read fixture', {status: 404})
 }

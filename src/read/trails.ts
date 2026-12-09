@@ -1,3 +1,6 @@
+import {parseSeedAddress} from './address'
+import {bareSiteOrigin} from './open-site'
+
 // Device-local browsing state, not the Exact route stack or WebKit's back/forward list.
 // No renderer, network request, credential or guest bridge is owned by this module.
 import {isTrailWebUrl} from './web-url'
@@ -75,10 +78,21 @@ function target(value: unknown): TrailTarget | null {
   if (kind !== 'seed' || !isTrailWebUrl(server)) return null
   const service = new URL(server)
   if (service.origin !== server) return null // Explicit origin, not a path or credential container.
+  if (lookup !== undefined && lookup !== 'bookmark' && lookup !== 'scoped' && lookup !== 'site') return null
+  // The address stays bare; site lookup tells the reader to treat it as an address, not uid/path.
+  const bareOrigin = bareSiteOrigin(url)
+  if (bareOrigin) {
+    if (lookup !== undefined && lookup !== 'site') return null
+    return {kind, url, server: bareOrigin, lookup: 'site'}
+  }
   // Address resolution/read coverage belongs to READ-14. Never reinterpret an unknown view here.
   if (!isTrailWebUrl(url) && !/^hm:\/\/[^/?#\s\\@]+(?:[/?#][^\s\\\u0000-\u001f\u007f]*)?$/.test(url)) return null
-  if (lookup !== undefined && lookup !== 'bookmark' && lookup !== 'scoped' && lookup !== 'site') return null
-  return lookup ? {kind, url, server, lookup} : {kind, url, server}
+  // Freeze the actual lookup origin when the visit is created (also normalize old
+  // saved entries). An explicit alias/site/gateway wins over a caller's fallback.
+  const address = parseSeedAddress(url)
+  const origin = address.kind === 'seed' ? address.source.origin : address.kind === 'invalid' ? null : address.origin
+  const effectiveServer = origin ?? server
+  return lookup ? {kind, url, server: effectiveServer, lookup} : {kind, url, server: effectiveServer}
 }
 function position(value: unknown): TrailPosition | null {
   if (!record(value) || !text(value.anchor, TRAIL_LIMITS.position) || !text(value.focus, TRAIL_LIMITS.position))
@@ -373,6 +387,7 @@ export class TrailSession {
         if (
           !committed ||
           committed.kind !== this.intent!.target.kind ||
+          command.target.server !== this.intent!.target.server ||
           committed.server !== this.intent!.target.server ||
           committed.lookup !== this.intent!.target.lookup ||
           typeof command.title !== 'string'

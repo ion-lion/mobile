@@ -17,6 +17,10 @@ const STATIC_HM_PATHS = new Set([
   'create-site',
 ])
 
+export function isGatewayService(name: string) {
+  return !name || STATIC_HM_PATHS.has(name)
+}
+
 /** `hm://uid/a/b?v=…#blk` or `https://host/hm/uid/a/b` → `uid/a/b`; anything else → null. */
 export function refFromUrl(url: string): string | null {
   if (!url) return null
@@ -29,7 +33,7 @@ export function refFromUrl(url: string): string | null {
   } else if (scheme === 'https' || scheme === 'http') {
     if (segs[1] !== 'hm') return null
     segs = segs.slice(2)
-    if (segs.length === 0 || STATIC_HM_PATHS.has(segs[0]!)) return null
+    if (isGatewayService(segs[0] ?? '')) return null
   } else {
     return null
   }

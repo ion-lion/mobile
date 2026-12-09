@@ -55,6 +55,9 @@ test('equivalent Seed spellings share a key without collapsing distinct exact ta
     '?v=one',
     '?v=one&l',
     '?q=1&q=2#b',
+    "?tag=a'b&tag=a%27b#b",
+    '?q=é#空',
+    '?#',
     '/a%2Fb',
     ...[...docViews, ...people, ...agents].map((v) => `/:${v}`),
   ]
@@ -75,6 +78,16 @@ test('only resolved site URLs become Seed keys; web paths, query and hash surviv
   expect(canonicalBookmarkUrl('HTTPS://OTHER.example:443')).toBe('https://other.example/')
   expect(bookmarkKind({url})).toBe('Web')
   expect(bookmarkRef({url})).toBeNull()
+})
+
+test('encoded gateway service names stay web URLs; invalid accounts never become Seed authorities', () => {
+  for (const marker of ['hm', '%68m']) {
+    const service = `${site.origin}/${marker}/%61pi/config`
+    expect(canonicalBookmarkUrl(service, site)).toBe(service)
+    for (const account of ['bad', `%257A${uid.slice(1)}`, `${uid}%2Fother`]) {
+      expect(canonicalBookmarkUrl(`${site.origin}/${marker}/${account}/notes`, site)).toBeNull()
+    }
+  }
 })
 
 test('reject invalid schemes, credentials, malformed Seed accounts and malformed paths', () => {

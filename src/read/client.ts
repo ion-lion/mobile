@@ -7,14 +7,21 @@ export class SeedError extends Error {
   }
 }
 
+// No HTTP response was received. Status errors and unreadable bodies are not offline reads.
+export class ConnectivityError extends SeedError {
+  constructor() {
+    super(`Couldn't reach the server.`)
+  }
+}
+
 const TIMEOUT = 15000
 
 async function getJson(url: string): Promise<any> {
   let res: Response
   try {
     res = await fetch(url, {headers: {Accept: 'application/json'}, exactTimeout: TIMEOUT} as any)
-  } catch (e: any) {
-    throw new SeedError(`Couldn't reach the server.`)
+  } catch {
+    throw new ConnectivityError()
   }
   if (!res.ok) throw new SeedError(`The server answered ${res.status}.`)
   try {

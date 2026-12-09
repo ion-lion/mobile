@@ -1,0 +1,23 @@
+test "the reader star saves a bare encoded gateway and All bookmarks reopens its pinned passage"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hyper.media/%68m/z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su&tag=a%2Fb&tag=c%26d#Qrxw_QGI[0:6]"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "block-0" == "Mobile"
+  tap "bookmark-star"
+  clock data
+  tap "trail-back"
+  clock settle
+  clock data
+  tap "bookmarks-all"
+  clock settle
+  expect text "bookmark-row-0-title" == "Mobile: full Seed URL and read fidelity"
+  tap "bookmark-row-0"
+  clock settle
+  clock data
+  expect text "block-0" == "Mobile"
+  expect tree missing "block-1"

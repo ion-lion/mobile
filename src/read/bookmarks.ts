@@ -1,5 +1,6 @@
-import {hmUrl, refFromUrl, siteUrlParts} from './ids'
-import {openSite} from './open-site'
+import {gatewayPath} from './address'
+import {hmUrl, isGatewayService, refFromUrl, siteUrlParts} from './ids'
+import {bareSiteOrigin, openSite} from './open-site'
 
 /** Desktop Bookmarks-v001 shape; mobile also accepts committed HTTPS pages. */
 export type Bookmark = {url: string; title?: string; commentId?: string; targetUrl?: string; authorAccountId?: string}
@@ -18,7 +19,9 @@ export const bookmarkExamples: readonly Bookmark[] = [
 
 /** Normalize at the save boundary. Keep the escaped path, query and fragment, not just the lookup ref. */
 export function canonicalBookmarkUrl(input: string, site?: BookmarkSite): string | null {
-  return bookmarkAddress(input, site, true)
+  // Only a reader-confirmed site binding can turn a bare Share address into a Seed bookmark.
+  const address = site && bareSiteOrigin(input) === site.origin ? `https://${input}` : input
+  return bookmarkAddress(address, site, true)
 }
 
 function bookmarkAddress(input: string, site: BookmarkSite | undefined, resolveSeedLinks: boolean): string | null {
@@ -28,21 +31,28 @@ function bookmarkAddress(input: string, site: BookmarkSite | undefined, resolveS
   try {
     const url = new URL(value)
     if (url.username || url.password) return null
+    // Parse the lookup path, but never serialize Seed selectors through URL (HTTPS rewrites e.g. apostrophes).
+    const selectors = value.match(/[?#].*$/s)?.[0] ?? ''
     let address: string
-    if (url.protocol === 'hm:') address = url.href
+    if (url.protocol === 'hm:') address = `hm://${url.host}${url.pathname}`
     else if (!resolveSeedLinks) return url.href
-    else if (url.pathname.startsWith('/hm/') && refFromUrl(url.href)) {
-      address = `hm://${url.href.slice(url.origin.length + 4)}`
-    } else if (site?.origin === url.origin && siteUrlParts(url.href)) {
-      address = `hm://${site.uid}${url.href.slice(url.origin.length)}`
-    } else return url.href
+    else {
+      const gateway = gatewayPath(url.pathname)
+      if (gateway) {
+        // Service routes are not accounts. Only a validated UID can become an hm:// authority.
+        if (!gateway.uid) return isGatewayService(gateway.name) ? url.href : null
+        address = `hm://${gateway.uid}${gateway.rawPath}`
+      } else if (site?.origin === url.origin && siteUrlParts(url.href)) {
+        address = `hm://${site.uid}${url.pathname}`
+      } else return url.href
+    }
 
     // openSite rejects view paths on main; validate the account with it and keep the selectors untouched.
     const seed = new URL(address)
     if (address.slice(5).split(/[/?#]/, 1)[0]!.includes('@') || !seed.host || openSite(`hm://${seed.host}`).error)
       return null
     decodeURIComponent(seed.pathname)
-    return seed.pathname === '/' ? address.replace(/\/(?=[?#]|$)/, '') : address
+    return (seed.pathname === '/' ? address.slice(0, -1) : address) + selectors
   } catch {
     return null
   }

@@ -61,6 +61,7 @@ export type DocPage = {
   bookmarkUrl: string
   version: string
   shareUrl: string
+  shareAsUrl: boolean
   appPages: boolean
   unlistedPages: DocItem[]
 }
@@ -501,7 +502,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
-      bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', shareUrl: link!,
+      bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', ...shareFields(link!),
       publicationKind: '', appPages: true, unlistedPages: unlisted,
     }
   }
@@ -593,8 +594,23 @@ async function buildPage(server: string, requested: string, link: string | undef
     version: typeof doc.version === 'string' ? doc.version : '',
     appPages: false,
     unlistedPages: [],
-    shareUrl: link || `${server}/hm/${hmUrl(ref).slice(5)}`,
+    ...shareFields(link || `${server}/hm/${hmUrl(ref).slice(5)}`),
   }
+}
+
+// The reader has already selected the address. Hand the sheet a URL only if its spelling is an
+// encoded HTTP(S) URI: Foundation escapes IRI characters even when a WHATWG URL leaves them alone.
+// RFC 3986: path = pchar or '/', query/fragment additionally allow '?'; brackets delimit an IPv6 host.
+const pchar = "(?:[a-z0-9._~!$&'()*+,;=:@-]|%[a-f0-9]{2})"
+const host = "(?:[a-z0-9._~!$&'()*+,;=-]+|\\[[a-f0-9:.]+\\])"
+const queryOrFragment = `(?:${pchar}|[/?])*`
+const encodedHttp = new RegExp(
+  `^https?://${host}(?::[0-9]*)?(?:/(?:${pchar}|/)*)?(?:\\?${queryOrFragment})?(?:#${queryOrFragment})?$`,
+  'i',
+)
+
+function shareFields(shareUrl: string) {
+  return {shareUrl, shareAsUrl: encodedHttp.test(shareUrl)}
 }
 
 function failedPage(server: string, ref: string, link: string | undefined, e: unknown): DocPage {
@@ -624,8 +640,16 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
     version: '',
     appPages: false,
     unlistedPages: [],
-    shareUrl: address && address.kind !== 'invalid' ? link ?? '' : '',
+    ...shareFields(address && address.kind !== 'invalid' ? link ?? '' : ''),
   }
+}
+
+/** Fetch this visit's own page instead of adopting another visit's cached answer. */
+export function fetchDocPage(server: string, ref: string): Promise<DocPage> {
+  // Use the original link for parsing and Share, but retain the full scoped ref as the page identity.
+  const route = ref.startsWith('bookmark:') ? {link: ref.slice(9), contextOrigin: null} : addressRouteOfRef(ref)
+  const readServer = route?.contextOrigin ?? server
+  return buildPage(readServer, ref, route?.link).catch((e) => failedPage(readServer, ref, route?.link, e))
 }
 
 export async function loadDoc(server: string, ref: string): Promise<DocPage> {
@@ -635,16 +659,10 @@ export async function loadDoc(server: string, ref: string): Promise<DocPage> {
   let p = inflight.get(key)
   if (!p) {
     const started = generation(server)
-    // Keep the full scoped ref in the cache key, but use the original link for parsing and Share.
-    const route = ref.startsWith('bookmark:') ? {link: ref.slice(9), contextOrigin: null} : addressRouteOfRef(ref)
-    const readServer = route?.contextOrigin ?? server
-    p = buildPage(readServer, ref, route?.link).then(
-      (page) => {
-        if (generation(server) === started) docCache.set(key, page)
-        return page
-      },
-      (e) => failedPage(readServer, ref, route?.link, e),
-    )
+    p = fetchDocPage(server, ref).then((page) => {
+      if (!page.error && generation(server) === started) docCache.set(key, page)
+      return page
+    })
     const request = p
     p.finally(() => {
       if (inflight.get(key) === request) inflight.delete(key)

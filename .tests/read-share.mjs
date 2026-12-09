@@ -27,11 +27,12 @@ async function shareButtonFor(session, address) {
   assert.fail(`Timed out waiting for the rendered range and Share on ${address}; last: ${observed}`)
 }
 
-for (const [field, prefix] of [
-  ['text', 'hm://'],
-  ['url', 'https://hyper.media/hm/'],
+for (const [field, prefix, focus] of [
+  ['text', 'hm://', suffix],
+  ['text', 'https://hyper.media/hm/', suffix],
+  ['url', 'https://hyper.media/hm/', suffix.replace('[0:6]', '%5B0%3A6%5D')],
 ]) {
-  const address = prefix + path + suffix
+  const address = prefix + path + focus
   const session = await open({
     host: 'ios',
     app,
