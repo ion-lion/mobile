@@ -47,18 +47,24 @@ test('content routes preserve origin and every encoded path, query and fragment 
   }
 })
 
-test('non-Seed external links keep the existing safe URL policy', () => {
-  for (const url of ['https://other.example/a?b=1#c', 'mailto:a@b.test', 'tel:123', '/relative', '#block'])
-    expect(linkTarget(url, 'https://dev.hyper.media')).toBe(url)
-  for (const url of ['javascript:alert(1)', 'data:text/html,hi', '//other.example/a', 'dev.hyper.media/a'])
-    expect(linkTarget(url, 'https://dev.hyper.media')).toBe('')
+test('ordinary web links enter the web trail without reserializing the address', () => {
   for (const url of [
+    'HtTpS://OTHER.example:443/a%2Fb?q=a+b&q=%2f#c',
     'https://dev.hyper.media/api/Resource',
     'https://dev.hyper.media/image.png',
     'http://dev.hyper.media/a',
-    'https://user@dev.hyper.media/a',
-  ])
+  ]) {
+    expect(linkTarget(url, 'https://dev.hyper.media')).toBe(`/web/${encodeURIComponent(url)}`)
+  }
+})
+
+test('external actions and local references keep their scheme policy', () => {
+  for (const url of ['mailto:a@b.test', 'tel:123', '/relative', '#block'])
     expect(linkTarget(url, 'https://dev.hyper.media')).toBe(url)
+  for (const url of ['javascript:alert(1)', 'data:text/html,hi', '//other.example/a', 'dev.hyper.media/a'])
+    expect(linkTarget(url, 'https://dev.hyper.media')).toBe('')
+  for (const url of ['https://user@dev.hyper.media/a', 'https://@dev.hyper.media/a'])
+    expect(linkTarget(url, 'https://dev.hyper.media')).toBe('')
 })
 
 
