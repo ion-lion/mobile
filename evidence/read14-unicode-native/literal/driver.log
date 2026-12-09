@@ -1,0 +1,47 @@
+Source commit: bf0e2fc369c696932e0ae581da1f4bd423cc28fc
+Exact checkout: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed executable SHA-256: 098210b79b8e6c2ca4f026e07b58b92494eb937e56a59beb9ca6051ad31ee305  /Users/ionexact/Library/Developer/CoreSimulator/Devices/032E400E-A0D2-479F-9D3F-A3ABB3B5991F/data/Containers/Bundle/Application/9913AEC3-8159-49E5-8DEB-01DC1E4468DF/Seed.app/Seed
+Simulator: 032E400E-A0D2-479F-9D3F-A3ABB3B5991F
+
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=3):
+Simulator device failed to terminate media.hyper.seed.
+found nothing to terminate
+Underlying error (domain=NSPOSIXErrorDomain, code=3):
+	The request to terminate "media.hyper.seed" failed. found nothing to terminate
+	found nothing to terminate
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/work/read14-unicode-native-bf0/lit2/input.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/work/read14-unicode-native-bf0/lit2/before-reader.png
+before-reader: selected Same Unicode passage
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/work/read14-unicode-native-bf0/lit2/before-share.png
+Estimating resolution as 467
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/work/read14-unicode-native-bf0/lit2/before-paste.png
+before: native Paste UTF-8 59 bytes sha256=8b81b907d6d0e6f7d53eba1ed72f3e903756926314d9963e04642869c9b889dd match=True
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/work/read14-unicode-native-bf0/lit2/saved.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/work/read14-unicode-native-bf0/lit2/shelf.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/work/read14-unicode-native-bf0/lit2/reopened-reader.png
+reopened-reader: selected Same Unicode passage
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/work/read14-unicode-native-bf0/lit2/after-share.png
+Estimating resolution as 467
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/work/read14-unicode-native-bf0/lit2/after-paste.png
+after: native Paste UTF-8 63 bytes sha256=3ce5b53b324e20464c0bd7c02726634d44f779b329d0bc0cbdd7ac28ca96beba match=False
+Recording: /Users/ionexact/work/read14-unicode-native-bf0/lit2/literal.mp4
+Journey complete: literal

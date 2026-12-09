@@ -1,0 +1,34 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 30 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "app"
+@e4 [other] "exact-navigation-E5BAB9F3-EADD-46A7-B885-B534B8A9A78E"
+@e5 [other] "exact-navigation-3730918E-E615-483F-8EFE-775C6BF5E24C"
+@e6 [navigation-bar] "Server"
+@e7 [button] "Me"
+@e8 [text] "Server"
+@e9 [other] "me-server-list"
+@e10 [collection] "me-server-list"
+  [content below collection hidden]
+@e11 [cell] "hyper.media, The public Seed network" [selected]
+@e12 [text] "hyper.media"
+@e13 [text] "The public Seed network"
+@e14 [image] "checkmark"
+@e15 [cell] "dev.hyper.media, For testing"
+@e16 [text] "dev.hyper.media"
+@e17 [text] "For testing"
+@e18 [cell] "Another server"
+@e19 [text] "Another server"
+@e20 [cell] "Connect"
+@e21 [text-field] "example.com" [editable]
+@e22 [button] "Connect" [disabled]
+@e23 [cell] "The server is checked before it is used."
+@e24 [text] [same label as parent]
+@e25 [toolbar] "Toolbar"
+@e26 [tab-bar] "Tab Bar"
+@e27 [button] "Read"
+@e28 [button] "Activity"
+@e29 [button] "Agents"
+@e30 [button] "Me" [selected]

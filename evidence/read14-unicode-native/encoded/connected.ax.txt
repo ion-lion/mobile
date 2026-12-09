@@ -1,0 +1,40 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 35 visible nodes (41 total)
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "app"
+@e4 [other] "exact-navigation-E5BAB9F3-EADD-46A7-B885-B534B8A9A78E"
+@e5 [other] "exact-navigation-3730918E-E615-483F-8EFE-775C6BF5E24C"
+@e6 [navigation-bar] "Server"
+@e7 [button] "Me"
+@e8 [text] "Server"
+@e9 [other] "me-server-list"
+@e10 [collection] "me-server-list"
+  [content below collection hidden]
+@e11 [cell] "hyper.media, The public Seed network"
+@e12 [text] "hyper.media"
+@e13 [text] "The public Seed network"
+@e14 [cell] "dev.hyper.media, For testing"
+@e15 [text] "dev.hyper.media"
+@e16 [text] "For testing"
+@e17 [cell] "Saved servers"
+@e18 [text] "Saved servers"
+@e19 [cell]
+@e20 [button] "127.0.0.1:49314 http://127.0.0.1:49314" [selected]
+@e21 [cell] "Swipe a server to remove it. Removing the one in use returns to hyper.media."
+@e22 [text] [same label as parent]
+@e23 [cell] "Another server"
+@e24 [text] "Another server"
+@e25 [cell] "Connect"
+@e26 [text-field] "example.com" [focused] [editable]
+@e27 [button] "Connect" [disabled]
+@e28 [cell] "The server is checked before it is used."
+@e29 [text] [same label as parent]
+@e30 [toolbar] "Toolbar"
+@e31 [tab-bar] "Tab Bar"
+@e32 [button] "Read"
+@e33 [button] "Activity"
+@e34 [button] "Agents"
+@e35 [button] "Me" [selected]
+[off-screen below] 6 interactive items: "Padding-Left", "Padding-Right"

@@ -1,0 +1,39 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 33 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "app"
+@e4 [other] "Toolbar"
+@e5 [navigation-bar] "Bookmark"
+@e6 [button] "Bookmark"
+@e7 [button] "Open site"
+@e8 [button] "Directory"
+@e9 [button] "Discussion"
+@e10 [text] "Unicode bookmark fixture"
+@e11 [other] "Browser navigation"
+@e12 [scroll-area] "Page details" [scrollable]
+  [content below scroll-area hidden]
+@e13 [button] "Page details"
+@e14 [other] "Same Unicode passage"
+@e15 [other] "Discussion"
+@e16 [text] "The comment list is unavailable."
+@e17 [link] "Add a comment"
+@e18 [other] "Identity: z6Mk…vnUw"
+@e19 [button] "Identity: z6Mk…vnUw"
+@e20 [button] "Address: Unicode bookmark fixture, Seed · 127.0.0.1:49314"
+@e21 [button] "Tabs, 1 open"
+@e22 [button] "Back"
+@e23 [button] "Forward" [disabled]
+@e24 [button] "Share"
+@e25 [button] "Ask an agent"
+@e26 [toolbar] "Toolbar"
+@e27 [other] "Tab Bar"
+@e28 [tab-bar] "Tab Bar"
+@e29 [other] "Read"
+@e30 [button] "Read" [selected]
+@e31 [button] "Activity"
+@e32 [button] "Agents"
+@e33 [button] "Me"
+
+Warning: Simulator AX snapshot unavailable (circuit-disabled); used XCTest for this app generation.

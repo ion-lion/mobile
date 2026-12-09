@@ -1,0 +1,28 @@
+{
+  "success": true,
+  "data": {
+    "selector": "role=text-field",
+    "text": "https://hyper.media",
+    "node": {
+      "identifier": "site-url",
+      "label": "Seed site URL",
+      "depth": 5,
+      "parentIndex": 9,
+      "placeholder": "https://hyper.media",
+      "hittable": true,
+      "index": 10,
+      "rect": {
+        "x": 16,
+        "width": 370,
+        "y": 172.33333333333334,
+        "height": 52
+      },
+      "type": "TextField",
+      "enabled": true,
+      "password": false,
+      "editable": true,
+      "ref": "e11",
+      "kind": "text-field"
+    }
+  }
+}
