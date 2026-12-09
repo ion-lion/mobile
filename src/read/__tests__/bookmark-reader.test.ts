@@ -52,6 +52,33 @@ test('same URL is independent for two identities and No identity; examples are n
   expect((await f.shelf('')).seen).toHaveLength(1)
 })
 
+test('literal and encoded bookmarks coexist on disk and reopen with their own Share address', async () => {
+  const f = fixture()
+  const urls = [`${home}/café`, `${home}/caf%C3%A9`]
+  const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const req = new URL(String(input))
+    if (req.pathname !== '/api/Resource') return Response.json({json: {results: []}})
+    expect(req.searchParams.get('id')).toBe(`${home}/caf%C3%A9`)
+    return Response.json({json: {type: 'document', document: {version: 'v1', metadata: {name: 'Café'}, authors: [], content: []}}})
+  })
+  try {
+    for (const url of urls) {
+      const page = await loadDoc(server, url)
+      expect(page).toMatchObject({error: '', title: 'Café', shareUrl: url})
+      await f.write(server, '', 'toggle', page.bookmarkUrl, page.title, page.version, 0, 100, '', '', '')
+    }
+    const expected = [...urls].reverse()
+    expect(f.dump()[0].items).toEqual(expected.map((url) => ({url, title: 'Café'})))
+    const rows = (await f.shelf('')).items.filter((item) => !item.example)
+    expect(rows.map((row) => row.url)).toEqual(expected)
+    for (const row of rows) {
+      expect(await loadDoc(server, `bookmark:${row.url}`)).toMatchObject({error: '', title: 'Café', shareUrl: row.url})
+    }
+  } finally {
+    fetch.mockRestore()
+  }
+})
+
 test('file retains selectors and all comment fields, checks only doc refs, and uses existing exact native detail routes', async () => {
   const author = 'zDnaeoRRKjNBZyRhCA7K4k9f3PLNHgDH1yRtLJuW1LHeXWeMZ'
   const f = fixture(),
