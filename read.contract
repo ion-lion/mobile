@@ -378,7 +378,7 @@ component CollectionTable
         row align-items="stretch"
           column width="10rem" flex-shrink=0 position="sticky" left=0 z-index=1 background-color="-exact-secondary-background"
             CollectionColumnHeader(label="Title", sortable=true, selected=(entry.sortKey == "title"), descending=entry.descending, sort=sort("title", entry.sortKey == "title" and not entry.descending), testId=tid(active, "collection-column-title"))
-          for name, j in columns key=j
+          for name, j in columns key=name
             column width="10rem" flex-shrink=0
               CollectionColumnHeader(label=name, sortable=sortKeys.includes(name), selected=(entry.sortKey == name), descending=entry.descending, sort=sort(name, entry.sortKey == name and not entry.descending), testId=tid(active, `collection-column-${j}`))
           column width="10rem" flex-shrink=0
@@ -387,7 +387,7 @@ component CollectionTable
           link href=r.item.href display="flex" flex-direction="row" align-items="stretch" min-height=44 border-top-width=1 border-top-style="solid" border-color="-exact-separator" text-decoration-line="none" aria-label=collectionRowLabel(r, columns) testId=tid(active, `collection-item-${i}`)
             column width="10rem" flex-shrink=0 position="sticky" left=0 z-index=1 background-color="-exact-secondary-background" justify-content="center" aria-hidden=true
               text r.item.title padding=10 font="-exact-headline" color="brand" overflow-wrap="anywhere" testId=tid(active, `collection-title-${i}`)
-            for name, j in columns key=j
+            for name, j in columns key=name
               text collectionCell(r, j) width="10rem" flex-shrink=0 padding=10 box-sizing="border-box" font="-exact-body" color="-exact-label" overflow-wrap="anywhere" aria-hidden=true testId=tid(active, `collection-cell-${i}-${j}`)
             text (r.item.date == "" ? "—" : r.item.date) width="10rem" flex-shrink=0 padding=10 box-sizing="border-box" font="-exact-body" color="-exact-secondary-label" overflow-wrap="anywhere" aria-hidden=true
 
@@ -489,7 +489,7 @@ component CollectionReader
         if results.rows.length > entry.shown
           for window in [entry.shown] key=window
             CollectionFooter(owner=owner, active=active, shown=window, more=more)
-      text announced aria-live="polite" position="absolute" width=1 height=1 overflow="hidden"
+      text announced aria-live="polite" position="absolute" width="0.0625rem" height="0.0625rem" overflow="hidden"
       CollectionFilterSheet(id=filterId, active=active, facets=(facets.length > 0 ? facets : results.facets), selections=draft, toggle=toggleChoice, apply=applyFilter, dismissed=filterDismissed)
       CollectionSortSheet(id=sortId, active=active, sortKeys=results.sortKeys, keyChoice=sortKey, descending=descending, choose=chooseSort, direction=chooseDirection, apply=applySort, dismissed=sortDismissed)
 

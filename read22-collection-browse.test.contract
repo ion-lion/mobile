@@ -36,7 +36,7 @@ test "a summary beyond the first window opens the right document and Back restor
   expect text "collection-count" == "1 result"
   type "collection-search" ""
   clock data
-  tap "collection-more"
+  tap "doc-content" wheel 0 30000
   clock settle
   clock data
   expect text "collection-item-50-title" == "Sample 51"
@@ -92,7 +92,7 @@ test "table sorts typed cells and keeps missing values last in either direction"
   expect text "collection-column-updated" == "Updated ↑"
   expect text "collection-title-0" == "Sample 58"
   expect text "collection-title-49" == "Sample 11"
-  tap "collection-more"
+  tap "doc-content" wheel 0 30000
   clock data
   expect text "collection-title-50" == "Sample 12"
   expect text "collection-title-59" == "Sample 03"

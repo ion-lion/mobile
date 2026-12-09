@@ -109,7 +109,7 @@ export function collectionView(result: CollectionResult, search: string, selecti
   return {
     total,
     sortKeys,
-    facets: [...counts].filter(([, choices]) => choices.size > 0).map(([name, choices]) => ({
+    facets: [...counts].map(([name, choices]) => ({
       key: name,
       choices: [...choices.values()].sort((a, b) => collator.compare(a.label, b.label) || byAddress(a.value, b.value)),
     })),
