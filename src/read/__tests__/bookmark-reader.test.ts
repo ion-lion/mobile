@@ -254,3 +254,17 @@ test('retry after a failed atomic write saves exactly one bookmark', async () =>
   await save()
   expect((await f.shelf('')).saved).toEqual([url])
 })
+
+test('only a scoped live home gets an identity key; projection does not rewrite shelf records', async () => {
+  const f = fixture()
+  const pinned = `${home}?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su`
+  for (const target of [home, pinned, `${home}/:profile`, `${home}#block`, url, `${server}/hm/${uid}`]) {
+    await f.write(server, 'alice', 'toggle', target, 'Stored', 'v1', 0, 1, '', '', '')
+  }
+  const stored = f.dump()
+  const shelf = await f.shelf('alice')
+  expect(shelf.items.filter(b => b.identityKey)).toMatchObject([{url: home, title: 'Stored', identityKey: `${server}/hm/${uid}`}])
+  expect(f.dump()).toEqual(stored)
+  expect(stored[0].items).toContainEqual({url: pinned, title: 'Stored'})
+  expect((await f.shelf('bob')).items.every(b => !b.identityKey)).toBe(true)
+})

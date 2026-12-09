@@ -23,6 +23,8 @@ export const grants = [
   'net.fetch http://127.0.0.1:4790', // pkg:activity local notify test server
   'secret.keep seed-keys',
   'secret.keep seed-read-recents',
+  'fs.read app:/tmp/picked', // pkg:read: system-selected artwork only
+  'fs.write app:/tmp/picked/space-artwork',
   'fs.read app:/data/read-trails.json',
   'fs.write app:/data/read-trails.json',
   'net.fetch http://127.0.0.1:3058\nnet.fetch http:\nnet.websocket wss:\nnet.websocket ws:', // pkg:agents (+ local daemons)

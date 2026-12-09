@@ -5,7 +5,10 @@ import type {Bookmark, BookmarkCheck} from './bookmarks'
 import {parseSeedAddress} from './address'
 import {openSite} from './open-site'
 import type {Sources} from '../../app.contract.d.ts'
-import {nativeViewHref} from './ids'
+import {mediaUrl, nativeViewHref} from './ids'
+import {loadSpaceIdentity, saveSpaceIdentity} from './space-identity'
+import {signerFor} from '../identity/index'
+import {readStageArtwork, resolveArtworkForSave} from './space-artwork'
 import {forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadDocs} from './load'
 
 const epochs = new Map<string, number>()
@@ -32,6 +35,34 @@ export function readBookmarkChanges([server, refs, _epoch]: [string, Bookmark[],
 }
 
 const readSources: Partial<Sources> = {
+  readSpaceIdentity: ([server, uid]) => uid
+    ? loadSpaceIdentity(server, uid)
+    : Promise.resolve({name: '', logo: '', favicon: '', cover: '', error: ''}),
+
+  readStageArtwork,
+  readSaveSpaceIdentity: async ([server, uid, signer, baseline, draft, now, visit], store, storage) => {
+    const mark = {server, uid, name: '', icon: ''}
+    try {
+      if (!uid || uid !== signer || !signerFor(store, signer)) {
+        return {visit, mark, ok: false, error: 'Only the space owner can edit these settings.'}
+      }
+      const resolved = {...draft}
+      for (const field of ['logo', 'favicon', 'cover'] as const) {
+        if (draft[field] !== baseline[field]) resolved[field] = await resolveArtworkForSave(storage, server, field, draft[field])
+      }
+      const reply = await saveSpaceIdentity(store, server, uid, signer, baseline, resolved, now)
+      if (reply.ok) {
+        const live = await loadSpaceIdentity(server, uid)
+        if (!live.error) {
+          mark.name = live.name
+          mark.icon = mediaUrl(server, live.favicon || live.logo, 'S')
+        }
+      }
+      return {visit, mark, ...reply}
+    } catch (e) {
+      return {visit, mark, ok: false, error: e instanceof Error ? e.message : 'Could not save space identity.'}
+    }
+  },
   readRecentVisits: (_args, store) => recentVisits(store),
   readSaveRecent: ([kind, url, server, title], store) => saveRecent(store, kind, url, server, title),
   readOpenSite: async ([input, asWeb]) => {

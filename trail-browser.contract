@@ -1,5 +1,9 @@
+use SpaceIdentityMark, spaceMark from "./space-identity-mark.contract"
+use Avatar from "./ui.contract"
+
 // Presentation only. All browser commands are owned by the root's queued trail mutation.
 shape TrailTab
+  identityKey: string
   id: number
   label: string
 
@@ -58,6 +62,10 @@ component TrailBar
     browserOpen: action
     browserAccountName: string
     trailCompact: bool
+    spaceIdentityMarks: SpaceIdentityMark[]
+  derive identityKey = match first(trail.tabs.filter(t => t.id == trail.selected)) { case some(t) => t.identityKey, case none => "" }
+  derive mark = spaceMark(spaceIdentityMarks, identityKey)
+  derive pillTitle = mark.name != "" ? mark.name : trailPillTitle(trail)
   derive proof = trailProof(trail)
   view
     // Unfilled, so iOS runs the page under it with the system bar material and scroll edge effect.
@@ -82,7 +90,7 @@ component TrailBar
             row width=32 height=32 border-radius="50%" background-color="brand.fill" align-items="center" justify-content="center"
               text browserAccountName.slice(0, 1).toUpperCase() font="-exact-footnote" font-size="min(-exact-footnote, 14px)" font-weight=700 color="ink.on-brand" aria-hidden=true
         button press=trailAddress disabled=trailBusy
-          aria-label=(proof == "" ? "Search or enter address" : `Address: ${trailPillTitle(trail)}, ${proof}`)
+          aria-label=(proof == "" ? "Search or enter address" : `Address: ${pillTitle}, ${proof}`)
           flex=1 min-width=0 min-height=44
           display="flex" flex-direction="row" align-items="center" gap=8
           padding="4px 10px"
@@ -93,13 +101,16 @@ component TrailBar
             image "symbol:search" color="-exact-secondary-label" aria-hidden=true
             text "Search or enter address" font="-exact-body" color="-exact-secondary-label" flex=1 min-width=0 text-align="left" aria-hidden=true
           else
-            row width=26 height=26 border-radius=7 align-items="center" justify-content="center"
-              background-color=(trail.kind == "web" ? "web.subtle" : "brand.subtle")
-              aria-hidden=true
-              text trailPillTitle(trail).slice(0, 1).toUpperCase() font="-exact-footnote" font-size="min(-exact-footnote, 13px)" font-weight=700
-                color=(trail.kind == "web" ? "web" : "brand")
+            if mark.uid != ""
+              Avatar(name=mark.name, url=mark.icon, size=26)
+            else
+              row width=26 height=26 border-radius=7 align-items="center" justify-content="center"
+                background-color=(trail.kind == "web" ? "web.subtle" : "brand.subtle")
+                aria-hidden=true
+                text pillTitle.slice(0, 1).toUpperCase() font="-exact-footnote" font-size="min(-exact-footnote, 13px)" font-weight=700
+                  color=(trail.kind == "web" ? "web" : "brand")
             column flex=1 min-width=0 align-items="flex-start" text-align="left" aria-hidden=true
-              text trailPillTitle(trail) font="-exact-subheadline" font-weight=600 white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              text pillTitle font="-exact-subheadline" font-weight=600 white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
                 testId=(active ? "trail-title" : "")
               row align-items="center" gap=4
                 image (trail.kind == "web" ? "symbol:link" : "symbol:checkmark") width=11 height=11 color=(trail.kind == "web" ? "web" : "brand")
@@ -161,11 +172,30 @@ component TrailTabsScreen
             button "Retry browser storage" press=trailRetryStore min-height=44 testId=(active ? "trail-retry-store" : "")
         section
           for t in trail.tabs key=t.id
-            // The title takes the row and Close keeps its size. The title's basis is in rem, so it grows
-            // with Dynamic Type: at accessibility sizes Close wraps under the title instead of running
-            // off the screen.
-            row align-items="center" flex-wrap="wrap" column-gap=8
-              button press=trailStep("select", t.id) disabled=trailBusy min-height=44 flex-grow=1 flex-shrink=1 flex-basis="12rem" min-width=0
-                testId=(active ? `trail-select-${t.id}` : "")
-                text (t.id == trail.selected ? `Selected · ${t.label}` : t.label) line-clamp=2 text-align="left"
-              button "Close" press=trailStep("close", t.id) aria-label=`Close tab: ${t.label}` disabled=trailBusy min-width=44 min-height=44 flex-shrink=0 testId=(active ? `trail-close-${t.id}` : "")
+            TrailTabRow(t=t, active=active)
+
+component TrailTabRow
+  props
+    t: TrailTab
+    active: bool
+  inject
+    trail: TrailView
+    trailBusy: bool
+    trailStep: action
+    spaceIdentityMarks: SpaceIdentityMark[]
+  derive mark = spaceMark(spaceIdentityMarks, t.identityKey)
+  derive label = mark.name != "" ? mark.name : t.label
+  derive rowLabel = t.id == trail.selected ? `Selected · ${label}` : label
+  view
+    // The title takes the row and Close keeps its size. The title's basis is in rem, so it grows
+    // with Dynamic Type: at accessibility sizes Close wraps under the title instead of running
+    // off the screen.
+    row align-items="center" flex-wrap="wrap" column-gap=8
+      button press=trailStep("select", t.id) disabled=trailBusy min-height=44 flex-grow=1 flex-shrink=1 flex-basis="12rem" min-width=0
+        testId=(active ? `trail-select-${t.id}` : "")
+        aria-label=rowLabel
+        display="flex" flex-direction="row" align-items="center" gap=8
+        if mark.uid != ""
+          Avatar(name=mark.name, url=mark.icon, size=26)
+        text rowLabel line-clamp=2 text-align="left"
+      button "Close" press=trailStep("close", t.id) aria-label=`Close tab: ${label}` disabled=trailBusy min-width=44 min-height=44 flex-shrink=0 testId=(active ? `trail-close-${t.id}` : "")

@@ -1,0 +1,8 @@
+// Session-only read-back from a confirmed live root save; never a navigation target.
+shape SpaceIdentityMark
+  server: string
+  uid: string
+  name: string
+  icon: string
+
+fn spaceMark(marks: SpaceIdentityMark[], key: string): SpaceIdentityMark = match first(marks.filter(m => key == `${m.server}/hm/${m.uid}`)) { case some(m) => m, case none => SpaceIdentityMark(server="", uid="", name="", icon="") }

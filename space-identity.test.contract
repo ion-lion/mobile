@@ -1,0 +1,131 @@
+// Local fixtures only. HTTPS is blocked; no real account is published by these tests.
+// The reader fixture covers visitor, child and pinned entry denial. The public BIP39
+// profile fixture supplies a real locally-held owner and an existing, signed live root.
+// Limits: child/pinned negatives below are visitor views, not owned child/pinned roots;
+// image upload/crop, native rendering and persistence after relaunch are not covered.
+
+test "space identity: an owner enters settings from their actual live root"
+  at "/me/server"
+  epoch now
+  fail fetch "https:"
+  request POST "/profile-fixture/reset" { }
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  type "app" "/me/id/z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/edit"
+  clock settle
+  clock data
+  tap "profile-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  clock data
+  expect state currentAccount == "z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
+  expect tree has "profile-form"
+  type "profile-name" "Space identity baseline"
+  tap "profile-save"
+  clock data
+  clock settle
+  clock data
+  expect tree has "profile-success"
+  tap "profile-cancel"
+  clock settle
+  clock data
+  type "app" "/d/z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
+  clock settle
+  clock data
+  expect text "doc-title" == "Space identity baseline"
+  tap "page-details"
+  expect tree has "page-details-space-settings"
+  tap "page-details-space-settings"
+  clock settle
+  expect state readIdentityOwner == "z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
+  expect state readIdentityServer == "http://localhost:4790"
+  expect state readIdentityOwns == true
+  tap "space-settings-identity"
+  clock settle
+  clock data
+  clock settle
+  expect text "space-identity-name" == "Space identity baseline"
+  expect disabled "space-identity-save"
+  expect disabled "space-identity-logo-remove"
+  expect disabled "space-identity-favicon-remove"
+  expect disabled "space-identity-cover-remove"
+  type "space-identity-name" ""
+  expect disabled "space-identity-save"
+  type "space-identity-name" "Space identity updated"
+  expect text "space-identity-preview-name" == "Space identity updated"
+  tap "space-identity-back"
+  expect tree has "space-identity-keep"
+  tap "space-identity-keep"
+  expect text "space-identity-name" == "Space identity updated"
+  fail fetch "http://localhost:4790/api/PublishBlobs"
+  tap "space-identity-save"
+  clock data
+  expect tree has "space-identity-save-error"
+  expect text "space-identity-name" == "Space identity updated"
+  pass fetch "http://localhost:4790/api/PublishBlobs"
+  tap "space-identity-save-retry"
+  clock data
+  clock settle
+  clock data
+  expect tree has "space-identity-updated"
+  request POST "/profile-fixture/assert-updated" { }
+  tap "space-settings-identity"
+  clock settle
+  clock data
+  clock settle
+  expect text "space-identity-name" == "Space identity updated"
+  expect disabled "space-identity-save"
+  type "space-identity-name" "Discard this edit"
+  tap "space-identity-back"
+  tap "space-identity-discard"
+  clock settle
+  tap "space-settings-back"
+  clock settle
+  clock data
+  expect text "doc-title" == "Space identity updated"
+
+
+test "space identity: visitors cannot enter settings from a live home"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  type "app" "/d/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
+  clock settle
+  clock data
+  expect text "doc-title" == "Hypermedia"
+  tap "page-details"
+  expect tree missing "page-details-space-settings"
+
+test "space identity: a child page does not offer root identity settings"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  type "app" "/d/hm%3A%2F%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Fglossary"
+  clock settle
+  clock data
+  expect text "doc-title" == "Glossary"
+  tap "page-details"
+  expect tree missing "page-details-space-settings"
+
+test "space identity: a loaded pinned document does not offer root identity settings"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  type "app" "/d/hm%3A%2F%2Fz6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB%2Fbookmark-fixture%3Fv%3Dbafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+  clock settle
+  clock data
+  expect tree has "doc-title"
+  expect tree missing "doc-error"
+  tap "page-details"
+  expect tree missing "page-details-space-settings"

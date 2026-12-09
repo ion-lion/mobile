@@ -48,6 +48,9 @@ shape Person
   shortId: string
 
 shape DocPage
+  liveSpaceHome: bool
+  logo: string
+  cover: string
   publicationKind: string
   ref: string
   server: string
@@ -303,8 +306,10 @@ component DocScreen
     token: string
     restoreY: number
     busyComments: bool
+    spaceOwner: string
+    openSpaceSettings: action
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
+  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(liveSpaceHome=false, logo="", cover="", publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
   derive commentCount = match first(discussions.filter(d => d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
@@ -383,6 +388,10 @@ component DocScreen
                   text `Read from ${page.server}` font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere" testId=tid(active, "publication-site")
                 text page.shareUrl font="-exact-footnote" color="-exact-label" overflow-wrap="anywhere" user-select="text" testId=tid(active, "publication-address")
                 text "You can read and share this publication here. Interactive launch is unavailable in the mobile reader." font="-exact-subheadline" color="-exact-secondary-label"
+            if page.path == "" and page.logo != ""
+              image page.logo max-width="100%" height=72 object-fit="contain" align-self="start" aria-label="Space logo"
+            if page.path == "" and page.cover != ""
+              image page.cover width="100%" aspect-ratio=4 object-fit="cover" aria-label="Cover image"
             if page.summary != ""
               // L10: the summary is the page's lead, in the label colour; the byline below is secondary, not tertiary.
               text page.summary font="-exact-callout" color="-exact-label" testId=tid(active, "doc-summary")
@@ -424,6 +433,9 @@ component DocScreen
 
       column id=`page-details-${eid}` popover="auto" role="menu"
         text page.bookmarkUrl
+        if loaded and not loading and page.liveSpaceHome and spaceOwner != "" and page.uid == spaceOwner
+          button press=openSpaceSettings(page.server, page.uid) popovertarget=`page-details-${eid}` popovertargetaction="hide" testId=tid(active, "page-details-space-settings")
+            text "Space settings"
         button press=toggleCurrent disabled=(not readShelfReady or not loaded or loading or page.bookmarkUrl == "") popovertarget=`page-details-${eid}` popovertargetaction="hide" testId=tid(active, "page-details-bookmark")
           text (readSavedUrls.includes(page.bookmarkUrl) ? "Remove bookmark" : "Bookmark")
 

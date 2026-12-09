@@ -12,6 +12,11 @@ use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, Dis
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
 
+// >>> pkg:read imports
+use SpaceIdentity, SpaceIdentityReply, SpaceArtwork, SpaceSettingsScreen, SpaceIdentityScreen, spaceIdentityForView from "./space-identity.contract"
+use SpaceIdentityMark from "./space-identity-mark.contract"
+// <<< pkg:read imports
+
 // >>> pkg:profile imports
 use ProfileScreen, ProfilePage, ProfileReply from "./profile.contract"
 // <<< pkg:profile imports
@@ -71,6 +76,8 @@ routes nav
     trail-tabs "/read/tabs"
     bookmarks "/bookmarks"
     open-site "/open-site"
+    space-settings "/space-settings"
+    space-identity "/space-identity"
     web-page "/web/:address"
     directory "/dir/:uid"
     author "/a/:uid"
@@ -121,6 +128,25 @@ component App
   state currentAccount = "" persist
   resource time = exactTime() as shape Time
   // >>> pkg:read decl
+  state spaceIdentityMarks: SpaceIdentityMark[] = []
+  state readIdentityServer = ""
+  state readIdentityOwner = ""
+  state readIdentityVisit = 0
+  state readIdentityUpdated = false
+  state readIdentityBaseline = SpaceIdentity(name="", logo="", favicon="", cover="", error="")
+  state readIdentityDraft = SpaceIdentity(name="", logo="", favicon="", cover="", error="")
+  state readIdentityReady = false
+  derive readIdentityOwns = discussSignedIn and currentAccount == readIdentityOwner
+  derive readIdentityDirty = readIdentityDraft.name.trim() != readIdentityBaseline.name.trim() or readIdentityDraft.logo != readIdentityBaseline.logo or readIdentityDraft.favicon != readIdentityBaseline.favicon or readIdentityDraft.cover != readIdentityBaseline.cover
+  resource readIdentityPage = readSpaceIdentity(readIdentityServer, (top(nav).name == "space-identity" ? readIdentityOwner : ""), readIdentityVisit) as shape SpaceIdentity else empty()
+  task readIdentityLoaded when top(nav).name == "space-identity" and not readIdentityReady and not pending(readIdentityPage) and not failed(readIdentityPage) and readIdentityPage.error == "" key = readIdentityVisit
+    after(1, readIdentitySeed)
+  mutation readIdentitySaved as shape SpaceIdentityReply then readIdentityAfterSave
+  derive readIdentityError = failed(readIdentitySaved) ? "Could not save space identity." : (match readIdentitySaved { case some(r) => (r.visit == readIdentityVisit ? r.error : ""), case none => "" })
+  state readArtworkField = ""
+  state readArtworkInput: Picked[] = []
+  state readArtwork = SpaceArtwork(preview="", path="", error="")
+  mutation readArtworkReply as shape SpaceArtwork then readArtworkApplied
   state trail = TrailView(frameId="", frameSrc="", liveBack="", liveForward="", token="", kind="", url="", server="", lookup="", title="", y=-1, tabs=[], selected=0, canBack=false, canForward=false, canUndo=false, error="")
   mutation trailReply as shape TrailView queue then trailApplied
   state trailLaunch = ""
@@ -408,6 +434,78 @@ component App
     else
       nav = back(nav)
   // >>> pkg:read actions
+  action readOpenSpaceSettings(origin: string, uid: string)
+    if trailVisible and discussSignedIn and currentAccount == uid and docs.filter(d => d.ref == trailLaunch and d.uid == uid and d.server == origin and d.liveSpaceHome).length > 0
+      readIdentityServer = origin
+      readIdentityOwner = uid
+      readIdentityUpdated = false
+      nav = push(nav, path("space-settings"))
+  action readEditIdentity
+    if readIdentityOwner != ""
+      readIdentityVisit = readIdentityVisit + 1
+      readIdentityReady = false
+      readArtworkField = ""
+      readArtworkInput = []
+      readArtwork = SpaceArtwork(preview="", path="", error="")
+      nav = push(nav, path("space-identity"))
+  action readIdentitySeed
+    if top(nav).name == "space-identity" and not pending(readIdentityPage) and readIdentityPage.error == ""
+      readIdentityBaseline = readIdentityPage
+      readIdentityDraft = readIdentityPage
+      readIdentityReady = true
+  action readIdentityRetry
+    readIdentityVisit = readIdentityVisit + 1
+  action readIdentityName(value: string)
+    if readIdentityOwns and readIdentityReady and not pending(readIdentitySaved)
+      readIdentityDraft = SpaceIdentity(name=value, logo=readIdentityDraft.logo, favicon=readIdentityDraft.favicon, cover=readIdentityDraft.cover, error="")
+  action readIdentityImage(field: string, value: string)
+    if readIdentityOwns and readIdentityReady and not pending(readIdentitySaved)
+      readIdentityDraft = SpaceIdentity(name=readIdentityDraft.name, logo=(field == "logo" ? value : readIdentityDraft.logo), favicon=(field == "favicon" ? value : readIdentityDraft.favicon), cover=(field == "cover" ? value : readIdentityDraft.cover), error="")
+  action readIdentityRemove(field: string)
+    readIdentityImage(field, "")
+  action readArtworkChoose(field: string, files: Picked[])
+    if readIdentityOwns and readIdentityReady and not pending(readIdentitySaved) and not pending(readArtworkReply) and files.length == 1
+      readArtworkField = field
+      readArtworkInput = files
+      send readArtworkReply = readStageArtwork(files, field, false, 0.5, 0.5)
+  action readArtworkCrop(field: string, x: number, y: number)
+    if readIdentityOwns and readArtworkField == field and not pending(readArtworkReply)
+      send readArtworkReply = readStageArtwork(readArtworkInput, field, true, x, y)
+  action readArtworkCancel
+    if not pending(readArtworkReply)
+      readArtworkField = ""
+      readArtworkInput = []
+      readArtwork = SpaceArtwork(preview="", path="", error="")
+  action readArtworkApplied
+    match readArtworkReply
+      case some(r)
+        if readIdentityOwns and top(nav).name == "space-identity"
+          readArtwork = r
+          if r.error == "" and r.path != ""
+            readIdentityImage(readArtworkField, r.path)
+            readArtworkCancel()
+      case none
+        readArtwork = SpaceArtwork(preview="", path="", error="Failed to process image")
+  action readIdentitySave
+    if top(nav).name == "space-identity" and readIdentityOwns and readIdentityReady and readIdentityDirty and readIdentityDraft.name.trim() != "" and not pending(readIdentitySaved) and not pending(readArtworkReply) and readArtworkField == ""
+      send readIdentitySaved = readSaveSpaceIdentity(readIdentityServer, readIdentityOwner, currentAccount, readIdentityBaseline, readIdentityDraft, time.epochAtZero + performanceNow(), readIdentityVisit)
+  action readIdentityAfterSave
+    match readIdentitySaved
+      case some(r)
+        if r.ok
+          readEpoch = readEpoch + 1
+          if r.mark.name != ""
+            spaceIdentityMarks = [r.mark].concat(spaceIdentityMarks.filter(m => m.server != r.mark.server or m.uid != r.mark.uid)).slice(0, 32)
+          refresh meProfiles
+          if top(nav).name == "space-identity" and r.visit == readIdentityVisit
+            readIdentityUpdated = true
+            nav = back(nav)
+            haptic("success")
+      case none
+        readIdentityUpdated = false
+  action readIdentityClose
+    if not pending(readIdentitySaved) and not pending(readArtworkReply)
+      nav = back(nav)
   action trailRetryStore
     if failed(trailReply) and not pending(trailReply)
       trailResume()
@@ -1040,6 +1138,7 @@ component App
   // >>> pkg:discuss provide (read's DocDiscussionSlot injects these)
   provide
     readShelfReady
+    spaceIdentityMarks
     readShelfItems
     readSavedUrls
     discussions
@@ -1097,10 +1196,14 @@ component App
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
                   if trail.kind == "seed"
-                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
+                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions), spaceOwner=(discussSignedIn ? currentAccount : ""), openSpaceSettings=readOpenSpaceSettings)
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
+              if e.name == "space-settings"
+                SpaceSettingsScreen(eid=`${e.id}`, edit=readEditIdentity, close=back, updated=readIdentityUpdated)
+              if e.name == "space-identity"
+                SpaceIdentityScreen(eid=`${e.id}`, ready=readIdentityReady, loading=pending(readIdentityPage), page=readIdentityPage, signer=discussAccountName, owner=readIdentityOwns, saving=pending(readIdentitySaved), error=readIdentityError, baseline=spaceIdentityForView(readIdentityServer, readIdentityBaseline), draft=spaceIdentityForView(readIdentityServer, readIdentityDraft), editName=readIdentityName, remove=readIdentityRemove, choose=readArtworkChoose, crop=readArtworkCrop, cancelCrop=readArtworkCancel, artwork=readArtwork, artworkField=readArtworkField, artworkBusy=pending(readArtworkReply), save=readIdentitySave, close=readIdentityClose, discard=readIdentityClose, retry=readIdentityRetry)
               if e.name == "bookmarks"
                 BookmarksScreen(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, selectedFilter=readBookmarkFilter, setFilter=readSetBookmarkFilter, open=readOpenBookmark, remove=readRemoveBookmark, back=back, refresh=readRefresh)
               if e.name == "open-site"

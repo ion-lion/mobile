@@ -1,3 +1,4 @@
+import {spaceMarkKey} from './space-mark-key'
 import {webFrameSrc} from './web-url'
 import {TRAIL_LIMITS, TrailSession, type TrailCommand, type TrailFiles, type TrailIntent, type TrailResult} from './trails'
 
@@ -15,7 +16,11 @@ function project(r: TrailResult) {
     y: entry?.position?.y ?? -1,
     tabs: r.snapshot.tabs.map(t => {
       const e = t.entries[t.cursor]
-      return {id: t.id, label: e?.title || e?.committed?.url || e?.requested.url || 'New tab'}
+      const requestedKey = e?.requested.kind === 'seed' ? spaceMarkKey(e.requested.url, e.requested.server) : ''
+      // A redirect must not promote a pinned/other requested entry to a live root (or vice versa).
+      const identityKey = !e?.committed || (e.committed.kind === 'seed' &&
+        requestedKey === spaceMarkKey(e.committed.url, e.committed.server)) ? requestedKey : ''
+      return {id: t.id, identityKey, label: e?.title || e?.committed?.url || e?.requested.url || 'New tab'}
     }),
     selected: tab.id, canBack: tab.cursor >= 0, canForward: tab.cursor + 1 < tab.entries.length,
     canUndo: !!r.snapshot.closedTab && r.snapshot.tabs.length < TRAIL_LIMITS.tabs,

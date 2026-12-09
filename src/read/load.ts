@@ -42,6 +42,9 @@ import {
 export type {Person} from './markdown'
 type PublicationKind = 'App' | 'Agent'
 export type DocPage = {
+  liveSpaceHome: boolean
+  logo: string
+  cover: string
   publicationKind: PublicationKind | ''
   ref: string
   server: string
@@ -502,7 +505,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', shareUrl: link!,
-      publicationKind: '', appPages: true, unlistedPages: unlisted,
+      liveSpaceHome: false, logo: '', cover: '', publicationKind: '', appPages: true, unlistedPages: unlisted,
     }
   }
   let content = allContent
@@ -574,6 +577,10 @@ async function buildPage(server: string, requested: string, link: string | undef
     ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
     : canonicalBookmarkUrl(hmUrl(requestedRef))
   return {
+    liveSpaceHome: path.length === 0 && !version && !focus && ref === requestedRef &&
+      (!doc.visibility || doc.visibility === 'PUBLIC') && (!link || parseSeedAddress(link).kind === 'seed'),
+    logo: path.length === 0 ? mediaUrl(server, doc.metadata?.seedExperimentalLogo, 'M') : '',
+    cover: path.length === 0 ? mediaUrl(server, doc.metadata?.cover, 'L') : '',
     publicationKind: publicationKind(doc.metadata?.type),
     ref: requested,
     server,
@@ -605,6 +612,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
   }
   const {uid, path} = link === undefined ? parseRef(ref) : {uid: '', path: [] as string[]}
   return {
+    liveSpaceHome: false, logo: '', cover: '',
     publicationKind: '',
     ref,
     server,

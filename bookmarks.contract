@@ -1,9 +1,11 @@
+use SpaceIdentityMark, spaceMark from "./space-identity-mark.contract"
 use Avatar from "./ui.contract"
 use EmptyState from "exact:content"
 
 // Presentation data only; never persist this shape. Counts and their spoken breakdown
 // come from the same successful check. Pass 0 and "" when unavailable.
 shape BookmarkItem
+  identityKey: string
   url: string
   title: string
   kind: string
@@ -13,11 +15,11 @@ shape BookmarkItem
   countLabel: string
 
 fn bmId(active: bool, name: string): string = active ? name : ""
-fn bmTitle(item: BookmarkItem): string = item.title == "" ? item.url : item.title
+fn bmTitle(item: BookmarkItem, mark: SpaceIdentityMark): string = mark.name != "" ? mark.name : (item.title == "" ? item.url : item.title)
 fn bmGroup(kind: string): string = kind == "Doc" ? "Docs" : (kind == "Person" ? "People" : (kind == "Comment" ? "Comments" : (kind == "Agent" ? "Agents" : "Web")))
 fn bmDetail(item: BookmarkItem): string = (item.kind == "Doc" ? "Document" : (item.kind == "Web" ? "Web page" : item.kind)) + (item.origin == "" ? "" : ` · ${item.origin}`)
 fn bmHasCount(item: BookmarkItem): bool = item.kind == "Doc" and item.count > 0
-fn bmLabel(item: BookmarkItem): string = `${bmTitle(item)}, ${bmDetail(item)}${bmHasCount(item) ? `, ${item.countLabel}` : ""}${item.example ? ", Example" : ""}`
+fn bmLabel(item: BookmarkItem, title: string): string = `${title}, ${bmDetail(item)}${bmHasCount(item) ? `, ${item.countLabel}` : ""}${item.example ? ", Example" : ""}`
 
 // The caller supplies the disabled reason for the current page and scopes the id to the visible toolbar.
 component BookmarkStar
@@ -41,9 +43,12 @@ component BookmarkStar
 component BookmarkMark
   props
     item: BookmarkItem
+    mark: SpaceIdentityMark
   view
-    if item.kind == "Person"
-      Avatar(name=bmTitle(item), url="", size=44)
+    if mark.uid != ""
+      Avatar(name=mark.name, url=mark.icon, size=44)
+    else if item.kind == "Person"
+      Avatar(name=bmTitle(item, mark), url="", size=44)
     else
       row width=44
         height=44
@@ -98,6 +103,41 @@ component BookmarksEmpty
         message="Tap the star on any page to save it here."
       )
 
+component BookmarkTile
+  props
+    item: BookmarkItem
+    i: number
+    eid: string
+    active: bool
+    open: action
+    aim: action
+  inject
+    spaceIdentityMarks: SpaceIdentityMark[]
+  derive mark = spaceMark(spaceIdentityMarks, item.identityKey)
+  derive title = bmTitle(item, mark)
+  view
+    button press=open(item.url)
+      contextmenu=aim(item.url)
+      contextPopover=`bookmark-grid-menu-${eid}`
+      width="50%"
+      min-width="min(100%, 9rem)"
+      min-height=44
+      display="flex"
+      flex-direction="column"
+      align-items="center"
+      gap=4
+      padding=8
+      aria-label=bmLabel(item, title)
+      testId=bmId(active, `bookmark-tile-${i}`)
+      BookmarkMark(item=item, mark=mark)
+      BookmarkBadge(item=item, testId=bmId(active, `bookmark-tile-${i}-count`))
+      text title font="-exact-subheadline"
+        testId=bmId(active, `bookmark-tile-${i}-title`)
+      if item.example
+        text "Example" font="-exact-caption1"
+          color="-exact-secondary-label"
+          testId=bmId(active, `bookmark-tile-${i}-example`)
+
 // Start section; the containing scroll surface owns pull-to-refresh. Input is newest first.
 component BookmarksGrid
   props
@@ -121,27 +161,7 @@ component BookmarksGrid
       else
         row flex-wrap="wrap" align-items="stretch"
           for item, i in items.slice(0, 4) key = item.url
-            button press=open(item.url)
-              contextmenu=aim(item.url)
-              contextPopover=`bookmark-grid-menu-${eid}`
-              width="50%"
-              min-width="min(100%, 9rem)"
-              min-height=44
-              display="flex"
-              flex-direction="column"
-              align-items="center"
-              gap=4
-              padding=8
-              aria-label=bmLabel(item)
-              testId=bmId(active, `bookmark-tile-${i}`)
-              BookmarkMark(item=item)
-              BookmarkBadge(item=item, testId=bmId(active, `bookmark-tile-${i}-count`))
-              text bmTitle(item) font="-exact-subheadline"
-                testId=bmId(active, `bookmark-tile-${i}-title`)
-              if item.example
-                text "Example" font="-exact-caption1"
-                  color="-exact-secondary-label"
-                  testId=bmId(active, `bookmark-tile-${i}-example`)
+            BookmarkTile(item=item, i=i, eid=eid, active=active, open=open, aim=aim)
       button press=all min-height=44 testId=bmId(active, "bookmarks-all")
         text "All bookmarks"
       BookmarkRemoveMenu(
@@ -160,6 +180,10 @@ component BookmarkRow
     remove: action
     aim: action
     testId: string
+  inject
+    spaceIdentityMarks: SpaceIdentityMark[]
+  derive mark = spaceMark(spaceIdentityMarks, item.identityKey)
+  derive title = bmTitle(item, mark)
   view
     button press=open(item.url)
       delete=remove(item.url)
@@ -171,11 +195,11 @@ component BookmarkRow
       gap=12
       min-height=44
       text-align="start"
-      aria-label=bmLabel(item)
+      aria-label=bmLabel(item, title)
       testId=testId
-      BookmarkMark(item=item)
+      BookmarkMark(item=item, mark=mark)
       column flex=1 min-width=0 gap=2
-        text bmTitle(item) font="-exact-headline" testId=bmId(testId != "", `${testId}-title`)
+        text title font="-exact-headline" testId=bmId(testId != "", `${testId}-title`)
         text bmDetail(item) font="-exact-subheadline"
           color="-exact-secondary-label"
           testId=bmId(testId != "", `${testId}-detail`)
