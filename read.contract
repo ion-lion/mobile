@@ -75,6 +75,9 @@ shape DocPage
   commentTargetHref: string
   commentRows: DiscussComment[]
   contactRows: AttributeRow[]
+  liveSpaceHome: bool
+  logo: string
+  cover: string
   publicationKind: string
   ref: string
   server: string
@@ -452,7 +455,7 @@ component DocScreen
     eventDestination: bool
     close: action
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], contactRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
+  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(liveSpaceHome=false, logo="", cover="", attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], contactRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
   derive isComment = page.commentId != ""
   derive isContact = page.contactRows.length > 0
   derive isRecord = isComment or isContact
@@ -588,6 +591,10 @@ component DocScreen
                   text `Read from ${page.server}` font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere" testId=tid(active, "publication-site")
                 text page.shareUrl font="-exact-footnote" color="-exact-label" overflow-wrap="anywhere" user-select="text" testId=tid(active, "publication-address")
                 text "You can read and share this publication here. Interactive launch is unavailable in the mobile reader." font="-exact-subheadline" color="-exact-secondary-label"
+            if page.path == "" and page.logo != ""
+              image page.logo max-width="100%" height=72 object-fit="contain" align-self="start" aria-label="Space logo"
+            if page.path == "" and page.cover != ""
+              image page.cover width="100%" aspect-ratio=4 object-fit="cover" aria-label="Cover image"
             if page.summary != ""
               // L10: the summary is the page's lead, in the label colour; the byline below is secondary, not tertiary.
               text page.summary font="-exact-callout" color="-exact-label" testId=tid(active, "doc-summary")

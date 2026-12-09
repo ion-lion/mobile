@@ -1,3 +1,4 @@
+import {spaceMarkKey} from './space-mark-key'
 import {
   bookmarkRef,
   bookmarkAcknowledgement,
@@ -26,7 +27,8 @@ export function bookmarkScope(url: string): '' | 'block' | 'version' {
   return 'version' in address.target && address.target.version.kind === 'pinned' ? 'version' : ''
 }
 
-export function bookmarkShelf(owner: string, saved: Bookmark[], hidden: string[]) {
+export function bookmarkShelf(owner: string, saved: Bookmark[], hidden: string[], contexts: Context[] = []) {
+  const origins = new Map(contexts.map(c => [c.url, c.server]))
   const hiddenUrls = new Set(hidden)
   const savedUrls = new Set(saved.map((item) => item.url))
   const items = [...saved, ...bookmarkExamples.filter((item) => !savedUrls.has(item.url) && !hiddenUrls.has(item.url))]
@@ -35,11 +37,13 @@ export function bookmarkShelf(owner: string, saved: Bookmark[], hidden: string[]
     items: items.flatMap((input) => {
       const item = bookmarkRecord(input)
       if (!item || item.url !== input.url) return []
+      const kind = bookmarkKind(item)
       return [
         {
           url: item.url,
           title: item.title ?? '',
-          kind: bookmarkKind(item),
+          kind,
+          identityKey: kind === 'Doc' ? spaceMarkKey(item.url, origins.get(item.url) ?? '') : '',
           // A Seed address names an account, not a place: show its short id until the site's name arrives.
           origin: item.url.startsWith('hm://') ? shortId(new URL(item.url).host) : new URL(item.url).host,
           site: '',
@@ -181,7 +185,7 @@ const emptyBucket = (owner: string): Bucket => ({owner, items: [], seen: [], hid
 export const bookmarkSources: Partial<Sources> = {
   readBookmarkShelf: async ([owner], _store, storage) => {
     const bucket = (await load(storage)).find((b) => b.owner === owner) ?? emptyBucket(owner)
-    const visible = bookmarkShelf(owner, bucket.items, bucket.hidden)
+    const visible = bookmarkShelf(owner, bucket.items, bucket.hidden, bucket.contexts)
     return {
       ...visible,
       contexts: (bucket.contexts ?? []).filter((c) => lookupOrigin(c.server)),

@@ -35,6 +35,8 @@ export const grants = [
   'secret.keep seed-read-recents',
   'secret.keep seed-agent-replies-seen-v1',
   'fs.write app:/tmp/document-export', // pkg:read; per-attempt export staging only
+  'fs.read app:/tmp/picked', // pkg:read: system-selected artwork only
+  'fs.write app:/tmp/picked/space-artwork',
   'fs.read app:/data/read-trails.json',
   'fs.write app:/data/read-trails.json',
   `net.fetch ${AGENTS_MOCK}\nnet.fetch http:\nnet.websocket wss:\nnet.websocket ws:`, // pkg:agents (+ local daemons)
