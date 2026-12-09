@@ -123,3 +123,33 @@ export async function createVersionRef(input: CreateVersionRefInput, signer: Any
 
   return toPublishInput(cborEncode(unsigned))
 }
+
+export type CreateRepublishRefInput = Pick<
+  CreateVersionRefInput,
+  'space' | 'path' | 'genesis' | 'generation' | 'capability' | 'timestampMs'
+> & {
+  targetSpace: string
+  targetPath: string
+}
+
+/** Sign a live mirror at the destination without publishing a new body or changing the source. */
+export async function createRepublishRef(
+  input: CreateRepublishRefInput,
+  signer: AnySigner,
+): Promise<HMPublishBlobsInput> {
+  if (!input.path.startsWith('/') || input.path === '/' || !input.targetPath.startsWith('/') || input.targetPath === '/') {
+    throw new Error('Republish requires a document path at both ends.')
+  }
+  if (input.space === input.targetSpace && input.path === input.targetPath) {
+    throw new Error('Choose a different destination.')
+  }
+  const unsigned = buildUnsignedRef({...input, signerKey: await signerPublicKey(signer)})
+  unsigned.heads = []
+  unsigned.redirect = {
+    path: input.targetPath,
+    republish: true,
+    ...(input.targetSpace === input.space ? {} : {space: new Uint8Array(base58btc.decode(input.targetSpace))}),
+  }
+  unsigned.sig = await signObject(signer, unsigned)
+  return toPublishInput(cborEncode(unsigned))
+}
