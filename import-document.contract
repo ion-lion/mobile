@@ -1,0 +1,121 @@
+// Presentation for the shared Page details → New action. The caller owns the
+// destination-keyed job, preview validation, and all publishing side effects.
+shape ReadImportPreviewRow
+  title: string
+  path: string
+  overwrite: bool
+
+shape ReadImportPublishedRow
+  title: string
+  address: string
+
+component ReadImportSheet
+  props
+    eid: string
+    phase: string
+    destination: string
+    signer: string
+    sourceName: string
+    webUrl: string
+    wordpressSite: string
+    wordpressPosts: number
+    wordpressPages: number
+    wordpressAuthors: number
+    overwrite: bool
+    rows: ReadImportPreviewRow[]
+    skipped: string[]
+    completed: number
+    total: number
+    published: ReadImportPublishedRow[]
+    unattempted: string[]
+    error: string
+    prepareFiles: action
+    editUrl: action
+    prepareWeb: action
+    setOverwrite: action
+    confirm: action
+    dismiss: action
+    retryRemaining: action
+    openDocument: action
+  action pickFile
+    showOpenFilePicker(`import-file-${eid}`)
+  action pickFolder
+    showDirectoryPicker(`import-folder-${eid}`)
+  action pickWxr
+    showOpenFilePicker(`import-wxr-${eid}`)
+  action gotFile(handle)
+    prepareFiles("file", handle)
+  action gotFolder(handle)
+    prepareFiles("folder", handle)
+  action gotWxr(handle)
+    prepareFiles("wxr", handle)
+  view
+    column navigationKey=eid navigationPresentation="modal" navigationScroll=`import-content-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header display="flex" align-items="center" justify-content="space-between"
+        button id="back" press=dismiss testId="read-import-dismiss"
+          text (phase == "running" ? "Keep reading" : (phase == "complete" or phase == "partial") ? "Close" : "Cancel")
+        text "Import" role="heading"
+      list id=`import-content-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        if phase == "source"
+          section
+            input id=`import-file-${eid}` display="none" change=gotFile
+            input id=`import-folder-${eid}` display="none" change=gotFolder
+            input id=`import-wxr-${eid}` display="none" change=gotWxr
+            button press=pickFile testId="read-import-file"
+              text "Markdown or LaTeX file"
+            button press=pickFolder testId="read-import-folder"
+              text "Folder of files"
+            button press=pickWxr testId="read-import-wxr"
+              text "WordPress export"
+          section
+            header
+              text "Web page"
+            input type="url" value=webUrl input=editUrl placeholder="https://example.com" aria-label="Web URL" autocapitalize="none" autocorrect="off" testId="read-import-url"
+            button press=prepareWeb disabled=(webUrl.trim() == "") testId="read-import-web"
+              text "Preview web page"
+            if error != ""
+              text error role="alert" testId="read-import-source-error"
+        if phase == "preparing"
+          section
+            text "Preparing preview…" role="status" testId="read-import-preparing"
+        if phase == "preview"
+          section
+            header
+              text "Do you want to continue with the import?" role="heading"
+            text sourceName testId="read-import-preview-source"
+            text `Destination: ${destination}` testId="read-import-destination"
+            text `Signing as ${signer}` testId="read-import-signer"
+            text `${rows.filter(r => not r.overwrite).length} to create, ${rows.filter(r => r.overwrite).length} to overwrite` testId="read-import-counts"
+            if wordpressSite != ""
+              text wordpressSite testId="read-import-wordpress-site"
+              text `${wordpressPosts} ${wordpressPosts == 1 ? "post" : "posts"}, ${wordpressPages} ${wordpressPages == 1 ? "page" : "pages"}, ${wordpressAuthors} ${wordpressAuthors == 1 ? "author" : "authors"}` testId="read-import-wordpress-counts"
+              row
+                text "Overwrite existing documents at same path"
+                input type="checkbox" switch checked=overwrite change=setOverwrite aria-label="Overwrite existing documents at same path" testId="read-import-overwrite"
+            for r in rows key=r.path
+              row
+                text `${r.title}: ${r.path}`
+                if r.overwrite
+                  text "Will overwrite"
+            for warning, i in skipped key=i
+              text warning
+            button press=confirm disabled=(rows.length == 0) testId="read-import-confirm"
+              text "Continue import"
+        if phase == "running"
+          section
+            text `Importing… ${completed} of ${total}` role="status" testId="read-import-progress"
+            progress value=completed max=total aria-label="Import progress"
+        if phase == "complete" or phase == "partial"
+          section
+            if phase == "complete"
+              text "Import complete." role="status" testId="read-import-complete"
+            else
+              text `Import error: ${error}` role="alert" testId="read-import-partial"
+            for p in published key=p.address
+              button press=openDocument(p.address) testId=`read-import-published-${p.address}`
+                text p.title
+            if phase == "partial"
+              for item, i in unattempted key=i
+                text `Not attempted: ${item}`
+              button press=retryRemaining testId="read-import-retry-remaining"
+                text "Review remaining documents"
