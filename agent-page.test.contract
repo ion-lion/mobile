@@ -1,3 +1,5 @@
+epoch now
+
 test "an agent address opens in the reader and every live tab has its own trail address"
   at "/me/server"
   fail fetch "https:"
