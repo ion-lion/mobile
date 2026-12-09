@@ -1,0 +1,47 @@
+Source commit: d50b7b62d6a511140c3919523f712fd3b394f5fe
+Exact checkout: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed executable SHA-256: eac081e259c21a5f857c15ac94421cde4c9cb290d404e7eedacd0e54034e9484  /Users/ionexact/Library/Developer/CoreSimulator/Devices/032E400E-A0D2-479F-9D3F-A3ABB3B5991F/data/Containers/Bundle/Application/AA219719-044F-45D9-A61D-9C0CF85D9AAE/Seed.app/Seed
+Simulator: 032E400E-A0D2-479F-9D3F-A3ABB3B5991F
+
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=3):
+Simulator device failed to terminate media.hyper.seed.
+found nothing to terminate
+Underlying error (domain=NSPOSIXErrorDomain, code=3):
+	The request to terminate "media.hyper.seed" failed. found nothing to terminate
+	found nothing to terminate
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/wt/read14-d50/proof/bare-star/input.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/wt/read14-d50/proof/bare-star/before-reader.png
+before-reader: selected Mobile
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/wt/read14-d50/proof/bare-star/before-share.png
+Estimating resolution as 604
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/wt/read14-d50/proof/bare-star/before-paste.png
+before: native Paste UTF-8 207 bytes sha256=c4ac62b98d87439024f63c7cb8b38c5fe37e0774132e5b31359786745182f213 match=True
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/wt/read14-d50/proof/bare-star/saved.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/wt/read14-d50/proof/bare-star/shelf.png
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/wt/read14-d50/proof/bare-star/reopened-reader.png
+reopened-reader: selected Mobile
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/wt/read14-d50/proof/bare-star/after-share.png
+Estimating resolution as 590
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 961F38CE-29D2-4B74-938F-D4C8F0AE924C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/wt/read14-d50/proof/bare-star/after-paste.png
+after: native Paste UTF-8 195 bytes sha256=def88b63efe62d85a99df998a66f717f43359bc017ade2b876573c2e6ae35a73 match=True
+Recording: /Users/ionexact/wt/read14-d50/proof/bare-star/bare-star.mp4
+PASS: bare-star

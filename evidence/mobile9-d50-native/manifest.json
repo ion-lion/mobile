@@ -1,0 +1,244 @@
+{
+  "clipboard": {
+    "bare-star": {
+      "after": {
+        "bytes": 195,
+        "match": true
+      },
+      "before": {
+        "bytes": 207,
+        "match": true
+      }
+    },
+    "https-details": {
+      "after": {
+        "bytes": 195,
+        "match": true
+      },
+      "before": {
+        "bytes": 215,
+        "match": true
+      }
+    }
+  },
+  "clipper_root": "~/wt/read14-d50",
+  "clips": {
+    "after": {
+      "gif": {
+        "bytes": 175216,
+        "codec_name": "gif",
+        "duration": 3.0,
+        "end_seconds": 8.5,
+        "fps": 10,
+        "height": 848,
+        "palette_colors": 256,
+        "playback_speed": 0.2,
+        "start_seconds": 7.65,
+        "width": 390,
+        "width_limit": 390
+      },
+      "gif_sha256": "8604e05ab8eee2a5b5ea35c0d604f71327558bfec7b0ddf79f22c896850376f7",
+      "source": {
+        "codec_name": "h264",
+        "duration": 8.575,
+        "height": 2622,
+        "width": 1206
+      },
+      "source_path": "raw/proof/after.mp4"
+    },
+    "bare-star": {
+      "gif": {
+        "bytes": 5501997,
+        "codec_name": "gif",
+        "duration": 76.0,
+        "end_seconds": 76.111667,
+        "fps": 10,
+        "height": 848,
+        "palette_colors": 256,
+        "playback_speed": 1.0,
+        "start_seconds": 0.0,
+        "width": 390,
+        "width_limit": 390
+      },
+      "gif_sha256": "97a838ddb5ddd8fed693b04a296b39ef64f19f4f64318aaad6ea1c4d7f0a5ae4",
+      "source": {
+        "codec_name": "h264",
+        "duration": 76.111667,
+        "height": 2622,
+        "width": 1206
+      },
+      "source_path": "raw/proof/bare-star/bare-star.mp4"
+    },
+    "before": {
+      "gif": {
+        "bytes": 154306,
+        "codec_name": "gif",
+        "duration": 4.3,
+        "end_seconds": 8.58,
+        "fps": 10,
+        "height": 848,
+        "palette_colors": 256,
+        "playback_speed": 0.2,
+        "start_seconds": 7.75,
+        "width": 390,
+        "width_limit": 390
+      },
+      "gif_sha256": "f92856318b2bdf928bb7c330af41dd96f0e11c7fd8807c49711dbea3d4b3baf5",
+      "source": {
+        "codec_name": "h264",
+        "duration": 8.801667,
+        "height": 2622,
+        "width": 1206
+      },
+      "source_path": "raw/proof/before.mp4"
+    },
+    "https-details": {
+      "gif": {
+        "bytes": 5761777,
+        "codec_name": "gif",
+        "duration": 81.4,
+        "end_seconds": 81.416667,
+        "fps": 10,
+        "height": 848,
+        "palette_colors": 256,
+        "playback_speed": 1.0,
+        "start_seconds": 0.0,
+        "width": 390,
+        "width_limit": 390
+      },
+      "gif_sha256": "0ac9c11bcc07041fd1080a80befb567e1e16a3398a436c5d9de0ed1ca9a8bc2e",
+      "source": {
+        "codec_name": "h264",
+        "duration": 81.416667,
+        "height": 2622,
+        "width": 1206
+      },
+      "source_path": "raw/proof/https-details/https-details.mp4"
+    }
+  },
+  "ffmpeg": "ffmpeg version 7.1.1-1ubuntu4.2 Copyright (c) 2000-2025 the FFmpeg developers",
+  "mobile_head": "d50b7b62d6a511140c3919523f712fd3b394f5fe",
+  "source_manifest_sha256": "2ad808581bafdceb060be01b00daaf1b219abe0b594219ba441ccf4830f33df4",
+  "sources": {
+    "check.sh": {
+      "bytes": 772,
+      "sha256": "c04aff3a5d6e8b3c2aec96a4159c300c2a6571a4cb9a57beaa0c9c3c959dfc00"
+    },
+    "copies-locked.py": {
+      "bytes": 320,
+      "sha256": "c35c27da6e53eb41c9578af0ef1e6049c0a5a264bef0e2042524244a128cae7e"
+    },
+    "copies.sh": {
+      "bytes": 491,
+      "sha256": "8296b8167bd5908422c735ce175c6673ef9e871e7c0df1a354c61945770e4180"
+    },
+    "head-suite.sh": {
+      "bytes": 591,
+      "sha256": "adbf343fa671d6e8bc3a1fc8c981c999e0ebff2a62f4e9dc164179ec7c2ee1a3"
+    },
+    "proof/after-test.log": {
+      "bytes": 1099,
+      "sha256": "6e140cbaccc8389e9e28208ab2b5e84467f7eec7a7f12409e04f33b5bf7166be"
+    },
+    "proof/after.mp4": {
+      "bytes": 3133433,
+      "sha256": "f798bc8ab7f2dee5f01431bdcfb5b32b29cae31ba214fdc75f3434a9792620ff"
+    },
+    "proof/bare-star/after-actual.bin": {
+      "bytes": 195,
+      "sha256": "def88b63efe62d85a99df998a66f717f43359bc017ade2b876573c2e6ae35a73"
+    },
+    "proof/bare-star/after-expected.bin": {
+      "bytes": 195,
+      "sha256": "def88b63efe62d85a99df998a66f717f43359bc017ade2b876573c2e6ae35a73"
+    },
+    "proof/bare-star/bare-star.mp4": {
+      "bytes": 31455223,
+      "sha256": "2370e0ce1f3b10f9c50064eec6b3d2636ddd1efce48bce4314fe6035bbd7ef28"
+    },
+    "proof/bare-star/before-actual.bin": {
+      "bytes": 207,
+      "sha256": "c4ac62b98d87439024f63c7cb8b38c5fe37e0774132e5b31359786745182f213"
+    },
+    "proof/bare-star/before-expected.bin": {
+      "bytes": 207,
+      "sha256": "c4ac62b98d87439024f63c7cb8b38c5fe37e0774132e5b31359786745182f213"
+    },
+    "proof/bare-star/driver.log": {
+      "bytes": 3371,
+      "sha256": "ff912e4cfe7578e2e7fbf8e02d90b671bb63dcecaddd44939fab35e5ee14f88d"
+    },
+    "proof/bare-star/identity.txt": {
+      "bytes": 488,
+      "sha256": "96ad4849f854429f1a8eee2909f9a54571021e2c2087c69faba77b894c6f4067"
+    },
+    "proof/before-test.log": {
+      "bytes": 1432,
+      "sha256": "7b883bb2f47bc9a15452fe1e0673dc1aebef905f31c30a5430627a357b7f4795"
+    },
+    "proof/before.mp4": {
+      "bytes": 3045523,
+      "sha256": "1ee821e742f84b3f10dab3d5ae9d326b4406646793d19fca400c4ce0ab0e4ba5"
+    },
+    "proof/copy-journey-d50.py": {
+      "bytes": 9548,
+      "sha256": "7e0a23871628886eb81311e329db16b9a5a13cc63c04ce51b562627a9819dd88"
+    },
+    "proof/discuss-readonly.test.contract": {
+      "bytes": 2278,
+      "sha256": "b533cf39b3ee3953c05833e618132d88806a0acae8803ad7b175f90631080d01"
+    },
+    "proof/https-details/after-actual.bin": {
+      "bytes": 195,
+      "sha256": "7cefbbf3ac06d8257523993da0572cc3678e8f62f1049e4960d1e9f2c638393c"
+    },
+    "proof/https-details/after-expected.bin": {
+      "bytes": 195,
+      "sha256": "7cefbbf3ac06d8257523993da0572cc3678e8f62f1049e4960d1e9f2c638393c"
+    },
+    "proof/https-details/before-actual.bin": {
+      "bytes": 215,
+      "sha256": "3b084064d854785d8308ebb3de9c75d2bae18a4a6be3ea34df69f2d03ff40d70"
+    },
+    "proof/https-details/before-expected.bin": {
+      "bytes": 215,
+      "sha256": "3b084064d854785d8308ebb3de9c75d2bae18a4a6be3ea34df69f2d03ff40d70"
+    },
+    "proof/https-details/driver.log": {
+      "bytes": 3652,
+      "sha256": "9dfa0a2709c7c01d187c287da085a88c7a9267682b992fca09d1f225388944c5"
+    },
+    "proof/https-details/https-details.mp4": {
+      "bytes": 32169991,
+      "sha256": "be1c4693938ae2a5888c34911e2b45b10d2c0c9adafd531d21777064fc201c9c"
+    },
+    "proof/https-details/identity.txt": {
+      "bytes": 488,
+      "sha256": "188494a85f7c2cbe04ff56b2debf86a116854529885bb7911f395d0420158b01"
+    },
+    "proof/offline.test.contract": {
+      "bytes": 892,
+      "sha256": "32ed44933f7a7944c94e092fdd65e0ca80948ef9ff30c5ccfe69c9c58854b4fe"
+    },
+    "proof/record-native-copy.sh": {
+      "bytes": 1192,
+      "sha256": "59739b303abae0d4bcf1102dba65c6b6316372d14525644d91187c2274eb48b6"
+    },
+    "proof/suite-bookmark-encoded-gateway.log": {
+      "bytes": 656,
+      "sha256": "2cad9fb35856bc93960737c2a172ccc7e6f0b92966c20a1882d072f260d2b646"
+    },
+    "proof/suite-bookmark-route-parity.log": {
+      "bytes": 1402,
+      "sha256": "91fb6025a62542a957bddb26e6af63e7518023947277d34a9104a7223df77575"
+    },
+    "proof/suite-discuss-readonly.log": {
+      "bytes": 881,
+      "sha256": "e0b337912a0edda8467ca71ec0a141a89960bf392c175c510452cf69c9604654"
+    },
+    "proof/suite-discussion-visits.log": {
+      "bytes": 1848,
+      "sha256": "38df7b9f33e518eed686f82b648e616cbdedeed4fa7e5432ec903b373e3da252"
+    }
+  }
+}

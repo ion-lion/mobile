@@ -1,0 +1,5 @@
+[0mdirenv: loading ~/.config/seed-exact/.envrc
+test: bun tools/test-server/index.ts at http://127.0.0.1:4790, without a database
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "the reader star saves a bare encoded gateway and All bookmarks reopens its pinned passage": ok
+1 passed, 0 failed
