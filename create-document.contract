@@ -1,0 +1,91 @@
+shape ReadCreationPermission
+  owner: string
+  allowed: bool
+  capability: string
+
+shape ReadCreationAddress
+  key: string
+  address: string
+  status: string
+
+shape ReadCreationReply
+  sheet: string
+  status: string
+  address: string
+  error: string
+
+component NewDocumentScreen
+  props
+    eid: string
+    active: bool
+    collection: bool
+    title: string
+    summary: string
+    address: string
+    segment: string
+    manual: bool
+    status: string
+    busy: bool
+    canPublish: bool
+    canEdit: bool
+    checking: bool
+    error: string
+    retryOnly: bool
+    cancelling: bool
+    edit: action
+    publish: action
+    cancel: action
+    keep: action
+    discard: action
+    resume: action
+  state editingAddress = false
+  action editAddress
+    editingAddress = true
+  action copyAddress
+    copyText(address)
+  view
+    column navigationKey=eid navigationPresentation="modal" navigationScroll=`new-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header
+        button press=cancel disabled=(not canEdit) testId="creation-cancel"
+          text "Cancel"
+        text (collection ? "New collection" : "New document") role="heading" aria-level=1
+        button press=publish disabled=(not canPublish or cancelling) testId="creation-publish"
+          text (busy ? "Publishing…" : (retryOnly ? "Retry" : "Publish"))
+      list id=`new-${eid}` flex=1
+        if active
+          if cancelling
+            column padding=20 gap=12
+              text "Keep this draft?" role="heading" aria-level=2
+              button press=keep disabled=busy testId="creation-keep"
+                text "Keep draft"
+              button press=discard disabled=busy destructive=true testId="creation-discard"
+                text "Discard"
+              button press=resume disabled=busy
+                text "Continue editing"
+          else
+            column padding=20 gap=12
+              input type="text" autofocus value=title input=edit("title") disabled=(not canEdit) placeholder="Untitled document" aria-label="Title" testId="creation-title"
+              textarea value=summary input=edit("summary") disabled=(not canEdit) placeholder="Add summary" aria-label="Summary" testId="creation-summary"
+              text "Your document will be available at"
+              if address != ""
+                text address testId="creation-address"
+                button press=copyAddress testId="creation-copy"
+                  text "Copy"
+              if not editingAddress and canEdit
+                button press=editAddress testId="creation-edit-address"
+                  text "Edit"
+              if editingAddress
+                input type="text" value=(manual ? segment : "") input=edit("address") disabled=(not canEdit) placeholder="Address ending" aria-label="Address ending" testId="creation-address-input"
+              if checking
+                text "Checking address…" role="status"
+              if status == "taken"
+                text "This address is taken. Choose another." role="alert" testId="creation-address-taken"
+              if status == "invalid" and title.trim() != ""
+                text "Use letters, numbers and dashes." role="alert" testId="creation-address-invalid"
+              if status == "error"
+                text "Could not check this address. Edit it to try again." role="alert"
+          if error != "" and status != "taken"
+            text error role="alert" testId="creation-error"
+            if canPublish and not retryOnly and not cancelling
+              button press=publish testId="creation-retry"
+                text "Retry"

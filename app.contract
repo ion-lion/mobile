@@ -13,6 +13,10 @@ use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, Co
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
 
+// >>> pkg:read imports
+use ReadCreationPermission, ReadCreationAddress, ReadCreationReply, NewDocumentScreen from "./create-document.contract"
+// <<< pkg:read imports
+
 // >>> pkg:profile imports
 use ProfileScreen, ProfilePage, ProfileReply from "./profile.contract"
 // <<< pkg:profile imports
@@ -81,6 +85,7 @@ routes nav
     doc "/d/:ref"
     // >>> pkg:read routes
     trail-tabs "/read/tabs"
+    new-document "/read/new-document"
     bookmarks "/bookmarks"
     open-site "/open-site"
     web-page "/web/:address"
@@ -234,6 +239,35 @@ component App
   derive readAckPages = docs.filter(d => readBookmarkAckEntry == trail.token and readBookmarkOpenedOwner == currentAccount and trail.lookup == "bookmark" and d.ref == `bookmark:${d.bookmarkUrl}` and d.error == "" and d.version != "" and readSavedUrls.includes(d.bookmarkUrl))
   task readLoadedBookmark when readAckPages.length > 0 key = `${trail.token}|${readLookupServer}|${readEpoch}`
     after(1, readAckBookmark)
+  derive creationParent = match first(docs.filter(d => d.uid != "" and d.error == "" and not d.appPages and d.publicationKind == "")) { case some(d) => `${d.uid}|${d.path}`, case none => "" }
+  derive creationAccount = match first(creationParent.split("|")) { case some(p) => p, case none => "" }
+  derive creationPath = creationParent.slice(creationAccount.length + 1)
+  derive creationOwner = creationAccount != "" and currentAccount != "" ? `${trail.token}|${readLookupServer}|${currentAccount}|${creationParent}|${readEpoch}` : ""
+  resource creationPermission = readCreationPermission(creationOwner, readLookupServer, currentAccount, creationAccount, creationPath) as shape ReadCreationPermission else empty()
+  derive creationAllowed = creationOwner != "" and not pending(creationPermission) and not failed(creationPermission) and creationPermission.owner == creationOwner and creationPermission.allowed
+  state creationToken = ""
+  state creationSigner = ""
+  state creationServer = ""
+  state creationUid = ""
+  state creationParentPath = ""
+  state creationGrant = ""
+  state creationSheet = ""
+  state creationCollection = false
+  state creationTitle = ""
+  state creationSummary = ""
+  state creationManual = false
+  state creationSegment = ""
+  state creationRevision = 0
+  state creationError = ""
+  state creationRetryOnly = false
+  state creationTaken = false
+  state creationCancel = false
+  mutation creationReply as shape ReadCreationReply queue then readCreationApplied
+  derive creationCurrent = top(nav).name == "new-document" and creationToken == trail.token and creationSigner == currentAccount
+  derive creationKey = creationCurrent and creationTitle.trim() != "" ? `${creationSheet}|${creationRevision}` : ""
+  resource creationAddress = readCreationAddress(creationKey, creationServer, creationUid, creationParentPath, creationTitle, creationManual, creationSegment) as shape ReadCreationAddress else empty()
+  derive creationAddressCurrent = creationKey != "" and creationAddress.key == creationKey and not pending(creationAddress) and not failed(creationAddress)
+  derive creationCanPublish = creationCurrent and not pending(creationReply) and (creationRetryOnly or (creationAddressCurrent and not creationTaken and creationAddress.status == "free"))
   // <<< pkg:read decl
   // >>> pkg:discuss decl
   state discussEpoch = 0
@@ -468,7 +502,9 @@ component App
       let href = nav.tab == "read" ? discussScopedHref(readScopedHref(url, readContextServer), readContextServer) : readScopedHref(url, readContextServer)
       nav = url.startsWith("/d/") and nav.tab != "read" ? open(nav, href) : go(nav, href)
   action back
-    if trailVisible and trail.canBack
+    if top(nav).name == "new-document" and creationCurrent
+      readCreationAskCancel()
+    else if trailVisible and trail.canBack
       trailStep("back", trail.selected)
     else
       nav = back(nav)
@@ -697,6 +733,70 @@ component App
         send readBookmarkChanged = readBookmarkWrite(readLookupServer, currentAccount, "ack", p.bookmarkUrl, p.title, p.version, 0, p.at, "", "", "")
       case none
         readBookmarkOpenedOwner = readBookmarkOpenedOwner
+  action readCreationStart(collection: bool)
+    if creationAllowed and trailVisible and not trailBusy
+      creationToken = trail.token
+      creationSigner = currentAccount
+      creationServer = readLookupServer
+      creationUid = creationAccount
+      creationParentPath = creationPath
+      creationGrant = creationPermission.capability
+      creationSheet = `${trail.token}|${time.epochAtZero + performanceNow()}`
+      creationCollection = collection
+      creationTitle = ""
+      creationSummary = ""
+      creationManual = false
+      creationSegment = ""
+      creationRevision = 0
+      creationError = ""
+      creationRetryOnly = false
+      creationTaken = false
+      creationCancel = false
+      nav = push(nav, path("new-document"))
+  action readCreationEdit(field: string, value: string)
+    if creationCurrent and not pending(creationReply) and not creationRetryOnly
+      if field == "title"
+        creationTitle = value
+      if field == "summary"
+        creationSummary = value
+      if field == "address"
+        creationManual = true
+        creationSegment = value
+      if field != "summary"
+        creationRevision = creationRevision + 1
+        creationTaken = false
+      creationError = ""
+  action readCreationPublish
+    if creationCanPublish
+      creationError = ""
+      send creationReply = readCreationSubmit(creationSheet, creationServer, creationSigner, creationUid, creationParentPath, creationCollection, creationTitle, creationSummary, creationManual, creationSegment, creationGrant, time.epochAtZero + performanceNow())
+  action readCreationAskCancel
+    if creationCurrent and not pending(creationReply) and not creationRetryOnly
+      creationCancel = true
+  action readCreationResume
+    creationCancel = false
+  action readCreationDiscard
+    if creationCurrent and not pending(creationReply) and not creationRetryOnly
+      nav = back(nav)
+  action readCreationKeep
+    if creationCurrent and creationCancel and not pending(creationReply) and not creationRetryOnly
+      send creationReply = readCreationSaveDraft(creationSheet, creationServer, creationSigner, creationUid, creationParentPath, creationCollection, creationTitle, creationSummary, creationManual, creationSegment, time.epochAtZero + performanceNow())
+  action readCreationApplied
+    match creationReply
+      case some(r)
+        if creationCurrent and r.sheet == creationSheet
+          if r.status == "published"
+            nav = back(nav)
+            readEpoch = readEpoch + 1
+            trailOpen("seed", r.address, creationServer, "")
+          else if r.status == "kept"
+            nav = back(nav)
+          else
+            creationError = r.error
+            creationTaken = r.status == "taken"
+            creationRetryOnly = r.status == "retry"
+      case none
+        creationError = "Could not finish. Try again."
   // <<< pkg:read actions
   // >>> pkg:discuss actions
   action discussRefresh
@@ -1236,7 +1336,7 @@ component App
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
                   if trail.kind == "seed"
-                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, openActivity=scopedOpen, eventDestination=false, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
+                    DocScreen(canCreate=creationAllowed, create=readCreationStart, eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, openActivity=scopedOpen, eventDestination=false, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
@@ -1249,6 +1349,8 @@ component App
                   text "Opening address…" role="status"
               if e.name == "trail-tabs"
                 TrailTabsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), close=back)
+              if e.name == "new-document"
+                NewDocumentScreen(eid=`${e.id}`, active=creationCurrent, collection=creationCollection, title=creationTitle, summary=creationSummary, address=(creationAddressCurrent ? creationAddress.address : ""), segment=creationSegment, manual=creationManual, status=(creationTaken ? "taken" : (creationAddressCurrent ? creationAddress.status : "")), busy=pending(creationReply), canPublish=creationCanPublish, canEdit=(creationCurrent and not pending(creationReply) and not creationRetryOnly), checking=(creationKey != "" and pending(creationAddress)), error=creationError, retryOnly=creationRetryOnly, cancelling=creationCancel, edit=readCreationEdit, publish=readCreationPublish, cancel=readCreationAskCancel, keep=readCreationKeep, discard=readCreationDiscard, resume=readCreationResume)
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirQuery, search=readDirSearch, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"
