@@ -45,7 +45,7 @@ function fixture() {
 test('flat view restores exact committed context, independent cursors and outgoing Seed offset', async () => {
   const f = fixture()
   const first = await f.cmd('resume')
-  expect(first).toEqual({frameId: '', frameSrc: '', liveBack: '', liveForward: '', token: '', kind: '', url: '', server: '', lookup: '', title: '', y: -1, tabs: [{id: 1, label: 'New tab', kind: '', site: ''}], selected: 1,
+  expect(first).toEqual({frameId: '', frameSrc: '', liveBack: '', liveForward: '', token: '', kind: '', url: '', server: '', lookup: '', title: '', y: -1, tabs: [{id: 1, identityKey: '', label: 'New tab', kind: '', site: ''}], selected: 1,
     canBack: false, canForward: false, canUndo: false, error: ''})
   expect(f.writes).toHaveLength(0)
   const a = await f.cmd('navigate', '', ...seed)
@@ -56,7 +56,7 @@ test('flat view restores exact committed context, independent cursors and outgoi
   const snapshot = f.writes.at(-1)!
   expect(snapshot.tabs[0].entries[0]).toMatchObject({requested: {kind: 'seed', url: seed[1], server: seed[2]}, committed: {kind: 'seed', url: seedCommit, server: seed[2]}, position: {y: 432}})
   const w = await f.cmd('commit', b.token, 'web', landed, '', 'Destination')
-  expect(w.tabs).toEqual([{id: first.selected, label: 'Destination', kind: 'web', site: new URL(landed).host}])
+  expect(w.tabs).toEqual([{id: first.selected, identityKey: '', label: 'Destination', kind: 'web', site: new URL(landed).host}])
   const empty = await f.cmd('new-tab', w.token)
   const pick = await f.cmd('select', '', '', '', '', '', first.selected)
   const back = await f.cmd('back', pick.token)
@@ -379,4 +379,22 @@ test('Browse still sends a canonical web URL; invalid bare targets never enter a
   expect(opened).toEqual({url, error: '', nativeHref: '', origin: ''})
   expect(await f.cmd('navigate', '', 'web', opened.url)).toMatchObject({kind: 'web', url, frameSrc: url, lookup: '', server: '', error: ''})
   expect(f.writes.at(-1)!.tabs[0]!.entries[0]!.requested).toEqual({kind: 'web', url, server: ''})
+})
+
+test('identity keys are per-tab presentation data; pinned requests cannot acquire a live mark on commit', async () => {
+  const f = fixture(), server = 'https://site.test:8443'
+  const uid = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB', root = `hm://${uid}`
+  const gateway = `${server}/hm/${uid}`
+  await f.cmd('resume')
+  const a = await f.cmd('navigate', '', 'seed', root, server)
+  await f.cmd('commit', a.token, 'seed', gateway, server, 'Stored')
+  await f.cmd('new-tab', a.token)
+  const b = await f.cmd('navigate', '', 'seed', root, 'https://other.test')
+  expect(b.tabs.map(t => t.identityKey)).toEqual([gateway, `https://other.test/hm/${uid}`])
+  const pinned = `${root}?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su`
+  const p = await f.cmd('navigate', b.token, 'seed', pinned, server)
+  const c = await f.cmd('commit', p.token, 'seed', gateway, server, 'Original')
+  expect(c.tabs.map(t => t.identityKey)).toEqual([gateway, ''])
+  expect(f.writes.at(-1)!.tabs[1]!.entries.at(-1)).toMatchObject({requested: {url: pinned}, title: 'Original'})
+  expect(JSON.stringify(f.writes)).not.toContain('identityKey')
 })

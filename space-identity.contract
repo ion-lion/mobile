@@ -1,0 +1,261 @@
+use SpaceIdentityMark from "./space-identity-mark.contract"
+// Parent owns the loaded identity, draft, pending operations and navigation.
+shape SpaceIdentity
+  name: string
+  logo: string
+  favicon: string
+  cover: string
+  error: string
+
+shape SpaceIdentityReply
+  visit: number
+  mark: SpaceIdentityMark
+  ok: bool
+  error: string
+
+shape SpaceArtwork
+  preview: string
+  path: string
+  error: string
+
+// Presentation adapter for the two view props baseline/draft. Keep canonical
+// ipfs:// values in parent state; resolve for display on the *visited* server.
+fn spacePicture(server: string, value: string): string = value.startsWith("ipfs://") ? `${server}/ipfs/${value.slice(7)}` : value
+fn spaceIdentityForView(server: string, value: SpaceIdentity): SpaceIdentity = SpaceIdentity(name=value.name, logo=spacePicture(server, value.logo), favicon=spacePicture(server, value.favicon), cover=spacePicture(server, value.cover), error=value.error)
+
+component SpaceSettingsScreen
+  props
+    eid: string
+    edit: action
+    close: action
+    updated: bool
+  view
+    column navigationKey=eid navigationPresentation="modal" navigationScroll=`content-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header display="flex" align-items="center"
+        button id="back" press=close testId="space-settings-back"
+          text "Back"
+        text "Space settings" role="heading" aria-level=2 flex=1
+      list id=`content-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        if updated
+          section
+            text "Space identity updated" role="status" testId="space-identity-updated"
+        section
+          SpaceUnavailableRow(label="General")
+          button press=edit min-height=44 testId="space-settings-identity"
+            text "Identity" flex=1
+            image "symbol:forward-chevron" aria-hidden=true
+          SpaceUnavailableRow(label="Navigation")
+          SpaceUnavailableRow(label="Web domain")
+          SpaceUnavailableRow(label="Members")
+
+component SpaceUnavailableRow
+  props
+    label: string
+  view
+    column gap=2
+      text label
+      text "Not available yet" font="-exact-footnote" color="-exact-secondary-label"
+
+component SpaceIdentityScreen
+  props
+    eid: string
+    ready: bool
+    loading: bool
+    page: SpaceIdentity
+    signer: string
+    owner: bool
+    saving: bool
+    error: string
+    baseline: SpaceIdentity
+    draft: SpaceIdentity
+    editName: action
+    remove: action
+    choose: action
+    crop: action
+    cancelCrop: action
+    artwork: SpaceArtwork
+    artworkField: string
+    artworkBusy: bool
+    save: action
+    close: action
+    discard: action
+    retry: action
+  derive dirty = draft.name.trim() != baseline.name.trim() or draft.logo != baseline.logo or draft.favicon != baseline.favicon or draft.cover != baseline.cover
+  derive locked = not owner or saving or artworkBusy
+  derive canSave = ready and not loading and page.error == "" and not locked and artworkField == "" and dirty and draft.name.trim() != ""
+  derive mark = draft.logo != "" ? draft.logo : draft.favicon
+  derive previewTitle = draft.name.trim() != "" ? draft.name.trim() : (signer != "" ? signer : "Space")
+  action askDiscard
+    showModal("space-identity-discard-dialog")
+  view
+    column navigationKey=eid navigationScroll=`content-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header display="flex" align-items="center" gap=8
+        if artworkField != "" and artwork.preview != "" and artwork.error == ""
+          button id="back" press=cancelCrop disabled=(saving or artworkBusy) testId="space-identity-back"
+            text "Back"
+        else if ready and dirty
+          button id="back" press=askDiscard disabled=(saving or artworkBusy) testId="space-identity-back"
+            text "Back"
+        else
+          button id="back" press=close disabled=(saving or artworkBusy) testId="space-identity-back"
+            text "Back"
+        text "Identity" role="heading" aria-level=2 flex=1
+        button press=save disabled=(not canSave) testId="space-identity-save"
+          text (saving ? "Saving…" : "Save")
+      list id=`content-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="space-identity-form"
+        if loading
+          section
+            text "Loading space identity…" role="status" testId="space-identity-loading"
+        else if page.error != ""
+          section
+            text page.error role="alert" testId="space-identity-load-error"
+            button press=retry min-height=44 testId="space-identity-retry"
+              text "Retry"
+        else if not ready
+          section
+            text "Loading space identity…" role="status" testId="space-identity-loading"
+        else
+          section
+            if owner
+              text `Signing as ${signer}` color="-exact-secondary-label" testId="space-identity-signer"
+            else
+              text "Only the space owner can edit these settings." role="status" testId="space-identity-read-only"
+            if saving
+              text "Saving…" role="status"
+            if error != "" and not saving
+              text error role="alert" testId="space-identity-save-error"
+              button press=save disabled=(not canSave) min-height=44 testId="space-identity-save-retry"
+                text "Retry"
+          section
+            header
+              text "Space name"
+            input value=draft.name input=editName disabled=(locked or artworkField != "") aria-label="Space name" placeholder="Your space name" min-height=44 testId="space-identity-name"
+            if draft.name.trim() == "" and owner
+              text "Enter a space name." color="-exact-secondary-label"
+          for field in ["logo", "favicon", "cover"] key=field
+            SpaceArtworkRow(eid=eid, field=field, value=(field == "logo" ? draft.logo : (field == "cover" ? draft.cover : draft.favicon)), enabled=(not locked and (artworkField == "" or artworkField == field)), active=(artworkField == field), busy=artworkBusy, artwork=artwork, remove=remove, choose=choose, crop=crop, cancelCrop=cancelCrop)
+          section
+            header
+              text "Preview"
+            row gap=12 align-items="center"
+              if mark != ""
+                image mark width=44 height=44 object-fit="contain" aria-label="Space mark"
+              else
+                image "symbol:home" width=32 height=32 aria-hidden=true
+              text previewTitle font="-exact-headline" flex=1 min-width=0 testId="space-identity-preview-name"
+      dialog id="space-identity-discard-dialog" role="alertdialog" aria-label="You have unsaved changes. Discard?"
+        button command="close" commandfor="space-identity-discard-dialog" testId="space-identity-keep"
+          text "Keep editing"
+        button press=discard destructive=true command="close" commandfor="space-identity-discard-dialog" testId="space-identity-discard"
+          text "Discard"
+
+// The picker hands back only the chosen app:/ copy. Crop coordinates are
+// normalized offsets across the excess width/height after fitting to cover.
+component SpaceArtworkRow
+  props
+    eid: string
+    field: string
+    value: string
+    enabled: bool
+    active: bool
+    busy: bool
+    artwork: SpaceArtwork
+    remove: action
+    choose: action
+    crop: action
+    cancelCrop: action
+  derive label = field == "logo" ? "Space logo" : (field == "cover" ? "Cover image" : "Favicon")
+  derive prefix = `space-identity-${field}`
+  derive changeId = `${eid}-${field}-change`
+  state sources = false
+  state pixelsW = 0
+  state pixelsH = 0
+  state x = 0.5
+  state y = 0.5
+  state refocus = false
+  derive ratio = field == "cover" ? 4 : 1
+  derive sourceRatio = pixelsW > 0 and pixelsH > 0 ? pixelsW / pixelsH : ratio
+  derive w = max(1, sourceRatio / ratio) * 100
+  derive h = max(1, ratio / sourceRatio) * 100
+  action changeSource
+    sources = true
+  action endSources
+    sources = false
+    focus(changeId)
+  action pick(kind: string)
+    sources = false
+    showPicker(`${eid}-${field}-${kind}`)
+  action picked(files: Picked[])
+    match first(files)
+      case some(file)
+        if enabled
+          pixelsW = match file.width { case some(n) => n, case none => 0 }
+          pixelsH = match file.height { case some(n) => n, case none => 0 }
+          x = 0.5
+          y = 0.5
+          choose(field, files)
+          refocus = true
+      case none
+        focus(changeId)
+  action moveX(delta: number)
+    x = min(1, max(0, x + delta))
+  action moveY(delta: number)
+    y = min(1, max(0, y + delta))
+  view
+    section
+      header
+        text label
+      if active and busy
+        text "Processing image…" role="status" testId=`${prefix}-processing`
+      else if active and artwork.error != ""
+        text "Failed to process image" role="alert" testId=`${prefix}-error`
+        button press=cancelCrop min-height=44 testId=`${prefix}-dismiss-error`
+          text "Dismiss"
+      if active and not busy and artwork.preview != "" and artwork.error == "" and field != "favicon"
+        column gap=8
+          text (field == "cover" ? "Crop cover image (4:1)" : "Crop space logo (square)") role="heading" aria-level=3
+          box position="relative" overflow="hidden" width="100%" max-width=280 aspect-ratio=ratio
+            image artwork.preview position="absolute" left=`${(100 - w) * x}%` top=`${(100 - h) * y}%` width=`${w}%` height=`${h}%` object-fit="cover" aria-label=`${label} crop preview` testId=`${prefix}-crop-preview`
+          if w > 100
+            text `Horizontal position: ${round(x * 100)}%` role="status"
+            row gap=8 flex-wrap="wrap"
+              button press=moveX(-0.25) disabled=(not enabled or x <= 0) min-height=44 testId=`${prefix}-left`
+                text "Move left"
+              button press=moveX(0.25) disabled=(not enabled or x >= 1) min-height=44 testId=`${prefix}-right`
+                text "Move right"
+          if h > 100
+            text `Vertical position: ${round(y * 100)}%` role="status"
+            row gap=8 flex-wrap="wrap"
+              button press=moveY(-0.25) disabled=(not enabled or y <= 0) min-height=44 testId=`${prefix}-up`
+                text "Move up"
+              button press=moveY(0.25) disabled=(not enabled or y >= 1) min-height=44 testId=`${prefix}-down`
+                text "Move down"
+          row gap=8 flex-wrap="wrap"
+            button press=cancelCrop min-height=44 testId=`${prefix}-cancel-crop`
+              text "Cancel"
+            button press=crop(field, x, y) disabled=(not enabled) min-height=44 testId=`${prefix}-use`
+              text "Use photo"
+      else
+        column gap=6
+          if value == ""
+            text "No image set" color="-exact-secondary-label"
+          else if field == "cover"
+            image value width="100%" max-width=280 aspect-ratio=4 object-fit="cover" aria-label=label testId=`${prefix}-picture`
+          else
+            image value width=64 height=64 object-fit="contain" aria-label=label testId=`${prefix}-picture`
+          if sources and enabled
+            row gap=8 flex-wrap="wrap"
+              button press=pick("photos") aria-label=`Choose ${label.toLowerCase()} from Photos` min-height=44 testId=`${prefix}-photos`
+                text "Photos"
+              button press=pick("files") aria-label=`Choose ${label.toLowerCase()} from Files` min-height=44 testId=`${prefix}-files`
+                text "Files"
+              button press=endSources min-height=44 testId=`${prefix}-cancel-source`
+                text "Cancel"
+          else
+            row gap=8 flex-wrap="wrap"
+              button id=changeId autofocus=refocus press=changeSource disabled=(not enabled) aria-label=`Change ${label.toLowerCase()}` min-height=44 testId=`${prefix}-change`
+                text "Change"
+              button press=remove(field) disabled=(not enabled or value == "" or active) aria-label=`Remove ${label.toLowerCase()}` min-height=44 testId=`${prefix}-remove`
+                text "Remove"
+      input type="file" id=`${eid}-${field}-photos` accept="image/*" display="none" change=picked cancel=endSources testId=`${prefix}-photo-input`
+      input type="file" id=`${eid}-${field}-files` display="none" change=picked cancel=endSources testId=`${prefix}-file-input`

@@ -1,3 +1,4 @@
+import {spaceMarkKey} from './space-mark-key'
 import {webFrameSrc} from './web-url'
 import {TRAIL_LIMITS, TrailSession, type TrailCommand, type TrailFiles, type TrailIntent, type TrailResult} from './trails'
 
@@ -24,9 +25,14 @@ function project(r: TrailResult) {
     tabs: r.snapshot.tabs.map(t => {
       const e = t.entries[t.cursor]
       const at = e?.committed ?? e?.requested
+      const requestedKey = e?.requested.kind === 'seed' ? spaceMarkKey(e.requested.url, e.requested.server) : ''
+      // A redirect must not turn a pinned or unrelated visit into a live home (or vice versa).
+      const identityKey = !e?.committed || (e.committed.kind === 'seed' &&
+        requestedKey === spaceMarkKey(e.committed.url, e.committed.server)) ? requestedKey : ''
       // The tab card's site: a web page's host, a Seed page's server host ("" for Start).
       return {
         id: t.id,
+        identityKey,
         label: e?.title || e?.committed?.url || e?.requested.url || 'New tab',
         kind: at?.kind ?? '',
         site: siteOf(at?.kind === 'web' ? at.url : (at?.server ?? '')),

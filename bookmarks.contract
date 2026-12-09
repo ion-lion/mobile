@@ -1,3 +1,4 @@
+use SpaceIdentityMark, spaceMark from "./space-identity-mark.contract"
 use Avatar from "./ui.contract"
 use EmptyState from "exact:content"
 
@@ -18,6 +19,8 @@ shape BookmarkItem
   icon: string
   // The Seed account the bookmark lives in ("" for web), which the shelf's site marks are looked up by.
   siteId: string
+  // Origin-qualified live home only; never an address to navigate to.
+  identityKey: string
   // What part of a Seed page it keeps, parsed from its address: "block", "version" (a pinned one) or "".
   scope: string
 
@@ -35,7 +38,10 @@ fn bmGroup(kind: string): string = kind == "Doc" ? "Docs" : (kind == "Person" ? 
 // A web bookmark shows its host only; a Seed one says when it keeps a block or a pinned version (its parsed scope).
 fn bmDetail(item: BookmarkItem): string = item.kind == "Web" ? item.origin : (item.kind == "Doc" ? (item.scope == "block" ? `Block in ${item.origin}` : (item.scope == "version" ? `A fixed version · ${item.origin}` : item.origin)) : (item.kind == "Person" ? "Profile" : item.kind) + (item.origin == "" ? "" : ` · ${item.origin}`))
 // The item with its site's name and icon once readBookmarkMarks has them; until then it keeps the short id.
-fn bmMarked(item: BookmarkItem, marks: BookmarkSiteMark[]): BookmarkItem = match first(marks.filter(m => m.uid == item.siteId)) { case some(m) => BookmarkItem(url=item.url, title=item.title, kind=item.kind, origin=m.name, example=item.example, count=item.count, countLabel=item.countLabel, changedAt=item.changedAt, site=m.name, icon=m.icon, siteId=item.siteId, scope=item.scope), case none => item }
+fn bmWithMark(item: BookmarkItem, title: string, name: string, icon: string): BookmarkItem = BookmarkItem(url=item.url, title=title, kind=item.kind, origin=name, example=item.example, count=item.count, countLabel=item.countLabel, changedAt=item.changedAt, site=name, icon=icon, siteId=item.siteId, identityKey=item.identityKey, scope=item.scope)
+fn bmMarked(item: BookmarkItem, marks: BookmarkSiteMark[]): BookmarkItem = match first(marks.filter(m => m.uid == item.siteId)) { case some(m) => bmWithMark(item, item.title, m.name, m.icon), case none => item }
+// A confirmed live-home save overrides even a cached site icon. Empty icon means the logo was removed.
+fn bmLiveHome(item: BookmarkItem, mark: SpaceIdentityMark): BookmarkItem = mark.uid == "" ? item : bmWithMark(item, mark.name, mark.name, mark.icon)
 // A site mark's colour: one of twelve hues picked from the name, dark enough for a white initial (≥ 4.5:1) in both
 // schemes, so the same site keeps the same colour everywhere.
 fn bmHue(name: string): number = (sum(name.toLowerCase().split("").map((c, i) => ("abcdefghijklmnopqrstuvwxyz0123456789".indexOf(c) + 2) * (i + 3))) % 12) * 30
@@ -171,6 +177,9 @@ component BookmarksGrid
     open: action
     remove: action
     all: action
+  inject
+    spaceIdentityMarks: SpaceIdentityMark[]
+  derive tiles = items.slice(0, 8).map(item => bmLiveHome(item, spaceMark(spaceIdentityMarks, item.identityKey)))
   state aimed = ""
   action aim(url: string)
     aimed = url
@@ -184,7 +193,7 @@ component BookmarksGrid
           testId=bmId(active, "bookmarks-grid-empty")
       else
         view display="grid" grid-template-columns="repeat(4, minmax(0, 1fr))" column-gap=8 row-gap=12
-          for item, i in items.slice(0, 8) key = item.url
+          for item, i in tiles key = item.url
             button press=open(item.url)
               contextmenu=aim(item.url)
               contextPopover=`bookmark-grid-menu-${eid}`
@@ -280,10 +289,13 @@ component BookmarksScreen
     remove: action
     back: action
     refresh: action
+  inject
+    spaceIdentityMarks: SpaceIdentityMark[]
   state aimed = ""
   action aim(url: string)
     aimed = url
-  derive rows  = selectedFilter == "All" ? items : items.filter(item => bmGroup(item.kind) == selectedFilter)
+  derive filtered = selectedFilter == "All" ? items : items.filter(item => bmGroup(item.kind) == selectedFilter)
+  derive rows = filtered.map(item => bmLiveHome(item, spaceMark(spaceIdentityMarks, item.identityKey)))
   view
     column navigationKey=eid
       navigationScroll=`bookmarks-${eid}`

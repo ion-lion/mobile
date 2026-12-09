@@ -47,6 +47,8 @@ component PageDetailsScreen
     loading: bool
     close: action
     retry: action
+    spaceOwner: string
+    openSpaceSettings: action
     toggleBookmark: action
     openDir: action
     openVersion: action
@@ -80,7 +82,7 @@ component PageDetailsScreen
     readUtc: number
   state copied = false
   derive kind = trail.kind
-  derive page = match first(pages) { case some(d) => d, case none => DocPage(attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], contactRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
+  derive page = match first(pages) { case some(d) => d, case none => DocPage(liveSpaceHome=false, logo="", cover="", attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], contactRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
   derive url = trail.url
   derive webLoaded = kind == "web" and webState == "loaded" and webCommitted != ""
   // A web page that has not loaded is named by the address its frame tried, not the trail's last committed visit.
@@ -244,6 +246,8 @@ component PageDetailsScreen
                         color="-exact-secondary-label"
         section
           if not isRecord
+            if kind == "seed" and page.liveSpaceHome and spaceOwner != "" and uid == spaceOwner
+              button "Space settings" press=openSpaceSettings(page.server, uid) min-height=44 testId=pdTid(active, "page-details-space-settings")
             button press=bookmark
               disabled=(not canBookmark)
               min-height=44
