@@ -5,12 +5,12 @@ test "a reader without an identity can export from Page details without changing
   fail fetch "https://hyper.media"
   tap "open-site"
   clock settle
-  type "site-url" "http://127.0.0.1:4791/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/mobile"
+  type "site-url" "http://127.0.0.1:4791/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/export-sample?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#exporttext"
   tap "site-url-open"
   clock settle
   clock data
   expect state currentAccount == ""
-  expect text "doc-title" == "Mobile"
+  expect text "doc-title" == "Field notes"
   tap "page-details"
   clock settle
   expect enabled "page-details-share"
