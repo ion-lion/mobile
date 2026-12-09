@@ -1,0 +1,73 @@
+test "Privacy from Identity: Cancel keeps recents; Clear deletes them without closing tabs"
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/protocol/documents"
+  tap "site-url-open"
+  clock data
+  clock settle
+  clock data
+  expect text "doc-title" == "Documents"
+  tap "trail-tabs"
+  clock settle
+  tap "trail-new"
+  clock data
+  clock settle
+  expect tree has "start-recent-visits"
+  tap "trail-identity"
+  clock settle
+  expect tree has "me-empty"
+  tap "me-privacy"
+  clock settle
+  expect text "privacy-title" == "Privacy"
+  tap "privacy-recent"
+  expect tree has "privacy-recent-clear"
+  tap "privacy-recent-cancel"
+  expect tree missing "privacy-receipt"
+  expect state readRecents.length == 1
+  tap "privacy-web"
+  expect tree has "privacy-web-clear"
+  tap "privacy-web-cancel"
+  expect state readRecents.length == 1
+  tap "privacy-recent"
+  tap "privacy-recent-clear"
+  clock data
+  clock settle
+  clock data
+  clock +5
+  expect text "privacy-receipt" == "Recent visits cleared"
+  expect state readRecents.length == 0
+  expect state trail.tabs.length == 2
+  back
+  clock settle
+  expect tree has "me-list"
+  tap "tab-read"
+  clock settle
+  expect tree has "start-title"
+  expect tree missing "start-recent-visits"
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/protocol/documents"
+  tap "site-url-open"
+  clock data
+  clock settle
+  clock data
+  expect state readRecents.length == 1
+
+test "Empty browsing data clear succeeds and can be repeated without changing the browser"
+  clock data
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-privacy"
+  clock settle
+  tap "privacy-web"
+  tap "privacy-web-clear"
+  clock settle
+  expect text "privacy-receipt" == "Browsing data cleared"
+  tap "privacy-web"
+  tap "privacy-web-clear"
+  clock settle
+  expect text "privacy-receipt" == "Browsing data cleared"
+  expect state trail.tabs.length == 1

@@ -5,12 +5,14 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 use BookmarkItem, BookmarksScreen, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
 use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
-use WebPageScreen, webOrigin from "./web-page.contract"
+use WebPageScreen, webOrigin, ordinaryWebPartition from "./web-page.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, Discussion, DiscussThread, DiscussReply from "./discuss.contract"
-use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
+use MeScreen, MePrivacyScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
+
+use clearSiteData, ClearedSiteData from "@exact/browser"
 
 // >>> pkg:profile imports
 use ProfileScreen, ProfilePage, ProfileReply from "./profile.contract"
@@ -99,6 +101,7 @@ routes nav
     create "/me/create"
     import "/me/import"
     server "/me/server"
+    privacy "/me/privacy"
     // <<< pkg:me routes
     // >>> pkg:profile routes
     profile-edit "/me/id/:uid/edit"
@@ -138,7 +141,9 @@ component App
   // A refused native command must not strand the toolbar. A timeout never navigates or writes history.
   task trailNativeTimeout when trailNativeOp != "" key = `${trail.frameId}|${trailNativeOp}`
     after(8000, trailCancelNative)
-  derive trailBusy = trailNativeOp != "" or trailLeaving or pending(trailReply) or failed(trailReply) or trail.selected == 0
+  state trailPassiveReopen = false
+  derive trailBusy = mePrivacyBusy.startsWith("web") or trailPending
+  derive trailPending = trailNativeOp != "" or trailLeaving or pending(trailReply) or failed(trailReply) or trail.selected == 0
   derive trailError = failed(trailReply) ? "Could not load or save browser tabs on this device." : trail.error
   derive trailVisible = nav.tab == "read" and top(nav).name == "read"
   // Never accept an event from an invalidated lifetime, even after the same tab/URL is visible again.
@@ -155,6 +160,10 @@ component App
     after(1, trailCheckpoint)
   resource readRecents = readRecentVisits() as shape ReadRecent[] else empty()
   mutation readRecentSaved as shape ReadRecent[] queue refreshes readRecents
+  state readSkipRecentToken = ""
+  state readHadWebFrame = false
+  task readWebMounted when trail.kind == "web" and trail.frameId != "" and trail.frameId != trailParkedFrame
+    after(1, readMarkWebMounted)
   state readSiteDraft = ""
   state readSiteError = ""
   // A single submission may be pending. Edits and new modal visits invalidate its reply.
@@ -329,6 +338,16 @@ component App
   resource meProfiles = meProfileNames(server, meIds.map(i => i.accountId)) as shape MeProfile[] else empty()
   resource meImportCheck = meCheckImport(meImportText) as shape MeCheck
   mutation meWords as shape MeWords
+  state mePrivacyBusy = ""
+  state mePrivacyReceipt = ""
+  mutation meWebsiteCleared as shape ClearedSiteData
+  task meRecentClearFinished when mePrivacyBusy == "recent" and not pending(readRecentSaved)
+    after(1, readAfterRecent)
+  task meWebsiteClearFinished when mePrivacyBusy == "web-running" and not pending(meWebsiteCleared)
+    after(1, meAfterWebsiteClear)
+  // Wait for the host to apply the view change removing the old iframe before asking WebKit.
+  task meWebsiteClear when mePrivacyBusy == "web"
+    after(1, meClearWebsitePartition)
   mutation meCreated as shape MeReply refreshes meIds then meAfterAdd
   mutation meImported as shape MeReply refreshes meIds then meAfterImport
   mutation meRemoved as shape MeReply refreshes meIds then meAfterRemove
@@ -447,7 +466,9 @@ component App
       trailStep("reload", trail.selected)
   action trailReopenFrame
     if trailVisible and trail.frameId != "" and trailParkedFrame == trail.frameId and not trailBusy
-      trailStep("reload", trail.selected)
+      trailPassiveReopen = true
+      trailLeaving = true
+      send trailReply = readTrailCommand("reload", trail.token, "", "", "", "", trail.selected, -1)
   action trailFrameHistory(owner: string, backward: bool, forward: bool)
     if trailVisible and not trailLeaving and owner == trail.frameId and owner != trailParkedFrame
       trailNativeBack = backward
@@ -463,6 +484,7 @@ component App
       send trailReply = readTrailCommand("position", trail.token, "", "", "", "", trail.selected, trailLiveY)
   action trailStep(op: string, id: number)
     if not trailBusy and (trailVisible or top(nav).name == "trail-tabs")
+      trailPassiveReopen = false
       if trailVisible and trail.frameId != "" and trail.frameId != trailParkedFrame and ((op == "back" and trailNativeBack and trail.liveBack != "") or (op == "forward" and trailNativeForward and trail.liveForward != ""))
         trailNativeOp = op
         traverseHistory(`web-guest-${trail.frameId}`, op == "back" ? -1 : 1)
@@ -476,6 +498,7 @@ component App
       trailParkFrame()
       nav = push(nav, path("trail-tabs"))
   action trailOpen(kind: string, url: string, context: string, lookup: string)
+    trailPassiveReopen = false
     let op = lookup == "" ? "navigate" : `navigate-${lookup}`
     trailLeaving = true
     send trailReply = readTrailCommand(op, trail.token, kind, url, (kind == "web" ? "" : context), "", trail.selected, trailLiveY)
@@ -502,14 +525,16 @@ component App
   action trailWebSettled(owner: string, op: string, url: string, flight: number)
     if trailVisible and not trailLeaving and owner == trail.frameId and owner != trailParkedFrame and webOrigin(url) != ""
       send trailReply = readTrailCommand(op, owner, "web", url, "", "", trail.selected, flight)
-      readRememberVisit("web", url, "", "")
+      if not trailPassiveReopen or op != "frame-commit"
+        readRememberVisit("web", url, "", "")
+      trailPassiveReopen = false
   action trailEndNative(owner: string)
     if owner == trail.frameId and owner != trailParkedFrame
       trailNativeOp = ""
   // Recents are a small device-local index, not open-tab or scroll restoration.
   // Exact URL + renderer + Seed server is the identity; revisits move to the front.
   action readRememberVisit(kind: string, url: string, context: string, title: string)
-    if url != ""
+    if url != "" and mePrivacyBusy != "recent"
       send readRecentSaved = readSaveRecent(kind, url, context, title)
   action readRememberDoc
     match first(readRecentPages)
@@ -517,14 +542,23 @@ component App
         if trailVisible and not trailLeaving and trail.kind == "seed" and d.ref == trailLaunch and d.server == readLookupServer and trailCommitted != trail.token
           trailCommitted = trail.token
           send trailReply = readTrailCommand("commit", trail.token, "seed", trail.url, trail.server, d.title, trail.selected, -1)
-          readRememberVisit("seed", trail.url, trail.server, d.title)
+          if trail.token != readSkipRecentToken
+            readRememberVisit("seed", trail.url, trail.server, d.title)
       case none
         readTick = readTick
   action readOpenRecent(kind: string, url: string, context: string)
     if trailVisible and not trailBusy
       trailOpen(kind, url, context, "")
+  action readMarkWebMounted
+    readHadWebFrame = true
   action readClearRecents
-    send readRecentSaved = readSaveRecent("clear", "", "", "")
+    if mePrivacyBusy == "" and not pending(readRecentSaved)
+      readSkipRecentToken = trail.token
+      send readRecentSaved = readSaveRecent("clear", "", "", "")
+  action readAfterRecent
+    if mePrivacyBusy == "recent"
+      mePrivacyBusy = ""
+      mePrivacyReceipt = failed(readRecentSaved) ? "Unable to clear recent visits" : "Recent visits cleared"
   action readShowOpenSite
     if trailVisible and not trailBusy
       readSiteOwner = trail.token
@@ -852,6 +886,28 @@ component App
         agentsProvider = agentsProvider
   // <<< pkg:agents actions
   // >>> pkg:me actions
+  action meClearRecentVisits
+    if mePrivacyBusy == "" and not pending(readRecentSaved)
+      readClearRecents()
+      mePrivacyReceipt = ""
+      mePrivacyBusy = "recent"
+  action meClearBrowsingData
+    if mePrivacyBusy == ""
+      // The only guest partition is nonpersistent. With no frame mounted yet
+      // in this session, there's no website store to clear (also after relaunch).
+      if not readHadWebFrame and trail.frameId == ""
+        mePrivacyReceipt = "Browsing data cleared"
+      else
+        mePrivacyReceipt = ""
+        mePrivacyBusy = "web"
+        trailParkFrame()
+  action meClearWebsitePartition
+    if mePrivacyBusy == "web"
+      mePrivacyBusy = "web-running"
+      send meWebsiteCleared = clearSiteData(partition=ordinaryWebPartition(), types=["*"])
+  action meAfterWebsiteClear
+    mePrivacyBusy = ""
+    mePrivacyReceipt = failed(meWebsiteCleared) ? "Unable to clear browsing data" : "Browsing data cleared"
   action meOpenCreate
     meName = ""
     meConfirmed = false
@@ -1088,8 +1144,8 @@ component App
                         BookmarksGrid(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, open=readOpenBookmark, remove=readRemoveBookmark, all=readAllBookmarks)
                         if failed(readRecents) or failed(readRecentSaved)
                           text "Could not access recent visits on this device." role="alert"
-                        if readRecents.length > 0
-                          text "Recent visits" role="heading" aria-level=2
+                        if not pending(readRecents) and readRecents.length > 0
+                          text "Recent visits" role="heading" aria-level=2 testId=(e.id == top(nav).id ? "start-recent-visits" : "")
                           for visit in readRecents key=`${visit.kind}|${visit.server}|${visit.url}`
                             button press=readOpenRecent(visit.kind, visit.url, visit.server) min-height=44
                               text visit.title
@@ -1098,7 +1154,7 @@ component App
                       TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
                   if trail.kind == "seed"
                     DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), docs=((pending(docs) and trailCommitted != surface) or failed(docs) ? [] : docs.filter(d => d.server == readLookupServer)), loading=pending(docs), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussions))
-                  if trail.kind == "web"
+                  if trail.kind == "web" and surface != trailParkedFrame and not mePrivacyBusy.startsWith("web")
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
               if e.name == "bookmarks"
@@ -1224,6 +1280,8 @@ component App
               if e.name == "me"
                 MeScreen(eid=`${e.id}`, title="Me", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, agentServer=agentServer, loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry)
               // >>> pkg:me view
+              if e.name == "privacy"
+                MePrivacyScreen(eid=`${e.id}`, busy=mePrivacyBusy, recentSaving=pending(readRecentSaved), receipt=mePrivacyReceipt, clearRecent=meClearRecentVisits, clearWeb=meClearBrowsingData)
               if e.name == "identity"
                 MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport)
               if e.name == "create"

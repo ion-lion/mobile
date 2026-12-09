@@ -5,6 +5,7 @@
     "": {
       "name": "mobile-exact",
       "dependencies": {
+        "@exact/browser": "file:../exact/packages/browser",
         "@ipld/dag-cbor": "9.2.7",
         "@noble/ciphers": "^2.1.1",
         "@noble/curves": "^2.0.1",
@@ -23,6 +24,8 @@
     },
   },
   "packages": {
+    "@exact/browser": ["@exact/browser@file:../exact/packages/browser", {}],
+
     "@ipld/dag-cbor": ["@ipld/dag-cbor@9.2.7", "", { "dependencies": { "cborg": "^5.0.1", "multiformats": "^13.1.0" } }, "sha512-ZmfXmElRWATr+hoUTSAOr6HUcjVhOcNHDqgczc76qte2DHHFEK0ZhNzUcdTDQhF/VSIvf2ioaRTRLWwLc83sNw=="],
 
     "@noble/ciphers": ["@noble/ciphers@2.4.0", "", {}, "sha512-AnjFn0Jv92laAkvMrghlFZq4qQCIN/4DxFV/eooqtC2YTjB7kBeLMS2T9KJX4Dn+ZVXLOwK0lSgqDtx9gvxtiw=="],

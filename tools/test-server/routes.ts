@@ -33,6 +33,26 @@ let bookmarkInfoReads = 0
 
 async function route(req: Request): Promise<Response> {
   const url = new URL(req.url)
+  if (url.pathname === '/privacy-fixture') {
+    const signedIn = (req.headers.get('cookie') ?? '').split('; ').includes('privacy-session=fixture')
+    const bytes = `<!doctype html><title>Privacy fixture</title>
+      <p id="cookie">${signedIn ? 'Cookie: present' : 'Cookie: absent'}</p>
+      <p id="storage"></p><p id="cache"></p>
+      <button id="seed">Sign in to the fixture</button>
+      <script>
+        document.querySelector('#storage').textContent = localStorage.getItem('privacy-fixture') ? 'Storage: present' : 'Storage: absent';
+        fetch('/privacy-fixture-cache').then(r => r.text()).then(s => document.querySelector('#cache').textContent = 'Cache: ' + s);
+        document.querySelector('#seed').onclick = () => {
+          document.cookie = 'privacy-session=fixture; SameSite=Lax; Path=/privacy-fixture';
+          localStorage.setItem('privacy-fixture', 'signed in');
+          location.reload();
+        };
+      </script>`
+    return new Response(bytes, {headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}})
+  }
+  if (url.pathname === '/privacy-fixture-cache') {
+    return new Response(crypto.randomUUID(), {headers: {'Cache-Control': 'public, max-age=3600'}})
+  }
   // Only READ15 binds the two synthetic site origins. Other Exact suites still need just 4790.
   if (req.method === 'POST' && url.pathname === '/read15/start') {
     if (!read15Started) {

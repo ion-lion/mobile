@@ -2,6 +2,8 @@ use BookmarkStar from "./bookmarks.contract"
 use TrailBar, TrailView from "./trail-browser.contract"
 use tid from "./read.contract"
 
+fn ordinaryWebPartition(): string = "ordinary-web"
+
 // Launch URLs are serialized by the data source; committed URLs come from the native frame,
 // not the guest. Display their complete ASCII authority (including IPv6 brackets and port).
 // Refuse userinfo or ambiguous characters rather than showing only a friendly part of a host.
@@ -166,7 +168,7 @@ component WebPageScreen
         text "Web page" role="heading" aria-level=2
         BookmarkStar(saved=savedUrls.includes(committed), enabled=(shelfReady and hasPage and not loading and origin.startsWith("https://")), reason="No HTTPS page is committed.", toggle=toggleCurrent, testId=tid(active, "web-bookmark-star"))
       if mounted
-        iframe id=frameId src=address partition="ordinary-web" apple.allowsBackForwardNavigationGestures=false navigate=started currententrychange=moved navigatesuccess=finished navigateerror=failed aria-label="Web content" testId=tid(active, "web-frame") width="100%" flex=1 min-height=0
+        iframe id=frameId src=address partition=ordinaryWebPartition() apple.allowsBackForwardNavigationGestures=false navigate=started currententrychange=moved navigatesuccess=finished navigateerror=failed aria-label="Web content" testId=tid(active, "web-frame") width="100%" flex=1 min-height=0
       else
         column flex=1 justify-content="center" padding=16
           text "This address can’t be shown in this browser. Go back to continue." font="-exact-body"
