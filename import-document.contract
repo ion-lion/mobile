@@ -21,6 +21,8 @@ component ReadImportSheet
     wordpressPosts: number
     wordpressPages: number
     wordpressAuthors: number
+    isWordpress: bool
+    overwriteAvailable: bool
     overwrite: bool
     rows: ReadImportPreviewRow[]
     skipped: string[]
@@ -86,12 +88,14 @@ component ReadImportSheet
             text `Destination: ${destination}` testId="read-import-destination"
             text `Signing as ${signer}` testId="read-import-signer"
             text `${rows.filter(r => not r.overwrite).length} to create, ${rows.filter(r => r.overwrite).length} to overwrite` testId="read-import-counts"
-            if wordpressSite != ""
-              text wordpressSite testId="read-import-wordpress-site"
+            if isWordpress
+              if wordpressSite != ""
+                text wordpressSite testId="read-import-wordpress-site"
               text `${wordpressPosts} ${wordpressPosts == 1 ? "post" : "posts"}, ${wordpressPages} ${wordpressPages == 1 ? "page" : "pages"}, ${wordpressAuthors} ${wordpressAuthors == 1 ? "author" : "authors"}` testId="read-import-wordpress-counts"
-              row
-                text "Overwrite existing documents at same path"
-                input type="checkbox" switch checked=overwrite change=setOverwrite aria-label="Overwrite existing documents at same path" testId="read-import-overwrite"
+              if overwriteAvailable
+                row
+                  text "Overwrite existing documents at same path"
+                  input type="checkbox" switch checked=overwrite change=setOverwrite aria-label="Overwrite existing documents at same path" testId="read-import-overwrite"
             for r in rows key=r.path
               row
                 text `${r.title}: ${r.path}`
