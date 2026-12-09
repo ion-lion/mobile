@@ -9,7 +9,7 @@ test "space identity: an owner enters settings from their actual live root"
   epoch now
   fail fetch "https:"
   request POST "/profile-fixture/reset" { }
-  type "me-server-input" "http://localhost:4790"
+  type "me-server-input" "http://127.0.0.1:4790"
   tap "me-server-connect"
   clock data
   type "app" "/me/id/z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/edit"
@@ -43,7 +43,7 @@ test "space identity: an owner enters settings from their actual live root"
   tap "page-details-space-settings"
   clock settle
   expect state readIdentityOwner == "z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
-  expect state readIdentityServer == "http://localhost:4790"
+  expect state readIdentityServer == "http://127.0.0.1:4790"
   expect state readIdentityOwns == true
   tap "space-settings-identity"
   clock settle
@@ -62,12 +62,12 @@ test "space identity: an owner enters settings from their actual live root"
   expect tree has "space-identity-keep"
   tap "space-identity-keep"
   expect text "space-identity-name" == "Space identity updated"
-  fail fetch "http://localhost:4790/api/PublishBlobs"
+  fail fetch "http://127.0.0.1:4790/api/PublishBlobs"
   tap "space-identity-save"
   clock data
   expect tree has "space-identity-save-error"
   expect text "space-identity-name" == "Space identity updated"
-  pass fetch "http://localhost:4790/api/PublishBlobs"
+  pass fetch "http://127.0.0.1:4790/api/PublishBlobs"
   tap "space-identity-save-retry"
   clock data
   clock settle
@@ -93,7 +93,7 @@ test "space identity: an owner enters settings from their actual live root"
 test "space identity: visitors cannot enter settings from a live home"
   at "/me/server"
   fail fetch "https:"
-  type "me-server-input" "http://localhost:4790"
+  type "me-server-input" "http://127.0.0.1:4790"
   tap "me-server-connect"
   clock data
   type "app" "/d/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
@@ -106,7 +106,7 @@ test "space identity: visitors cannot enter settings from a live home"
 test "space identity: a child page does not offer root identity settings"
   at "/me/server"
   fail fetch "https:"
-  type "me-server-input" "http://localhost:4790"
+  type "me-server-input" "http://127.0.0.1:4790"
   tap "me-server-connect"
   clock data
   type "app" "/d/hm%3A%2F%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Fglossary"
@@ -119,7 +119,7 @@ test "space identity: a child page does not offer root identity settings"
 test "space identity: a loaded pinned document does not offer root identity settings"
   at "/me/server"
   fail fetch "https:"
-  type "me-server-input" "http://localhost:4790"
+  type "me-server-input" "http://127.0.0.1:4790"
   tap "me-server-connect"
   clock data
   type "app" "/d/hm%3A%2F%2Fz6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB%2Fbookmark-fixture%3Fv%3Dbafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
