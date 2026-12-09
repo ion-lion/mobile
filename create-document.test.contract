@@ -1,0 +1,18 @@
+// The immutable reader fixture is not writable by a signed-out visitor.
+test "a reader without a local identity does not see New"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  tap "tab-read"
+  clock settle
+  type "app" "/d/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
+  clock settle
+  clock data
+  expect text "doc-title" == "Hypermedia"
+  expect tree missing "doc-new"
+  tap "page-details"
+  clock settle
+  expect tree has "page-details-bookmark"
+  expect tree missing "page-details-new"

@@ -440,6 +440,8 @@ component DocScreen
     busyComments: bool
     eventDestination: bool
     close: action
+    canCreate: bool
+    create: action
     follow: action
   derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
@@ -571,19 +573,31 @@ component DocScreen
               if blockThreads.filter(t => t.block == b.id).length > 0
                 column padding-top=8
                   MarginNote(threads=blockThreads.filter(t => t.block == b.id), kind=b.kind, testId=tid(active, `block-note-${i}`))
-          if page.children.length > 0
+          if page.children.length > 0 or (active and canCreate)
             column padding="24px 20px 0 20px" gap=4 max-width="40rem" width="100%" box-sizing="border-box" align-self="center" testId=tid(active, "doc-children")
               text "In this space" font="-exact-footnote" color="-exact-secondary-label" text-transform="uppercase"
               column background-color="-exact-secondary-background" border-radius=12 padding="0 14px"
                 for c, j in page.children key=c.id
                   column border-top-style=(j == 0 ? "none" : "solid") border-top-width=1 border-color="-exact-separator"
                     DocItemRow(item=c, testId=tid(active, `child-${j}`))
+                if active and canCreate
+                  button popovertarget=`new-child-${eid}` min-height=44 testId="doc-new"
+                    text "New"
           column padding="24px 20px 40px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             DocDiscussionSlot(server=page.server, eid=eid, uid=page.uid, path=page.path, active=active)
 
       column id=`block-bookmark-${eid}` popover="auto" role="menu"
         button press=toggleBlock disabled=(not readShelfReady or bookmarkBlockUrl == "") popovertarget=`block-bookmark-${eid}` popovertargetaction="hide" testId=tid(active, "block-bookmark-toggle")
           text (readSavedUrls.includes(bookmarkBlockUrl) ? "Remove bookmark" : "Bookmark block")
+
+      if active and canCreate
+        column id=`new-child-${eid}` popover="auto" role="menu"
+          button press=create(false) popovertarget=`new-child-${eid}` popovertargetaction="hide" min-height=44 testId="new-child-document"
+            text "Document"
+            text "A page under this one"
+          button press=create(true) popovertarget=`new-child-${eid}` popovertargetaction="hide" min-height=44 testId="new-child-collection"
+            text "Collection"
+            text "A list of the documents under it"
 
       if not eventDestination
         TrailBar(active=active, canShare=(page.shareUrl != ""), share=shareDoc, bookmarkSaved=readSavedUrls.includes(page.bookmarkUrl), canBookmark=(readShelfReady and loaded and not loading and page.bookmarkUrl != ""), bookmarkReason="No saveable document is loaded.", bookmark=toggleCurrent, bookmarkId="bookmark-star", mark=page.siteIcon, site=siteLabel, status=(loaded ? "" : (page.error != "" and page.ref == ref ? "failed" : "loading")))

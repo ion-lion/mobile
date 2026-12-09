@@ -1,3 +1,6 @@
+import {childAddress, childDestination} from './create-document'
+import {creationAvailability, creationPermission, newCreationPublisher} from './create-document-flow'
+import {keepCreationDraft} from './creation-drafts'
 import {recentVisits, saveRecent} from './recents'
 // pkg:read — the sources app.contract's read resources ask. `epoch` is bumped by pull to refresh: a new epoch drops
 // the module caches for that server, so the next answer is fresh (the old one stays on screen while it loads).
@@ -37,7 +40,43 @@ export function readBookmarkChanges([server, refs, _epoch]: [string, Bookmark[],
 // Once a new visit or epoch asks, neither a settled answer nor a late in-flight answer can fill it.
 let currentDoc: {token: string; server: string; ref: string; epoch: number; page: Promise<DocPage>} | undefined
 
+const parentAt = (account: string, path: string) => ({account, path: path.split('/').filter(Boolean)})
+const publishCreation = newCreationPublisher()
+
 const readSources: Partial<Sources> = {
+  readCreationPermission: async ([owner, server, signer, account, path], store) => {
+    if (!owner) return {owner, allowed: false, capability: ''}
+    try {
+      return {owner, ...await creationPermission(store, server, signer, parentAt(account, path))}
+    } catch {
+      return {owner, allowed: false, capability: ''}
+    }
+  },
+  readCreationAddress: async ([key, server, account, path, title, manual, segment]) => {
+    const parent = parentAt(account, path)
+    const chosen = manual ? segment : null
+    const destination = key ? childDestination(parent, title, chosen) : null
+    const address = destination ? childAddress(destination) : ''
+    if (!destination || !title.trim()) return {key, address, status: 'invalid'}
+    try {
+      const result = await creationAvailability(server, parent, title, chosen)
+      return {key, address, status: result.status}
+    } catch {
+      return {key, address, status: 'error'}
+    }
+  },
+  readCreationSubmit: ([sheet, server, signerAccount, account, path, collection, title, summary, manual, segment, capability, now], store) =>
+    publishCreation(store, sheet, {server, signerAccount, parent: parentAt(account, path), kind: collection ? 'collection' : 'document',
+      title, summary, manualSegment: manual ? segment : null, capability: capability || undefined, timestampMs: Math.round(now)}),
+  readCreationSaveDraft: async ([sheet, server, signer, account, path, collection, title, summary, manual, segment, now], _store, storage) => {
+    try {
+      await keepCreationDraft(storage.fs, signer, {id: sheet, server, signer, parent: parentAt(account, path), kind: collection ? 'collection' : 'document',
+        title, summary, manualSegment: manual ? segment : null, icon: null, cover: null, updatedAtMs: Math.round(now)})
+      return {sheet, status: 'kept', address: '', error: ''}
+    } catch {
+      return {sheet, status: 'error', address: '', error: 'Could not keep this draft. Try again.'}
+    }
+  },
   readRecentVisits: (_args, store) => recentVisits(store),
   readSaveRecent: ([kind, url, server, title], store) => saveRecent(store, kind, url, server, title),
   readOpenSite: async ([input, asWeb]) => {

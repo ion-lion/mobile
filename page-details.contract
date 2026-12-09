@@ -41,6 +41,8 @@ component PageDetailsScreen
   props
     eid: string
     active: bool
+    canCreate: bool
+    create: action
     // The visible Seed page's load (empty for a web page or before it loads).
     pages: DocPage[]
     details: PageDetails
@@ -243,6 +245,18 @@ component PageDetailsScreen
             row align-items="center" gap=10
               image "symbol:share" aria-hidden=true
               text "Share"
+          if active and canCreate and kind == "seed"
+            button popovertarget=`details-new-child-${eid}` min-height=44 testId="page-details-new"
+              row align-items="center" gap=10
+                image "symbol:plus" aria-hidden=true
+                text "New"
+            column id=`details-new-child-${eid}` popover="auto" role="menu"
+              button press=create(false) popovertarget=`details-new-child-${eid}` popovertargetaction="hide" min-height=44 testId="new-child-document"
+                text "Document"
+                text "A page under this one"
+              button press=create(true) popovertarget=`details-new-child-${eid}` popovertargetaction="hide" min-height=44 testId="new-child-collection"
+                text "Collection"
+                text "A list of the documents under it"
           if kind == "seed" and page.dirHref != ""
             button press=openDir(uid) min-height=44 testId=pdTid(active, "details-directory")
               row align-items="center" gap=10
