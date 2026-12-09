@@ -1,4 +1,5 @@
 import {handleProfileFixture} from './profile-fixture'
+import {read22Control} from './read22'
 import {startRead15Fixtures, read15, read15Secondary} from './read15'
 import {isBookmarkDocumentFixture, publishReadFixture, readFixture} from './read-fixture'
 import {MOCK_AGENTS_URL} from '../mock-agents/settings'
@@ -33,6 +34,7 @@ let bookmarkInfoReads = 0
 
 async function route(req: Request): Promise<Response> {
   const url = new URL(req.url)
+  if (req.method === 'POST' && url.pathname.startsWith('/read22/')) return read22Control(url)
   // Only READ15 binds the two synthetic site origins. Other Exact suites still need just 4790.
   if (req.method === 'POST' && url.pathname === '/read15/start') {
     if (!read15Started) {

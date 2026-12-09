@@ -1,0 +1,99 @@
+// The full index is fetched once. The visible 50-row window is not the search universe.
+test "a summary beyond the first window opens the right document and Back restores the collection search"
+  clock settle
+  clock data
+  request POST "/read22/start" { }
+  fail fetch "https://hyper.media"
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4793/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/atlas"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Field guide: atlas"
+  expect tree has "collection-cards"
+  expect text "collection-count" == "60 results"
+  expect text "collection-item-0-title" == "Sample 01"
+  expect text "collection-item-49-title" == "Sample 50"
+  expect tree missing "collection-item-50"
+  type "collection-search" "mOoNfLoWeR"
+  clock data
+  expect text "collection-count" == "1 result"
+  expect text "collection-item-0-title" == "Sample 60"
+  expect tree missing "collection-item-1"
+  request POST "/read22/assert-index-only" { }
+  tap "collection-item-0"
+  clock settle
+  clock data
+  expect text "doc-title" == "Sample 60"
+  expect text "block-0" == "Field notes for sample 60."
+  expect tree missing "collection-search"
+  tap "trail-back"
+  clock settle
+  clock data
+  expect text "doc-title" == "Field guide: atlas"
+  expect text "collection-search" == "mOoNfLoWeR"
+  expect text "collection-count" == "1 result"
+  type "collection-search" ""
+  clock data
+  tap "collection-more"
+  clock settle
+  clock data
+  expect text "collection-item-50-title" == "Sample 51"
+  expect text "collection-item-59-title" == "Sample 60"
+  expect tree missing "collection-more"
+
+// Rank is numeric (2 before 10); date and Rank ties keep ascending address order even in reverse.
+test "table sorts typed cells and keeps missing values last in either direction"
+  clock settle
+  clock data
+  request POST "/read22/start" { }
+  fail fetch "https://hyper.media"
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4793/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/atlas"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "collection-view"
+  tap "collection-view-table"
+  clock settle
+  clock data
+  expect tree has "collection-table"
+  expect text "collection-column-0" == "Status"
+  expect text "collection-column-1" == "Rank"
+  expect text "collection-cell-0-0" == "Open"
+  expect text "collection-cell-4-0" == "—"
+  tap "collection-column-1"
+  clock data
+  expect text "collection-column-1" == "Rank ↑"
+  expect text "collection-title-0" == "Sample 01"
+  expect text "collection-title-1" == "Sample 02"
+  expect text "collection-cell-0-1" == "2"
+  expect text "collection-cell-44-1" == "10"
+  expect text "collection-cell-45-1" == "—"
+  tap "collection-column-1"
+  clock data
+  expect text "collection-column-1" == "Rank ↓"
+  expect text "collection-title-0" == "Sample 03"
+  expect text "collection-title-1" == "Sample 06"
+  expect text "collection-cell-0-1" == "10"
+  expect text "collection-cell-44-1" == "2"
+  expect text "collection-cell-45-1" == "—"
+  tap "collection-sort"
+  tap "collection-sort-oldest"
+  tap "collection-sort-cancel"
+  clock data
+  expect text "collection-title-0" == "Sample 03"
+  tap "collection-sort"
+  tap "collection-sort-oldest"
+  tap "collection-sort-apply"
+  clock data
+  expect text "collection-column-updated" == "Updated ↑"
+  expect text "collection-title-0" == "Sample 58"
+  expect text "collection-title-49" == "Sample 11"
+  tap "collection-more"
+  clock data
+  expect text "collection-title-50" == "Sample 12"
+  expect text "collection-title-59" == "Sample 03"
+  request POST "/read22/assert-index-only" { }

@@ -59,7 +59,7 @@ test('a query block result carries accountsMetadata names and interactionSummari
         document: {
           metadata: {name: 'Home'},
           authors: [],
-          content: [{block: {id: 'q', type: 'Query', text: '', attributes: {style: 'Card', query: {includes: []}}}}],
+          content: [{block: {id: 'q', type: 'Query', text: '', attributes: {style: 'Card', query: {includes: [{space: 'site', path: '/posts', mode: 'Children'}]}}}}],
         },
       })
     if (url.pathname === '/api/QueryBlock')

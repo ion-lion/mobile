@@ -1,0 +1,86 @@
+test "an initial collection query failure preserves its header and retries in place"
+  clock settle
+  clock data
+  request POST "/read22/start" { }
+  fail fetch "https://hyper.media"
+  request POST "/read22/fail-atlas-once" { }
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4793/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/atlas"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Field guide: atlas"
+  expect tree has "collection-search"
+  expect text "collection-error" == "Couldn't load this collection."
+  expect tree missing "collection-count"
+  expect tree missing "collection-empty"
+  tap "collection-retry"
+  clock settle
+  clock data
+  expect tree missing "collection-retry"
+  expect text "collection-count" == "60 results"
+  expect text "collection-item-0-title" == "Sample 01"
+
+test "an empty collection is not a no-match search"
+  clock settle
+  clock data
+  request POST "/read22/start" { }
+  fail fetch "https://hyper.media"
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4793/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/empty"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Field guide: empty"
+  expect text "collection-count" == "0 results"
+  expect text "collection-empty" == "No documents yet."
+  expect tree missing "collection-clear"
+  expect tree missing "collection-retry"
+
+test "the layout override survives relaunch by canonical address without leaking across collections"
+  clock settle
+  clock data
+  request POST "/read22/start" { }
+  fail fetch "https://hyper.media"
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4793/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/register"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect tree has "collection-list"
+  expect tree has "collection-item-1"
+  expect tree missing "collection-item-2"
+  // Register's signed limit is 2; Sample 03 still participates in search before that limit.
+  type "collection-search" "Sample 03"
+  clock data
+  expect text "collection-count" == "1 result"
+  tap "collection-view"
+  tap "collection-view-card"
+  clock data
+  expect tree has "collection-cards"
+  expect text "collection-item-0-title" == "Sample 03"
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4793/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/ledger"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect tree has "collection-table"
+  expect text "collection-title-0" == "Sample 01"
+  reload
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4793/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/register"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Field guide: register"
+  expect tree has "collection-cards"
+  expect text "collection-item-0-title" == "Sample 01"
+  expect tree missing "collection-list"
+  expect text "collection-search" == ""

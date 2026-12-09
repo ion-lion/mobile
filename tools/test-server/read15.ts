@@ -1,8 +1,14 @@
 // Test-only, closed-world Seed read API. Never forwards to a hosted service.
 import data from './read15-fixtures.json'
 
-type Spec = {metadata: {name: string; type?: string}; text: string; embed?: string; isCollection?: boolean}
-const specs: Record<string, Spec> = data.documents
+export type PublicationSpec = {
+  metadata: {name: string; [key: string]: unknown}
+  text: string
+  embed?: string
+  isCollection?: boolean
+  content?: unknown[]
+  updateTime?: {seconds: string; nanos: number}
+}
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Content-Type, Accept',
@@ -15,11 +21,17 @@ const routes = new Set([
   '/api/Resource',
   '/api/ResourceMetadata',
   '/api/Query',
+  '/api/QueryBlock',
   '/api/ListComments',
 ])
 export const fixtureUid = data.uid
 
 export function createRead15Fixture(label = 'primary') {
+  return createPublicationFixture(data.uid, data.documents, label)
+}
+
+export function createPublicationFixture(uid: string, specs: Record<string, PublicationSpec>, label: string) {
+  let failChildren: string | null = null
   let failDirectory = false
   const counts = {
     injectedFailures: 0,
@@ -45,7 +57,7 @@ export function createRead15Fixture(label = 'primary') {
     if (!id) return undefined
     try {
       const u = new URL(id)
-      if (u.protocol !== 'hm:' || u.host !== data.uid) return undefined
+      if (u.protocol !== 'hm:' || u.host !== uid) return undefined
       const path = decodeURIComponent(u.pathname).replace(/^\/+|\/+$/g, '')
       return Object.hasOwn(specs, path) ? path : undefined
     } catch {
@@ -71,30 +83,31 @@ export function createRead15Fixture(label = 'primary') {
         block: {
           id: 'read15agentlink',
           type: 'Embed',
-          link: `hm://${data.uid}/${spec.embed}`,
+          link: `hm://${uid}/${spec.embed}`,
           attributes: {view: 'Card'},
         },
         children: [],
       })
-    return {account: data.uid, path: path ? `/${path}` : '', metadata: spec.metadata, content, authors: []}
+    return {account: uid, path: path ? `/${path}` : '', metadata: spec.metadata, content: spec.content ?? content, authors: []}
   }
   const rows = Object.entries(specs)
     .filter(([path]) => path)
     .map(([path, spec]) => ({
-      id: {uid: data.uid, path: path.split('/')},
+      id: {uid, path: path.split('/')},
       path: path.split('/'),
       metadata: spec.metadata,
       authors: [],
+      ...(spec.updateTime && {updateTime: spec.updateTime}),
       isCollection: spec.isCollection ?? false,
     }))
   function route(url: URL): Response {
     const q = url.searchParams
     switch (url.pathname) {
       case '/hm/api/config':
-        return json({registeredAccountUid: data.uid})
+        return json({registeredAccountUid: uid})
       case '/api/Account':
-        return q.get('id') === data.uid
-          ? envelope({type: 'account', id: {uid: data.uid}, metadata: specs['']!.metadata})
+        return q.get('id') === uid
+          ? envelope({type: 'account', id: {uid}, metadata: specs['']!.metadata})
           : json({error: 'Unknown fixture account'}, 404)
       case '/api/Resource':
       case '/api/ResourceMetadata': {
@@ -113,7 +126,7 @@ export function createRead15Fixture(label = 'primary') {
         if (raw.startsWith('{')) {
           const target = JSON.parse(raw)
           if (
-            target.uid === data.uid &&
+            target.uid === uid &&
             (target.path === null ||
               (Array.isArray(target.path) && target.path.every((p: unknown) => typeof p === 'string')))
           )
@@ -123,14 +136,22 @@ export function createRead15Fixture(label = 'primary') {
           ? json({error: 'Unknown fixture comment target'}, 404)
           : envelope({comments: [], authors: {}})
       }
+      case '/api/QueryBlock':
       case '/api/Query': {
-        const includes = JSON.parse(q.get('includes') ?? 'null')
+        const includes = url.pathname === '/api/QueryBlock'
+          ? JSON.parse(q.get('query') ?? 'null')?.includes
+          : JSON.parse(q.get('includes') ?? 'null')
         if (!Array.isArray(includes) || includes.length !== 1) return json({error: 'Expected one fixture include'}, 400)
         const include = includes[0]
-        if (!include || include.space !== data.uid) return json({error: 'Unknown fixture space'}, 404)
+        if (!include || include.space !== uid) return json({error: 'Unknown fixture space'}, 404)
         if (typeof include.path !== 'string' || !['Children', 'AllDescendants'].includes(include.mode))
           return json({error: 'Unsupported fixture query'}, 400)
         const parent = include.path.replace(/^\/+|\/+$/g, '')
+        if (failChildren === parent && include.mode === 'Children') {
+          failChildren = null
+          counts.injectedFailures++
+          return json({error: 'Injected collection outage'}, 503)
+        }
         if (failDirectory && include.mode === 'AllDescendants') {
           failDirectory = false
           counts.injectedFailures++
@@ -186,6 +207,9 @@ export function createRead15Fixture(label = 'primary') {
   return {
     handle,
     snapshot,
+    failNextChildren: (parent: string) => {
+      failChildren = parent
+    },
     clearDirectoryFailure: () => {
       failDirectory = false
     },

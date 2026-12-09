@@ -6,7 +6,9 @@ import {parseSeedAddress} from './address'
 import {openSite} from './open-site'
 import type {Sources} from '../../app.contract.d.ts'
 import {nativeViewHref} from './ids'
-import {forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadDocs} from './load'
+import {forgetAll, loadAuthors, loadBookmarkChanges, loadCollection, loadDirectory, loadDocs} from './load'
+
+import {collectionView} from './collection'
 
 const epochs = new Map<string, number>()
 function epochSeen(server: string, epoch: number) {
@@ -52,6 +54,8 @@ const readSources: Partial<Sources> = {
     epochSeen(server, epoch)
     return loadDocs(server, refs)
   },
+  readCollectionData: ([server, query]) => loadCollection(server, query),
+  readCollectionView: (args) => collectionView(...args),
   readDirectory: async ([server, uid, epoch]) => {
     epochSeen(server, epoch)
     return loadDirectory(server, uid)

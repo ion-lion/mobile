@@ -11,6 +11,7 @@ function project(r: TrailResult) {
   const target = entry?.committed ?? entry?.requested
   return {
     token: tokenOf(r.intent),
+    entryId: entry?.id ?? 0,
     kind: target?.kind ?? '', url: target?.url ?? '', server: target?.server ?? '', lookup: target?.lookup ?? '', title: entry?.title ?? '',
     y: entry?.position?.y ?? -1,
     tabs: r.snapshot.tabs.map(t => {

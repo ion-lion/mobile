@@ -42,7 +42,7 @@ function fixture() {
 test('flat view restores exact committed context, independent cursors and outgoing Seed offset', async () => {
   const f = fixture()
   const first = await f.cmd('resume')
-  expect(first).toEqual({frameId: '', frameSrc: '', liveBack: '', liveForward: '', token: '', kind: '', url: '', server: '', lookup: '', title: '', y: -1, tabs: [{id: 1, label: 'New tab'}], selected: 1,
+  expect(first).toEqual({frameId: '', frameSrc: '', liveBack: '', liveForward: '', token: '', entryId: 0, kind: '', url: '', server: '', lookup: '', title: '', y: -1, tabs: [{id: 1, label: 'New tab'}], selected: 1,
     canBack: false, canForward: false, canUndo: false, error: ''})
   expect(f.writes).toHaveLength(0)
   const a = await f.cmd('navigate', '', ...seed)
@@ -57,6 +57,7 @@ test('flat view restores exact committed context, independent cursors and outgoi
   const empty = await f.cmd('new-tab', w.token)
   const pick = await f.cmd('select', '', '', '', '', '', first.selected)
   const back = await f.cmd('back', pick.token)
+  expect(back.entryId).toBe(a.entryId)
   expect(back).toMatchObject({url: seedCommit, server: seed[2], title: 'Pinned', y: 432, canForward: true})
   await f.cmd('commit', back.token, 'seed', seedCommit, seed[2], 'Pinned')
   const closed = await f.cmd('close', back.token, '', '', '', '', first.selected, 0)

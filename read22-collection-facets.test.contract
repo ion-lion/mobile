@@ -1,0 +1,59 @@
+// 24 Open, 24 Done and 12 without Status. Blue and Gold each occur 40 times,
+// including 20 children with BOTH. Missing values do not match a Status selection.
+test "facet drafts count distinct matching documents, OR within a group and AND across groups"
+  clock settle
+  clock data
+  request POST "/read22/start" { }
+  fail fetch "https://hyper.media"
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4793/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/atlas"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "collection-filter"
+  clock data
+  expect text "collection-filter-choice-1-0" == "Done (24)"
+  expect text "collection-filter-choice-1-1" == "Open (24)"
+  expect text "collection-filter-choice-2-0" == "Blue (40)"
+  tap "collection-filter-choice-1-0"
+  clock data
+  expect text "collection-filter-choice-1-1" == "Open (24)"
+  expect text "collection-filter-choice-2-0" == "Blue (16)"
+  tap "collection-filter-cancel"
+  clock data
+  expect text "collection-count" == "60 results"
+  expect text "collection-filter" == "Filter"
+  tap "collection-filter"
+  clock data
+  tap "collection-filter-choice-2-0"
+  clock data
+  expect text "collection-filter-choice-2-1" == "Gold (40)"
+  tap "collection-filter-choice-1-1"
+  clock data
+  tap "collection-filter-apply"
+  clock data
+  expect text "collection-count" == "16 results"
+  tap "collection-filter"
+  clock data
+  tap "collection-filter-choice-2-1"
+  clock data
+  tap "collection-filter-apply"
+  clock data
+  expect text "collection-count" == "24 results"
+  expect text "collection-filter" == "Filter (3)"
+  type "collection-search" "moonflower"
+  clock data
+  expect text "collection-count" == "0 results"
+  expect text "collection-empty" == "No documents match."
+  tap "collection-filter"
+  clock data
+  expect text "collection-filter-choice-2-0" == "✓ Blue (0)"
+  tap "collection-filter-cancel"
+  tap "collection-clear"
+  clock data
+  expect text "collection-count" == "60 results"
+  expect text "collection-search" == ""
+  expect text "collection-filter" == "Filter"
+  expect tree has "collection-cards"
+  expect tree missing "collection-clear"

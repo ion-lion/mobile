@@ -11,6 +11,7 @@ import {
 import {CID} from 'multiformats/cid'
 import {parseSeedAddress, planSeedRead, type Fragment, type ReadPlan} from './address'
 import {api, siteConfig} from './client'
+import {collectionOf, noCollection, type CollectionResult} from './collection'
 import {
   addressRouteOfRef,
   authorHref,
@@ -41,7 +42,7 @@ import {
 
 export type {Person} from './markdown'
 type PublicationKind = 'App' | 'Agent'
-export type DocPage = {
+export type DocPage = typeof noCollection & {
   publicationKind: PublicationKind | ''
   ref: string
   server: string
@@ -392,6 +393,26 @@ async function queryItems(server: string, query: any): Promise<DocItem[]> {
   return results.slice(0, limit).map((r) => itemOf(server, r, names, counts[String(r?.id?.id ?? '')]?.comments))
 }
 
+/** QueryBlock drains daemon cursors server-side, retaining signed filters and metadata. */
+export async function loadCollection(server: string, encodedQuery: string): Promise<CollectionResult> {
+  if (!encodedQuery) return {rows: [], limit: 0, error: ''}
+  try {
+    const {limit, ...query} = JSON.parse(encodedQuery)
+    const res = await api(server, 'QueryBlock', {query})
+    if (!Array.isArray(res?.results)) throw new Error('Malformed collection response')
+    const names = namesOf(server, res.accountsMetadata)
+    const rows = new Map<string, CollectionResult['rows'][number]>()
+    for (const r of res.results) {
+      if (!r?.id?.uid || !isPublic(r)) continue
+      const item = itemOf(server, r, names, res.interactionSummaries?.[r.id.id]?.comments)
+      if (!rows.has(item.id)) rows.set(item.id, {item, attributes: JSON.stringify(r.metadata ?? {})})
+    }
+    return {rows: [...rows.values()], limit: Number.isSafeInteger(limit) && limit > 0 ? limit : 0, error: ''}
+  } catch {
+    return {rows: [], limit: 0, error: "Couldn't load this collection."}
+  }
+}
+
 async function childItems(server: string, uid: string, path: string[], content: HMBlockNode[]): Promise<DocItem[]> {
   if (hasQueryTargetingSelf(content, uid, path)) return []
   const res = await api(server, 'Query', {
@@ -498,14 +519,15 @@ async function buildPage(server: string, requested: string, link: string | undef
     const {listed, unlisted} = await loadAppPages(server, uid, path, allContent)
     const name = titleOf(doc.metadata, path, uid)
     return {
-      ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
+      ...noCollection, ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', shareUrl: link!,
       publicationKind: '', appPages: true, unlistedPages: unlisted,
     }
   }
-  let content = allContent
+  const collection = !focus && !publicationKind(doc.metadata?.type) ? collectionOf(allContent, uid, path) : noCollection
+  let content = collection.collectionQuery ? [] : allContent
   if (focus) {
     const pending = [...allContent].reverse()
     let match: HMBlockNode | undefined
@@ -564,7 +586,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   }
   const authorUids: string[] = Array.isArray(doc.authors) ? [...new Set<string>(doc.authors)] : []
   const [children, authors] = await Promise.all([
-    focus ? Promise.resolve([]) : childItems(server, uid, path, content),
+    focus || collection.collectionQuery ? Promise.resolve([]) : childItems(server, uid, path, content),
     Promise.all(authorUids.slice(0, 5).map((a) => person(server, a))),
     Promise.all(work),
   ])
@@ -574,6 +596,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
     : canonicalBookmarkUrl(hmUrl(requestedRef))
   return {
+    ...collection,
     publicationKind: publicationKind(doc.metadata?.type),
     ref: requested,
     server,
@@ -605,6 +628,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
   }
   const {uid, path} = link === undefined ? parseRef(ref) : {uid: '', path: [] as string[]}
   return {
+    ...noCollection,
     publicationKind: '',
     ref,
     server,

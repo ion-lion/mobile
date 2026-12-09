@@ -68,6 +68,53 @@ shape DocPage
   shareUrl: string
   appPages: bool
   unlistedPages: DocItem[]
+  collectionQuery: string
+  collectionLayout: string
+  collectionBanner: bool
+  collectionColumns: string[]
+
+shape CollectionItem
+  item: DocItem
+  attributes: string
+
+shape CollectionResult
+  rows: CollectionItem[]
+  limit: number
+  error: string
+
+shape CollectionRow
+  item: DocItem
+  cells: string[]
+
+shape CollectionChoice
+  value: string
+  label: string
+  count: number
+
+shape CollectionFacet
+  key: string
+  choices: CollectionChoice[]
+
+shape CollectionView
+  rows: CollectionRow[]
+  facets: CollectionFacet[]
+  sortKeys: string[]
+  total: number
+
+shape CollectionEntry
+  scope: string
+  search: string
+  selections: string[]
+  sortKey: string
+  descending: bool
+  shown: number
+
+fn collectionLayoutValid(layout: string): bool = layout == "Card" or layout == "List" or layout == "Table"
+fn collectionLayoutLabel(layout: string): string = layout == "Card" ? "Cards" : layout
+fn collectionCount(n: number): string = `${n} ${n == 1 ? "result" : "results"}`
+fn collectionCell(r: CollectionRow, i: number): string = match r.cells.at(i) { case some(value) => value == "" ? "—" : value, case none => "—" }
+fn collectionSpoken(value: string): string = value == "—" or value == "" ? "No value" : value
+fn collectionRowLabel(r: CollectionRow, columns: string[]): string = [r.item.title].concat(columns.map((c, i) => `${c}: ${collectionSpoken(collectionCell(r, i))}`)).concat([`Updated: ${collectionSpoken(r.item.date)}`]).join(". ")
 
 shape DirItem
   bookmarkUrl: string
@@ -186,6 +233,266 @@ component DocCard
               view flex=1
             CommentCount(count=item.comments, testId=(testId == "" ? "" : `${testId}-comments`))
 
+// A collection is a signed page's content. These controls do not affect global search or navigation.
+component CollectionControls
+  props
+    owner: string
+    active: bool
+    layout: string
+    entry: CollectionEntry
+    ready: bool
+    search: action
+    openFilter: action
+    openSort: action
+    setLayout: action
+  derive menu = `collection-view-menu-${owner}`
+  view
+    column gap=8
+      input type="search" placeholder="Search this collection" aria-label="Search this collection" value=entry.search input=search min-height=44 width="100%" testId=tid(active, "collection-search")
+      row gap=8 flex-wrap="wrap" align-items="center"
+        button id=`collection-filter-button-${owner}` press=openFilter disabled=(not ready) min-height=44 min-width=44 testId=tid(active, "collection-filter")
+          text (entry.selections.length == 0 ? "Filter" : `Filter (${entry.selections.length})`)
+        button id=`collection-sort-button-${owner}` press=openSort disabled=(not ready) min-height=44 min-width=44 testId=tid(active, "collection-sort")
+          text "Sort"
+        button popovertarget=menu min-height=44 min-width=44 aria-label=`View: ${collectionLayoutLabel(layout)}` testId=tid(active, "collection-view")
+          text `View: ${collectionLayoutLabel(layout)}`
+      column id=menu popover="auto" role="menu"
+        for option in ["Card", "List", "Table"] key=option
+          button press=setLayout(option) popovertarget=menu popovertargetaction="hide" role="menuitemradio" aria-checked=(layout == option) min-height=44 testId=tid(active, `collection-view-${option.toLowerCase()}`)
+            text collectionLayoutLabel(option)
+
+component CollectionFacetGroup
+  props
+    group: CollectionFacet
+    index: number
+    selections: string[]
+    active: bool
+    toggle: action
+  view
+    column gap=4
+      text group.key role="heading" aria-level=3 font="-exact-headline"
+      for choice, j in group.choices key=choice.value
+        button press=toggle(choice.value) aria-pressed=selections.includes(choice.value) min-height=44 aria-label=`${choice.label}, ${collectionCount(choice.count)}` testId=tid(active, `collection-filter-choice-${index}-${j}`)
+          text `${selections.includes(choice.value) ? "✓ " : ""}${choice.label} (${choice.count})`
+
+component CollectionFilterSheet
+  props
+    id: string
+    active: bool
+    facets: CollectionFacet[]
+    selections: string[]
+    toggle: action
+    apply: action
+    dismissed: action
+  action cancel
+    close(id)
+  action save
+    apply()
+    close(id)
+  view
+    dialog id=id aria-label="Filter collection" close=dismissed width="min(36rem, calc(100vw - 32px))" padding=16 border-radius=16 background-color="-exact-secondary-background" color="-exact-label"
+      column gap=12
+        text "Filter collection" role="heading" aria-level=2 font="-exact-title3"
+        scroll overflow-y="auto" max-height="55vh"
+          column gap=12
+            if facets.length == 0
+              text "No filters available." color="-exact-secondary-label"
+            for group, i in facets key=group.key
+              CollectionFacetGroup(group=group, index=i, selections=selections, active=active, toggle=toggle)
+        row gap=8 flex-wrap="wrap" justify-content="flex-end"
+          button press=cancel autofocus=true min-height=44 testId=tid(active, "collection-filter-cancel")
+            text "Cancel"
+          button press=save min-height=44 testId=tid(active, "collection-filter-apply")
+            text "Apply"
+
+component CollectionSortSheet
+  props
+    id: string
+    active: bool
+    sortKeys: string[]
+    keyChoice: string
+    descending: bool
+    choose: action
+    direction: action
+    apply: action
+    dismissed: action
+  action cancel
+    close(id)
+  action save
+    apply()
+    close(id)
+  view
+    dialog id=id aria-label="Sort collection" close=dismissed width="min(36rem, calc(100vw - 32px))" padding=16 border-radius=16 background-color="-exact-secondary-background" color="-exact-label"
+      column gap=12
+        text "Sort collection" role="heading" aria-level=2 font="-exact-title3"
+        scroll overflow-y="auto" max-height="42vh"
+          column gap=4
+            button press=choose("updated", true) aria-pressed=(keyChoice == "updated" and descending) min-height=44 testId=tid(active, "collection-sort-recent")
+              text `${keyChoice == "updated" and descending ? "✓ " : ""}Recently updated`
+            button press=choose("updated", false) aria-pressed=(keyChoice == "updated" and not descending) min-height=44 testId=tid(active, "collection-sort-oldest")
+              text `${keyChoice == "updated" and not descending ? "✓ " : ""}Oldest first`
+            button press=choose("title", (keyChoice == "title" and descending)) aria-pressed=(keyChoice == "title") min-height=44 testId=tid(active, "collection-sort-title")
+              text `${keyChoice == "title" ? "✓ " : ""}Title`
+            for key, i in sortKeys.filter(k => k != "title" and k != "updated") key=key
+              button press=choose(key, (keyChoice == key and descending)) aria-pressed=(keyChoice == key) min-height=44 testId=tid(active, `collection-sort-key-${i}`)
+                text `${keyChoice == key ? "✓ " : ""}${key}`
+        row gap=8 flex-wrap="wrap" aria-label="Sort direction"
+          button press=direction(false) aria-pressed=(not descending) min-height=44 testId=tid(active, "collection-sort-ascending")
+            text `${descending ? "" : "✓ "}Ascending`
+          button press=direction(true) aria-pressed=descending min-height=44 testId=tid(active, "collection-sort-descending")
+            text `${descending ? "✓ " : ""}Descending`
+        row gap=8 flex-wrap="wrap" justify-content="flex-end"
+          button press=cancel autofocus=true min-height=44 testId=tid(active, "collection-sort-cancel")
+            text "Cancel"
+          button press=save min-height=44 testId=tid(active, "collection-sort-apply")
+            text "Apply"
+
+component CollectionColumnHeader
+  props
+    label: string
+    sortable: bool
+    selected: bool
+    descending: bool
+    sort: action
+    testId: string
+  view
+    if sortable
+      button press=sort min-height=44 width="100%" aria-label=(selected ? `${label}, ${descending ? "descending" : "ascending"}` : `Sort by ${label}`) testId=testId
+        text `${label}${selected ? (descending ? " ↓" : " ↑") : ""}` font="-exact-headline" overflow-wrap="anywhere"
+    else
+      text label padding=10 font="-exact-headline" overflow-wrap="anywhere" testId=testId
+
+// One row stream in a horizontal scroller, not two independently laid-out panes. A sticky first
+// cell stays in flow, so variable-height text keeps both sides aligned. One link reads the row.
+component CollectionTable
+  props
+    rows: CollectionRow[]
+    columns: string[]
+    sortKeys: string[]
+    entry: CollectionEntry
+    active: bool
+    sort: action
+  view
+    scroll overflow-x="auto" overflow-y="hidden" width="100%" min-width=0 role="region" aria-label="Collection table" testId=tid(active, "collection-table")
+      column width=`${10 + 10 * (columns.length + 1)}rem` background-color="-exact-secondary-background" border-radius=12
+        row align-items="stretch"
+          column width="10rem" flex-shrink=0 position="sticky" left=0 z-index=1 background-color="-exact-secondary-background"
+            CollectionColumnHeader(label="Title", sortable=true, selected=(entry.sortKey == "title"), descending=entry.descending, sort=sort("title", entry.sortKey == "title" and not entry.descending), testId=tid(active, "collection-column-title"))
+          for name, j in columns key=j
+            column width="10rem" flex-shrink=0
+              CollectionColumnHeader(label=name, sortable=sortKeys.includes(name), selected=(entry.sortKey == name), descending=entry.descending, sort=sort(name, entry.sortKey == name and not entry.descending), testId=tid(active, `collection-column-${j}`))
+          column width="10rem" flex-shrink=0
+            CollectionColumnHeader(label="Updated", sortable=true, selected=(entry.sortKey == "updated"), descending=entry.descending, sort=sort("updated", entry.sortKey != "updated" or not entry.descending), testId=tid(active, "collection-column-updated"))
+        for r, i in rows key=r.item.id
+          link href=r.item.href display="flex" flex-direction="row" align-items="stretch" min-height=44 border-top-width=1 border-top-style="solid" border-color="-exact-separator" text-decoration-line="none" aria-label=collectionRowLabel(r, columns) testId=tid(active, `collection-item-${i}`)
+            column width="10rem" flex-shrink=0 position="sticky" left=0 z-index=1 background-color="-exact-secondary-background" justify-content="center" aria-hidden=true
+              text r.item.title padding=10 font="-exact-headline" color="brand" overflow-wrap="anywhere" testId=tid(active, `collection-title-${i}`)
+            for name, j in columns key=j
+              text collectionCell(r, j) width="10rem" flex-shrink=0 padding=10 box-sizing="border-box" font="-exact-body" color="-exact-label" overflow-wrap="anywhere" aria-hidden=true testId=tid(active, `collection-cell-${i}-${j}`)
+            text (r.item.date == "" ? "—" : r.item.date) width="10rem" flex-shrink=0 padding=10 box-sizing="border-box" font="-exact-body" color="-exact-secondary-label" overflow-wrap="anywhere" aria-hidden=true
+
+component CollectionFooter
+  props
+    owner: string
+    active: bool
+    shown: number
+    more: action
+  action nearEnd(e: IntersectionObserverEntry)
+    if active and e.isIntersecting
+      more(shown)
+  view
+    row id=`collection-footer-${owner}` align-items="center" justify-content="center" intersect=nearEnd intersect-margin="240px 0px"
+      button press=more(shown) min-height=44 min-width=44 testId=tid(active, "collection-more")
+        text "Show more documents"
+
+component CollectionReader
+  props
+    owner: string
+    active: bool
+    entry: CollectionEntry
+    layout: string
+    banner: bool
+    columns: string[]
+    results: CollectionView
+    facets: CollectionFacet[]
+    loading: bool
+    error: bool
+    announced: string
+    search: action
+    beginFilter: action
+    endFilter: action
+    toggleChoice: action
+    applyFilter: action
+    draft: string[]
+    setSort: action
+    setLayout: action
+    clear: action
+    retry: action
+    more: action
+  state sortKey = "updated"
+  state descending = true
+  derive ready = not loading and not error
+  derive narrowed = entry.search.trim() != "" or entry.selections.length > 0
+  derive filterId = `collection-filter-${owner}`
+  derive sortId = `collection-sort-${owner}`
+  derive rows = results.rows.slice(0, entry.shown)
+  action openFilter
+    beginFilter()
+    showModal(filterId)
+  action filterDismissed
+    endFilter()
+    focus(`collection-filter-button-${owner}`)
+  action openSort
+    sortKey = entry.sortKey
+    descending = entry.descending
+    showModal(sortId)
+  action sortDismissed
+    focus(`collection-sort-button-${owner}`)
+  action chooseSort(key: string, desc: bool)
+    sortKey = key
+    descending = desc
+  action chooseDirection(desc: bool)
+    descending = desc
+  action applySort
+    setSort(sortKey, descending)
+  view
+    column padding="16px 20px 0 20px" gap=12 max-width="40rem" width="100%" box-sizing="border-box" align-self="center" testId=tid(active, "collection-reader")
+      CollectionControls(owner=owner, active=active, layout=layout, entry=entry, ready=ready, search=search, openFilter=openFilter, openSort=openSort, setLayout=setLayout)
+      if loading
+        row align-items="center" gap=8
+          progress aria-label="Loading collection"
+          text "Loading collection…" color="-exact-secondary-label" testId=tid(active, "collection-loading")
+      else if error
+        column gap=8 align-items="flex-start"
+          text "Couldn't load this collection." role="alert" testId=tid(active, "collection-error")
+          button press=retry min-height=44 testId=tid(active, "collection-retry")
+            text "Retry"
+      else
+        text collectionCount(results.total) font="-exact-footnote" color="-exact-secondary-label" testId=tid(active, "collection-count")
+        if results.total == 0
+          column gap=8 align-items="flex-start"
+            text (narrowed ? "No documents match." : "No documents yet.") color="-exact-secondary-label" testId=tid(active, "collection-empty")
+            if narrowed
+              button press=clear min-height=44 testId=tid(active, "collection-clear")
+                text "Clear filters"
+        else if layout == "Table"
+          CollectionTable(rows=rows, columns=columns, sortKeys=results.sortKeys, entry=entry, active=active, sort=setSort)
+        else if layout == "List"
+          column background-color="-exact-secondary-background" border-radius=12 padding="0 14px" testId=tid(active, "collection-list")
+            for r, i in rows key=r.item.id
+              column border-top-style=(i == 0 ? "none" : "solid") border-top-width=1 border-color="-exact-separator"
+                DocItemRow(item=r.item, testId=tid(active, `collection-item-${i}`))
+        else
+          column gap=8 testId=tid(active, "collection-cards")
+            for r, i in rows key=r.item.id
+              DocCard(item=r.item, banner=(banner and i == 0), testId=tid(active, `collection-item-${i}`))
+        if results.rows.length > entry.shown
+          for window in [entry.shown] key=window
+            CollectionFooter(owner=owner, active=active, shown=window, more=more)
+      text announced aria-live="polite" position="absolute" width=1 height=1 overflow="hidden"
+      CollectionFilterSheet(id=filterId, active=active, facets=(facets.length > 0 ? facets : results.facets), selections=draft, toggle=toggleChoice, apply=applyFilter, dismissed=filterDismissed)
+      CollectionSortSheet(id=sortId, active=active, sortKeys=results.sortKeys, keyChoice=sortKey, descending=descending, choose=chooseSort, direction=chooseDirection, apply=applySort, dismissed=sortDismissed)
+
 // One block of a document.
 component DocBlockView
   props
@@ -302,9 +609,27 @@ component DocScreen
     removeBookmark: action
     token: string
     restoreY: number
+    collectionEntry: CollectionEntry
+    collectionLayout: string
+    collectionResults: CollectionView
+    collectionFacets: CollectionFacet[]
+    collectionLoading: bool
+    collectionError: bool
+    collectionAnnounced: string
+    collectionSearch: action
+    collectionBeginFilter: action
+    collectionEndFilter: action
+    collectionToggleChoice: action
+    collectionApplyFilter: action
+    collectionDraft: string[]
+    collectionSetSort: action
+    collectionSetLayout: action
+    collectionClear: action
+    collectionRetry: action
+    collectionMore: action
     busyComments: bool
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[]) }
+  derive page = match first(docs.filter(d => d.ref == ref)) { case some(d) => d, case none => DocPage(publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", appPages=false, unlistedPages=[], collectionQuery="", collectionLayout="", collectionBanner=false, collectionColumns=[]) }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
   derive commentCount = match first(discussions.filter(d => d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
@@ -317,9 +642,15 @@ component DocScreen
   derive bookmarkBlockUrl = page.bookmarkUrl != "" and not page.bookmarkUrl.includes("#") ? `${page.bookmarkUrl}#${aimedBlock}` : ""
   action toggleBlock
     toggleBookmark(bookmarkBlockUrl, title, page.version, bookmarkComments, page.at)
-  action scrolled(x: number, y: number)
+  action scrolled(x: number, y: number, event: ScrollEvent)
     if active and loaded and token != ""
       trailScrolled(token, y)
+      // Intersection is web-only; the page's real scroll range also drives native windows.
+      if page.collectionQuery != "" and not collectionLoading and not collectionError and collectionResults.rows.length > collectionEntry.shown
+        let footer = frame(`collection-footer-${token}`)
+        let port = frame(`content-${eid}`)
+        if y > 0 and ((footer.height > 0 and footer.y <= port.y + port.height + 240) or event.scrollHeight - y - event.clientHeight < 640)
+          collectionMore(token, collectionEntry.shown)
   action shareDoc
     // Exact accepts only absolute HTTP(S) in url. Pass hm:// and bare-site addresses verbatim as a single text item.
     if page.shareUrl.toLowerCase().startsWith("https://") or page.shareUrl.toLowerCase().startsWith("http://")
@@ -343,7 +674,7 @@ component DocScreen
             image "symbol:messages"
             if commentCount > 0
               text `${commentCount}` font-variant-numeric="tabular-nums"
-      list id=`content-${eid}` scroll=scrolled scrollTop=(loaded ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
+      list id=`content-${eid}` scroll=scrolled scrollTop=(loaded and (page.collectionQuery == "" or not collectionLoading) ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
         if loaded
           button popovertarget=`page-details-${eid}` min-height=44 aria-label="Page details" testId=tid(active, "page-details")
             text "Page details"
@@ -401,20 +732,23 @@ component DocScreen
               link href=`/comments/${encodeURIComponent(docRef(page))}` display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 color="brand" text-decoration-line="none" testId=tid(active, "doc-comment-count")
                 image "symbol:messages" color="brand" aria-label=""
                 text (commentCount == 1 ? "1 comment" : `${commentCount} comments`) font="-exact-subheadline" color="brand"
-          if page.blocks.length == 0
-            column padding=20 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
-              text "This page is empty." color="-exact-secondary-label" testId=tid(active, "doc-empty")
-          for b, i in page.blocks key=b.id
-            column padding="6px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
-              column contextmenu=aimBlock(b.id) contextPopover=`block-bookmark-${eid}` testId=tid(active, `bookmark-block-${i}`)
-                DocBlockView(b=b, active=active, index=i)
-          if page.children.length > 0
-            column padding="24px 20px 0 20px" gap=4 max-width="40rem" width="100%" box-sizing="border-box" align-self="center" testId=tid(active, "doc-children")
-              text "In this space" font="-exact-footnote" color="-exact-secondary-label" text-transform="uppercase"
-              column background-color="-exact-secondary-background" border-radius=12 padding="0 14px"
-                for c, j in page.children key=c.id
-                  column border-top-style=(j == 0 ? "none" : "solid") border-top-width=1 border-color="-exact-separator"
-                    DocItemRow(item=c, testId=tid(active, `child-${j}`))
+          if page.collectionQuery != ""
+            CollectionReader(owner=token, active=active, entry=collectionEntry, layout=collectionLayout, banner=page.collectionBanner, columns=page.collectionColumns, results=collectionResults, facets=collectionFacets, loading=collectionLoading, error=collectionError, announced=collectionAnnounced, search=collectionSearch(token), beginFilter=collectionBeginFilter(token), endFilter=collectionEndFilter(token), toggleChoice=collectionToggleChoice(token), applyFilter=collectionApplyFilter(token), draft=collectionDraft, setSort=collectionSetSort(token), setLayout=collectionSetLayout(token), clear=collectionClear(token), retry=collectionRetry(token), more=collectionMore(token))
+          else
+            if page.blocks.length == 0
+              column padding=20 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+                text "This page is empty." color="-exact-secondary-label" testId=tid(active, "doc-empty")
+            for b, i in page.blocks key=b.id
+              column padding="6px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+                column contextmenu=aimBlock(b.id) contextPopover=`block-bookmark-${eid}` testId=tid(active, `bookmark-block-${i}`)
+                  DocBlockView(b=b, active=active, index=i)
+            if page.children.length > 0
+              column padding="24px 20px 0 20px" gap=4 max-width="40rem" width="100%" box-sizing="border-box" align-self="center" testId=tid(active, "doc-children")
+                text "In this space" font="-exact-footnote" color="-exact-secondary-label" text-transform="uppercase"
+                column background-color="-exact-secondary-background" border-radius=12 padding="0 14px"
+                  for c, j in page.children key=c.id
+                    column border-top-style=(j == 0 ? "none" : "solid") border-top-width=1 border-color="-exact-separator"
+                      DocItemRow(item=c, testId=tid(active, `child-${j}`))
           column padding="24px 20px 40px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             DocDiscussionSlot(eid=eid, uid=page.uid, path=page.path, active=active)
 
