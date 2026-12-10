@@ -1,0 +1,49 @@
+{"cap":95,"event":"start","mode":"activate"}
+{"event":"speech","op":"currentSpeech","step":0,"utterance":"Seed Bookmark dimmed Button"}
+{"event":"speech","op":"moveForward","step":1,"utterance":"Open site Button"}
+{"event":"speech","op":"moveForward","step":2,"utterance":"Directory Button"}
+{"event":"speech","op":"moveForward","step":3,"utterance":"Discussion Button"}
+{"event":"speech","op":"moveForward","step":4,"utterance":"Rich reading fixture Heading"}
+{"event":"speech","op":"moveForward","step":5,"utterance":"Page details Button"}
+{"event":"speech","op":"moveForward","step":6,"utterance":"Field notes"}
+{"event":"speech","op":"moveForward","step":7,"utterance":"1."}
+{"event":"speech","op":"moveForward","step":8,"utterance":"First observation"}
+{"event":"speech","op":"moveForward","step":9,"utterance":"2."}
+{"event":"speech","op":"moveForward","step":10,"utterance":"Second observation"}
+{"event":"speech","op":"moveForward","step":11,"utterance":"x < 2"}
+{"event":"speech","op":"moveForward","step":12,"utterance":"x² + y²"}
+{"event":"speech","op":"moveForward","step":13,"utterance":"| Station | Reading |\n| --- | --- |\n| North ridge | 12 degrees |"}
+{"event":"speech","op":"moveForward","step":14,"utterance":"North ridge at sunrise"}
+{"event":"speech","op":"moveForward","step":15,"utterance":"Wind on the ridge Video Link"}
+{"event":"speech","op":"moveForward","step":16,"utterance":"observations.csv File Link"}
+{"event":"speech","op":"moveForward","step":17,"utterance":"Unsupported block: Link"}
+{"event":"speech","op":"moveForward","step":18,"utterance":"Historical note"}
+{"event":"speech","op":"moveForward","step":19,"utterance":"hm:\/\/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53\/future-blo"}
+{"event":"speech","op":"moveForward","step":20,"utterance":"Open note Link"}
+{"event":"speech","op":"moveForward","step":21,"utterance":"Future block fixture Link"}
+{"event":"speech","op":"moveForward","step":22,"utterance":"Ridge map https:\/\/example.invalid\/map Link"}
+{"event":"speech","op":"moveForward","step":23,"utterance":"Unsupported block: Nostr"}
+{"event":"speech","op":"moveForward","step":24,"utterance":"Field report"}
+{"event":"speech","op":"moveForward","step":25,"utterance":"nostr:fixture"}
+{"event":"speech","op":"moveForward","step":26,"utterance":"Couldn't load this list."}
+{"event":"speech","op":"moveForward","step":27,"utterance":"Unsupported block: FutureWidget"}
+{"event":"speech","op":"moveForward","step":28,"utterance":"Instrument reading"}
+{"event":"speech","op":"moveForward","step":29,"utterance":"hm:\/\/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53\/future-blo"}
+{"event":"speech","op":"moveForward","step":30,"utterance":"🌄 **_~~`North`~~_** ridge · [link](\/d\/%40read%3Ahttp%3A%2F%2Flo"}
+{"event":"speech","op":"moveForward","step":31,"utterance":"Discussion"}
+{"event":"speech","op":"moveForward","step":32,"utterance":"No comments yet. Start the conversation."}
+{"event":"speech","op":"moveForward","step":33,"utterance":"Add a comment Link"}
+{"event":"speech","op":"moveForward","step":34,"utterance":"Address: Rich reading fixture, Seed · localhost:4790 Button"}
+{"event":"speech","op":"moveForward","step":35,"utterance":"Identity: z6Mk…vnUw Button"}
+{"event":"speech","op":"moveForward","step":36,"utterance":"Tabs, 1 open Button"}
+{"event":"speech","op":"moveForward","step":37,"utterance":"Vertical scroll bar, 8 pages 100% adjustable Swipe up or down wi"}
+{"event":"speech","op":"moveForward","step":38,"utterance":"Tab Bar selected Read Tab 1 of 4"}
+{"event":"speech","op":"moveForward","step":39,"utterance":"Activity Tab 2 of 4"}
+{"event":"speech","op":"moveForward","step":40,"utterance":"Agents Tab 3 of 4"}
+{"event":"speech","op":"moveForward","step":41,"utterance":"Me Tab 4 of 4"}
+{"event":"speech","op":"moveForward","step":42,"utterance":"Me Tab 4 of 4"}
+{"event":"speech","op":"moveForward","step":43,"utterance":"Me Tab 4 of 4"}
+{"event":"speech","op":"moveForward","step":44,"utterance":"Me Tab 4 of 4"}
+{"event":"speech","op":"moveForward","step":45,"utterance":"Me Tab 4 of 4"}
+{"event":"speech","op":"moveForward","step":46,"utterance":"Me Tab 4 of 4"}
+{"event":"stop","period":1,"reason":"repeatedSpeechCycle","step":46}
