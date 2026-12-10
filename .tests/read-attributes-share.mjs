@@ -5,8 +5,11 @@ import {readFixture} from '../tools/test-server/read-fixture.ts'
 const app = resolve(import.meta.dirname, '..')
 process.env.EXACT_APP_DIR = app
 const {open, textOf} = await import(resolve(app, process.env.EXACT2 ?? '../exact', 'scripts/agent.mjs'))
+const reads = []
 const site = Bun.serve({hostname: '127.0.0.1', port: 0, fetch(req) {
-  const response = readFixture(new URL(req.url))
+  const url = new URL(req.url)
+  reads.push([url.pathname, url.searchParams.get('id')])
+  const response = readFixture(url)
   response.headers.set('Access-Control-Allow-Origin', '*')
   return response
 }})
@@ -14,6 +17,7 @@ const path = '/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixt
 const version = 'bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su'
 try {
   for (const alias of ['attributes', 'metadata']) {
+    reads.length = 0
     const address = `${site.url.origin}${path}:${alias}?tag=%2f&%76=${version}&tag=a+b`
     const s = await open({host: 'web', app, webDist: resolve(app, 'target/web-dist'), url: '/d/' + encodeURIComponent(address), failFetch: 'https:'})
     try {
@@ -25,6 +29,7 @@ try {
       assert.equal(asks.length, 1)
       assert.equal(asks[0].device.args.url, address)
       assert.equal(asks[0].device.args.text, null)
+      assert.deepEqual(reads, [['/api/Resource', `hm://${path.slice(4, -1)}?v=${version}`]])
       console.log(`PASS ${alias}: Share URL matched all ${Buffer.byteLength(address)} bytes`)
     } finally { await s.close() }
   }
