@@ -1,3 +1,4 @@
+use ReadCreationDraftRow from "./create-document.contract"
 // pkg:me — the Me tab: identities and settings. Owned by the me worker.
 use Avatar from "./ui.contract"
 use EmptyState from "exact:content"
@@ -206,6 +207,7 @@ component MeIdentityScreen
   props
     eid: string
     uid: string
+    openDrafts: action
     ids: MeIdentity[]
     profiles: MeProfile[]
     current: string
@@ -255,6 +257,11 @@ component MeIdentityScreen
             if i.accountId != current
               button press=switchTo(i.accountId) testId="me-identity-use"
                 text "Use this identity"
+          if uid == current
+            section
+              button press=openDrafts(uid) testId="me-identity-drafts"
+                text "Drafts" flex=1
+                image "symbol:forward-chevron"
           section
             header
               text "Account ID"
@@ -448,3 +455,61 @@ component MeServerScreen
               text (checking ? "Checking…" : "Connect")
           footer
             text (error != "" ? error : "The server is checked before it is used.") color=(error != "" ? "-exact-system-red" : "-exact-secondary-label") testId="me-server-status"
+
+component MeDraftsScreen
+  props
+    eid: string
+    active: bool
+    available: bool
+    items: ReadCreationDraftRow[]
+    loading: bool
+    incomplete: bool
+    busy: bool
+    error: string
+    openDraft: action
+    askDiscard: action
+    discard: action
+    retryList: action
+    back: action
+  view
+    column navigationKey=eid navigationScroll=`content-${eid}` position="absolute" inset=0 display="flex" flex-direction="column" testId=(active ? "drafts-screen" : "")
+      header display="flex" align-items="center"
+        button press=back aria-label="Back" min-width=44 min-height=44 testId="drafts-back"
+          image "symbol:back"
+        text "Drafts" role="heading" aria-level=2 testId="drafts-title"
+      list id=`content-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        if active
+          section
+            text "Documents and comments saved on this device." color="-exact-secondary-label"
+            if not available
+              text "Drafts are available only for the current unlocked identity." testId="drafts-unavailable"
+            else if loading
+              progress aria-label="Loading drafts" testId="drafts-loading"
+            else if incomplete
+              text "Could not load all drafts." role="alert" testId="drafts-error"
+              button press=retryList testId="drafts-retry"
+                text "Try again"
+            else if items.length == 0
+              text "No drafts yet" testId="drafts-empty"
+            if available and error != ""
+              text error role="alert" testId="drafts-action-error"
+          if available and items.length > 0
+            section
+              header
+                text "Documents"
+              for item, i in items key=item.id
+                column gap=8
+                  button press=openDraft(item.id) disabled=busy min-height=44 flex=1 text-align="start" testId=`drafts-document-${i}`
+                    column gap=2
+                      text item.title font="-exact-headline" testId=`drafts-document-${i}-title`
+                      text item.address font="-exact-subheadline" color="-exact-secondary-label" overflow-wrap="anywhere"
+                      text formatDate(item.updatedAtMs, 0, "medium") color="-exact-secondary-label"
+                  button press=askDiscard(item.id) disabled=busy aria-label=`Discard ${item.title}` testId=`drafts-document-${i}-discard`
+                    text "Discard"
+      if active and available
+        dialog id="discard-creation-draft" role="alertdialog" aria-label="Discard document draft?"
+          text "The unpublished document will be removed from this device."
+          button press=discard destructive=true commandfor="discard-creation-draft" command="close" disabled=busy testId="drafts-discard-confirm"
+            text "Discard draft"
+          button commandfor="discard-creation-draft" command="close" testId="drafts-discard-cancel"
+            text "Cancel"

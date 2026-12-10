@@ -6,7 +6,12 @@ export const CREATION_IMAGE_DIR = 'app:/data/creation-images'
 type Files = {
   readFile(path: string): Promise<ArrayBuffer | Uint8Array>
   stat(path: string): Promise<{size: number}>
+  mkdir(path: string): Promise<void>
   atomicWriteFile(path: string, bytes: Uint8Array): Promise<void>
+}
+
+export function isRetainedCreationImage(path: string) {
+  return /^app:\/data\/creation-images\/[\w.%-]+$/.test(path) && !path.endsWith('/..') && !path.endsWith('/.')
 }
 
 type Post = (url: string, init: RequestInit & {exactTimeout: number}) => Promise<Response>
@@ -31,8 +36,10 @@ async function imageBytes(fs: Files, path: string) {
 // Keep is local-only. Copy out of the picker’s temporary directory before committing the draft row.
 export async function keepCreationImage(fs: Files, path: string, id: string, field: 'icon' | 'cover') {
   if (!path) return null
+  if (isRetainedCreationImage(path)) return path
   const {bytes} = await imageBytes(fs, path)
-  const destination = `${CREATION_IMAGE_DIR}/${encodeURIComponent(id)}-${field}`
+  await fs.mkdir(CREATION_IMAGE_DIR)
+  const destination = `${CREATION_IMAGE_DIR}/${encodeURIComponent(id)}-${field}-${crypto.randomUUID()}`
   await fs.atomicWriteFile(destination, bytes)
   return destination
 }

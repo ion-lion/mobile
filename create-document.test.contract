@@ -58,12 +58,43 @@ test "a writer publishes an empty child and cannot reuse its address"
   type "creation-address-input" "trip-plan"
   clock data
   expect text "creation-address" == "hm://z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/create-document-fixture/trip-plan"
+  tap "creation-icon"
+  pick "creation-icon-file" "stories/documents/fixtures/creation-icon.png"
+  tap "creation-cover"
+  pick "creation-cover-file" "stories/documents/fixtures/creation-cover.png"
+  clock data
+  expect text "creation-icon" == "Change icon"
+  expect text "creation-cover" == "Change cover image"
+  tap "creation-cancel"
+  tap "creation-keep"
+  clock data
+  clock settle
+  request POST "/creation-fixture/assert-no-uploads" { }
+  expect state creationError == ""
+  expect tree missing "creation-keep"
+  tap "tab-me"
+  clock settle
+  tap "me-current"
+  clock settle
+  tap "me-identity-drafts"
+  clock data
+  expect text "drafts-document-0-title" == "Trip plan"
+  tap "drafts-document-0"
+  clock data
+  clock settle
+  clock data
+  expect text "creation-icon" == "Change icon"
+  expect text "creation-cover" == "Change cover image"
+  expect text "creation-address" == "hm://z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/create-document-fixture/trip-plan"
   tap "creation-publish"
   clock data
   clock settle
   clock data
   expect text "doc-title" == "Trip plan"
   expect text "doc-empty" == "This page is empty."
+  expect tree has "doc-icon"
+  expect tree has "doc-cover"
+  request POST "/creation-fixture/assert-images" { }
   tap "trail-back"
   clock settle
   clock data
@@ -83,3 +114,24 @@ test "a writer publishes an empty child and cannot reuse its address"
   clock data
   expect text "doc-title" == "Trips"
   expect text "query-empty" == "No documents yet."
+
+  tap "trail-back"
+  clock data
+  tap "doc-new"
+  tap "new-child-document"
+  clock settle
+  type "creation-title" "Scratch page"
+  tap "creation-cancel"
+  tap "creation-keep"
+  clock data
+  clock settle
+  tap "tab-me"
+  clock settle
+  clock data
+  expect text "drafts-document-0-title" == "Scratch page"
+  tap "drafts-document-0-discard"
+  clock settle
+  tap "drafts-discard-confirm"
+  clock data
+  clock settle
+  expect text "drafts-empty" == "No drafts yet"

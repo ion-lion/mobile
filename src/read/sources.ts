@@ -1,7 +1,8 @@
 import {childAddress, childDestination} from './create-document'
 import {creationAvailability, creationPermission, newCreationPublisher} from './create-document-flow'
-import {keepCreationImage, uploadCreationImage} from './creation-images'
-import {keepCreationDraft} from './creation-drafts'
+import {uploadCreationImage} from './creation-images'
+import {discardCreationDraft, keepCreationDraftWithImages, listCreationDrafts} from './creation-drafts'
+import {signerFor} from '../identity'
 import {recentVisits, saveRecent} from './recents'
 // pkg:read — the sources app.contract's read resources ask. `epoch` is bumped by pull to refresh: a new epoch drops
 // the module caches for that server, so the next answer is fresh (the old one stays on screen while it loads).
@@ -66,21 +67,58 @@ const readSources: Partial<Sources> = {
       return {key, address, status: 'error'}
     }
   },
-  readCreationSubmit: ([sheet, server, signerAccount, account, path, collection, title, summary, icon, cover, manual, segment, capability, now], store, storage) =>
-    publishCreation(store, sheet, {server, signerAccount, parent: parentAt(account, path), kind: collection ? 'collection' : 'document',
+  readCreationSubmit: async ([sheet, server, signerAccount, account, path, collection, title, summary, icon, cover, manual, segment, capability, now], store, storage) => {
+    const reply = await publishCreation(store, sheet, {server, signerAccount, parent: parentAt(account, path), kind: collection ? 'collection' : 'document',
       title, summary, icon, cover, manualSegment: manual ? segment : null, capability: capability || undefined, timestampMs: Math.round(now)}, async () => ({
         icon: await uploadCreationImage(storage.fs, server, icon),
         cover: await uploadCreationImage(storage.fs, server, cover),
-      })),
+      }))
+    if (reply.status === 'published') await discardCreationDraft(storage.fs, signerAccount, sheet).catch(() => {})
+    return reply
+  },
   readCreationSaveDraft: async ([sheet, server, signer, account, path, collection, title, summary, icon, cover, manual, segment, now], _store, storage) => {
     try {
-      const keptIcon = await keepCreationImage(storage.fs, icon, sheet, 'icon')
-      const keptCover = await keepCreationImage(storage.fs, cover, sheet, 'cover')
-      await keepCreationDraft(storage.fs, signer, {id: sheet, server, signer, parent: parentAt(account, path), kind: collection ? 'collection' : 'document',
-        title, summary, manualSegment: manual ? segment : null, icon: keptIcon, cover: keptCover, updatedAtMs: Math.round(now)})
+      await keepCreationDraftWithImages(storage.fs, signer, {id: sheet, server, signer, parent: parentAt(account, path), kind: collection ? 'collection' : 'document',
+        title, summary, manualSegment: manual ? segment : null, icon: icon || null, cover: cover || null, updatedAtMs: Math.round(now)})
       return {sheet, status: 'kept', address: '', error: ''}
     } catch (error) {
       return {sheet, status: 'error', address: '', error: error instanceof Error ? error.message : 'Could not keep this draft. Try again.'}
+    }
+  },
+  readCreationDrafts: async ([owner, signer], store, storage) => {
+    const available = !!owner && !!signerFor(store, signer)
+    if (!available) return {owner, available, incomplete: false, items: []}
+    try {
+      const {items, incomplete} = await listCreationDrafts(storage.fs, signer)
+      return {owner, available, incomplete, items: items.map(({draft, title, address}) => ({
+        id: draft.id, title, address: address || childAddress(draft.parent), updatedAtMs: draft.updatedAtMs,
+      }))}
+    } catch { return {owner, available, incomplete: true, items: []} }
+  },
+  readCreationReopen: async ([owner, signer, id], store, storage) => {
+    try {
+      if (!signerFor(store, signer)) throw new Error('This identity’s key is not on this device.')
+      const {items} = await listCreationDrafts(storage.fs, signer)
+      const draft = items.find(({draft}) => draft.id === id)?.draft
+      if (!draft) throw new Error('This draft is no longer available.')
+      const permission = await creationPermission(store, draft.server, signer, draft.parent)
+      if (!permission.allowed) throw new Error('This identity can no longer write to the draft’s parent.')
+      return {owner, id, ...permission, server: draft.server, account: draft.parent.account, path: draft.parent.path.join('/'),
+        collection: draft.kind === 'collection', title: draft.title, summary: draft.summary, icon: draft.icon ?? '',
+        cover: draft.cover ?? '', manual: draft.manualSegment !== null, segment: draft.manualSegment ?? '', error: ''}
+    } catch (error) {
+      return {owner, id, allowed: false, capability: '', server: '', account: '', path: '', collection: false,
+        title: '', summary: '', icon: '', cover: '', manual: false, segment: '',
+        error: error instanceof Error ? error.message : 'Could not open the draft. Try again.'}
+    }
+  },
+  readCreationDiscard: async ([id, signer], store, storage) => {
+    try {
+      if (!signerFor(store, signer)) throw new Error('This identity’s key is not on this device.')
+      await discardCreationDraft(storage.fs, signer, id)
+      return {sheet: id, status: 'discarded', address: '', error: ''}
+    } catch {
+      return {sheet: id, status: 'error', address: '', error: 'Could not discard the draft. Try again.'}
     }
   },
   readRecentVisits: (_args, store) => recentVisits(store),

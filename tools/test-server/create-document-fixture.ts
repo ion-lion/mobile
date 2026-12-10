@@ -8,12 +8,39 @@ const parentPath = '/create-document-fixture'
 const parentVersion = 'bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su'
 const api = (json: unknown) => Response.json({json})
 type Published = {version: string; cids: string[]; metadata: Record<string, string>; content: unknown[]}
+const images = new Map<string, Uint8Array>()
 const children = new Map<string, Published>()
 
 export async function handleCreationFixture(req: Request, url: URL): Promise<Response | null> {
   if (req.method === 'POST' && url.pathname === '/creation-fixture/reset') {
     children.clear()
+    images.clear()
     return api({})
+  }
+  if (req.method === 'POST' && url.pathname === '/creation-fixture/assert-no-uploads') {
+    return Response.json({count: images.size}, {status: images.size ? 409 : 200})
+  }
+  if (req.method === 'POST' && url.pathname === '/creation-fixture/assert-images') {
+    const resourceUrl = new URL(`/api/Resource?id=${encodeURIComponent(`${prefix}/trip-plan`)}`, url)
+    const read = await handleCreationFixture(new Request(resourceUrl), resourceUrl)
+    const doc = (await read?.json())?.json?.document
+    const expected = await Promise.all(['icon', 'cover'].map(async (field) =>
+      cidFromBytes(new Uint8Array(await Bun.file(`stories/documents/fixtures/creation-${field}.png`).arrayBuffer())).toString()))
+    const ok = ['icon', 'cover'].every((field, i) => doc?.metadata?.[field] === `ipfs://${expected[i]}` && images.has(expected[i]!))
+    return Response.json({ok, metadata: doc?.metadata}, {status: ok ? 200 : 409})
+  }
+  if (req.method === 'POST' && url.pathname === '/ipfs/file-upload') {
+    const file = (await req.formData()).get('file')
+    if (!(file instanceof File) || file.type !== 'image/png') return new Response('Expected a PNG', {status: 422})
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    const cid = cidFromBytes(bytes).toString()
+    images.set(cid, bytes)
+    return new Response(cid, {status: 201})
+  }
+  const pathCid = /^(?:\/hm\/api\/image|\/ipfs)\/([^/]+)$/.exec(url.pathname)?.[1]
+  if (req.method === 'GET' && pathCid) {
+    const bytes = images.get(pathCid)
+    if (bytes) return new Response(Uint8Array.from(bytes), {headers: {'Content-Type': 'image/png'}})
   }
   if (req.method === 'POST' && url.pathname === '/api/PublishNewDocument') {
     try {
