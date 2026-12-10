@@ -246,7 +246,9 @@ test('a saved range shows only the selected code points with clipped marks at it
   try {
     const page = await loadDoc(server, `bookmark:${input}`)
     expect(page).toMatchObject({error: '', version, bookmarkUrl: input, shareUrl: input, children: []})
-    expect(page.blocks.map(({id, md}) => ({id, md}))).toEqual([{id: 'wanted', md: '**😀B**é'}])
+    expect(page.blocks.map(({id, runs}) => ({id, runs: runs.map(({text, bold}) => [text, bold])}))).toEqual([
+      {id: 'wanted', runs: [['😀B', true], ['é', false]]},
+    ])
     expect(fetch.mock.calls.map(([r]) => new URL(String(r)).searchParams.get('id'))).toEqual([`${url}?v=${version}`])
     for (const fragment of ['wanted[4:6]', 'wanted[2:2]', 'missing[0:1]']) {
       const missing = `${url}?v=${version}#${fragment}`

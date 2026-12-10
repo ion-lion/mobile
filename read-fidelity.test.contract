@@ -102,3 +102,11 @@ test "the pinned rich reading fixture opens for the accessibility walkthrough"
   clock data
   expect text "doc-title" == "Rich reading fixture"
   expect text "code-block" == "x < 2"
+  expect text "cell-table-2" == "Row 1, Station: North ridge"
+  expect text "cell-table-3" == "Row 1, Reading: 12 degrees"
+  expect text "prose-marks-run-1" == "North"
+  expect text "prose-marks-run-3" == "link"
+  tap "prose-marks-run-3"
+  clock settle
+  clock data
+  expect text "doc-title" == "Future block fixture"

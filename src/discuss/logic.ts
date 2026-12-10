@@ -107,7 +107,7 @@ export function authorName(authors: Authors, uid: string): string {
 
 /** A comment's blocks as one Markdown text (bubbles show it with `markup="markdown"`). */
 export function commentMarkdown(content: HMBlockNode[], server: string): string {
-  const rows = blocksToRows(content ?? [], {server})
+  const rows = blocksToRows(content ?? [], {server, markdownOnly: true})
   const out: string[] = []
   for (const r of rows) {
     const indent = '  '.repeat(Math.max(0, r.depth))

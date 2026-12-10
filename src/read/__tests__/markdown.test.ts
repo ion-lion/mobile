@@ -106,12 +106,12 @@ describe('blocks → rows (real documents)', () => {
     expect(kinds.has('table')).toBe(true)
     // every hm link points into the app
     for (const r of rows) expect(r.md).not.toContain('hm://')
-    expect(rows.some((r) => r.md.includes(`](${scopedUidHref}`))).toBe(true)
+    expect(rows.some((r) => r.runs.some(run => run.href.startsWith(scopedUidHref)))).toBe(true)
     // the "Where to start" heading's children are an Unordered list
     expect(rows.some((r) => r.marker === '•')).toBe(true)
-    // the table is a GFM pipe table with a header separator
+    // The first body cell refers to the first named column.
     const table = rows.find((r) => r.kind === 'table')!
-    expect(table.md.split('\n')[1]).toMatch(/^\|( --- \|)+$/)
+    expect(table.cells[2]?.prefix).toBe('Row 1, Section: ')
     // heading section children sit at the heading's depth (Group), list items one deeper
     const heading = rows.find((r) => r.kind === 'heading')!
     expect(heading.level).toBe(0)
@@ -146,7 +146,7 @@ describe('blocks → rows (real documents)', () => {
     expect(rows.some((r) => r.quote)).toBe(true)
     expect(rows.some((r) => r.kind === 'code' && r.md.length > 0)).toBe(true)
     const unification = blocksToRows(doc('agent-unification.json').content, ctx)
-    expect(unification.some((r) => r.md.includes('~~'))).toBe(true)
+    expect(unification.some((r) => r.runs.some(run => run.decoration.includes('line-through')))).toBe(true)
     expect(unification.some((r) => /^\d+\.$/.test(r.marker))).toBe(true)
   })
   test('a Slot is invisible and its list shows, at the root and under a heading', () => {

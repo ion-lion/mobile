@@ -32,7 +32,19 @@ export type DocItem = {
   moreAuthors: number
   comments: number
 }
+type TextRun = {
+  start: number
+  text: string
+  href: string
+  bold: boolean
+  italic: boolean
+  code: boolean
+  decoration: string
+}
+type ReadCell = {id: string; prefix: string; runs: TextRun[]}
 export type DocBlock = {
+  runs: TextRun[]
+  cells: ReadCell[]
   id: string
   kind: string // text | heading | code | math | image | table | embed | query | button | media | unsupported | empty
   depth: number
@@ -56,6 +68,7 @@ export type DocBlock = {
 }
 
 export type Ctx = {
+  markdownOnly?: boolean
   server: string
   /** Names for inline mentions (Embed annotations), keyed by their hm URL. */
   names?: Record<string, string>
@@ -66,6 +79,8 @@ export function emptyBlock(id: string, kind: string, depth: number): DocBlock {
     id,
     kind,
     depth,
+    runs: [],
+    cells: [],
     marker: '',
     quote: false,
     md: '',
@@ -213,6 +228,67 @@ export function inlineMarkdown(text: string, annotations: HMAnnotation[] | undef
   return escapeLineStart(render(0, cps.length, spans))
 }
 
+// The native reader takes labels and destinations separately. Never parse our own Markdown back into UI.
+function textRuns(block: HMBlock, ctx: Ctx): TextRun[] {
+  const text = block.text ?? ''
+  const plain = (value: string): TextRun => ({
+    start: 0,
+    text: value,
+    href: '',
+    bold: false,
+    italic: false,
+    code: false,
+    decoration: 'none',
+  })
+  if (!block.annotations?.length) return text ? [plain(text)] : []
+  const chars = Array.from(text)
+  type Mark = {type: string; link: string; start: number; end: number}
+  const events = new Map<number, {mark: Mark; open: boolean}[]>()
+  function at(i: number, mark: Mark, open: boolean) {
+    const list = events.get(i) ?? []
+    list.push({mark, open})
+    events.set(i, list)
+  }
+  for (const a of block.annotations) {
+    if (!INLINE.has(a.type) && a.type !== 'Underline') continue
+    for (const [i, from] of (a.starts ?? []).entries()) {
+      const start = Math.max(0, from),
+        end = Math.min(chars.length, a.ends?.[i] ?? -1)
+      if (!Number.isInteger(start) || !Number.isInteger(end) || end <= start) continue
+      const mark = {type: a.type, link: a.link ?? '', start, end}
+      at(start, mark, true)
+      at(end, mark, false)
+    }
+  }
+  const edges = [...new Set([0, ...events.keys(), chars.length])].sort((a, b) => a - b)
+  const active = new Set<Mark>(),
+    result: TextRun[] = []
+  for (let i = 0; i + 1 < edges.length; i++) {
+    const start = edges[i]!
+    for (const e of events.get(start) ?? []) e.open ? active.add(e.mark) : active.delete(e.mark)
+    const marks = [...active],
+      has = (type: string) => marks.some((m) => m.type === type)
+    const embed = marks.find((m) => m.type === 'Embed' && m.link)
+    if (embed && embed.start !== start) continue // substitute the mention label once
+    const link = embed || marks.find((m) => m.type === 'Link')
+    const value = embed
+      ? ctx.names?.[embed.link] || mentionFallback(embed.link)
+      : chars.slice(start, edges[i + 1]).join('')
+    const href = link ? inlineTarget(link.link, ctx.server) : ''
+    const decoration =
+      [has('Underline') || href ? 'underline' : '', has('Strike') ? 'line-through' : ''].filter(Boolean).join(' ') ||
+      'none'
+    result.push({start, text: value, href, bold: has('Bold'), italic: has('Italic'), code: has('Code'), decoration})
+  }
+  return result
+}
+
+function prose(row: DocBlock, block: HMBlock, ctx: Ctx) {
+  if (ctx.markdownOnly) row.md = inlineMarkdown(block.text ?? '', block.annotations, ctx)
+  else if (block.annotations?.length) row.runs = textRuns(block, ctx)
+  else row.md = block.text ?? ''
+}
+
 function mentionFallback(url: string): string {
   const ref = refFromUrl(url)
   if (!ref) return url
@@ -294,6 +370,40 @@ function tableMarkdown(node: HMBlockNode, ctx: Ctx): string {
   return [line(header), `|${header.map(() => ' --- ').join('|')}|`, ...body.map(line)].join('\n')
 }
 
+// A linear table remains readable at accessibility text sizes. Column IDs, not the
+// serialization order of the row's children, associate each value with its header.
+function readCells(node: HMBlockNode, ctx: Ctx): ReadCell[] {
+  const children = node.children ?? []
+  const columns = children.filter((c) => c.block.type === 'TableColumn').map((c) => c.block.id)
+  const rows = children.filter((c) => c.block.type === 'TableRow')
+  const headers: string[] = [],
+    cells: ReadCell[] = []
+  let bodyRow = 0
+  for (const row of rows) {
+    const header = row.block.attributes?.isHeader === true
+    if (!header) bodyRow++
+    const items = row.children ?? []
+    const byId = new Map(items.map((c) => [c.block.attributes?.columnId, c]))
+    const ordered = columns.length ? columns.map((id) => byId.get(id)) : items
+    ordered.forEach((cell, i) => {
+      const runs = cell ? textRuns(cell.block, ctx) : []
+      const column = `Column ${i + 1}`
+      if (header)
+        headers[i] = runs
+          .map((r) => r.text)
+          .join('')
+          .trim()
+      const label = header ? column : `Row ${bodyRow}, ${headers[i] || column}`
+      cells.push({
+        id: JSON.stringify([row.block.id, columns[i] ?? i]),
+        prefix: `${label}: ${runs.length ? '' : 'Empty'}`,
+        runs,
+      })
+    })
+  }
+  return cells
+}
+
 /** The fields a query block's results load from (`attributes.query`), recorded by block id. */
 export type Pending = {embeds: Map<string, string>; queries: Map<string, any>}
 
@@ -311,7 +421,7 @@ export function blocksToRows(content: HMBlockNode[], ctx: Ctx, pending?: Pending
         case 'Heading':
           row = emptyBlock(b.id, 'heading', depth)
           row.level = headingLevel
-          row.md = inlineMarkdown(b.text ?? '', b.annotations, ctx)
+          prose(row, b, ctx)
           break
         case 'Paragraph':
           // Before Slots, a list among plain siblings was stored under an empty paragraph.
@@ -320,7 +430,7 @@ export function blocksToRows(content: HMBlockNode[], ctx: Ctx, pending?: Pending
             return
           }
           row = emptyBlock(b.id, 'text', depth)
-          row.md = inlineMarkdown(b.text ?? '', b.annotations, ctx)
+          prose(row, b, ctx)
           break
         case 'Slot':
           // An invisible container: its children are the list, shown where the Slot sits.
@@ -343,7 +453,8 @@ export function blocksToRows(content: HMBlockNode[], ctx: Ctx, pending?: Pending
           break
         case 'Table':
           row = emptyBlock(b.id, 'table', depth)
-          row.md = tableMarkdown(node, ctx)
+          if (ctx.markdownOnly) row.md = tableMarkdown(node, ctx)
+          else row.cells = readCells(node, ctx)
           break
         case 'Embed':
           row = emptyBlock(b.id, 'embed', depth)
@@ -384,7 +495,7 @@ export function blocksToRows(content: HMBlockNode[], ctx: Ctx, pending?: Pending
             return
           }
           row = emptyBlock(b.id, 'text', depth)
-          row.md = inlineMarkdown(b.text ?? '', b.annotations, ctx)
+          prose(row, b, ctx)
           break
         default:
           // Describe unfamiliar blocks without fetching or opening their target.

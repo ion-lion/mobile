@@ -76,7 +76,7 @@ async function source(origin: string) {
   expect(page).toMatchObject({server: origin, error: ''})
   const block = (id: string) => page.blocks.find((b) => b.id === id)!
   return {
-    inline: (id: string) => tapRef(block(id).md.match(/^\[Read\]\((.*)\)$/)![1]!),
+    inline: (id: string) => tapRef(block(id).runs.find(r => r.text === 'Read')!.href),
     card: (id: string) => tapRef(block(id).href),
   }
 }

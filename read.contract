@@ -20,7 +20,23 @@ shape DocItem
   moreAuthors: number
   comments: number
 
+shape TextRun
+  start: number
+  text: string
+  href: string
+  bold: bool
+  italic: bool
+  code: bool
+  decoration: string
+
+shape ReadCell
+  id: string
+  prefix: string
+  runs: TextRun[]
+
 shape DocBlock
+  cells: ReadCell[]
+  runs: TextRun[]
   id: string
   kind: string
   depth: number
@@ -193,6 +209,23 @@ component DocCard
               view flex=1
             CommentCount(count=item.comments, testId=(testId == "" ? "" : `${testId}-comments`))
 
+component ReaderRuns
+  props
+    runs: TextRun[]
+    prefix: string
+    font: string
+    heavy: bool
+    testId: string
+  view
+    text font=font color="-exact-label" user-select="text" testId=testId
+      if prefix != ""
+        text prefix font=font font-weight=600
+      for r, i in runs key=r.start
+        if r.code
+          text r.text font="type.code" font-weight=(heavy or r.bold ? 700 : 400) font-style=(r.italic ? "italic" : "normal") text-decoration-line=r.decoration color=(r.href == "" ? "-exact-label" : "brand") href=r.href testId=(testId == "" ? "" : `${testId}-run-${i}`)
+        else
+          text r.text font=font font-weight=(heavy or r.bold ? 700 : 400) font-style=(r.italic ? "italic" : "normal") text-decoration-line=r.decoration color=(r.href == "" ? "-exact-label" : "brand") href=r.href testId=(testId == "" ? "" : `${testId}-run-${i}`)
+
 // One block of a document.
 component DocBlockView
   props
@@ -205,7 +238,10 @@ component DocBlockView
         text b.marker font="-exact-body" color="-exact-secondary-label" min-width=18 text-align="end"
       column flex=1 min-width=0 gap=6 padding-left=(b.quote ? 12 : 0) border-left-style=(b.quote ? "solid" : "none") border-left-width=(b.quote ? 3 : 0) border-color="-exact-separator"
         if b.kind == "text"
-          text b.md markup="markdown" font="type.reading" color="-exact-label" user-select="text"
+          if b.runs.length > 0
+            ReaderRuns(runs=b.runs, prefix="", font="-exact-body", heavy=false, testId=tid(active, `prose-${b.id}`))
+          else
+            text b.md font="type.reading" color="-exact-label" user-select="text"
         if b.kind == "unsupported"
           text b.title font="-exact-headline" color="-exact-label" testId=tid(active, `unsupported-type-${index}`)
           if b.md != ""
@@ -213,9 +249,14 @@ component DocBlockView
           if b.summary != ""
             text b.summary font="-exact-footnote" color="-exact-secondary-label" user-select="text" testId=tid(active, `unsupported-target-${index}`)
         if b.kind == "heading"
-          text b.md markup="markdown" font=(b.level == 0 ? "-exact-title2" : "-exact-title3") font-weight=700 color="-exact-label" padding-top=(b.level == 0 ? 16 : 8)
+          if b.runs.length > 0
+            column padding-top=(b.level == 0 ? 16 : 8)
+              ReaderRuns(runs=b.runs, prefix="", font=(b.level == 0 ? "-exact-title2" : "-exact-title3"), heavy=true, testId=tid(active, `heading-${b.id}`))
+          else
+            text b.md font=(b.level == 0 ? "-exact-title2" : "-exact-title3") font-weight=700 color="-exact-label" padding-top=(b.level == 0 ? 16 : 8)
         if b.kind == "table"
-          text b.md markup="markdown" font="-exact-callout" color="-exact-label"
+          for c, j in b.cells key=c.id
+            ReaderRuns(runs=c.runs, prefix=c.prefix, font="-exact-callout", heavy=false, testId=tid(active, `cell-${b.id}-${j}`))
         if b.kind == "code" or b.kind == "math"
           column background-color="-exact-secondary-background" border-radius=10 padding="12px 14px" gap=6
             if b.caption != ""
