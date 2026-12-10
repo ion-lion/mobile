@@ -36,7 +36,7 @@ export async function creationAvailability(server: string, parent: ChildDestinat
 /** One active sheet and at most one signed request. Never re-sign after an uncertain submit. */
 export function newCreationPublisher({prepare = prepareNewDocument, request = api} = {}) {
   let current: {sheet: string; fingerprint: string; prepared: Awaited<ReturnType<typeof prepareNewDocument>>} | undefined
-  return async (store: SecretStore, sheet: string, input: NewDocumentInput) => {
+  return async (store: SecretStore, sheet: string, input: NewDocumentInput, resolveImages?: () => Promise<Pick<NewDocumentInput, 'icon' | 'cover'>>) => {
     const fingerprint = JSON.stringify({...input, timestampMs: 0})
     const errorReply = (error: string, status = 'error') => ({sheet, status, error, address: ''})
     if (current?.sheet !== sheet) current = undefined
@@ -48,7 +48,7 @@ export function newCreationPublisher({prepare = prepareNewDocument, request = ap
         const preflight = await creationAvailability(input.server, input.parent, input.title, input.manualSegment, request)
         if (preflight.status === 'taken') return errorReply('This address is taken. Choose another.', 'taken')
         if (preflight.status !== 'free') return errorReply('Enter a title and a valid address.')
-        const prepared = await prepare(input, {principal: principalFromEd25519(key.publicKey), sign: async (data) => key.sign(data)})
+        const prepared = await prepare({...input, ...await resolveImages?.()}, {principal: principalFromEd25519(key.publicKey), sign: async (data) => key.sign(data)})
         current = {sheet, fingerprint, prepared}
       }
       const {prepared} = current

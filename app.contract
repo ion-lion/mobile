@@ -325,6 +325,8 @@ component App
   state creationCollection = false
   state creationTitle = ""
   state creationSummary = ""
+  state creationIcon = ""
+  state creationCover = ""
   state creationManual = false
   state creationSegment = ""
   state creationRevision = 0
@@ -1021,6 +1023,8 @@ component App
       creationCollection = collection
       creationTitle = ""
       creationSummary = ""
+      creationIcon = ""
+      creationCover = ""
       creationManual = false
       creationSegment = ""
       creationRevision = 0
@@ -1038,17 +1042,21 @@ component App
         creationTitle = value
       if field == "summary"
         creationSummary = value
+      if field == "icon"
+        creationIcon = value
+      if field == "cover"
+        creationCover = value
       if field == "address"
         creationManual = true
         creationSegment = value
-      if field != "summary"
+      if field == "title" or field == "address"
         creationRevision = creationRevision + 1
         creationTaken = false
       creationError = ""
   action readCreationPublish
     if creationCanPublish
       creationError = ""
-      send creationReply = readCreationSubmit(creationSheet, creationServer, creationSigner, creationUid, creationParentPath, creationCollection, creationTitle, creationSummary, creationManual, creationSegment, creationGrant, time.epochAtZero + performanceNow())
+      send creationReply = readCreationSubmit(creationSheet, creationServer, creationSigner, creationUid, creationParentPath, creationCollection, creationTitle, creationSummary, creationIcon, creationCover, creationManual, creationSegment, creationGrant, time.epochAtZero + performanceNow())
   action readCreationAskCancel
     if creationCurrent and not pending(creationReply) and not creationRetryOnly
       creationCancel = true
@@ -1059,7 +1067,7 @@ component App
       nav = back(nav)
   action readCreationKeep
     if creationCurrent and creationCancel and not pending(creationReply) and not creationRetryOnly
-      send creationReply = readCreationSaveDraft(creationSheet, creationServer, creationSigner, creationUid, creationParentPath, creationCollection, creationTitle, creationSummary, creationManual, creationSegment, time.epochAtZero + performanceNow())
+      send creationReply = readCreationSaveDraft(creationSheet, creationServer, creationSigner, creationUid, creationParentPath, creationCollection, creationTitle, creationSummary, creationIcon, creationCover, creationManual, creationSegment, time.epochAtZero + performanceNow())
   action readCreationApplied
     match creationReply
       case some(r)
@@ -1710,7 +1718,7 @@ component App
               if e.name == "page-details"
                 PageDetailsScreen(canCreate=creationAllowed, create=readCreationStart, eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownPages, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
               if e.name == "new-document"
-                NewDocumentScreen(eid=`${e.id}`, active=creationCurrent, collection=creationCollection, title=creationTitle, summary=creationSummary, address=(creationAddressCurrent ? creationAddress.address : ""), segment=creationSegment, manual=creationManual, status=(creationTaken ? "taken" : (creationAddressCurrent ? creationAddress.status : "")), busy=pending(creationReply), canPublish=creationCanPublish, canEdit=(creationCurrent and not pending(creationReply) and not creationRetryOnly), checking=(creationKey != "" and pending(creationAddress)), error=creationError, retryOnly=creationRetryOnly, cancelling=creationCancel, edit=readCreationEdit, publish=readCreationPublish, cancel=readCreationAskCancel, keep=readCreationKeep, discard=readCreationDiscard, resume=readCreationResume)
+                NewDocumentScreen(eid=`${e.id}`, active=creationCurrent, collection=creationCollection, title=creationTitle, summary=creationSummary, icon=creationIcon, cover=creationCover, address=(creationAddressCurrent ? creationAddress.address : ""), segment=creationSegment, manual=creationManual, status=(creationTaken ? "taken" : (creationAddressCurrent ? creationAddress.status : "")), busy=pending(creationReply), canPublish=creationCanPublish, canEdit=(creationCurrent and not pending(creationReply) and not creationRetryOnly), checking=(creationKey != "" and pending(creationAddress)), error=creationError, retryOnly=creationRetryOnly, cancelling=creationCancel, edit=readCreationEdit, publish=readCreationPublish, cancel=readCreationAskCancel, keep=readCreationKeep, discard=readCreationDiscard, resume=readCreationResume)
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"

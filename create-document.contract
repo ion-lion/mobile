@@ -21,6 +21,8 @@ component NewDocumentScreen
     collection: bool
     title: string
     summary: string
+    icon: string
+    cover: string
     address: string
     segment: string
     manual: bool
@@ -41,6 +43,22 @@ component NewDocumentScreen
   state editingAddress = false
   action editAddress
     editingAddress = true
+  action pickIcon
+    showPicker(`creation-icon-${eid}`)
+  action pickCover
+    showPicker(`creation-cover-${eid}`)
+  action iconPicked(files: Picked[])
+    match files.at(0)
+      case some(file)
+        edit("icon", file.path)
+      case none
+        editingAddress = editingAddress
+  action coverPicked(files: Picked[])
+    match files.at(0)
+      case some(file)
+        edit("cover", file.path)
+      case none
+        editingAddress = editingAddress
   action copyAddress
     copyText(address)
   view
@@ -66,6 +84,18 @@ component NewDocumentScreen
             column padding=20 gap=12
               input type="text" autofocus value=title input=edit("title") disabled=(not canEdit) placeholder="Untitled document" aria-label="Title" testId="creation-title"
               textarea value=summary input=edit("summary") disabled=(not canEdit) placeholder="Add summary" aria-label="Summary" testId="creation-summary"
+              input type="file" accept="image/*" id=`creation-icon-${eid}` display="none" change=iconPicked testId="creation-icon-file"
+              input type="file" accept="image/*" id=`creation-cover-${eid}` display="none" change=coverPicked testId="creation-cover-file"
+              button press=pickIcon disabled=(not canEdit) testId="creation-icon"
+                text (icon == "" ? "Add icon" : "Change icon")
+              if icon != ""
+                button press=edit("icon", "") disabled=(not canEdit) testId="creation-icon-remove"
+                  text "Remove icon"
+              button press=pickCover disabled=(not canEdit) testId="creation-cover"
+                text (cover == "" ? "Add cover image" : "Change cover image")
+              if cover != ""
+                button press=edit("cover", "") disabled=(not canEdit) testId="creation-cover-remove"
+                  text "Remove cover image"
               text "Your document will be available at"
               if address != ""
                 text address testId="creation-address"

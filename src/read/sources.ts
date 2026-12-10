@@ -1,5 +1,6 @@
 import {childAddress, childDestination} from './create-document'
 import {creationAvailability, creationPermission, newCreationPublisher} from './create-document-flow'
+import {keepCreationImage, uploadCreationImage} from './creation-images'
 import {keepCreationDraft} from './creation-drafts'
 import {recentVisits, saveRecent} from './recents'
 // pkg:read — the sources app.contract's read resources ask. `epoch` is bumped by pull to refresh: a new epoch drops
@@ -65,16 +66,21 @@ const readSources: Partial<Sources> = {
       return {key, address, status: 'error'}
     }
   },
-  readCreationSubmit: ([sheet, server, signerAccount, account, path, collection, title, summary, manual, segment, capability, now], store) =>
+  readCreationSubmit: ([sheet, server, signerAccount, account, path, collection, title, summary, icon, cover, manual, segment, capability, now], store, storage) =>
     publishCreation(store, sheet, {server, signerAccount, parent: parentAt(account, path), kind: collection ? 'collection' : 'document',
-      title, summary, manualSegment: manual ? segment : null, capability: capability || undefined, timestampMs: Math.round(now)}),
-  readCreationSaveDraft: async ([sheet, server, signer, account, path, collection, title, summary, manual, segment, now], _store, storage) => {
+      title, summary, icon, cover, manualSegment: manual ? segment : null, capability: capability || undefined, timestampMs: Math.round(now)}, async () => ({
+        icon: await uploadCreationImage(storage.fs, server, icon),
+        cover: await uploadCreationImage(storage.fs, server, cover),
+      })),
+  readCreationSaveDraft: async ([sheet, server, signer, account, path, collection, title, summary, icon, cover, manual, segment, now], _store, storage) => {
     try {
+      const keptIcon = await keepCreationImage(storage.fs, icon, sheet, 'icon')
+      const keptCover = await keepCreationImage(storage.fs, cover, sheet, 'cover')
       await keepCreationDraft(storage.fs, signer, {id: sheet, server, signer, parent: parentAt(account, path), kind: collection ? 'collection' : 'document',
-        title, summary, manualSegment: manual ? segment : null, icon: null, cover: null, updatedAtMs: Math.round(now)})
+        title, summary, manualSegment: manual ? segment : null, icon: keptIcon, cover: keptCover, updatedAtMs: Math.round(now)})
       return {sheet, status: 'kept', address: '', error: ''}
-    } catch {
-      return {sheet, status: 'error', address: '', error: 'Could not keep this draft. Try again.'}
+    } catch (error) {
+      return {sheet, status: 'error', address: '', error: error instanceof Error ? error.message : 'Could not keep this draft. Try again.'}
     }
   },
   readRecentVisits: (_args, store) => recentVisits(store),
