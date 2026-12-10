@@ -1,12 +1,13 @@
 // Test-only, closed-world Seed read API. Never forwards to a hosted service.
 import data from './read15-fixtures.json'
+import {directoryPage} from './directory-pages'
 
 type Spec = {metadata: {name: string; type?: string}; text: string; embed?: string; isCollection?: boolean}
 const specs: Record<string, Spec> = data.documents
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Content-Type, Accept',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Cache-Control': 'no-store',
 }
 const routes = new Set([
@@ -15,6 +16,7 @@ const routes = new Set([
   '/api/Resource',
   '/api/ResourceMetadata',
   '/api/Query',
+  '/api/QueryDocuments',
   '/api/ListComments',
 ])
 export const fixtureUid = data.uid
@@ -178,7 +180,7 @@ export function createRead15Fixture(label = 'primary') {
         return json({error: 'Unknown fixture route'}, 404)
     }
   }
-  function handle(req: Request): Response {
+  async function handle(req: Request): Promise<Response> {
     const url = new URL(req.url)
     // Observing counts must not change the evidence. No HTTP reset; restart or compare snapshots.
     if (req.method === 'GET' && url.pathname === '/_counts') return json(snapshot())
@@ -187,7 +189,8 @@ export function createRead15Fixture(label = 'primary') {
     bump(counts.byPath, url.pathname)
     bump(counts.byRequest, `${req.method} ${url.pathname}${url.search}`)
     if (req.method === 'GET') counts.get++
-    const write = !['GET', 'HEAD', 'OPTIONS'].includes(req.method)
+    const pagedRead = req.method === 'POST' && url.pathname === '/api/QueryDocuments'
+    const write = !pagedRead && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)
     if (write) counts.writes++
     const unknown = !routes.has(url.pathname)
     if (unknown) counts.unknown++
@@ -195,6 +198,19 @@ export function createRead15Fixture(label = 'primary') {
     if (write || (unknown && ['GET', 'HEAD'].includes(req.method))) counts.sideEffects++
     let response: Response
     if (req.method === 'OPTIONS') response = new Response(null, {status: 204, headers: CORS})
+    else if (pagedRead) {
+      if (failDirectory) {
+        failDirectory = false
+        counts.injectedFailures++
+        response = json({error: 'Injected directory outage'}, 503)
+      } else {
+        try {
+          response = json(await directoryPage(req, data.uid, rows))
+        } catch {
+          response = json({error: 'Malformed fixture request'}, 400)
+        }
+      }
+    }
     else if (req.method !== 'GET') response = json({error: 'Read-only fixture'}, 405)
     else {
       try {

@@ -186,6 +186,9 @@ component App
   task readClock mount
     every(60000, readClockStep)
   state dirQuery = ""
+  state dirCursor = ""
+  state dirOwner = ""
+  state dirSearchTerm = ""
   derive readStack = nav.tabs.filter(t => t.name == "read").map(t => t.stack).flat()
   derive readLookupServer = trail.kind == "seed" ? trail.server : server
   derive readActivityContext = readStack.filter(e => e.name == "thread" and searchParam(e, "from") == "activity").length > 0
@@ -215,7 +218,12 @@ component App
   task trailIncoming when nav.tab == "read" and (top(nav).name == "doc" or top(nav).name == "web-page") and not trailBusy key = top(nav).id
     after(1, trailAcceptIncoming)
 
-  resource directory = readDirectory(readContextServer, dirUid, readEpoch) as shape DirPage else empty()
+  derive dirVisit = dirUid == "" ? "" : `${top(nav).id}|${readContextServer}|${dirUid}`
+  derive dirText = dirOwner == dirVisit ? dirQuery : ""
+  derive dirTerm = dirOwner == dirVisit ? dirSearchTerm : ""
+  task readDirSearchDebounce when dirOwner == dirVisit and dirVisit != "" and dirText.trim().toLowerCase() != dirTerm key = `${dirVisit}|${dirText}`
+    after(250, readDirApplySearch)
+  resource directory = readDirectory(readContextServer, dirUid, readEpoch, dirTerm, (dirOwner == dirVisit ? dirCursor : "")) as shape DirPage else empty()
   resource authors = readAuthors(readContextServer, authorUids, readEpoch) as shape AuthorPage[] else empty()
   state readBookmarkFilter = "All"
   state readBookmarkOpenedOwner = ""
@@ -646,16 +654,32 @@ component App
     refresh authors
   action readOpenDir(uid: string)
     dirQuery = ""
+    dirSearchTerm = ""
+    dirCursor = ""
+    dirOwner = ""
     nav = push(nav, path("directory", uid))
   action readDirSearch(v: string)
+    dirOwner = dirVisit
     dirQuery = v
+  action readDirApplySearch
+    dirSearchTerm = dirText.trim().toLowerCase()
+    dirCursor = ""
+  action readDirMore(cursor: string)
+    dirOwner = dirVisit
+    dirCursor = cursor
   action readDirClose
     dirQuery = ""
+    dirSearchTerm = ""
+    dirCursor = ""
+    dirOwner = ""
     nav = back(nav)
   action readDirOpen(href: string)
     let n = back(nav)
     nav = go(n, readScopedHref(href, readContextServer))
     dirQuery = ""
+    dirSearchTerm = ""
+    dirCursor = ""
+    dirOwner = ""
   action readAllBookmarks
     readBookmarkFilter = "All"
     nav = push(nav, path("bookmarks"))
@@ -1250,7 +1274,7 @@ component App
               if e.name == "trail-tabs"
                 TrailTabsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), close=back)
               if e.name == "directory"
-                DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirQuery, search=readDirSearch, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
+                DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"
                 AuthorScreen(eid=`${e.id}`, uid=e.params.uid, active=(e.id == top(nav).id), authors=authors, loading=pending(authors), retry=readAuthorRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"))
               // <<< pkg:read view

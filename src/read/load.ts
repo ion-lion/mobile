@@ -10,7 +10,7 @@ import {
 } from './bookmarks'
 import {CID} from 'multiformats/cid'
 import {parseSeedAddress, planSeedRead, type Fragment, type ReadPlan} from './address'
-import {api, siteConfig} from './client'
+import {api, queryDocuments, siteConfig} from './client'
 import {
   addressRouteOfRef,
   authorHref,
@@ -74,7 +74,7 @@ export type DirItem = {
   depth: number
   path: string
 }
-export type DirPage = {uid: string; server: string; title: string; error: string; items: DirItem[]}
+export type DirPage = {uid: string; server: string; query: string; cursor: string; next: string; title: string; error: string; items: DirItem[]}
 export type AuthorPage = {
   uid: string
   server: string
@@ -720,40 +720,63 @@ export function treeOrder(server: string, uid: string, results: any[]): DirItem[
   return out
 }
 
-const dirCache = new Map<string, DirPage>()
+// Keep only the latest listing per space. A superseded search must not repopulate it.
+type DirectoryListing = {query: string; cursor: string; rows: any[]; page?: DirPage}
+const dirCache = new Map<string, DirectoryListing>()
 
-export async function loadDirectory(server: string, uid: string): Promise<DirPage> {
-  if (!uid) return {uid: '', server, title: '', error: '', items: []}
+export async function loadDirectory(server: string, uid: string, query = '', cursor = ''): Promise<DirPage> {
+  const base: DirPage = {uid, server, query, cursor, next: '', title: '', error: '', items: []}
+  if (!uid || !server) return base
   const key = `${server}|${uid}`
-  const hit = dirCache.get(key)
-  if (hit) return hit
-  const started = generation(server)
+  const last = dirCache.get(key)
+  if (last?.query === query && last.cursor === cursor && last.page?.error === '') return last.page
+  const previous = last?.query === query && cursor && (last.page?.next === cursor || last.cursor === cursor) ? last : undefined
+  const listing: DirectoryListing = {query, cursor, rows: previous?.rows ?? []}
+  dirCache.set(key, listing)
   try {
+    const filters: Record<string, unknown>[] = [{spaceMatch: {space: uid}}]
+    if (query) {
+      filters.push({or: {filters: [
+        {stringMatch: {key: 'name', value: query}},
+        {missing: {key: 'name'}},
+        {comparison: {key: 'name', operator: 'EQUAL', value: {stringValue: ''}}},
+      ]}})
+    }
     const [res, meta] = await Promise.all([
-      api(server, 'Query', {includes: [{space: uid, path: '', mode: 'AllDescendants'}]}),
+      queryDocuments(server, {
+        filter: {and: {filters}},
+        sort: [{attribute: 'BUILTIN_SORT_ATTRIBUTE_PATH'}],
+        pageSize: 50,
+        ...(cursor ? {pageToken: cursor} : {}),
+      }),
       accountMeta(server, uid).catch(() => ({name: '', icon: ''})),
     ])
-    if (!Array.isArray(res?.results)) throw new Error("Couldn't load this space.")
+    if (!res || typeof res !== 'object' || Array.isArray(res) ||
+        (res.documents !== undefined && !Array.isArray(res.documents)) ||
+        (res.nextPageToken !== undefined && typeof res.nextPageToken !== 'string') ||
+        (res.nextPageToken && res.nextPageToken === cursor)) throw new Error("Couldn't load this space.")
     const home: DirItem = {
-      bookmarkUrl: hmUrl(uid),
-      id: uid,
-      href: docHref(uid),
-      title: meta.name || 'Home',
-      kind: 'Document',
-      depth: 0,
-      path: '',
+      bookmarkUrl: hmUrl(uid), id: uid, href: docHref(uid), title: meta.name || 'Home',
+      kind: 'Document', depth: 0, path: '',
     }
-    const page: DirPage = {
-      uid,
-      server,
+    const added = (res.documents ?? []).flatMap((row: any) =>
+      row?.account === uid && typeof row.path === 'string' && row.path.startsWith('/')
+        ? [{...row, path: row.path.slice(1).split('/')}]
+        : [],
+    )
+    listing.rows = [...listing.rows, ...added]
+    const items = [home, ...treeOrder(server, uid, listing.rows).map((i) => ({...i, depth: i.depth + 1}))]
+    return listing.page = {
+      ...base,
+      next: res.nextPageToken ?? '',
       title: meta.name || shortId(uid),
-      error: '',
-      items: [home, ...treeOrder(server, uid, res.results).map((i) => ({...i, depth: i.depth + 1}))],
+      items: query ? items.filter((i) => i.title.toLowerCase().includes(query)) : items,
     }
-    if (generation(server) === started) dirCache.set(key, page)
-    return page
   } catch (e) {
-    return {uid, server, title: '', error: e instanceof Error ? e.message : "Couldn't load the directory.", items: []}
+    return listing.page = {
+      ...base, title: previous?.page?.title ?? '', items: previous?.page?.items ?? [],
+      error: e instanceof Error ? e.message : "Couldn't load the directory.",
+    }
   }
 }
 
