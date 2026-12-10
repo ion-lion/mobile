@@ -1,23 +1,41 @@
-import {z} from 'zod'
 import {childDestination, childAddress} from './create-document'
 
-const account = z.string().regex(/^z[1-9A-HJ-NP-Za-km-z]+$/)
-const draftSchema = z.object({
-  id: z.string().min(1),
-  signer: account,
-  server: z.url({protocol: /^https?$/}),
-  parent: z.object({account, path: z.array(z.string().regex(/^[^/]+$/))}),
-  kind: z.enum(['document', 'collection']),
-  title: z.string(),
-  summary: z.string(),
+export type CreationDraft = {
+  id: string
+  signer: string
+  server: string
+  parent: {account: string; path: string[]}
+  kind: 'document' | 'collection'
+  title: string
+  summary: string
   // Durable app-local media references, not transient picker URIs.
-  icon: z.string().nullable(),
-  cover: z.string().nullable(),
-  manualSegment: z.string().nullable(),
-  updatedAtMs: z.number().int().nonnegative(),
-})
+  icon: string | null
+  cover: string | null
+  manualSegment: string | null
+  updatedAtMs: number
+}
 
-export type CreationDraft = z.infer<typeof draftSchema>
+const isAccount = (value: unknown): value is string => typeof value === 'string' && /^z[1-9A-HJ-NP-Za-km-z]+$/.test(value)
+const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+const nullableText = (value: unknown): value is string | null => value === null || typeof value === 'string'
+
+// Exact must capture the runtime graph on every host; validators that generate JS at runtime cannot be included.
+function parseDraft(row: unknown): CreationDraft | null {
+  if (!record(row)) return null
+  const {id, signer, server, parent, kind, title, summary, icon, cover, manualSegment, updatedAtMs} = row
+  if (typeof id !== 'string' || !id || !isAccount(signer) || typeof server !== 'string' ||
+      !record(parent) || !isAccount(parent.account) || !Array.isArray(parent.path) ||
+      !parent.path.every((part): part is string => typeof part === 'string' && /^[^/]+$/.test(part)) ||
+      (kind !== 'document' && kind !== 'collection') || typeof title !== 'string' || typeof summary !== 'string' ||
+      !nullableText(icon) || !nullableText(cover) || !nullableText(manualSegment) ||
+      typeof updatedAtMs !== 'number' || !Number.isSafeInteger(updatedAtMs) || updatedAtMs < 0) return null
+  try {
+    const {protocol} = new URL(server)
+    if (protocol !== 'http:' && protocol !== 'https:') return null
+  } catch { return null }
+  return {id, signer, server, parent: {account: parent.account, path: parent.path}, kind, title, summary, icon, cover, manualSegment, updatedAtMs}
+}
+
 export type DraftFiles = {
   readFile(path: string): Promise<ArrayBuffer | Uint8Array>
   atomicWriteFile(path: string, data: Uint8Array): Promise<void>
@@ -40,18 +58,17 @@ async function readRows(fs: DraftFiles): Promise<unknown[]> {
 
 /** Shared handoff for the US-DOC-08 identity list. The draft retains the original, unnormalized form. */
 export async function listCreationDrafts(fs: DraftFiles, signer: string) {
-  account.parse(signer)
+  if (!isAccount(signer)) throw new Error('Invalid draft identity.')
   const rows = await readRows(fs)
   const items = []
   let incomplete = false
   for (const row of rows) {
     if (row && typeof row === 'object' && 'signer' in row && row.signer !== signer) continue
-    const parsed = draftSchema.safeParse(row)
-    if (!parsed.success) {
+    const draft = parseDraft(row)
+    if (!draft) {
       incomplete = true
       continue
     }
-    const draft = parsed.data
     const target = childDestination(draft.parent, draft.title, draft.manualSegment)
     items.push({draft, title: draft.title.trim() || 'Untitled document', address: target ? childAddress(target) : ''})
   }
@@ -76,13 +93,14 @@ function edit(fs: DraftFiles, signer: string, id: string, draft?: CreationDraft)
 }
 
 export function keepCreationDraft(fs: DraftFiles, signer: string, draft: CreationDraft) {
-  account.parse(signer)
-  const validated = draftSchema.parse(draft)
+  if (!isAccount(signer)) throw new Error('Invalid draft identity.')
+  const validated = parseDraft(draft)
+  if (!validated) throw new Error('Invalid creation draft.')
   if (validated.signer !== signer) throw new Error('This draft belongs to another identity.')
   return edit(fs, signer, validated.id, validated)
 }
 
 export function discardCreationDraft(fs: DraftFiles, signer: string, id: string) {
-  account.parse(signer)
+  if (!isAccount(signer)) throw new Error('Invalid draft identity.')
   return edit(fs, signer, id)
 }
