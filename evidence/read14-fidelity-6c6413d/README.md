@@ -1,0 +1,3 @@
+Product: `6c6413d9ba6264f68989f0da7678877d7f111ba6`; Exact: `94b8671f70fe2e25b307a40e7fce66dc27c9f802`. The installed app opened a local gateway address for the synthetic `future-block` document; `readFixture` served the same content as the Contract. The target is shown as selectable text, not opened. The MP4 and GIF show the launch, and the PNG and accessibility snapshot show the settled reader. This was not a VoiceOver or maximum-text-size test.
+
+The earlier `b52` log is the thirteen-file bookmark suite on `b52cee3383aa8cde6801e01e94b33c5045535794`. On `6c6413d`, iOS and Chromium each ran the three read-fidelity scenarios and the two-row Unicode scenario; the other bookmark files were not rerun on that commit.

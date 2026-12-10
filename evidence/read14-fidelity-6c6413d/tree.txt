@@ -1,0 +1,48 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 44 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "app"
+@e4 [other] "exact-navigation-2A18654F-B592-4A3F-8F01-F1BAEA5223C4"
+@e5 [other] "exact-navigation-43655F7A-E7DF-48F7-92D4-541806A6C284"
+@e6 [navigation-bar] "Future block fixture"
+@e7 [button] "Bookmark" [disabled]
+@e8 [button] "Open site"
+@e9 [button] "Directory"
+@e10 [button] "Discussion"
+@e11 [text] "Future block fixture"
+@e12 [other] "doc-content"
+@e13 [scroll-area] [scrollable]
+  [content below scroll-area hidden]
+@e14 [button] "Page details"
+@e15 [other] "bookmark-block-0"
+@e16 [other] "block-0"
+@e17 [text] "Unsupported block: FutureWidget"
+@e18 [text] "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/café?tag=%2f#part"
+@e19 [other] "bookmark-block-1"
+@e20 [other] "block-1"
+@e21 [text] "Child remains readable"
+@e22 [other] "bookmark-block-2"
+@e23 [other] "block-2"
+@e24 [text] "Unsupported block: FutureNote"
+@e25 [text] "A note from a newer reader"
+@e26 [other] "doc-discussion-slot"
+@e27 [other] "discussion"
+@e28 [text] "Discussion"
+@e29 [text] "No comments yet. Start the conversation."
+@e30 [link] "Add a comment"
+@e31 [button] "Identity: z6Mk…vnUw"
+@e32 [button] "Address: Future block fixture, Seed · 127.0.0.1:49314"
+@e33 [button] "Tabs, 1 open"
+@e34 [other] "Browser navigation"
+@e35 [button] "Back"
+@e36 [button] "Forward" [disabled]
+@e37 [button] "Share"
+@e38 [button] "Ask an agent"
+@e39 [toolbar] "Toolbar"
+@e40 [tab-bar] "Tab Bar"
+@e41 [button] "Read" [selected]
+@e42 [button] "Activity"
+@e43 [button] "Agents"
+@e44 [button] "Me"

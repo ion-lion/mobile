@@ -1,0 +1,8 @@
+# read-fidelity.test.contract
+test "an unknown block shows its type, supplied address, text and nested content": ok
+test "attributes fallback preserves the requested address after Retry": ok
+test "activity/versions fallback preserves the requested address after Retry": ok
+3 passed, 0 failed
+# bookmark-unicode.test.contract
+test "literal and percent-encoded paths reopen from separate shelf rows with the address each saved": ok
+1 passed, 0 failed

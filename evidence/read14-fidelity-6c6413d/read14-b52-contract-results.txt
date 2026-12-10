@@ -1,0 +1,53 @@
+Source: b52cee3383aa8cde6801e01e94b33c5045535794
+# bookmark-unicode.test.contract
+test "literal and percent-encoded paths reopen from separate shelf rows with the address each saved": ok
+1 passed, 0 failed
+# bookmark-app.test.contract
+test "a saved app Pages address shows its native page list after reopen and Retry": ok
+1 passed, 0 failed
+# bookmark-directory.test.contract
+test "a directory bookmark reopens the native directory and can be removed": ok
+1 passed, 0 failed
+# bookmark-encoded-gateway.test.contract
+test "the reader star saves a bare encoded gateway and All bookmarks reopens its pinned passage": ok
+1 passed, 0 failed
+# bookmark-origin.test.contract
+test "Open hands a bare Seed site address to the native trail": ok
+test "a pasted account address uses configured origin after visiting another gateway": ok
+test "a saved fixed block reopens at its saved gateway after settings change": ok
+3 passed, 0 failed
+# bookmark-owner-ack.test.contract
+test "Forward does not acknowledge another identity’s saved address": ok
+1 passed, 0 failed
+# bookmark-retry.test.contract
+test "a saved fixed block fails offline and Retry opens the exact block after reconnection": ok
+1 passed, 0 failed
+# bookmark-route-parity.test.contract
+test "Directory opened from a document has the same bookmark star as a pasted address": ok
+test "Discussion opened from a document with an encoded path is saved, reopened and removed": ok
+2 passed, 0 failed
+# bookmark-shelf-reads.test.contract
+test "Bookmark changes are fetched on Start, not when saving with the shelf hidden": ok
+1 passed, 0 failed
+# bookmark-shelf.test.contract
+test "Start and All bookmarks show the same visible new-comment count": ok
+test "Opening a changed bookmark clears its count on both shelves": ok
+test "owner switching and relaunch never copy another owner's bookmark": ok
+3 passed, 0 failed
+# bookmark-trails.test.contract
+test "a bookmarked block stays exact across Start, another tab, and Back and Forward": ok
+1 passed, 0 failed
+# bookmarks-exact.test.contract
+test "a fixed block is saved, reopened exactly and removed": ok
+test "a fixed text range is saved, reopened exactly and removed": ok
+test "a nested reply bookmark selects that reply and posts under it": ok
+test "a discussion view bookmark reopens the native discussion": ok
+4 passed, 0 failed
+# bookmarks.test.contract
+test "examples are labelled, filtered and removed persistently without saving them": ok
+test "Page details and star share the saved document, list open joins the browser trail": ok
+test "the thread menu stores a comment, not the target document": ok
+test "a profile bookmark returns to the native profile, not its home document": ok
+test "unsupported fixed version and range never become a latest page on Retry": ok
+5 passed, 0 failed
+Contract run exit: 0
