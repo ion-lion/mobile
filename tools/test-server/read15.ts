@@ -3,6 +3,7 @@ import data from './read15-fixtures.json'
 import {directoryPage} from './directory-pages'
 import {largeDirectoryRows} from './large-directory'
 import {READ15_PORTS} from './ports'
+import {bookmarkExamples} from '../../src/read/bookmarks'
 
 type Spec = {metadata: {name: string; type?: string}; text: string; embed?: string; isCollection?: boolean}
 const CORS = {
@@ -24,6 +25,12 @@ const routes = new Set([
   '/api/ListChanges',
 ])
 export const fixtureUid = data.uid
+// The sites of the app's built-in example bookmarks. Start asks the current server for each bookmarked site's home
+// name and icon (bookmark-reader.ts, siteMark), and a fresh install's shelf holds the examples, so this closed world
+// answers those two reads for their home documents, as hyper.media would, instead of rejecting them.
+const exampleSites = new Map(
+  bookmarkExamples.map((b) => [new URL(b.url).host, {name: 'Seed Hypermedia'}] as const),
+)
 
 type CommentSpec = {tsid: string; path: string; text: string; createTime: string; threadRoot?: string; replyParent?: string}
 // Every fixture comment is public and signed by the fixture account; ids are `<uid>/<tsid>` as Seed's are.
@@ -126,12 +133,18 @@ export function createRead15Fixture(label = 'primary', large = false) {
     switch (url.pathname) {
       case '/hm/api/config':
         return json({registeredAccountUid: data.uid})
-      case '/api/Account':
+      case '/api/Account': {
+        const example = exampleSites.get(q.get('id') ?? '')
+        if (example) return envelope({type: 'account', id: {uid: q.get('id')}, metadata: example})
         return q.get('id') === data.uid
           ? envelope({type: 'account', id: {uid: data.uid}, metadata: specs['']!.metadata})
           : json({error: 'Unknown fixture account'}, 404)
+      }
       case '/api/Resource':
       case '/api/ResourceMetadata': {
+        const home = url.pathname === '/api/ResourceMetadata' ? q.get('id')?.replace(/^hm:\/\//, '') : undefined
+        const example = home && exampleSites.get(home)
+        if (example) return envelope({metadata: example})
         const comment = comments.find((c) => `hm://${c.id}` === q.get('id'))
         if (comment && url.pathname === '/api/Resource') return envelope({type: 'comment', id: comment.id, comment})
         const path = pathOf(q.get('id'))

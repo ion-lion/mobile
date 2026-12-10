@@ -17,7 +17,7 @@ test "tabs: previews name each tab's site, New tab opens Start, and a closed tab
   tap "trail-new"
   clock settle
   clock data
-  expect text "start-title" == "New tab"
+  expect tree has "start-title"
   tap "trail-tabs"
   clock settle
   expect tree has "trail-card-1"

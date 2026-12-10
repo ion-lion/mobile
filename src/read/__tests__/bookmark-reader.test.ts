@@ -31,6 +31,7 @@ function fixture() {
     write: (...args: Args<'readBookmarkWrite'>) => bookmarkSources.readBookmarkWrite!(args, store, storage),
     shelf: (owner: string) => bookmarkSources.readBookmarkShelf!([owner], store, storage),
     counts: (...args: Args<'readBookmarkCounts'>) => bookmarkSources.readBookmarkCounts!(args, store, storage),
+    marks: (...args: Args<'readBookmarkMarks'>) => bookmarkSources.readBookmarkMarks!(args, store, storage),
     failNextWrite: () => {
       failNextWrite = true
     },
@@ -204,7 +205,10 @@ test('acknowledging a fixed block checkpoints the latest summary without changin
     await f.write(server, 'alice', 'ack', address, 'Archived', old, 1, 1000, '', '', '')
     expect((await f.shelf('alice')).seen).toEqual([{url: address, version: 'head-2', comments: 4, changeTime: 3000}])
     expect((await f.shelf('')).seen).toEqual([])
-    for (const [request] of fetch.mock.calls) expect(new URL(String(request)).searchParams.get('id')).toBe(url)
+    // Every document lookup asks for the latest page, never the fixed address. The site's own name and icon
+    // (its home document's metadata, or its account) are the only other requests.
+    const documentCalls = fetch.mock.calls.filter(([r]) => !/\/(ResourceMetadata|Account)\b/.test(new URL(String(r)).pathname))
+    for (const [request] of documentCalls) expect(new URL(String(request)).searchParams.get('id')).toBe(url)
   } finally {
     fetch.mockRestore()
   }
@@ -282,6 +286,88 @@ test('a partial check reports fewer checked bookmarks than eligible ones, so Sta
     expect(counts.checked).toBe(1)
   } finally {
     fetch.mockRestore()
+  }
+})
+
+test('a Seed bookmark shows its site name and icon once its mark is looked up, and its short id before', async () => {
+  const f = fixture()
+  const site = 'https://site-mark-fixture.test'
+  const shelf = await f.shelf('')
+  expect(shelf.items[0]).toMatchObject({origin: 'z6Mkfz…AsmB', site: '', icon: '', siteId: uid})
+  expect(shelf.sites).toEqual([uid])
+  const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+    String(input).includes('ResourceMetadata')
+      ? Response.json({json: {metadata: {name: 'Hypermedia', icon: 'ipfs://bafyicon'}}})
+      : Response.json({json: {type: 'not-found'}}),
+  )
+  try {
+    const marks = await f.marks(site, shelf.sites)
+    expect(marks).toMatchObject({server: site, uids: [uid], marks: [{uid, name: 'Hypermedia'}]})
+    expect(marks.marks[0]!.icon).toContain('bafyicon')
+  } finally {
+    fetch.mockRestore()
+  }
+})
+
+test('a finished count shows while a site mark lookup is still pending, and concurrent shelves share one lookup', async () => {
+  const f = fixture()
+  const site = 'https://slow-mark-fixture.test'
+  await f.write(site, 'a', 'toggle', url, 'Latest', 'v1', 0, 1000, '', '', '')
+  let marksAsked = 0
+  const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    if (/ResourceMetadata|\/Account/.test(String(input))) {
+      marksAsked++
+      return new Promise<Response>(() => {})
+    }
+    return Response.json({
+      json: {
+        type: 'document',
+        id: {uid, path: ['page']},
+        version: 'v2',
+        activitySummary: {commentCount: 1, latestChangeTime: {seconds: '2'}},
+      },
+    })
+  })
+  try {
+    const shelf = await f.shelf('a')
+    let marked = false
+    const first = f.marks(site, shelf.sites).then(() => (marked = true))
+    const second = f.marks(site, shelf.sites).then(() => (marked = true))
+    const counted = await f.counts(site, 'a', shelf.eligible, shelf.seen, 1, shelf.items)
+    expect(counted.items[0]).toMatchObject({url, count: 2, origin: 'z6Mkfz…AsmB'})
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(marked).toBe(false)
+    expect(marksAsked).toBe(1)
+    void first
+    void second
+  } finally {
+    fetch.mockRestore()
+  }
+})
+
+test('the detail scope follows the parsed address, web links are never scoped, and saving keeps the address', async () => {
+  const f = fixture()
+  const server2 = 'https://scope-fixture.test'
+  const offline = spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  const addresses = {
+    [`${url}?v=bafyreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy`]: 'version',
+    [`${url}?v=bafyreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy&l`]: '',
+    [`${url}#blk1`]: 'block',
+    [`${url}#blk1[2:5]`]: 'block',
+    [url]: '',
+    'https://example.com/page?v=2#section': '',
+  }
+  try {
+    for (const address of Object.keys(addresses)) await f.write(server2, 'b', 'toggle', address, 'T', '', 0, 0, '', '', '')
+    const shelf = await f.shelf('b')
+    for (const [address, scope] of Object.entries(addresses)) {
+      const item = shelf.items.find((i) => i.url === address)
+      expect(item?.scope).toBe(scope)
+    }
+    expect(shelf.items.find((i) => i.url.startsWith('https:'))).toMatchObject({kind: 'Web', origin: 'example.com', siteId: ''})
+    expect(new Set(shelf.saved)).toEqual(new Set(Object.keys(addresses)))
+  } finally {
+    offline.mockRestore()
   }
 })
 

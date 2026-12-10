@@ -279,10 +279,12 @@ test "activity: a minute on the inbox signs one request"
   expect tree missing "activity-error"
   tap "activity-done"
   clock settle
+  // Start shows the unread replies and the bell's count, so with an identity it asks too: once on arrival and
+  // once a minute, never more.
   request POST "/activity/time" {"now":1767268920000} as fixture
   clock +60000
   clock data
-  request POST "/activity/posts" {"max":0} as fixture
+  request POST "/activity/posts" {"min":1,"max":2,"reset":true} as fixture
   tap "start-inbox"
   clock data
   clock settle
@@ -290,8 +292,41 @@ test "activity: a minute on the inbox signs one request"
   expect tree missing "activity-error"
   expect text "activity-unread-count" == "2 unread"
 
-// Ion's review of #13 at 6e986da: opened straight from Identity (before the Inbox read has arrived), the email editor
-// shows the configured address once it loads, until the person edits it.
+test "activity: Start shows the unread replies and mentions and the bell's count, and a row opens its page"
+  fail fetch "https://hyper.media/hm/api/notify"
+  epoch "2026-01-01T12:00:00Z"
+  request POST "/activity/reset" {"now":1767268800000} as fixture
+  expect tree missing "start-inbox-count"
+  tap "trail-identity"
+  clock settle
+  tap "me-server"
+  clock settle
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "me-done"
+  clock data
+  clock settle
+  // The bell counts both unread events; Start lists only the reply (the mention is read, the update is neither).
+  expect text "start-inbox-count" == "2"
+  expect tree has "start-changes"
+  expect text "start-reply-0-what" == "Ana replied to you in"
+  expect tree missing "start-reply-1"
+  tap "start-reply-0"
+  clock data
+  clock settle
+  expect state nav.tab == "read"
+  expect text "doc-title" == "Hypermedia"
+
 test "activity: Email notifications opened from Identity shows the configured address"
   fail fetch "https://hyper.media/hm/api/notify"
   epoch "2026-01-01T12:00:00Z"
@@ -337,3 +372,32 @@ test "activity: Email notifications opened from Identity shows the configured ad
   type "activity-email-input" "second@example.com"
   clock data
   expect text "activity-email-input" == "second@example.com"
+
+test "activity: Start lists replies and mentions out of newer unrelated events, and the bell counts them all"
+  fail fetch "https://hyper.media/hm/api/notify"
+  epoch "2026-01-01T12:00:00Z"
+  request POST "/activity/reset" {"now":1767268800000,"scenario":"mixed"} as fixture
+  tap "trail-identity"
+  clock settle
+  tap "me-server"
+  clock settle
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "me-done"
+  clock data
+  clock settle
+  // Seven unread: four newer updates and discussions, the reply, the unread mention and yesterday's update.
+  expect text "start-inbox-count" == "7"
+  expect text "start-reply-0-what" == "Ana replied to you in"
+  expect text "start-reply-1-what" == "Mo mentioned you in"
+  expect tree missing "start-reply-2"

@@ -10,6 +10,7 @@ shape ActivityRow
   title: string
   href: string
   unread: bool
+  reason: string
 
 shape ActivityDay
   id: string

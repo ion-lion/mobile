@@ -1,7 +1,8 @@
 use TrailBar, trailHost from "./trail-browser.contract"
-use BookmarkStar, BookmarkItem, BookmarksGrid, BookmarkMark, bmTitle from "./bookmarks.contract"
+use BookmarkStar, BookmarkItem, BookmarksGrid, BookmarkMark, StartHeading, bmTitle from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
 use DiscussSection, Discussion, DiscussComment from "./discuss.contract"
+use ActivityRow from "./activity.contract"
 
 // pkg:read — document reader, site home, directory, author. Owned by the read worker.
 // Data: app.contract's `docs`, `directory`, `authors` resources (src/read/sources.ts). Every screen is told whether it
@@ -278,20 +279,37 @@ component StartChanges
     items: BookmarkItem[]
     checked: bool
     open: action
+    // Unread replies and mentions for the current identity (the Inbox's rows), newest first; [] with no identity.
+    replies: ActivityRow[]
+    openReply: action
   view
-    if checked or items.length > 0
-      column gap=8 padding="16px 16px 8px 16px" testId=tid(active, "start-changes")
-        text "Changed since you looked" role="heading" aria-level=2 font="-exact-headline" testId=tid(active, "start-changes-title")
-        if items.length == 0
-          text "Nothing new since you looked." font="-exact-subheadline" color="-exact-secondary-label" testId=tid(active, "start-changes-empty")
-        for item, i in items key=item.url
-          button press=open(item.url) display="flex" flex-direction="row" align-items="center" gap=12 min-height=44 text-align="start" aria-label=`${bmTitle(item)}, ${item.countLabel}, ${readAgo(item.changedAt, readNow, readUtc)}` testId=tid(active, `start-change-${i}`)
-            BookmarkMark(item=item)
-            column flex=1 min-width=0 gap=2
-              text bmTitle(item) font="-exact-headline" testId=tid(active, `start-change-${i}-title`)
-              text item.countLabel font="-exact-subheadline" color="brand" testId=tid(active, `start-change-${i}-what`)
-            if item.changedAt > 0
-              text readAgo(item.changedAt, readNow, readUtc) font="-exact-caption1" color="-exact-secondary-label" font-variant-numeric="tabular-nums" testId=tid(active, `start-change-${i}-when`)
+    // A card of rows under a small-capitals heading, as Start's other sections (seed-browser.md prototype): what
+    // changed on bookmarks, then the replies and mentions on things you wrote.
+    if checked or items.length > 0 or replies.length > 0
+      column gap=8 testId=tid(active, "start-changes")
+        StartHeading(title="Changed since you looked", link="", press=open(""), testId=tid(active, "start-changes-title"), linkTestId="")
+        column border-radius=14 border-width=1 border-style="solid" border-color="-exact-separator" overflow="hidden"
+          if items.length == 0 and replies.length == 0
+            text "Nothing new since you looked." font="-exact-subheadline" color="-exact-secondary-label" padding="12px 14px" testId=tid(active, "start-changes-empty")
+          for item, i in items key=item.url
+            button press=open(item.url) display="flex" flex-direction="row" align-items="center" gap=12 min-height=56 padding="8px 14px" text-align="start"
+              border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-color="-exact-separator"
+              aria-label=`${bmTitle(item)}, ${item.countLabel}, ${readAgo(item.changedAt, readNow, readUtc)}` testId=tid(active, `start-change-${i}`)
+              BookmarkMark(item=item, size=36)
+              column flex=1 min-width=0 gap=1
+                text bmTitle(item) font="-exact-headline" line-clamp=1 testId=tid(active, `start-change-${i}-title`)
+                text item.countLabel font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1 testId=tid(active, `start-change-${i}-what`)
+              if item.changedAt > 0
+                text readAgo(item.changedAt, readNow, readUtc) font="-exact-caption1" color="-exact-secondary-label" font-variant-numeric="tabular-nums" white-space="nowrap" testId=tid(active, `start-change-${i}-when`)
+          for r, i in replies key=r.id
+            button press=openReply(r.id, r.at, r.href) display="flex" flex-direction="row" align-items="center" gap=12 min-height=56 padding="8px 14px" text-align="start"
+              border-top-width=(i == 0 and items.length == 0 ? 0 : 1) border-top-style="solid" border-color="-exact-separator"
+              aria-label=`${r.label} ${r.title}, ${readAgo(r.at, readNow, readUtc)}` testId=tid(active, `start-reply-${i}`)
+              Avatar(name=r.author, url=r.avatar, size=36)
+              column flex=1 min-width=0 gap=1
+                text r.title font="-exact-headline" line-clamp=1 testId=tid(active, `start-reply-${i}-title`)
+                text r.label font="-exact-subheadline" color="-exact-secondary-label" line-clamp=1 testId=tid(active, `start-reply-${i}-what`)
+              text readAgo(r.at, readNow, readUtc) font="-exact-caption1" color="-exact-secondary-label" font-variant-numeric="tabular-nums" white-space="nowrap"
 
 // One block of a document.
 component DocBlockView

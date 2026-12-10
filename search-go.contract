@@ -142,7 +142,7 @@ component SearchGoScreen
                 min-height=44
                 aria-label=`${bmTitle(b)}, ${bmDetail(b)}`
                 testId=sgTid(active, `search-bookmark-${i}`)
-                BookmarkMark(item=b)
+                BookmarkMark(item=b, size=36)
                 column flex=1 min-width=0 gap=2
                   text bmTitle(b) font="-exact-body"
                     testId=sgTid(active, `search-bookmark-${i}-title`)

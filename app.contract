@@ -2,9 +2,10 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 // Seed on Exact: the root. Routes, tabs, and every resource/mutation (Exact allows them only here).
 // OWNERSHIP: the lead owns this file. Each package edits ONLY inside its own `// >>> pkg:<name>` … `// <<< pkg:<name>`
 // blocks (there is one in the component's declarations, one in actions, one in the view's route switch).
-use BookmarkItem, BookmarksScreen, BookmarksGrid from "./bookmarks.contract"
+use BookmarkItem, BookmarkSiteMark, BookmarksScreen, bmMarked from "./bookmarks.contract"
+use StartPage from "./start.contract"
 use Avatar, StatusLine from "./ui.contract"
-use ReadOpenReply, StartChanges, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, Interactions, BlockCites from "./read.contract"
+use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, Interactions, BlockCites from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use PageDetailsScreen, PageDetails from "./page-details.contract"
 use SearchGoScreen, SearchGo from "./search-go.contract"
@@ -53,8 +54,13 @@ shape BookmarkShelf
   eligible: SavedBookmark[]
   seen: BookmarkSeen[]
   saved: string[]
+  sites: string[]
   details: BookmarkDetail[]
   contexts: BookmarkContext[]
+shape BookmarkMarks
+  server: string
+  uids: string[]
+  marks: BookmarkSiteMark[]
 shape BookmarkContext
   url: string
   server: string
@@ -266,7 +272,10 @@ component App
   derive readOnShelf = readShelfReady and ((trailVisible and trail.kind == "") or top(nav).name == "bookmarks")
   resource readCounts = readBookmarkCounts(server, currentAccount, (readOnShelf ? readShelf.eligible : []), (readOnShelf ? readShelf.seen : []), readEpoch, (readOnShelf ? readShelf.items : [])) as shape BookmarkCounts else empty()
   derive readLiveCounts = readOnShelf and not pending(readCounts) and not failed(readCounts) and readCounts.server == server and readCounts.owner == currentAccount and readCounts.epoch == readEpoch
-  derive readShelfItems = readShelfReady ? (readLiveCounts ? readCounts.items : readShelf.items) : []
+  // Site names and icons come apart from the counts, so a slow site never holds back a checked count.
+  resource readMarks = readBookmarkMarks(server, (readOnShelf ? readShelf.sites : [])) as shape BookmarkMarks else empty()
+  derive readSiteMarks = not failed(readMarks) and readMarks.server == server ? readMarks.marks : []
+  derive readShelfItems = readShelfReady ? (readLiveCounts ? readCounts.items : readShelf.items).map(b => bmMarked(b, readSiteMarks)) : []
   // Change awareness: Seed bookmarks with something new since they were last opened, newest change first.
   derive readChangedItems = sortBy(readShelfItems.filter(b => b.kind == "Doc" and b.count > 0), b => 0 - b.changedAt)
   derive readChangesChecked = readLiveCounts and readShelf.eligible.length > 0 and readCounts.checked == readShelf.eligible.length
@@ -347,11 +356,15 @@ component App
   derive activitySaveError = match activityChanged { case some(r) => (r.page.account == currentAccount and r.page.server == server ? r.error : ""), case none => "" }
   task activityVerification when activityActive and activityReady and (activityData.emailState == "pending" or activityData.emailState == "expired")
     every(3000, activityPoll)
-  task activityWake when activityActive key = `${server}|${currentAccount}`
+  // Start shows the unread replies and mentions and the bell's count (seed-browser.md, Start), so the Inbox is
+  // asked while an identity is on Start too, on the same minute clock.
+  derive activityOnStart = currentAccount != "" and trailVisible and trail.kind == ""
+  derive startReplies = activityOnStart and activityReady and activityData.available ? activityData.days.map(d => d.rows).flat().filter(r => r.unread and (r.reason == "reply" or r.reason == "mention")).slice(0, 3) : []
+  task activityWake when activityActive or activityOnStart key = `${server}|${currentAccount}|${activityActive}`
     after(1, activityAsk)
-  task activitySleep when not activityActive and activityAskAt > 0
+  task activitySleep when not activityActive and not activityOnStart and activityAskAt > 0
     after(1, activityPark)
-  task activityClock when activityActive
+  task activityClock when activityActive or activityOnStart
     every(60000, activityAsk)
   state scopedVisit = ""
   state scopedGeneration = 0
@@ -1546,23 +1559,7 @@ component App
                 for surface in [(trail.kind == "web" ? trail.frameId : trail.token)] key=surface
                   if trail.kind == ""
                     column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column"
-                      header
-                        text "New tab" role="heading" aria-level=1 testId=(e.id == top(nav).id ? "start-title" : "")
-                        button press=browserOpen("activity") aria-label="Inbox" min-width=44 min-height=44 testId=(e.id == top(nav).id ? "start-inbox" : "")
-                          image "symbol:notifications"
-                        button press=readShowOpenSite disabled=trailBusy aria-label="Search" min-width=44 min-height=44 testId=(e.id == top(nav).id ? "open-site" : "")
-                          image "symbol:search"
-                      list appearance="none" flex=1 min-height=0
-                        BookmarksGrid(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, open=readOpenBookmark, remove=readRemoveBookmark, all=readAllBookmarks)
-                        StartChanges(active=(e.id == top(nav).id), items=readChangedItems, checked=readChangesChecked, open=readOpenBookmark)
-                        if failed(readRecents) or failed(readRecentSaved)
-                          text "Could not access recent visits on this device." role="alert"
-                        if readRecents.length > 0
-                          text "Recent visits" role="heading" aria-level=2
-                          for visit in readRecents key=`${visit.kind}|${visit.server}|${visit.url}`
-                            button press=readOpenRecent(visit.kind, visit.url, visit.server) min-height=44
-                              text visit.title
-                          button "Clear recent visits" press=readClearRecents min-height=44
+                      StartPage(eid=`${e.id}`, active=(e.id == top(nav).id), name=discussAccountName, now=(time.epochAtZero + readTick), utc=time.utcOffset, busy=trailBusy, items=readShelfItems, changed=readChangedItems, checked=readChangesChecked, replies=startReplies, unread=(activityOnStart and activityReady ? activityData.unread : 0), openReply=activityOpenRow, tabs=trail.tabs, selected=trail.selected, openIdentity=browserOpen("me"), openInbox=browserOpen("activity"), search=readShowOpenSite, open=readOpenBookmark, remove=readRemoveBookmark, all=readAllBookmarks, step=trailStep, showTabs=trailShowTabs)
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite, bookmarkSaved=false, canBookmark=false, bookmarkReason="Start has nothing to bookmark.", bookmark=readShowOpenSite, bookmarkId="trail-bookmark", mark="", site="", status="")
                   if trail.kind == "seed"
@@ -1571,7 +1568,7 @@ component App
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
               if e.name == "bookmarks"
-                BookmarksScreen(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, selectedFilter=readBookmarkFilter, setFilter=readSetBookmarkFilter, open=readOpenBookmark, remove=readRemoveBookmark, back=back, refresh=readRefresh)
+                BookmarksScreen(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, owner=discussAccountName, selectedFilter=readBookmarkFilter, setFilter=readSetBookmarkFilter, open=readOpenBookmark, remove=readRemoveBookmark, back=back, refresh=readRefresh)
               if e.name == "open-site"
                 SearchGoScreen(eid=`${e.id}`, active=(e.id == top(nav).id), draft=readSiteDraft, error=readSiteError, busy=pending(readSiteOpened), result=(readSearchCurrent ? readSearch : SearchGo(server="", query="", kind="", hits=[], error="")), loading=pending(readSearch), bookmarks=readSearchBookmarks, edit=readEditSite, submit=readSubmitSite, openHit=readSearchOpen, openBookmark=readSearchBookmark, ask=readSearchAsk, openWeb=readSearchWeb, close=back)
               if e.name == "doc" or e.name == "web-page"

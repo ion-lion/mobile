@@ -13,13 +13,36 @@ shape BookmarkItem
   countLabel: string
   // Epoch ms of the change the count reports (the check's latest change time); 0 when count is 0.
   changedAt: number
+  // The Seed site's (account's) name and icon image, once the shelf check has looked them up; "" until then and for web.
+  site: string
+  icon: string
+  // The Seed account the bookmark lives in ("" for web), which the shelf's site marks are looked up by.
+  siteId: string
+  // What part of a Seed page it keeps, parsed from its address: "block", "version" (a pinned one) or "".
+  scope: string
+
+// A Seed site's name and icon (readBookmarkMarks), looked up apart from the change counts.
+shape BookmarkSiteMark
+  uid: string
+  name: string
+  icon: string
 
 fn bmId(active: bool, name: string): string = active ? name : ""
 fn bmTitle(item: BookmarkItem): string = item.title == "" ? item.url : item.title
 fn bmGroup(kind: string): string = kind == "Doc" ? "Docs" : (kind == "Person" ? "People" : (kind == "Comment" ? "Comments" : (kind == "Agent" ? "Agents" : "Web")))
-fn bmDetail(item: BookmarkItem): string = (item.kind == "Doc" ? "Document" : (item.kind == "Web" ? "Web page" : item.kind)) + (item.origin == "" ? "" : ` · ${item.origin}`)
+// The row's second line names where the bookmark lives (seed-browser.md, Bookmarks): the site's name, or the web
+// host. A Seed address with no looked-up name shows the account's short id, never the whole id.
+// A web bookmark shows its host only; a Seed one says when it keeps a block or a pinned version (its parsed scope).
+fn bmDetail(item: BookmarkItem): string = item.kind == "Web" ? item.origin : (item.kind == "Doc" ? (item.scope == "block" ? `Block in ${item.origin}` : (item.scope == "version" ? `A fixed version · ${item.origin}` : item.origin)) : (item.kind == "Person" ? "Profile" : item.kind) + (item.origin == "" ? "" : ` · ${item.origin}`))
+// The item with its site's name and icon once readBookmarkMarks has them; until then it keeps the short id.
+fn bmMarked(item: BookmarkItem, marks: BookmarkSiteMark[]): BookmarkItem = match first(marks.filter(m => m.uid == item.siteId)) { case some(m) => BookmarkItem(url=item.url, title=item.title, kind=item.kind, origin=m.name, example=item.example, count=item.count, countLabel=item.countLabel, changedAt=item.changedAt, site=m.name, icon=m.icon, siteId=item.siteId, scope=item.scope), case none => item }
+// A site mark's colour: one of twelve hues picked from the name, dark enough for a white initial (≥ 4.5:1) in both
+// schemes, so the same site keeps the same colour everywhere.
+fn bmHue(name: string): number = (sum(name.toLowerCase().split("").map((c, i) => ("abcdefghijklmnopqrstuvwxyz0123456789".indexOf(c) + 2) * (i + 3))) % 12) * 30
+fn bmInitial(item: BookmarkItem): string = bmTitle(item).replaceAll("https://", "").replaceAll("hm://", "").slice(0, 1).toUpperCase()
+fn bmSymbol(kind: string): string = kind == "Comment" ? "symbol:messages" : (kind == "Agent" ? "symbol:sparkles" : (kind == "Web" ? "symbol:link" : (kind == "Person" ? "symbol:person" : "symbol:document")))
 fn bmHasCount(item: BookmarkItem): bool = item.kind == "Doc" and item.count > 0
-fn bmLabel(item: BookmarkItem): string = `${bmTitle(item)}, ${bmDetail(item)}${bmHasCount(item) ? `, ${item.countLabel}` : ""}${item.example ? ", Example" : ""}`
+fn bmLabel(item: BookmarkItem): string = `${bmTitle(item)}, ${bmDetail(item)}${bmHasCount(item) ? `, ${item.count} new: ${item.countLabel}` : ""}${item.example ? ", Example" : ""}`
 
 // The caller supplies the disabled reason for the current page and scopes the id to the visible toolbar.
 component BookmarkStar
@@ -40,23 +63,35 @@ component BookmarkStar
       testId=testId
       image (saved ? "symbol:star-fill" : "symbol:star")
 
+// A saved place's mark (seed-browser.md, Visual language): a rounded square with the site's icon, or its initial on
+// its colour; people are circles; agents have the spark mark. `size` is 36 in rows and 56 on Start's grid.
 component BookmarkMark
   props
     item: BookmarkItem
+    size: number
   view
     if item.kind == "Person"
-      Avatar(name=bmTitle(item), url="", size=44)
-    else
-      row width=44
-        height=44
-        border-radius=10
-        background-color="-exact-secondary-background"
+      Avatar(name=bmTitle(item), url=item.icon, size=size)
+    else if item.kind == "Agent"
+      row width=size height=size border-radius=(size * 0.27) flex-shrink=0
+        background-color="hsl(222, 62%, 44%)"
         align-items="center"
         justify-content="center"
-        image (item.kind == "Comment" ? "symbol:messages" : (item.kind == "Agent" ? "symbol:sparkles" : (item.kind == "Web" ? "symbol:link" : "symbol:document"))) width=22
-          height=22
-          color="-exact-label"
-          aria-label=""
+        aria-hidden=true
+        image "symbol:sparkles" width=(size * 0.46) height=(size * 0.46) color="ink.on-brand" aria-label=""
+    else if item.icon != ""
+      image item.icon width=size height=size border-radius=(size * 0.27) flex-shrink=0 object-fit="cover" aria-label=""
+    else
+      row width=size height=size border-radius=(size * 0.27) flex-shrink=0
+        background-color=(item.kind == "Web" ? "hsl(220, 14%, 26%)" : `hsl(${bmHue(item.site != "" ? item.site : bmTitle(item))}, 48%, 32%)`)
+        align-items="center"
+        justify-content="center"
+        aria-hidden=true
+        // The square keeps its size at every text size, so the initial is capped to fit it.
+        if size >= 48
+          text bmInitial(item) font="-exact-title2" font-size="min(-exact-title2, 22px)" font-weight=700 color="ink.on-brand"
+        else
+          text bmInitial(item) font="-exact-subheadline" font-size="min(-exact-subheadline, 15px)" font-weight=700 color="ink.on-brand"
 
 component BookmarkBadge
   props
@@ -65,10 +100,13 @@ component BookmarkBadge
   view
     if bmHasCount(item)
       text `${item.count} new` font="-exact-caption1"
-        color="-exact-label"
-        background-color="-exact-secondary-background"
-        border-radius=8
-        padding="2px 6px"
+        font-weight=600
+        color="brand"
+        background-color="brand.subtle"
+        border-radius=10
+        padding="2px 8px"
+        white-space="nowrap"
+        flex-shrink=0
         testId=testId
 
 // A shared native menu per surface; only its target URL is transient UI state.
@@ -96,11 +134,35 @@ component BookmarksEmpty
     column testId=testId
       EmptyState(
         symbol="symbol:star",
-        title="No bookmarks yet.",
-        message="Tap the star on any page to save it here."
+        title="",
+        message="No bookmarks yet. Tap the star on any page to save it here."
       )
 
-// Start section; the containing scroll surface owns pull-to-refresh. Input is newest first.
+// Start's section heading (seed-browser.md prototype): small capitals in the secondary label, and an optional
+// trailing link ("See all", "All 3").
+component StartHeading
+  props
+    title: string
+    link: string
+    press: action
+    testId: string
+    linkTestId: string
+  view
+    row align-items="center" justify-content="space-between" gap=8 min-height=32
+      text title role="heading"
+        aria-level=2
+        font="-exact-footnote"
+        font-weight=600
+        letter-spacing="0.06em"
+        text-transform="uppercase"
+        color="-exact-secondary-label"
+        testId=testId
+      if link != ""
+        button press=press min-height=44 min-width=44 testId=linkTestId
+          text link font="-exact-subheadline" font-weight=600 color="brand"
+
+// Start section; the containing scroll surface owns pull-to-refresh. Input is newest first. The newest eight show
+// as a four-column grid of marks, each with its "N new" count on the corner and its name under it.
 component BookmarksGrid
   props
     eid: string
@@ -114,38 +176,54 @@ component BookmarksGrid
     aimed = url
   view
     column gap=8 testId=bmId(active, "bookmarks-grid")
-      text "Bookmarks" role="heading"
-        aria-level=2
-        font="-exact-headline"
-        testId=bmId(active, "bookmarks-grid-title")
+      StartHeading(title="Bookmarks", link="See all", press=all, testId=bmId(active, "bookmarks-grid-title"), linkTestId=bmId(active, "bookmarks-all"))
       if items.length == 0
-        BookmarksEmpty(testId=bmId(active, "bookmarks-grid-empty"))
+        text "No bookmarks yet. Tap the star on any page to save it here." font="-exact-subheadline"
+          color="-exact-secondary-label"
+          padding="4px 0 8px 0"
+          testId=bmId(active, "bookmarks-grid-empty")
       else
-        row flex-wrap="wrap" align-items="stretch"
-          for item, i in items.slice(0, 4) key = item.url
+        view display="grid" grid-template-columns="repeat(4, minmax(0, 1fr))" column-gap=8 row-gap=12
+          for item, i in items.slice(0, 8) key = item.url
             button press=open(item.url)
               contextmenu=aim(item.url)
               contextPopover=`bookmark-grid-menu-${eid}`
-              width="50%"
-              min-width="min(100%, 9rem)"
+              min-width=0
               min-height=44
               display="flex"
               flex-direction="column"
               align-items="center"
-              gap=4
-              padding=8
+              gap=6
+              padding="4px 0"
               aria-label=bmLabel(item)
               testId=bmId(active, `bookmark-tile-${i}`)
-              BookmarkMark(item=item)
-              BookmarkBadge(item=item, testId=bmId(active, `bookmark-tile-${i}-count`))
-              text bmTitle(item) font="-exact-subheadline"
+              view position="relative"
+                BookmarkMark(item=item, size=56)
+                if bmHasCount(item)
+                  row position="absolute" top=-6 right=-6
+                    min-width=20 height=20 padding="0 5px" box-sizing="border-box"
+                    border-radius=10 border-width=2 border-style="solid" border-color="-exact-background"
+                    background-color="brand.fill"
+                    align-items="center" justify-content="center"
+                    // Seen only: the tile's own label speaks "N new".
+                    text `${item.count}` font="-exact-caption1" font-size="min(-exact-caption1, 11px)" font-weight=700
+                      font-variant-numeric="tabular-nums"
+                      color="ink.on-brand"
+                      aria-hidden=true
+                      testId=bmId(active, `bookmark-tile-${i}-count`)
+              text bmTitle(item) font="-exact-caption1"
+                color="-exact-label"
+                text-align="center"
+                width="100%"
+                white-space="nowrap"
+                overflow="hidden"
+                text-overflow="ellipsis"
                 testId=bmId(active, `bookmark-tile-${i}-title`)
               if item.example
-                text "Example" font="-exact-caption1"
+                text "Example" font="-exact-caption1" font-size="min(-exact-caption1, 11px)"
                   color="-exact-secondary-label"
+                  margin-top=-4
                   testId=bmId(active, `bookmark-tile-${i}-example`)
-      button press=all min-height=44 testId=bmId(active, "bookmarks-all")
-        text "All bookmarks"
       BookmarkRemoveMenu(
         menuId=`bookmark-grid-menu-${eid}`,
         target=aimed,
@@ -171,15 +249,16 @@ component BookmarkRow
       flex-direction="row"
       align-items="center"
       gap=12
-      min-height=44
+      min-height=52
       text-align="start"
       aria-label=bmLabel(item)
       testId=testId
-      BookmarkMark(item=item)
-      column flex=1 min-width=0 gap=2
-        text bmTitle(item) font="-exact-headline" testId=bmId(testId != "", `${testId}-title`)
+      BookmarkMark(item=item, size=36)
+      column flex=1 min-width=0 gap=1
+        text bmTitle(item) font="-exact-headline" line-clamp=1 testId=bmId(testId != "", `${testId}-title`)
         text bmDetail(item) font="-exact-subheadline"
           color="-exact-secondary-label"
+          line-clamp=1
           testId=bmId(testId != "", `${testId}-detail`)
         if item.example
           text "Example" font="-exact-caption1"
@@ -193,6 +272,8 @@ component BookmarksScreen
     eid: string
     active: bool
     items: BookmarkItem[]
+    // The current identity's name, "" with none: bookmarks are kept per identity, on this device (phase 1).
+    owner: string
     selectedFilter: string
     setFilter: action
     open: action
@@ -218,18 +299,33 @@ component BookmarksScreen
           testId=bmId(active, "bookmarks-back")
           image "symbol:back"
         text "Bookmarks" role="heading" aria-level=1 flex=1 testId=bmId(active, "bookmarks-title")
-      row role="radiogroup"
+      text (owner == "" ? "Saved on this device" : `Saved by ${owner} · on this device`) font="-exact-subheadline"
+        color="-exact-secondary-label"
+        padding="0 16px"
+        testId=bmId(active, "bookmarks-owner")
+      // Six filters are more than a segmented control holds (two to five), so they are chips that wrap inside the
+      // screen's margins (seed-browser.md, Bookmarks prototype) and never run off its edge.
+      row role="group"
         aria-label="Filter bookmarks"
         flex-wrap="wrap"
+        column-gap=4
+        padding="4px 16px 8px 16px"
         testId=bmId(active, "bookmarks-filter")
         for name in ["All", "Docs", "People", "Comments", "Agents", "Web"] key = name
-          button role="radio"
-            aria-checked=(selectedFilter == name)
+          button aria-pressed=(selectedFilter == name)
             press=setFilter(name)
             min-height=44
             min-width=44
+            display="flex"
+            align-items="center"
+            justify-content="center"
             testId=bmId(active, `bookmarks-filter-${name.toLowerCase()}`)
-            text name
+            text name font="-exact-footnote"
+              font-weight=600
+              padding="6px 7px"
+              border-radius=16
+              background-color=(selectedFilter == name ? "-exact-label" : "-exact-secondary-background")
+              color=(selectedFilter == name ? "-exact-background" : "-exact-label")
       list id=`bookmarks-${eid}`
         appearance="auto"
         listStyle="inset-grouped"

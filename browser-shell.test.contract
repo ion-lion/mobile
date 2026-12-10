@@ -6,13 +6,14 @@ test "shell: a new tab shows the empty address pill, the tab count and no Share"
   tap "trail-new"
   clock data
   clock settle
-  expect text "start-title" == "New tab"
+  expect tree has "start-title"
   expect tree has "trail-identity"
   expect tree has "trail-address"
   expect tree missing "trail-proof"
   expect disabled "trail-share"
   expect tree has "trail-ask"
   expect state trail.tabs.length == 2
+  expect text "start-greeting" == "Reading without an identity"
 
 test "shell: a Seed page puts its title, Signed, its host and version in the pill and enables Share"
   clock data
@@ -61,13 +62,13 @@ test "shell: the new tab's bell opens the Inbox and Ask opens Agents, Done retur
   expect tree has "activity-placeholder"
   tap "activity-done"
   clock settle
-  expect text "start-title" == "New tab"
+  expect tree has "start-title"
   tap "trail-ask"
   clock settle
   expect tree has "agents-placeholder"
   tap "agents-done"
   clock settle
-  expect text "start-title" == "New tab"
+  expect tree has "start-title"
 
 test "shell: row 2 folds while a Seed page scrolls down and returns on a scroll up"
   clock data
@@ -172,3 +173,36 @@ test "shell: a web page has no top bar, says once per site that it cannot see yo
   clock settle
   expect tree has "web-frame"
   expect tree missing "web-notice"
+
+test "start: open tabs list the other tabs, and tapping one switches to it"
+  clock data
+  clock settle
+  tap "trail-tabs"
+  clock settle
+  tap "trail-new"
+  clock data
+  clock settle
+  expect text "start-tabs-title" == "Open tabs"
+  expect text "start-tabs-all" == "All 2"
+  expect tree has "start-tab-0"
+  expect tree missing "start-tab-1"
+  tap "start-tab-0"
+  clock data
+  clock settle
+  expect tree has "start-title"
+  expect text "start-tabs-all" == "All 2"
+  expect state trail.tabs.length == 2
+
+test "start: the identity and greeting open the Identity sheet, and the field opens Search and go"
+  clock data
+  clock settle
+  expect tree has "start-title"
+  expect tree missing "start-tabs"
+  tap "start-identity"
+  clock settle
+  expect tree has "me-none-current"
+  tap "me-done"
+  clock settle
+  tap "open-site"
+  clock settle
+  expect tree has "site-url"

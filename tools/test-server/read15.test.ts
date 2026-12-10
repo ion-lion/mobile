@@ -3,9 +3,29 @@ import {createRead15Fixture, fixtureUid} from './read15'
 import {loadDoc, loadDirectory, loadAuthor, forgetAll} from '../../src/read/load'
 import {loadDiscussions, forget} from '../../src/discuss/load'
 import {apiUrl} from '../../src/read/client'
+import {bookmarkExamples} from '../../src/read/bookmarks'
+import {bookmarkShelf, bookmarkSources} from '../../src/read/bookmark-reader'
+import type {Storage, Store} from '../../app.contract.d.ts'
 
 const base = 'http://127.0.0.1:4791'
 const request = (path: string, method = 'GET') => new Request(base + path, {method})
+
+// A fresh install's Start shelf holds the example bookmarks, and Start asks the current server for each site's name and
+// icon. Tests that point the app at this fixture assert that it rejected nothing, so it answers those reads.
+test("a fresh shelf's site marks are read from the fixture without a rejected request", async () => {
+  const fixture = createRead15Fixture()
+  const server = Bun.serve({hostname: '127.0.0.1', port: 0, fetch: fixture.handle})
+  const origin = `http://127.0.0.1:${server.port}`
+  try {
+    const sites = [...new Set(bookmarkShelf('', [], []).items.flatMap((item) => (item.siteId ? [item.siteId] : [])))]
+    expect(sites).toEqual([...new Set(bookmarkExamples.map((b) => new URL(b.url).host))])
+    const marks = await bookmarkSources.readBookmarkMarks!([origin, sites], {} as Store, {} as Storage)
+    expect(marks.marks.map((m) => m.name)).toEqual(sites.map(() => 'Seed Hypermedia'))
+    expect(fixture.snapshot()).toMatchObject({writes: 0, unknown: 0, rejected: 0, sideEffects: 0})
+  } finally {
+    server.stop(true)
+  }
+})
 
 test('fixture matches actual document, embed, directory, profile and comment loaders', async () => {
   const fixture = createRead15Fixture()

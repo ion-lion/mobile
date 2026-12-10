@@ -24,4 +24,4 @@ test "Bookmark changes are fetched on Start, not when saving with the shelf hidd
   clock settle
   clock data
   request POST "/bookmark-fixture/reads" {"expected":1}
-  expect text "bookmark-tile-0-count" == "1 new"
+  expect text "bookmark-tile-0-count" == "1"
