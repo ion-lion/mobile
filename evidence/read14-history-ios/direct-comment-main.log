@@ -1,0 +1,29 @@
+{
+  "address": "https://hyper.media/hm/z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3/z6KmsxQDfzDCeW",
+  "resource": "comment",
+  "targetPath": "/i/mobile-every-seed-address",
+  "readerError": "This document is unavailable (comment).",
+  "restoredAddress": true
+}
+ 6 | const address = `https://hyper.media/hm/${record}`
+ 7 | const resource = (await (await fetch(`https://hyper.media/api/Resource?${new URLSearchParams({id:'hm://'+record})}`)).json()).json
+ 8 | assert.equal(resource.type,'comment'); assert.equal(resource.comment.id,record)
+ 9 | const words = 'Starting US-READ-14: first build a typed URL fixture matrix'; assert.ok(resource.comment.content[0].block.text.startsWith(words))
+10 | const submitted = openSite(address); assert.equal(submitted.error,''); const page = await fetchDocPage('https://configured.invalid',submitted.url)
+11 | console.log(JSON.stringify({address,resource:resource.type,targetPath:resource.comment.targetPath,readerError:page.error,restoredAddress:page.shareUrl===address},null,2)); assert.equal(page.shareUrl,address); assert.equal(page.error,''); assert.ok(JSON.stringify(page).includes(words))
+                                                                                                                                                                                                                             ^
+AssertionError: Expected values to be strictly equal:
++ actual - expected
+
++ 'This document is unavailable (comment).'
+- ''
+
+ generatedMessage: true,
+     actual: "This document is unavailable (comment).",
+   expected: "",
+   operator: "strictEqual",
+       code: "ERR_ASSERTION"
+
+      at /home/ion.guest/wt/read14-history-proof/mobile/evidence/read14-history-ios/direct-comment-check.ts:11:217
+
+Bun v1.3.10 (Linux x64)

@@ -1,0 +1,4 @@
+test "discussion: a different read gateway cannot post or silently use the configured server": ok
+test "discussion: a fresh nested bookmark ignores past empty selections but restores an unsent draft": ok
+test "discussion: a listed thread stays readable if the gateway disconnects before opening it": ok
+3 passed, 0 failed

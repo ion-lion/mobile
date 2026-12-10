@@ -1,0 +1,2 @@
+test "literal and percent-encoded paths reopen from separate shelf rows with the address each saved": ok
+1 passed, 0 failed

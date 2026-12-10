@@ -1,0 +1,9 @@
+test "an unknown block shows its type, supplied address, text and nested content": ok
+test "attributes fallback preserves the requested address after Retry": ok
+test "activity/versions fallback preserves the requested address after Retry": ok
+test "attributes opens the archived attributes on the requested site": ok
+test "metadata opens the archived attributes on the requested site": ok
+test "the pinned rich reading fixture opens for the accessibility walkthrough": ok
+test "the future-block discussion keeps its root and both reply bodies": ok
+test "direct pinned history shows only changes that led to the selected revision": ok
+8 passed, 0 failed
