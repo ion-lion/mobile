@@ -18,6 +18,16 @@ export default {
       })
     }
     const site = 'z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53'
+    await t.step('Read the changes through the selected revision', async () => {
+      const address = `http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku`
+      await t.tap('open-site')
+      await t.type('site-url', address)
+      await t.tap('site-url-open')
+      await t.see('revision-id-0')
+      await t.expectText('history-address', address)
+      await t.expectText('revision-message-0', 'Archived observation')
+      await t.expectText('revision-message-1', 'First observation')
+    })
     await t.step('Read a labelled table cell and follow the annotated link', async () => {
       await t.tap('open-site')
       await t.type('site-url', `http://localhost:4790/hm/${site}/rich-reading?v=${pin}`)

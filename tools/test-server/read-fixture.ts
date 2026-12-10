@@ -1,3 +1,4 @@
+import {revisionFixture} from './revision-fixture'
 import {richReading} from './rich-reading'
 import {directoryPage} from './directory-pages'
 import {decode} from '../../src/crypto/cbor'
@@ -140,6 +141,8 @@ export function isBookmarkDocumentFixture(url: URL): boolean {
 }
 
 export function readFixture(url: URL): Response {
+  const history = revisionFixture(url)
+  if (history) return history
   const id = url.searchParams.get('id')
   switch (url.pathname) {
     case '/hm/api/config':

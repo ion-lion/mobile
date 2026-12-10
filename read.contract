@@ -74,8 +74,16 @@ shape AttributeRow
   key: string
   value: string
 
+shape RevisionRow
+  id: string
+  head: bool
+  author: string
+  date: string
+  message: string
+
 shape DocPage
-  attributeMode: string
+  revisionRows: RevisionRow[]
+  viewVersionLabel: string
   attributeRows: AttributeRow[]
   publicationKind: string
   ref: string
@@ -417,7 +425,7 @@ component DocScreen
     eventDestination: bool
     close: action
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(attributeMode="", attributeRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[]) }
+  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(revisionRows=[], viewVersionLabel="", attributeRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[]) }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
   derive commentCount = match first(discussions.filter(d => d.server == page.server and d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
@@ -454,18 +462,18 @@ component DocScreen
         if page.dirHref != ""
           button press=openDir(page.uid) aria-label="Directory" testId=tid(active, "open-directory")
             image "symbol:list"
-        if page.uid != "" and not page.appPages and page.attributeMode == ""
+        if page.uid != "" and not page.appPages and page.viewVersionLabel == ""
           button press=follow(`/comments/${encodeURIComponent(docRef(page))}`) display="flex" flex-direction="row" align-items="center" gap=4 aria-label=(commentCount == 0 ? "Discussion" : `Discussion, ${commentCount} ${commentCount == 1 ? "comment" : "comments"}`) testId=tid(active, "open-discussion")
             image "symbol:messages"
             if commentCount > 0
               text `${commentCount}` font-variant-numeric="tabular-nums"
       list id=`content-${eid}` scroll=scrolled scrollTop=(loaded ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(active and loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
-        if loaded and page.attributeMode == "" and not eventDestination and page.path == ""
+        if loaded and page.viewVersionLabel == "" and not eventDestination and page.path == ""
           row align-items="center" gap=8 padding="0px 16px"
             text page.title flex=1
             button press=openActivity(docRef(page), "space", page.title) min-height=44 testId=tid(active, "space-activity")
               text "Activity"
-        if loaded and page.attributeMode == ""
+        if loaded and page.viewVersionLabel == ""
           button popovertarget=`page-details-${eid}` min-height=44 aria-label="Page details" testId=tid(active, "page-details")
             text "Page details"
         if home
@@ -483,10 +491,23 @@ component DocScreen
             else
               if active
                 progress aria-label="Loading" testId=tid(active, "doc-loading")
-        else if page.attributeMode != ""
+        else if page.revisionRows.length > 0
+          column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+            text `Read from ${page.server}` overflow-wrap="anywhere" testId=tid(active, "history-site")
+            text `${page.viewVersionLabel}: ${page.version}` overflow-wrap="anywhere" user-select="text" testId=tid(active, "history-version")
+            text page.shareUrl overflow-wrap="anywhere" user-select="text" testId=tid(active, "history-address")
+            for r, j in page.revisionRows key=r.id
+              column gap=2
+                text (r.head ? "Selected revision" : "Earlier revision") font="-exact-headline" testId=tid(active, `revision-label-${j}`)
+                text r.id overflow-wrap="anywhere" user-select="text" testId=tid(active, `revision-id-${j}`)
+                if r.message != ""
+                  text r.message testId=tid(active, `revision-message-${j}`)
+                text `Author: ${r.author}` overflow-wrap="anywhere"
+                text r.date
+        else if page.viewVersionLabel != ""
           column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             text `Read from ${page.server}` overflow-wrap="anywhere" testId=tid(active, "attributes-site")
-            text `${page.attributeMode}: ${page.version != "" ? page.version : "Unavailable"}` overflow-wrap="anywhere" user-select="text" testId=tid(active, "attributes-version")
+            text `${page.viewVersionLabel}: ${page.version != "" ? page.version : "Unavailable"}` overflow-wrap="anywhere" user-select="text" testId=tid(active, "attributes-version")
             text page.shareUrl overflow-wrap="anywhere" user-select="text" testId=tid(active, "attributes-address")
             if page.attributeRows.length == 0
               text "No attributes."
@@ -557,7 +578,7 @@ component DocScreen
 
       column id=`page-details-${eid}` popover="auto" role="menu"
         text page.bookmarkUrl
-        if loaded and page.attributeMode == "" and not eventDestination
+        if loaded and page.viewVersionLabel == "" and not eventDestination
           button press=openActivity(docRef(page), "document", page.title) popovertarget=`page-details-${eid}` popovertargetaction="hide" min-height=44 testId=tid(active, "document-activity")
             text "Activity"
         button press=toggleCurrent disabled=(not readShelfReady or not loaded or loading or page.bookmarkUrl == "") popovertarget=`page-details-${eid}` popovertargetaction="hide" testId=tid(active, "page-details-bookmark")
