@@ -6,6 +6,7 @@ const {handle} = createRead15Fixture('large', true)
 const server = Bun.serve({
   hostname: '127.0.0.1',
   port: 4791,
+  idleTimeout: 35, // Let the client's 15 s timeout fire before the fixture closes the socket.
   async fetch(request) {
     const response = await handle(request)
     const url = new URL(request.url)
