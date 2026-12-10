@@ -1,0 +1,2 @@
+for (const [label,path] of [['base','./base/src/discuss/logic.ts'],['head','../mobile/src/discuss/logic.ts']]) {
+const {commentMarkdown}=await import(path);for(const type of ['FutureWidget','Link','Nostr','Paragraph']){ const body='Instrument reading'; const value=commentMarkdown([{block:{id:'probe',type,text:body,annotations:[],attributes:{}}}], 'http://localhost:4790'); console.log(JSON.stringify({label,type,body,value,retained:value.includes(body)}))}}

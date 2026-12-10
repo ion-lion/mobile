@@ -1,0 +1,2 @@
+FRAME window (0.0, 0.0, 402.0, 874.0)
+/Users/ionexact/wt/pr62-be4/inspect/Recorder.swift:18: error: -[Recorder.Recorder testWalk] : failed - No separately hittable inline link

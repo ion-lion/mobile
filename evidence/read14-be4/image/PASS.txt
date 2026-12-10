@@ -1,0 +1,1 @@
+PASS: same image GET 404 → Retry → GET 200; native screenshot matched fixture PNG; caption visible before and after; one pinned document GET.

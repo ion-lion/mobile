@@ -1,0 +1,8 @@
+{"label":"base","type":"FutureWidget","body":"Instrument reading","value":"Instrument reading","retained":true}
+{"label":"base","type":"Link","body":"Instrument reading","value":"Instrument reading","retained":true}
+{"label":"base","type":"Nostr","body":"Instrument reading","value":"Instrument reading","retained":true}
+{"label":"base","type":"Paragraph","body":"Instrument reading","value":"Instrument reading","retained":true}
+{"label":"head","type":"FutureWidget","body":"Instrument reading","value":"Unsupported block: FutureWidget","retained":false}
+{"label":"head","type":"Link","body":"Instrument reading","value":"Unsupported block: Link","retained":false}
+{"label":"head","type":"Nostr","body":"Instrument reading","value":"Unsupported block: Nostr","retained":false}
+{"label":"head","type":"Paragraph","body":"Instrument reading","value":"Instrument reading","retained":true}

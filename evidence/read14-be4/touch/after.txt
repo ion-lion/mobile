@@ -1,0 +1,36 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 32 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "app"
+@e4 [other] "exact-navigation-3607222D-EAA6-41FC-AD7F-380346BD6E58"
+@e5 [other] "exact-navigation-718241E9-37EA-4D89-91BF-522E9356068D"
+@e6 [navigation-bar] "Future block fixture"
+@e7 [button] "Bookmark"
+@e8 [button] "Open site"
+@e9 [button] "Directory"
+@e10 [button] "Discussion"
+@e11 [text] "Future block fixture"
+@e12 [other] "doc-content"
+@e13 [scroll-area] [scrollable]
+  [content below scroll-area hidden]
+@e14 [button] "Page details"
+@e15 [other] "bookmark-block-0"
+@e16 [other] "block-0"
+@e17 [text] "Unsupported block: FutureWidget"
+@e18 [text] "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/café?tag=%2f#part"
+@e19 [button] "Address: Future block fixture, Seed · localhost:4974"
+@e20 [button] "Identity: z6Mk…vnUw"
+@e21 [button] "Tabs, 1 open"
+@e22 [other] "Browser navigation"
+@e23 [button] "Back"
+@e24 [button] "Forward" [disabled]
+@e25 [button] "Share"
+@e26 [button] "Ask an agent"
+@e27 [toolbar] "Toolbar"
+@e28 [tab-bar] "Tab Bar"
+@e29 [button] "Read" [selected]
+@e30 [button] "Activity"
+@e31 [button] "Agents"
+@e32 [button] "Me"

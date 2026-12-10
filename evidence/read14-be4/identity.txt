@@ -1,0 +1,5 @@
+Source commit: be4f39b27c0b54985418e5c18f6c077d83b40547
+Exact checkout: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed executable SHA-256: 1a5c2c8fa61fe37c0c5b7b8bd75b6fa0e19486c25723920ecc2807e430259eb8  /Users/ionexact/Library/Developer/CoreSimulator/Devices/032E400E-A0D2-479F-9D3F-A3ABB3B5991F/data/Containers/Bundle/Application/A21CC05A-8DC1-46E4-9045-43D2BF3CF1D2/Seed.app/Seed
+Simulator: 032E400E-A0D2-479F-9D3F-A3ABB3B5991F

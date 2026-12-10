@@ -1,0 +1,13 @@
+{
+  "mean_rgb_error": 7.85,
+  "screenshot_pixels": [
+    1206,
+    2622
+  ],
+  "estimated_image_box_pixels": [
+    40,
+    935,
+    1116,
+    1116
+  ]
+}
