@@ -9,7 +9,32 @@ import {parseSeedAddress} from './address'
 import {childAddress, childDestination, collectionQueryBlock, type ChildDestination, type ChildKind} from './create-document'
 import {decodeEnvelope} from './superjson'
 
+import type {HMBlockNode} from '../crypto/types'
+
+function appendBody(ops: DocumentOperation[], nodes: readonly HMBlockNode[]) {
+  const ids = new Set<string>()
+  const groups: {nodes: readonly HMBlockNode[]; parent: string}[] = [{nodes, parent: ''}]
+  for (const {nodes: siblings, parent} of groups) {
+    if (!siblings.length) continue
+    const blocks: string[] = []
+    for (const {block, children} of siblings) {
+      const {id, type, text, link, annotations, attributes} = block
+      if (!id || ids.has(id)) throw new Error('The imported document contains invalid block IDs.')
+      ids.add(id)
+      blocks.push(id)
+      ops.push({type: 'ReplaceBlock', block: {...attributes, id, type,
+        ...(text !== undefined ? {text} : {}), ...(link !== undefined ? {link} : {}),
+        ...(annotations?.length ? {annotations} : {}),
+      }})
+      if (children?.length) groups.push({nodes: children, parent: id})
+    }
+    // New siblings have no predecessor outside their group. Move as one ordered run.
+    ops.push({type: 'MoveBlocks', blocks, parent})
+  }
+}
+
 export type NewDocumentInput = {
+  imported?: {path: readonly string[]; blocks: readonly HMBlockNode[]}
   server: string
   signerAccount: string
   parent: ChildDestination
@@ -55,7 +80,15 @@ export async function prepareNewDocument(input: NewDocumentInput, signer: AnySig
   if (!name) throw new Error('Enter a title.')
   if (kind !== 'document' && kind !== 'collection') throw new Error('Unsupported document kind.')
   if (!Number.isSafeInteger(timestampMs) || timestampMs <= 0) throw new Error('Invalid publish time.')
-  const destination = childDestination(input.parent, name, input.manualSegment)
+  let destination = childDestination(input.parent, name, input.manualSegment)
+  if (input.imported) {
+    if (kind !== 'document' || !input.imported.path.length) throw new Error('Invalid imported document.')
+    destination = input.parent
+    for (const segment of input.imported.path) {
+      destination = childDestination(destination, name, segment)
+      if (!destination) break
+    }
+  }
   if (!destination) throw new Error('Invalid child address.')
   const address = childAddress(destination)
   const parsed = parseSeedAddress(address)
@@ -86,6 +119,7 @@ export async function prepareNewDocument(input: NewDocumentInput, signer: AnySig
     // Native ReplaceBlock inlines attributes; only the read/protobuf shape nests them.
     ops.push({type: 'ReplaceBlock', block: {id, type, ...attributes}}, {type: 'MoveBlocks', blocks: [id], parent: ''})
   }
+  if (input.imported) appendBody(ops, input.imported.blocks)
   const key = await toPrincipalSigner(signer)
   if (principalToString(key.principal) !== signerAccount) throw new Error('The signing identity has changed.')
   await yieldCryptoTurn()

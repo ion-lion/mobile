@@ -117,6 +117,10 @@ export function createImportSessions(port: ImportPort, {allowOverwrite = false}:
     }
   }
   return {
+    get(target: ImportTarget) {
+      const existing = sessions.get(destinationKey(target))
+      return existing?.signer === target.signer ? existing : undefined
+    },
     open(target: ImportTarget) {
       const key = destinationKey(target)
       const existing = sessions.get(key)

@@ -14,7 +14,7 @@ export type ImportOccupancy =
 export type ImportPort = {
   // Must verify current identity, key availability and write permission on the live parent.
   authorize(target: ImportTarget): Promise<boolean>
-  inspect(target: ImportTarget, path: readonly string[]): Promise<ImportOccupancy>
+  inspect(target: ImportTarget, path: readonly string[], candidate?: ImportCandidate): Promise<ImportOccupancy>
   // The writer must enforce the expected base version and signer, not resolve them again.
   publish(target: ImportTarget, entry: PlannedImport): Promise<{address: string}>
 }
@@ -61,7 +61,7 @@ export async function previewImport(
       continue
     }
     seen.add(key)
-    const current = await port.inspect(destination, full)
+    const current = await port.inspect(destination, full, candidate)
     if (current.kind !== 'free' && !(current.kind === 'document' && current.version && policy.source === 'wxr' && policy.overwrite)) {
       skip('This address is already in use.')
       continue
@@ -91,7 +91,7 @@ export function importJob(plan: ImportPlan, port: ImportPort) {
     for (const [index, entry] of plan.ready.entries()) {
       try {
         await requireAccess(plan.target, port)
-        const current = await port.inspect(plan.target, entry.destination)
+        const current = await port.inspect(plan.target, entry.destination, entry)
         if (entry.expectedVersion === null ? current.kind !== 'free' : current.kind !== 'document' || current.version !== entry.expectedVersion)
           throw new Error('This address changed since preview. Check the remaining documents and confirm again.')
         // Inspection is asynchronous: verify the active signer again before writing.

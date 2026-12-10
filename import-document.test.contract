@@ -1,0 +1,36 @@
+// The public test-vector key owns only this loopback fixture. No hosted writes.
+test "a writer opens Import from Page details and cancels without publishing"
+  at "/me/server"
+  epoch now
+  request POST "/creation-fixture/reset" { }
+  fail fetch "https:"
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  tap "tab-me"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  clock data
+  tap "me-import-save"
+  clock data
+  tap "tab-read"
+  clock settle
+  type "app" "/d/hm%3A%2F%2Fz6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW%2Fcreate-document-fixture"
+  clock settle
+  clock data
+  expect text "doc-title" == "Creation fixture"
+  tap "page-details"
+  clock settle
+  tap "page-details-new"
+  tap "new-child-import"
+  clock settle
+  clock data
+  expect tree has "read-import-file"
+  expect tree has "read-import-folder"
+  expect tree has "read-import-wxr"
+  expect disabled "read-import-web"
+  tap "read-import-dismiss"
+  clock settle
+  expect text "doc-title" == "Creation fixture"

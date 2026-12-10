@@ -311,6 +311,8 @@ component DocScreen
     close: action
     canCreate: bool
     create: action
+    canImport: bool
+    importChild: action
     follow: action
   derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[]) }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
@@ -461,6 +463,9 @@ component DocScreen
           button press=create(true) popovertarget=`new-child-${eid}` popovertargetaction="hide" min-height=44 testId="new-child-collection"
             text "Collection"
             text "A list of the documents under it"
+          if canImport
+            button press=importChild popovertarget=`new-child-${eid}` popovertargetaction="hide" min-height=44 testId="new-child-import"
+              text "Import"
 
       if not eventDestination
         TrailBar(active=active, canShare=(page.shareUrl != ""), share=shareDoc)

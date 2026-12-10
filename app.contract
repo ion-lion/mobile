@@ -14,6 +14,7 @@ use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, 
 
 
 // >>> pkg:read imports
+use ReadImportSheet, ReadImportStatus, ReadImportIdentity, ReadImportAck from "./import-document.contract"
 use ReadCreationPermission, ReadCreationAddress, ReadCreationReply, NewDocumentScreen from "./create-document.contract"
 // <<< pkg:read imports
 
@@ -86,6 +87,7 @@ routes nav
     // >>> pkg:read routes
     trail-tabs "/read/tabs"
     new-document "/read/new-document"
+    read-import "/read/import"
     bookmarks "/bookmarks"
     open-site "/open-site"
     web-page "/web/:address"
@@ -245,6 +247,23 @@ component App
   derive creationOwner = creationAccount != "" and currentAccount != "" ? `${trail.token}|${readLookupServer}|${currentAccount}|${creationParent}|${readEpoch}` : ""
   resource creationPermission = readCreationPermission(creationOwner, readLookupServer, currentAccount, creationAccount, creationPath) as shape ReadCreationPermission else empty()
   derive creationAllowed = creationOwner != "" and not pending(creationPermission) and not failed(creationPermission) and creationPermission.owner == creationOwner and creationPermission.allowed
+  state importVisit = ""
+  state importSigner = ""
+  state importServer = ""
+  state importUid = ""
+  state importPath = ""
+  state importStep = 0
+  state importConfirmed = false
+  derive importCanOpen = creationAllowed and docs.filter(d => d.uid == creationAccount and d.path == creationPath and d.bookmarkUrl != "" and not d.bookmarkUrl.includes("?") and not d.bookmarkUrl.includes("#")).length > 0
+  derive importCurrent = top(nav).name == "read-import" and importSigner == currentAccount and importVisit != ""
+  resource importIdentity = readImportIdentity(currentAccount) as shape ReadImportIdentity else empty()
+  resource importStatus = readImportStatus((importCurrent ? importVisit : ""), importServer, importUid, importPath, importSigner, importStep) as shape ReadImportStatus else empty()
+  mutation importCommand as shape ReadImportAck queue then readImportRefresh
+  mutation importDismissed as shape ReadImportAck queue
+  task importPoll when importCurrent and pending(importCommand)
+    every(300, readImportRefresh)
+  task importFinished when importCurrent and importConfirmed and importStatus.visit == importVisit and importStatus.phase == "complete" key = importVisit
+    after(300, readImportFirst)
   state creationToken = ""
   state creationSigner = ""
   state creationServer = ""
@@ -506,6 +525,8 @@ component App
   action back
     if top(nav).name == "new-document" and creationCurrent
       readCreationAskCancel()
+    else if top(nav).name == "read-import"
+      readImportDismiss()
     else if trailVisible and trail.canBack
       trailStep("back", trail.selected)
     else
@@ -735,6 +756,53 @@ component App
         send readBookmarkChanged = readBookmarkWrite(readLookupServer, currentAccount, "ack", p.bookmarkUrl, p.title, p.version, 0, p.at, "", "", "")
       case none
         readBookmarkOpenedOwner = readBookmarkOpenedOwner
+  action readImportStart
+    if importCanOpen and trailVisible and not trailBusy and importIdentity.account == currentAccount
+      importVisit = `${trail.token}|${performanceNow()}`
+      importSigner = currentAccount
+      importServer = readLookupServer
+      importUid = creationAccount
+      importPath = creationPath
+      importConfirmed = false
+      nav = push(nav, path("read-import"))
+  action readImportRefresh
+    importStep = importStep + 1
+  action readImportFiles(kind: string, handle: string)
+    if importCurrent and importIdentity.account == importSigner and not pending(importCommand) and handle != ""
+      send importCommand = readImportCommand(importServer, importUid, importPath, importSigner, "prepare", kind, handle, 0)
+  action readImportConfirm
+    if importCurrent and importIdentity.account == importSigner and not pending(importCommand) and importStatus.visit == importVisit and importStatus.phase == "preview"
+      importConfirmed = true
+      send importCommand = readImportCommand(importServer, importUid, importPath, importSigner, "confirm", "", "", time.epochAtZero + performanceNow())
+  action readImportRetry
+    if importCurrent and importIdentity.account == importSigner and not pending(importCommand)
+      importConfirmed = false
+      send importCommand = readImportCommand(importServer, importUid, importPath, importSigner, "retry", "", "", 0)
+  action readImportDismiss
+    if top(nav).name == "read-import"
+      if importCurrent
+        send importDismissed = readImportCommand(importServer, importUid, importPath, importSigner, "dismiss", "", "", 0)
+      importConfirmed = false
+      nav = back(nav)
+  action readImportOpen(address: string)
+    if importCurrent and importStatus.visit == importVisit and importStatus.published.filter(p => p.address == address).length > 0
+      let origin = importServer
+      readImportDismiss()
+      readEpoch = readEpoch + 1
+      trailOpen("seed", address, origin, "")
+  action readImportFirst
+    if importConfirmed
+      match first(importStatus.published)
+        case some(p)
+          readImportOpen(p.address)
+        case none
+          importConfirmed = false
+  action readImportIgnore
+    importConfirmed = false
+  action readImportIgnoreText(value: string)
+    importConfirmed = false
+  action readImportIgnoreBool(value: bool)
+    importConfirmed = false
   action readCreationStart(collection: bool)
     if creationAllowed and trailVisible and not trailBusy
       creationToken = trail.token
@@ -1344,7 +1412,7 @@ component App
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
                   if trail.kind == "seed"
-                    DocScreen(canCreate=creationAllowed, create=readCreationStart, eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, openActivity=scopedOpen, eventDestination=false, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
+                    DocScreen(canCreate=creationAllowed, create=readCreationStart, canImport=importCanOpen, importChild=readImportStart, eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, openActivity=scopedOpen, eventDestination=false, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
@@ -1357,6 +1425,8 @@ component App
                   text "Opening address…" role="status"
               if e.name == "trail-tabs"
                 TrailTabsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), close=back)
+              if e.name == "read-import"
+                ReadImportSheet(eid=`${e.id}`, phase=(importCurrent and importStatus.visit == importVisit ? importStatus.phase : "preparing"), destination=importStatus.destination, signer=(discussAccountName != "" ? discussAccountName : "Current identity"), sourceName=importStatus.sourceName, webUrl="", webAvailable=false, wordpressSite=importStatus.wordpressSite, wordpressPosts=importStatus.wordpressPosts, wordpressPages=importStatus.wordpressPages, wordpressAuthors=importStatus.wordpressAuthors, isWordpress=importStatus.isWordpress, overwriteAvailable=false, overwrite=false, rows=importStatus.rows, skipped=importStatus.skipped, completed=importStatus.completed, total=importStatus.total, published=importStatus.published, unattempted=importStatus.unattempted, error=importStatus.error, prepareFiles=readImportFiles, editUrl=readImportIgnoreText, prepareWeb=readImportIgnore, setOverwrite=readImportIgnoreBool, confirm=readImportConfirm, dismiss=readImportDismiss, retryRemaining=readImportRetry, openDocument=readImportOpen)
               if e.name == "new-document"
                 NewDocumentScreen(eid=`${e.id}`, active=creationCurrent, collection=creationCollection, title=creationTitle, summary=creationSummary, icon=creationIcon, cover=creationCover, address=(creationAddressCurrent ? creationAddress.address : ""), segment=creationSegment, manual=creationManual, status=(creationTaken ? "taken" : (creationAddressCurrent ? creationAddress.status : "")), busy=pending(creationReply), canPublish=creationCanPublish, canEdit=(creationCurrent and not pending(creationReply) and not creationRetryOnly), checking=(creationKey != "" and pending(creationAddress)), error=creationError, retryOnly=creationRetryOnly, cancelling=creationCancel, edit=readCreationEdit, publish=readCreationPublish, cancel=readCreationAskCancel, keep=readCreationKeep, discard=readCreationDiscard, resume=readCreationResume)
               if e.name == "directory"
@@ -1376,7 +1446,7 @@ component App
               if e.name == "scoped-activity"
                 ScopedActivityScreen(eid=`${e.id}`, active=(e.id == top(nav).id), title=(scopedVisit == `${e.id}` ? scopedTitle : searchParam(e, "title")), scope=(searchParam(e, "scope") == "space" ? "Space" : "Document"), filter=(scopedVisit == `${e.id}` ? scopedFilter : "All"), rows=(scopedVisit == `${e.id}` ? scopedRows : []), loading=(scopedVisit != `${e.id}` or pending(scopedResponse)), next=(scopedVisit == `${e.id}` ? scopedNext : ""), error=(scopedVisit == `${e.id}` ? scopedError : ""), saved=readSavedUrls.includes(e.params.address), canSave=readShelfReady, toggle=scopedToggle, selectFilter=scopedReset, openEvent=scopedEvent, loadMore=scopedMore, retry=scopedRetry, back=back)
               if e.name == "scoped-publication"
-                DocScreen(canCreate=false, create=readCreationStart, eid=`${e.id}`, token="", restoreY=0, ref=e.params.ref, home=false, active=(e.id == top(nav).id), origin=readContextServer, docs=(scopedDocument.token == `${e.id}` and scopedDocument.ref == e.params.ref and scopedDocument.server == readContextServer ? scopedDocument.pages : []), loading=pending(scopedDocument), retry=scopedPublicationRetry, refresh=scopedPublicationRetry, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, openActivity=scopedOpen, eventDestination=true, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussPanes))
+                DocScreen(canCreate=false, create=readCreationStart, canImport=false, importChild=readImportStart, eid=`${e.id}`, token="", restoreY=0, ref=e.params.ref, home=false, active=(e.id == top(nav).id), origin=readContextServer, docs=(scopedDocument.token == `${e.id}` and scopedDocument.ref == e.params.ref and scopedDocument.server == readContextServer ? scopedDocument.pages : []), loading=pending(scopedDocument), retry=scopedPublicationRetry, refresh=scopedPublicationRetry, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, openActivity=scopedOpen, eventDestination=true, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussPanes))
               if e.name == "activity"
                 ActivityScreen(eid=`${e.id}`, title="Activity", ready=activityReady, hasIdentity=(currentAccount != ""), page=activityData, loading=pending(activityData), error=activityError, saving=pending(activityChanged), saveError=(pending(activityChanged) ? "" : activitySaveError), now=(time.epochAtZero + activityTick), offset=time.utcOffset, retry=activityRefresh, openMe=activityMe, settings=activitySettings, markAll=activityMarkAll, openRow=activityOpenRow)
               if e.name == "activity-email"

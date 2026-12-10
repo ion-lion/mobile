@@ -9,6 +9,32 @@ shape ReadImportPublishedRow
   title: string
   address: string
 
+shape ReadImportIdentity
+  account: string
+
+shape ReadImportAck
+  ok: bool
+
+shape ReadImportStatus
+  visit: string
+  phase: string
+  destination: string
+  sourceName: string
+  wordpressSite: string
+  wordpressPosts: number
+  wordpressPages: number
+  wordpressAuthors: number
+  isWordpress: bool
+  overwriteAvailable: bool
+  overwrite: bool
+  rows: ReadImportPreviewRow[]
+  skipped: string[]
+  completed: number
+  total: number
+  published: ReadImportPublishedRow[]
+  unattempted: string[]
+  error: string
+
 component ReadImportSheet
   props
     eid: string

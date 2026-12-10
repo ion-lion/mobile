@@ -1,3 +1,7 @@
+import {importPublisher} from './import-publisher'
+import {preparePickedImport} from './import-picked'
+import {createImportSessions} from './import-session'
+import type {SecretStore} from '../identity'
 import {childAddress, childDestination} from './create-document'
 import {creationAvailability, creationPermission, newCreationPublisher} from './create-document-flow'
 import {keepCreationImage, uploadCreationImage} from './creation-images'
@@ -41,8 +45,42 @@ let currentDoc: {token: string; server: string; ref: string; epoch: number; page
 
 const parentAt = (account: string, path: string) => ({account, path: path.split('/').filter(Boolean)})
 const publishCreation = newCreationPublisher()
+const importTarget = (server: string, account: string, path: string, signer: string) => ({server, ...parentAt(account, path), signer})
+let importIdentity: {account: string; store: SecretStore} | undefined
+let importTime = 0
+const importSessions = createImportSessions(importPublisher(() => importIdentity, () => ++importTime))
 
 const readSources: Partial<Sources> = {
+  readImportIdentity: ([account], store) => {
+    importIdentity = {account, store}
+    return {account}
+  },
+  readImportStatus: ([visit, server, uid, path, signer, _step]) => {
+    const job = visit && importSessions.get(importTarget(server, uid, path, signer))
+    return job ? {...job.sheet(), visit} : {visit, phase: 'source', destination: '', sourceName: '',
+      wordpressSite: '', wordpressPosts: 0, wordpressPages: 0, wordpressAuthors: 0, isWordpress: false,
+      overwriteAvailable: false, overwrite: false, rows: [], skipped: [], completed: 0, total: 0,
+      published: [], unattempted: [], error: ''}
+  },
+  readImportCommand: async ([server, uid, path, signer, command, kind, handle, now], _store, storage) => {
+    const target = importTarget(server, uid, path, signer)
+    if (command === 'dismiss') {
+      importSessions.get(target)?.dismiss()
+      return {ok: true}
+    }
+    if (importIdentity?.account !== signer) return {ok: false}
+    const job = command === 'prepare' ? importSessions.open(target) : importSessions.get(target)
+    if (!job) return {ok: false}
+    if (command === 'prepare' && (kind === 'file' || kind === 'folder' || kind === 'wxr')) {
+      await job.prepare(() => preparePickedImport(storage.fs, kind, handle))
+    }
+    if (command === 'confirm') {
+      importTime = Math.max(importTime, Math.floor(now))
+      await job.confirm()
+    }
+    if (command === 'retry') await job.retryRemaining()
+    return {ok: true}
+  },
   readCreationPermission: async ([owner, server, signer, account, path], store) => {
     if (!owner) return {owner, allowed: false, capability: ''}
     try {
