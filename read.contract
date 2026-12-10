@@ -111,6 +111,9 @@ shape DirItem
 shape DirPage
   uid: string
   server: string
+  query: string
+  cursor: string
+  next: string
   title: string
   error: string
   items: DirItem[]
@@ -576,6 +579,7 @@ component DirectoryScreen
     loading: bool
     query: string
     search: action
+    more: action
     open: action
     close: action
     retry: action
@@ -587,8 +591,8 @@ component DirectoryScreen
     aimedUrl = url
     aimedTitle = title
   derive q = query.trim().toLowerCase()
-  derive mine = dir.uid == uid and dir.server == server
-  derive rows = (q == "" ? dir.items : dir.items.filter(i => i.title.toLowerCase().includes(q)))
+  derive mine = dir.uid == uid and dir.server == server and dir.query == q
+  derive rows = dir.items
   // Opening a listing reads its publication; interactive apps/agents need a separate, origin-bound host.
   action pick(it: DirItem)
     open(it.href)
@@ -613,7 +617,7 @@ component DirectoryScreen
             section
               StatusLine(message=dir.error, retry=retry)
           section
-            if rows.length == 0 and dir.error == ""
+            if rows.length == 0 and dir.error == "" and dir.next == "" and not loading
               text `Nothing matches “${query.trim()}”.` color="-exact-secondary-label" testId=tid(active, "directory-empty")
             for it, i in rows key=it.id
               button press=pick(it) aria-label=`Open ${it.title}, ${it.kind}` contextmenu=aim(it.bookmarkUrl, it.title) contextPopover=`dir-bookmark-${eid}` display="flex" flex-direction="row" align-items="center" gap=8 text-align="start" testId=tid(active, `dir-row-${i}`)
@@ -623,6 +627,11 @@ component DirectoryScreen
                 text it.kind font="-exact-footnote" color="-exact-secondary-label" testId=tid(active, `dir-kind-${i}`)
                 if it.id == current
                   image "symbol:checkmark" color="brand" aria-label="Current document"
+            if loading and rows.length > 0
+              progress aria-label="Loading more" testId=tid(active, "directory-loading-more")
+            if dir.next != "" and not loading and dir.error == ""
+              button press=more(dir.next) testId=tid(active, "directory-more")
+                text "Load more"
 
       column id=`dir-bookmark-${eid}` popover="auto" role="menu"
         button press=toggleBookmark(aimedUrl, aimedTitle, "", -1, 0) popovertarget=`dir-bookmark-${eid}` popovertargetaction="hide" testId=tid(active, "directory-bookmark")

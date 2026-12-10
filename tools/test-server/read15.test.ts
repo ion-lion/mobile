@@ -46,20 +46,20 @@ test('fixture matches actual document, embed, directory, profile and comment loa
 
 test('strict allowlist meters unknown GETs, writes and attempted side effects without forwarding', async () => {
   const f = createRead15Fixture()
-  expect(f.handle(request('/api/Resource?id=hm://other/mobile')).status).toBe(404)
-  expect(f.handle(request('/api/Query?includes=bad')).status).toBe(400)
-  expect(f.handle(request('/api/Account?id=other')).status).toBe(404)
-  expect(f.handle(request('/api/PublishBlobs', 'POST')).status).toBe(405)
-  expect(f.handle(request('/dev/sessions')).status).toBe(404)
-  expect(f.handle(request('/hm/api/notify/notifications')).status).toBe(404)
-  expect(f.handle(request('/api/Resource', 'DELETE')).status).toBe(405)
-  expect(f.handle(request('/hm/api/config', 'OPTIONS')).status).toBe(204)
+  expect((await f.handle(request('/api/Resource?id=hm://other/mobile'))).status).toBe(404)
+  expect((await f.handle(request('/api/Query?includes=bad'))).status).toBe(400)
+  expect((await f.handle(request('/api/Account?id=other'))).status).toBe(404)
+  expect((await f.handle(request('/api/PublishBlobs', 'POST'))).status).toBe(405)
+  expect((await f.handle(request('/dev/sessions'))).status).toBe(404)
+  expect((await f.handle(request('/hm/api/notify/notifications'))).status).toBe(404)
+  expect((await f.handle(request('/api/Resource', 'DELETE'))).status).toBe(405)
+  expect((await f.handle(request('/hm/api/config', 'OPTIONS'))).status).toBe(204)
   const before = f.snapshot()
   expect(before).toMatchObject({total: 8, get: 5, writes: 2, unknown: 3, rejected: 7, sideEffects: 4})
   expect(before.byRequest['GET /dev/sessions']).toBe(1)
-  expect(await f.handle(request('/_counts')).json()).toEqual(before)
+  expect(await (await f.handle(request('/_counts'))).json()).toEqual(before)
   expect(f.snapshot()).toEqual(before)
-  expect(f.handle(request('/_counts', 'POST')).status).toBe(405)
+  expect((await f.handle(request('/_counts', 'POST'))).status).toBe(405)
   expect(f.snapshot().writes).toBe(3)
 })
 
@@ -67,7 +67,7 @@ test('query is scoped by UID, parent and traversal mode; counters are independen
   const f = createRead15Fixture(),
     second = createRead15Fixture('secondary')
   const query = async (space: string, path: string, mode: string) => {
-    const response = f.handle(new Request(apiUrl(base, 'Query', {includes: [{space, path, mode}]})))
+    const response = await f.handle(new Request(apiUrl(base, 'Query', {includes: [{space, path, mode}]})))
     return {status: response.status, body: await response.json()}
   }
   expect((await query(fixtureUid, '', 'Children')).body.json.results.map((r: any) => r.path.join('/'))).toEqual([
@@ -81,17 +81,17 @@ test('query is scoped by UID, parent and traversal mode; counters are independen
   expect((await query(fixtureUid, '/missing', 'Children')).status).toBe(404)
   expect((await query(fixtureUid, '', 'Unsupported')).status).toBe(400)
   expect(second.snapshot().total).toBe(0)
-  const metadata = f.handle(new Request(apiUrl(base, 'ResourceMetadata', {id: `hm://${fixtureUid}/ion`})))
+  const metadata = await f.handle(new Request(apiUrl(base, 'ResourceMetadata', {id: `hm://${fixtureUid}/ion`})))
   expect(await metadata.json()).toEqual({json: {metadata: {name: 'Clerk', type: 'hm://hyper.media/agent'}}})
   expect(metadata.headers.get('Access-Control-Allow-Origin')).toBe('*')
 })
 
-test('injected outage fails only the next directory read and is counted separately', () => {
+test('injected outage fails only the next directory read and is counted separately', async () => {
   const f = createRead15Fixture()
   const query = (mode: string) => new Request(apiUrl(base, 'Query', {includes: [{space: fixtureUid, path: '', mode}]}))
   f.failNextDirectory()
-  expect(f.handle(query('Children')).status).toBe(200)
-  expect(f.handle(query('AllDescendants')).status).toBe(503)
-  expect(f.handle(query('AllDescendants')).status).toBe(200)
+  expect((await f.handle(query('Children'))).status).toBe(200)
+  expect((await f.handle(query('AllDescendants'))).status).toBe(503)
+  expect((await f.handle(query('AllDescendants'))).status).toBe(200)
   expect(f.snapshot()).toMatchObject({total: 3, get: 3, rejected: 1, injectedFailures: 1, unknown: 0, writes: 0})
 })
