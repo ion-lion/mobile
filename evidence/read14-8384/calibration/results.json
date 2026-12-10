@@ -1,0 +1,58 @@
+{
+  "commit": "8384cc3c0e889bc60bdf7d63728e77f330a6e025",
+  "date": "2026-12-10T05:01:16.729Z",
+  "results": [
+    {
+      "id": "read14-control",
+      "title": "Read every Seed address without loss",
+      "story": "mobile/user-workflows/reading/every-seed-address",
+      "script": "stories/reading/control.story.mjs",
+      "status": "pass",
+      "error": null,
+      "steps": [
+        {
+          "n": 1,
+          "caption": "Tap the Open note control and check its destination",
+          "ok": true,
+          "start": 3809,
+          "end": 12996,
+          "shot": "read14-control/1.jpg",
+          "texts": [
+            "Future block fixture",
+            "Open site",
+            "3",
+            "Page details",
+            "3 comments",
+            "Unsupported block: FutureWidget",
+            "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/café?tag=%2f#part",
+            "Child remains readable",
+            "Unsupported block: FutureNote",
+            "A note from a newer reader",
+            "Discussion",
+            "O",
+            "Observer",
+            "Jan 1, 2025",
+            "Instrument reading",
+            "2 replies",
+            "Add a comment",
+            "Bookmark block",
+            "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/future-block?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su",
+            "Activity",
+            "Bookmark",
+            "F",
+            "Seed · localhost:4790",
+            "1",
+            "Read",
+            "Agents",
+            "Me"
+          ]
+        }
+      ],
+      "commit": "8384cc3c0e889bc60bdf7d63728e77f330a6e025",
+      "date": "2026-12-10T05:01:16.728Z",
+      "video": "read14-control.mp4",
+      "poster": "read14-control.jpg",
+      "bytes": 120971
+    }
+  ]
+}

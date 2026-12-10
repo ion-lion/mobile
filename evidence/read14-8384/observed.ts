@@ -1,0 +1,2 @@
+import {handle} from './mobile/tools/test-server/routes'
+Bun.serve({port:4790,hostname:'127.0.0.1',async fetch(req){const u=new URL(req.url); if(u.hostname!=='localhost')return new Response('not in local walkthrough',{status:404});const r=await handle(req);console.log(JSON.stringify({time:new Date().toISOString(),origin:u.origin,path:u.pathname,id:u.searchParams.get('id'),status:r.status}));return r;}})
