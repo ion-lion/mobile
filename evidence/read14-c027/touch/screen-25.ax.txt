@@ -1,0 +1,37 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 32 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "app"
+@e4 [other] "exact-navigation-12F5168F-5CA2-4E8A-A9FE-6BB5831DA341"
+@e5 [other] "exact-navigation-E5970BB4-975F-4667-9457-D81E222856DF"
+@e6 [navigation-bar] "Rich reading fixture"
+@e7 [button] "Bookmark" [disabled]
+@e8 [button] "Open site"
+@e9 [button] "Directory"
+@e10 [button] "Discussion"
+@e11 [other] "doc-content"
+@e12 [scroll-area] [scrollable]
+  [content above scroll-area hidden]
+  [content below scroll-area hidden]
+@e13 [other] "bookmark-block-15"
+@e14 [other] "block-15"
+@e15 [text] "Instrument reading"
+@e16 [text] "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/future-block?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+@e17 [other] "bookmark-block-16"
+@e18 [other] "block-16"
+@e19 [text] "🌄 North ridge · link · Hypermedia"
+@e20 [link] "Hypermedia"
+@e21 [other] "doc-discussion-slot"
+@e22 [other] "discussion"
+@e23 [text] "Discussion"
+@e24 [button] "Address: Rich reading fixture, Seed · localhost:4974"
+@e25 [button] "Identity: z6Mk…vnUw"
+@e26 [button] "Tabs, 1 open"
+@e27 [toolbar] "Toolbar"
+@e28 [tab-bar] "Tab Bar"
+@e29 [button] "Read" [selected]
+@e30 [button] "Activity"
+@e31 [button] "Agents"
+@e32 [button] "Me"

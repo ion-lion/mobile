@@ -1,0 +1,44 @@
+{"cap":95,"event":"start","mode":"activate"}
+{"event":"speech","op":"currentSpeech","step":0,"utterance":"Seed Bookmark dimmed Button"}
+{"event":"speech","op":"moveForward","step":1,"utterance":"Open site Button"}
+{"event":"speech","op":"moveForward","step":2,"utterance":"Directory Button"}
+{"event":"speech","op":"moveForward","step":3,"utterance":"Discussion Button"}
+{"event":"speech","op":"moveForward","step":4,"utterance":"Rich reading fixture Heading"}
+{"event":"speech","op":"moveForward","step":5,"utterance":"Page details Button"}
+{"event":"speech","op":"moveForward","step":6,"utterance":"Field notes"}
+{"event":"speech","op":"moveForward","step":7,"utterance":"1."}
+{"event":"speech","op":"moveForward","step":8,"utterance":"First observation"}
+{"event":"speech","op":"moveForward","step":9,"utterance":"2."}
+{"event":"speech","op":"moveForward","step":10,"utterance":"Second observation"}
+{"event":"speech","op":"moveForward","step":11,"utterance":"x < 2"}
+{"event":"speech","op":"moveForward","step":12,"utterance":"x² + y²"}
+{"event":"speech","op":"moveForward","step":13,"utterance":"Column 1: Station"}
+{"event":"speech","op":"moveForward","step":14,"utterance":"Column 2: Reading"}
+{"event":"speech","op":"moveForward","step":15,"utterance":"Row 1, Station: North ridge"}
+{"event":"speech","op":"moveForward","step":16,"utterance":"Row 1, Reading: 12 degrees"}
+{"event":"speech","op":"moveForward","step":17,"utterance":"North ridge at sunrise"}
+{"event":"speech","op":"moveForward","step":18,"utterance":"Wind on the ridge Video Link"}
+{"event":"speech","op":"moveForward","step":19,"utterance":"observations.csv File Link"}
+{"event":"speech","op":"moveForward","step":20,"utterance":"Unsupported block: Link"}
+{"event":"speech","op":"moveForward","step":21,"utterance":"Historical note"}
+{"event":"speech","op":"moveForward","step":22,"utterance":"hm:\/\/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53\/future-blo"}
+{"event":"speech","op":"moveForward","step":23,"utterance":"Open note Link"}
+{"event":"speech","op":"moveForward","step":24,"utterance":"Future block fixture Link"}
+{"event":"speech","op":"moveForward","step":25,"utterance":"Ridge map https:\/\/example.invalid\/map Link"}
+{"event":"speech","op":"moveForward","step":26,"utterance":"Unsupported block: Nostr"}
+{"event":"speech","op":"moveForward","step":27,"utterance":"Field report"}
+{"event":"speech","op":"moveForward","step":28,"utterance":"nostr:fixture"}
+{"event":"speech","op":"moveForward","step":29,"utterance":"Couldn't load this list."}
+{"event":"speech","op":"moveForward","step":30,"utterance":"Unsupported block: FutureWidget"}
+{"event":"speech","op":"moveForward","step":31,"utterance":"Instrument reading"}
+{"event":"speech","op":"moveForward","step":32,"utterance":"hm:\/\/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53\/future-blo"}
+{"event":"speech","op":"moveForward","step":33,"utterance":"🌄 North ridge · link · Hypermedia"}
+{"event":"speech","op":"moveForward","step":34,"utterance":"Unsupported block: FutureWidget"}
+{"event":"speech","op":"moveForward","step":35,"utterance":"Instrument reading"}
+{"event":"speech","op":"moveForward","step":36,"utterance":"hm:\/\/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53\/future-blo"}
+{"event":"speech","op":"moveForward","step":37,"utterance":"🌄 North ridge · link · Hypermedia"}
+{"event":"speech","op":"moveForward","step":38,"utterance":"Unsupported block: FutureWidget"}
+{"event":"speech","op":"moveForward","step":39,"utterance":"Instrument reading"}
+{"event":"speech","op":"moveForward","step":40,"utterance":"hm:\/\/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53\/future-blo"}
+{"event":"speech","op":"moveForward","step":41,"utterance":"🌄 North ridge · link · Hypermedia"}
+{"event":"stop","period":4,"reason":"repeatedSpeechCycle","step":41}

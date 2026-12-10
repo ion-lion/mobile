@@ -1,0 +1,10 @@
+Compared UTF-8 bytes of the two Contract literals with the values of a fresh Open Site text field after system Share → Copy → Paste. cmp exited 0 for each pair.
+182 attributes-expected.bin
+182 attributes-ui-paste.bin
+180 metadata/metadata-expected.bin
+180 metadata/metadata-ui-paste.bin
+724 total
+7ecea086b36db5adbcb7eb3729f3da29ce50460ef6408face10e0c402b5265c6  attributes-expected.bin
+7ecea086b36db5adbcb7eb3729f3da29ce50460ef6408face10e0c402b5265c6  attributes-ui-paste.bin
+a8326f93d93c0b775a7e75f4e0e6ec250df9c19610210e0e3812e1ee5b4ac89e  metadata/metadata-expected.bin
+a8326f93d93c0b775a7e75f4e0e6ec250df9c19610210e0e3812e1ee5b4ac89e  metadata/metadata-ui-paste.bin
