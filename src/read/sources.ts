@@ -61,6 +61,10 @@ const readSources: Partial<Sources> = {
     if (currentDoc?.ref !== ref) currentDoc = {token, server, ref, epoch, page: fetchDocPage(server, ref)}
     return {token, server, ref, epoch, pages: [await currentDoc.page]}
   },
+  // Event destinations own their load independently of the reader trail snapshot.
+  readScopedPublication: async ([token, server, ref, epoch]) => ({
+    token, server, ref, epoch, pages: token && server && ref ? [await fetchDocPage(server, ref)] : [],
+  }),
   readDirectory: async ([server, uid, epoch]) => {
     epochSeen(server, epoch)
     return loadDirectory(server, uid)

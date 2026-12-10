@@ -138,7 +138,10 @@ export function nativeViewHref(url: string): string | null {
   if (parsed.kind !== 'seed' || parsed.source.kind !== 'account' || parsed.rawQuery !== null || parsed.fragment)
     return null
   const {target, source} = parsed
-  if (target.kind !== 'view' || target.view.args.length || target.version.kind !== 'latest') return null
+  if (target.kind !== 'view' || target.version.kind !== 'latest') return null
+  if (target.view.name === 'activity' && (!target.view.args.length || (!target.path.length && target.view.args.join('/') === 'space')))
+    return `/scoped-activity/${encodeURIComponent(url)}?scope=${target.view.args[0] === 'space' ? 'space' : 'document'}`
+  if (target.view.args.length) return null
   let route: string
   if (target.view.name === 'profile' && !target.path.length) route = authorHref(source.uid)
   else if (target.view.name === 'directory' && !target.path.length) route = directoryHref(source.uid)

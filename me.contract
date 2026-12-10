@@ -48,7 +48,6 @@ component MeScreen
     profiles: MeProfile[]
     current: string
     server: string
-    agentServer: string
     loading: bool
     failed: bool
     aimed: string
@@ -105,12 +104,6 @@ component MeScreen
             image "symbol:link"
             text "Server" flex=1
             text meHost(server) color="-exact-secondary-label" testId="me-server-host"
-            image "symbol:forward-chevron"
-          link href=path("agent-server") testId="me-agent-server"
-            image "symbol:sparkles"
-            column flex=1 min-width=0 gap=2
-              text "Agent server"
-              text meHost(agentServer) color="-exact-secondary-label" font="-exact-footnote" testId="me-agent-server-host"
             image "symbol:forward-chevron"
           link href=path("vault") testId="me-vault"
             image "symbol:lock"

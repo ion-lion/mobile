@@ -312,6 +312,9 @@ component DocScreen
     token: string
     restoreY: number
     busyComments: bool
+    openActivity: action
+    eventDestination: bool
+    close: action
     follow: action
   derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[]) }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
@@ -338,6 +341,9 @@ component DocScreen
   view
     column navigationKey=eid navigationScroll=`content-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
       header display="flex" align-items="center"
+        if eventDestination
+          button id="back" press=close aria-label="Back" testId=tid(active, "scoped-event-back")
+            image "symbol:back"
         // B1: every document's title is level 1, so iOS draws it as the large title under the bar (which wraps
         // instead of truncating at the inline title's width); the web draws the same heading in full.
         text title role="heading" aria-level=1 flex=1 testId=tid(active, "doc-title")
@@ -353,6 +359,11 @@ component DocScreen
             if commentCount > 0
               text `${commentCount}` font-variant-numeric="tabular-nums"
       list id=`content-${eid}` scroll=scrolled scrollTop=(loaded ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(active and loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
+        if loaded and not eventDestination and page.path == ""
+          row align-items="center" gap=8 padding="0px 16px"
+            text page.title flex=1
+            button press=openActivity(docRef(page), "space", page.title) min-height=44 testId=tid(active, "space-activity")
+              text "Activity"
         if loaded
           button popovertarget=`page-details-${eid}` min-height=44 aria-label="Page details" testId=tid(active, "page-details")
             text "Page details"
@@ -434,10 +445,14 @@ component DocScreen
 
       column id=`page-details-${eid}` popover="auto" role="menu"
         text page.bookmarkUrl
+        if loaded and not eventDestination
+          button press=openActivity(docRef(page), "document", page.title) popovertarget=`page-details-${eid}` popovertargetaction="hide" min-height=44 testId=tid(active, "document-activity")
+            text "Activity"
         button press=toggleCurrent disabled=(not readShelfReady or not loaded or loading or page.bookmarkUrl == "") popovertarget=`page-details-${eid}` popovertargetaction="hide" testId=tid(active, "page-details-bookmark")
           text (readSavedUrls.includes(page.bookmarkUrl) ? "Remove bookmark" : "Bookmark")
 
-      TrailBar(active=active, canShare=(page.shareUrl != ""), share=shareDoc)
+      if not eventDestination
+        TrailBar(active=active, canShare=(page.shareUrl != ""), share=shareDoc)
 
 // The space's document tree, as a sheet: search, rows indented by depth, the current doc checked.
 component DirectoryScreen

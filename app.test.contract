@@ -25,11 +25,12 @@ test "polish: the nav bar's discussion button opens every thread of the document
   expect tree has "all-title"
   expect tree has "all-thread-3"
 
-test "polish: Me lists the agent server and its row opens the agent server settings"
+test "polish: the agent server is an Agents setting, not an app setting"
   tap "tab-me"
   clock settle
-  expect tree has "me-agent-server"
-  expect text "me-agent-server-host" == "agentic.seed.hyper.media"
-  tap "me-agent-server"
+  expect tree missing "me-agent-server"
+  tap "tab-agents"
+  clock settle
+  tap "agents-server"
   clock settle
   expect tree has "agents-server-input"

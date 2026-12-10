@@ -155,7 +155,7 @@ function canonicalView(s: string): ViewName | null {
 function validArgs(name: ViewName, args: string[]) {
   if (name === 'app' || name === 'session' || name === 'call') return args.length === 1 && !args[0]!.startsWith(':')
   if (!args.length) return true
-  if (name === 'activity') return args.length === 1 && ['comments', 'versions', 'citations'].includes(args[0]!)
+  if (name === 'activity') return args.length === 1 && ['comments', 'versions', 'citations', 'space'].includes(args[0]!)
   if (name === 'followers') return args.length === 1 && isUid(args[0]!)
   return false
 }
@@ -193,6 +193,7 @@ function classify(parts: Parts, source: SeedOrigin, segments: string[]): SeedRef
   const [rawName, ...args] = panel ? panel.split('/') : [segments[cut]!.slice(1), ...segments.slice(cut + 1)]
   const name = canonicalView(rawName!)
   if (!name || (panel && name !== 'comments')) return fallback(panel ? 'panel' : 'view', rawName!)
+  if (name === 'activity' && args[0] === 'space' && (path.length || args.length !== 1)) return fallback('view', rawName!)
   const view: View = {name, args, placement: panel ? 'panel' : 'path'}
   if (panel && rawName === 'discussions' && args.length === 1 && /^[\w.-]+$/.test(args[0]!)) {
     return seed({kind: 'view', path, version, view})

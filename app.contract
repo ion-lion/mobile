@@ -6,6 +6,7 @@ use BookmarkItem, BookmarksScreen, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
 use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
+use ScopedActivityScreen, ScopedActivityPage, ScopedActivityRow from "./scoped-activity.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply from "./discuss.contract"
@@ -85,6 +86,8 @@ routes nav
     web-page "/web/:address"
     directory "/dir/:uid"
     author "/a/:uid"
+    scoped-activity "/scoped-activity/:address"
+    scoped-publication "/scoped-publication/:ref"
     // <<< pkg:read routes
     // >>> pkg:discuss routes
     thread "/c/:uid/:comment"
@@ -187,7 +190,7 @@ component App
   derive readLookupServer = trail.kind == "seed" ? trail.server : server
   derive readActivityContext = readStack.filter(e => e.name == "thread" and searchParam(e, "from") == "activity").length > 0
   derive readContextRef = readActivityContext ? "" : trailLaunch
-  derive readDetailServer = match first(readStack.slice(-1).filter(e => e.name == "directory" or e.name == "author" or e.name == "comments" or e.name == "thread" or e.name == "compose")) { case some(e) => searchParam(e, "bookmarkServer"), case none => "" }
+  derive readDetailServer = match first(readStack.slice(-1).filter(e => e.name == "directory" or e.name == "author" or e.name == "comments" or e.name == "thread" or e.name == "compose" or e.name == "scoped-publication")) { case some(e) => searchParam(e, "bookmarkServer"), case none => "" }
   derive readContextServer = webOrigin(readDetailServer) == readDetailServer and readDetailServer != "" ? readDetailServer : (readActivityContext ? server : readLookupServer)
   // Do not request covered detail routes on the visible entry's server.
   derive readVisible = nav.tab == "read" ? readStack.slice(-1) : []
@@ -295,6 +298,26 @@ component App
     after(1, activityPark)
   task activityClock when activityActive
     every(60000, activityAsk)
+  state scopedVisit = ""
+  state scopedGeneration = 0
+  state scopedFilter = "All"
+  state scopedRows: ScopedActivityRow[] = []
+  state scopedCursor = ""
+  state scopedNext = ""
+  state scopedTitle = ""
+  state scopedError = ""
+  state scopedFocus = ""
+  derive scopedActive = nav.tab == "read" and top(nav).name == "scoped-activity"
+  derive scopedContext = (webOrigin(searchParam(top(nav), "bookmarkServer")) == searchParam(top(nav), "bookmarkServer") and searchParam(top(nav), "bookmarkServer") != "") ? searchParam(top(nav), "bookmarkServer") : readLookupServer
+  mutation scopedResponse as shape ScopedActivityPage then scopedApply
+  task scopedRestoreFocus when scopedActive and scopedVisit == `${top(nav).id}` and scopedFocus != ""
+    after(1, scopedReturnFocus)
+  task scopedEnter when scopedActive and scopedVisit != `${top(nav).id}` key = top(nav).id
+    after(1, scopedStart)
+  derive scopedPublication = match first(readVisible.filter(e => e.name == "scoped-publication")) { case some(e) => e.params.ref, case none => "" }
+  derive scopedPublicationVisit = scopedPublication != "" ? `${top(nav).id}` : ""
+  state scopedPublicationEpoch = 0
+  resource scopedDocument = readScopedPublication(scopedPublicationVisit, readContextServer, scopedPublication, scopedPublicationEpoch) with scopedPublicationVisit as shape ReadDocLoad else empty()
   // <<< pkg:activity decl
   // >>> pkg:agents decl
   state agentServer = "https://agentic.seed.hyper.media" persist
@@ -769,6 +792,68 @@ component App
           activityEmail = r.page.email
       case none
         activityEmail = activityEmail
+  action scopedStart
+    let visit = `${top(nav).id}`
+    let title = searchParam(top(nav), "title")
+    scopedVisit = visit
+    scopedTitle = title
+    scopedResetFor("All", visit, title)
+  action scopedReset(filter: string)
+    if scopedActive
+      scopedResetFor(filter, `${top(nav).id}`, scopedTitle)
+  action scopedResetFor(filter: string, visit: string, title: string)
+    let generation = scopedGeneration + 1
+    scopedFilter = filter
+    scopedGeneration = generation
+    scopedFocus = ""
+    scopedRows = []
+    scopedNext = ""
+    scopedFetch("", filter, visit, generation, title)
+  action scopedFetch(cursor: string, filter: string, visit: string, generation: number, title: string)
+    if scopedActive and visit == `${top(nav).id}`
+      scopedCursor = cursor
+      scopedError = ""
+      send scopedResponse = scopedActivityLoad(scopedContext, top(nav).params.address, filter, cursor, time.utcOffset, visit, generation, title)
+  action scopedMore
+    if scopedNext != "" and scopedError == "" and not pending(scopedResponse)
+      scopedFetch(scopedNext, scopedFilter, scopedVisit, scopedGeneration, scopedTitle)
+  action scopedRetry
+    if not pending(scopedResponse)
+      scopedFetch(scopedCursor, scopedFilter, scopedVisit, scopedGeneration, scopedTitle)
+  action scopedApply
+    match scopedResponse
+      case some(r)
+        if r.visit == scopedVisit and r.generation == scopedGeneration and r.cursor == scopedCursor
+          let known = scopedRows.map(existing => existing.id)
+          scopedRows = scopedRows.concat(r.rows.filter(item => not known.includes(item.id)))
+          scopedError = r.error
+          scopedNext = r.next
+          if r.title != ""
+            scopedTitle = r.title
+      case none
+        if scopedActive
+          scopedError = "Error loading feed"
+  action scopedOpen(ref: string, scope: string, title: string)
+    let encoded = ref.split("/").map(segment => encodeURIComponent(segment)).join("/")
+    let address = `hm://${encoded}/:activity${scope == "space" ? "/space" : ""}`
+    nav = push(nav, path("scoped-activity", address) + "?scope=" + scope + "&title=" + encodeURIComponent(title) + "&bookmarkServer=" + encodeURIComponent(readContextServer))
+  action scopedToggle
+    if scopedActive and readShelfReady
+      let scope = searchParam(top(nav), "scope") == "space" ? "Space" : "Document"
+      let title = scopedTitle == "" ? `${scope} activity` : `${scopedTitle} · Activity`
+      send readBookmarkChanged = readBookmarkWrite(scopedContext, currentAccount, "toggle", top(nav).params.address, title, "", 0, 0, "", "", "")
+  action scopedReturnFocus
+    focus(`scoped-row-${scopedVisit}-${scopedFocus}`)
+    scopedFocus = ""
+  action scopedPublicationRetry
+    scopedPublicationEpoch = scopedPublicationEpoch + 1
+  action scopedEvent(id: string, address: string, thread: string)
+    scopedFocus = id
+    let context = encodeURIComponent(scopedContext)
+    if thread != ""
+      nav = push(nav, thread + "?bookmarkServer=" + context)
+    else if address != ""
+      nav = push(nav, path("scoped-publication", address) + "?bookmarkServer=" + context)
   // <<< pkg:activity actions
   // >>> pkg:agents actions
   action agentsNavigate(url: string)
@@ -1151,7 +1236,7 @@ component App
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
                   if trail.kind == "seed"
-                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
+                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, openActivity=scopedOpen, eventDestination=false, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
@@ -1178,6 +1263,10 @@ component App
                 DiscussComposeScreen(eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), signedIn=discussSignedIn, canPost=discussCanPost, destination=discussDestination, accountName=discussAccountName, draft=(e.id == top(nav).id ? discussDraft.text : ""), posting=pending(discussPosted), error=(e.id == top(nav).id and not pending(discussPosted) ? discussPostError : ""), edit=discussEdit, post=discussPost, cancel=discussCancelCompose, openCreate=discussOpenCreate)
               // <<< pkg:discuss view
               // >>> pkg:activity view
+              if e.name == "scoped-activity"
+                ScopedActivityScreen(eid=`${e.id}`, active=(e.id == top(nav).id), title=(scopedVisit == `${e.id}` ? scopedTitle : searchParam(e, "title")), scope=(searchParam(e, "scope") == "space" ? "Space" : "Document"), filter=(scopedVisit == `${e.id}` ? scopedFilter : "All"), rows=(scopedVisit == `${e.id}` ? scopedRows : []), loading=(scopedVisit != `${e.id}` or pending(scopedResponse)), next=(scopedVisit == `${e.id}` ? scopedNext : ""), error=(scopedVisit == `${e.id}` ? scopedError : ""), saved=readSavedUrls.includes(e.params.address), canSave=readShelfReady, toggle=scopedToggle, selectFilter=scopedReset, openEvent=scopedEvent, loadMore=scopedMore, retry=scopedRetry, back=back)
+              if e.name == "scoped-publication"
+                DocScreen(eid=`${e.id}`, token="", restoreY=0, ref=e.params.ref, home=false, active=(e.id == top(nav).id), origin=readContextServer, docs=(scopedDocument.token == `${e.id}` and scopedDocument.ref == e.params.ref and scopedDocument.server == readContextServer ? scopedDocument.pages : []), loading=pending(scopedDocument), retry=scopedPublicationRetry, refresh=scopedPublicationRetry, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, openActivity=scopedOpen, eventDestination=true, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussPanes))
               if e.name == "activity"
                 ActivityScreen(eid=`${e.id}`, title="Activity", ready=activityReady, hasIdentity=(currentAccount != ""), page=activityData, loading=pending(activityData), error=activityError, saving=pending(activityChanged), saveError=(pending(activityChanged) ? "" : activitySaveError), now=(time.epochAtZero + activityTick), offset=time.utcOffset, retry=activityRefresh, openMe=activityMe, settings=activitySettings, markAll=activityMarkAll, openRow=activityOpenRow)
               if e.name == "activity-email"
@@ -1276,7 +1365,7 @@ component App
                     text "Use mock agents"
               // <<< pkg:agents view
               if e.name == "me"
-                MeScreen(eid=`${e.id}`, title="Me", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, agentServer=agentServer, loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry)
+                MeScreen(eid=`${e.id}`, title="Me", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry)
               // >>> pkg:me view
               if e.name == "identity"
                 MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport)

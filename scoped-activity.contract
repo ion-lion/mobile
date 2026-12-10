@@ -1,0 +1,93 @@
+use BookmarkStar from "./bookmarks.contract"
+use StatusLine from "./ui.contract"
+
+shape ScopedActivityRow
+  id: string
+  day: string
+  time: string
+  actor: string
+  verb: string
+  title: string
+  address: string
+  thread: string
+  excerpt: string
+
+shape ScopedActivityPage
+  visit: string
+  generation: number
+  cursor: string
+  next: string
+  title: string
+  rows: ScopedActivityRow[]
+  error: string
+
+component ScopedActivityScreen
+  props
+    eid: string
+    active: bool
+    title: string
+    scope: string
+    filter: string
+    rows: ScopedActivityRow[]
+    loading: bool
+    next: string
+    error: string
+    saved: bool
+    canSave: bool
+    toggle: action
+    selectFilter: action
+    openEvent: action
+    loadMore: action
+    retry: action
+    back: action
+  state y = 0
+  derive empty = filter == "All" ? "No activity yet" : `No ${filter.toLowerCase()} yet`
+  action reached(entry: IntersectionObserverEntry)
+    if active and entry.isIntersecting and next != "" and not loading and error == ""
+      loadMore()
+  action scrolled(x: number, offset: number)
+    if active
+      y = max(0, offset)
+  action choose(value: string)
+    if value != filter
+      y = 0
+      selectFilter(value)
+  view
+    column navigationKey=eid navigationScroll=`scoped-list-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header display="flex" align-items="center"
+        button id="back" press=back aria-label="Back" testId=(active ? "scoped-back" : "")
+          image "symbol:back"
+        text "Activity" role="heading" aria-level=1
+        BookmarkStar(saved=saved, enabled=canSave, reason="Bookmark storage is unavailable.", toggle=toggle, testId=(active ? "scoped-bookmark" : ""))
+      column padding="8px 16px" gap=4
+        row flex-wrap="wrap" gap=4 role="group" aria-label="Filter activity"
+          for name in ["All", "Comments", "Updates", "Citations"] key=name
+            button press=choose(name) aria-pressed=(filter == name) buttonStyle=(filter == name ? "filled" : "bordered") min-height=44 testId=(active ? `scoped-filter-${name}` : "")
+              text name
+      list id=`scoped-list-${eid}` appearance="none" flex=1 min-height=0 scroll=scrolled scrollTop=y testId=(active ? "scoped-list" : "")
+        text (title == "" ? scope : `${title} · ${scope}`) testId=(active ? "scoped-title" : "") font="-exact-subheadline"
+        for item, i in rows key=item.id
+          column
+            if i == 0 or (match rows.at(i - 1) { case some(previous) => previous.day, case none => "" }) != item.day
+              text item.day role="heading" aria-level=2 padding="8px 16px" font="-exact-subheadline" testId=(active ? `scoped-day-${item.day}` : "")
+            button id=`scoped-row-${eid}-${item.id}` press=openEvent(item.id, item.address, item.thread) aria-label=`${item.actor} ${item.verb} ${item.title}, ${item.time}${item.excerpt == "" ? "" : ", " + item.excerpt}` min-height=44 testId=(active ? `scoped-event-${i}` : "")
+              column align-items="start" padding="8px 16px"
+                text `${item.actor} ${item.verb} ${item.title}` font="-exact-body"
+                text item.time font="-exact-footnote" color="-exact-secondary-label"
+                if item.excerpt != ""
+                  text item.excerpt font="-exact-subheadline"
+        if error != ""
+          column role="alert" testId=(active ? "scoped-error" : "")
+            StatusLine(message=error, retry=retry)
+        else if loading
+          progress aria-label="Loading activity" testId=(active ? "scoped-loading" : "")
+        else if next != ""
+          for cursor in [next] key=cursor
+            column
+              view intersect=reached intersect-margin="0px 0px 160px 0px" height=1
+              button press=loadMore min-height=44 testId=(active ? "scoped-load-more" : "")
+                text "Load older events"
+        else if rows.length == 0
+          text empty role="status" padding=16 testId=(active ? "scoped-empty" : "")
+        else
+          text "No more events" role="status" padding=16 testId=(active ? "scoped-end" : "")

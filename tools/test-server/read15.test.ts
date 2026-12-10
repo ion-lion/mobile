@@ -32,8 +32,10 @@ test('fixture matches actual document, embed, directory, profile and comment loa
     const discussions = await loadDiscussions(origin, [fixtureUid, `${fixtureUid}/mobile`])
     expect(discussions.map((d) => [d.error, d.count])).toEqual([
       ['', 0],
-      ['', 0],
+      ['', 6],
     ])
+    // The newest thread (by its latest reply) comes first, with its two replies.
+    expect(discussions[1]!.threads.map((t) => t.replies)).toEqual([2, 0, 0, 0])
     expect(fixture.snapshot()).toMatchObject({writes: 0, unknown: 0, rejected: 0, sideEffects: 0})
   } finally {
     forgetAll(origin)
