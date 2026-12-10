@@ -1,3 +1,4 @@
+import {handleContactsFixture} from './contacts-fixture'
 import {handleProfileFixture} from './profile-fixture'
 import {startRead15Fixtures, read15, read15Secondary} from './read15'
 import {isBookmarkDocumentFixture, publishReadFixture, queryReadFixture, readFixture} from './read-fixture'
@@ -45,6 +46,8 @@ let followLink = false
 
 async function route(req: Request): Promise<Response> {
   const url = new URL(req.url)
+  const contacts = await handleContactsFixture(req, url)
+  if (contacts) return contacts
   // Only READ15 binds the two synthetic site origins. Other Exact suites still need just 4790.
   if (req.method === 'POST' && url.pathname === '/read15/start') {
     startRead15()

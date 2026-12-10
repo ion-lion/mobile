@@ -10,6 +10,7 @@ use WebPageScreen, webOrigin from "./web-page.contract"
 use PageDetailsScreen, PageDetails from "./page-details.contract"
 use SearchGoScreen, SearchGo from "./search-go.contract"
 use ScopedActivityScreen, ScopedActivityPage, ScopedActivityRow from "./scoped-activity.contract"
+use ContactsScreen, ContactsPage from "./contacts.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentPageContext from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply from "./discuss.contract"
@@ -99,6 +100,7 @@ routes nav
     page-details "/read/details"
     bookmarks "/bookmarks"
     open-site "/open-site"
+    contacts "/contacts"
     web-page "/web/:address"
     directory "/dir/:uid"
     author "/a/:uid"
@@ -214,6 +216,12 @@ component App
   derive readSearchCurrent = readSearch.query == readSearchDraft and readSearch.server == server
   derive readSearchNeedle = readSearchDraft.trim().toLowerCase()
   derive readSearchBookmarks = readSearchNeedle.length < 2 ? [] : readShelfItems.filter(b => b.title.toLowerCase().includes(readSearchNeedle) or b.url.toLowerCase().includes(readSearchNeedle)).slice(0, 5)
+  state contactsScope = "saved"
+  state contactsQuery = ""
+  state contactsRevision = 0
+  derive contactsVisit = top(nav).name == "contacts" ? `${top(nav).id}|${contactsRevision}` : ""
+  resource contactsPage = contactsLoad(server, currentAccount, (contactsVisit == "" ? "" : contactsScope), contactsVisit) as shape ContactsPage else empty()
+  derive contactsReady = contactsPage.server == server and contactsPage.owner == currentAccount and contactsPage.scope == contactsScope and contactsPage.visit == contactsVisit
   state readEpoch = 0
   // A minute clock for relative dates ("2 days ago") in Read and Discuss: views read it, sources never do.
   state readTick = 0
@@ -834,6 +842,24 @@ component App
           readSiteError = "Could not open this link. Try again."
   // Search and go's rows. Each closes the sheet, so Back from the opened page returns to where the person was.
   // A network hit came from the Search API on `server`, so it opens on that gateway, not the covered reader's.
+  action contactsOpen(scope: string, seed: string)
+    if top(nav).name == "me" or top(nav).name == "open-site"
+      contactsScope = scope
+      contactsQuery = seed
+      contactsRevision = contactsRevision + 1
+      nav = push(nav, path("contacts"))
+  action contactsSetScope(scope: string)
+    if scope != contactsScope
+      contactsScope = scope
+      contactsRevision = contactsRevision + 1
+  action contactsEdit(value: string)
+    contactsQuery = value
+  action contactsRetry
+    contactsRevision = contactsRevision + 1
+  action contactsOpenProfile(uid: string)
+    if top(nav).name == "contacts" and contactsReady and not pending(contactsPage)
+      let under = appSheetAt > 0 ? go(nav, appSheetUnder) : back(back(nav))
+      nav = push(under, path("author", uid) + "?bookmarkServer=" + encodeURIComponent(server))
   action readSearchOpen(url: string)
     if not trailBusy
       nav = back(nav)
@@ -1567,10 +1593,12 @@ component App
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
+              if e.name == "contacts" and e.id == top(nav).id
+                ContactsScreen(eid=`${e.id}`, scope=contactsScope, query=contactsQuery, rows=(contactsReady and not pending(contactsPage) ? contactsPage.rows : []), partial=(contactsReady and not pending(contactsPage) and contactsPage.partial), hasIdentity=(currentAccount != ""), loading=(pending(contactsPage) or not contactsReady), error=(failed(contactsPage) or (contactsReady and not pending(contactsPage) and contactsPage.error != "")), changeScope=contactsSetScope, edit=contactsEdit, retry=contactsRetry, openProfile=contactsOpenProfile, close=back)
               if e.name == "bookmarks"
                 BookmarksScreen(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, owner=discussAccountName, selectedFilter=readBookmarkFilter, setFilter=readSetBookmarkFilter, open=readOpenBookmark, remove=readRemoveBookmark, back=back, refresh=readRefresh)
               if e.name == "open-site"
-                SearchGoScreen(eid=`${e.id}`, active=(e.id == top(nav).id), draft=readSiteDraft, error=readSiteError, busy=pending(readSiteOpened), result=(readSearchCurrent ? readSearch : SearchGo(server="", query="", kind="", hits=[], error="")), loading=pending(readSearch), bookmarks=readSearchBookmarks, edit=readEditSite, submit=readSubmitSite, openHit=readSearchOpen, openBookmark=readSearchBookmark, ask=readSearchAsk, openWeb=readSearchWeb, close=back)
+                SearchGoScreen(eid=`${e.id}`, active=(e.id == top(nav).id), draft=readSiteDraft, error=readSiteError, busy=pending(readSiteOpened), result=(readSearchCurrent ? readSearch : SearchGo(server="", query="", kind="", hits=[], error="")), loading=pending(readSearch), bookmarks=readSearchBookmarks, edit=readEditSite, submit=readSubmitSite, openHit=readSearchOpen, openBookmark=readSearchBookmark, ask=readSearchAsk, openWeb=readSearchWeb, openPeople=contactsOpen, close=back)
               if e.name == "doc" or e.name == "web-page"
                 column navigationKey=`${e.id}` position="absolute" inset=0
                   text "Opening address…" role="status"
@@ -1713,7 +1741,7 @@ component App
                     text "Use mock agents over the browser"
               // <<< pkg:agents view
               if e.name == "me"
-                MeScreen(eid=`${e.id}`, title="Identity", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, vaultIds=(vaultStatus.connection == "connected" ? vaultStatus.ids : []), syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope, sheet=(appSheetKey == `${e.id}`), loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry, close=browserClose, openAgents=browserAgents, openInbox=browserInbox, openEmail=activitySettings)
+                MeScreen(eid=`${e.id}`, title="Identity", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, vaultIds=(vaultStatus.connection == "connected" ? vaultStatus.ids : []), syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope, sheet=(appSheetKey == `${e.id}`), loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry, close=browserClose, openAgents=browserAgents, openInbox=browserInbox, openEmail=activitySettings, openContacts=contactsOpen)
               // >>> pkg:me view
               if e.name == "identity"
                 MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport, syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope)

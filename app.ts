@@ -9,6 +9,7 @@ import {sources as cryptoSources} from './src/crypto/sources'
 import {sources as discuss} from './src/discuss/sources'
 import {sources as me} from './src/me/sources'
 import {bookmarkSources} from './src/read/bookmark-reader'
+import {sources as contacts} from './src/contacts/sources'
 import {sources as read} from './src/read/sources'
 import {readTrailCommand} from './src/read/trail-source'
 import {sources as agentsSources} from './src/agents/sources'
@@ -52,6 +53,7 @@ const parts: Array<Partial<Sources>> = [
   discuss,
   me,
   read,
+  contacts,
   {readTrailCommand},
   bookmarkSources,
   agentsSources, // pkg:agents
