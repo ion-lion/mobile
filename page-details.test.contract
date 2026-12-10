@@ -1,0 +1,493 @@
+// Page details (Seed Browser direction, step 3). The Seed page is pinned to version 4 of
+// hyper.media/protocol/documents, so its signer, number and address do not move when the document is republished.
+
+test "details: a pinned Seed page says Signed, its host and its version in the pill"
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/protocol/documents?v=bafyreidkg762nwgm4dca7pqfn3qyvyvpurr4mmh6wbzlmzinip3vx6gtmq"
+  tap "site-url-open"
+  clock data
+  clock settle
+  clock data
+  expect text "doc-title" == "Documents"
+  expect state trailVersion == 4
+  expect text "trail-proof" == "Signed · hyper.media · v4"
+
+test "details: the pill opens Page details with signer, exact address, version and actions"
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/protocol/documents?v=bafyreidkg762nwgm4dca7pqfn3qyvyvpurr4mmh6wbzlmzinip3vx6gtmq"
+  tap "site-url-open"
+  clock data
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  expect text "details-title" == "Documents"
+  expect text "details-proof" == "Signed · hyper.media · v4"
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/protocol/documents?v=bafyreidkg762nwgm4dca7pqfn3qyvyvpurr4mmh6wbzlmzinip3vx6gtmq"
+  expect state readDetails.signerUid == "z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB"
+  expect state readDetails.number == 4
+  expect tree has "details-signer"
+  expect tree has "details-citations"
+  expect tree has "details-comments"
+  expect tree has "details-history"
+  expect disabled "details-version-4"
+  expect enabled "details-version-3"
+  expect enabled "details-bookmark"
+  expect enabled "details-pin"
+  expect enabled "details-share"
+  expect tree has "details-directory"
+  expect tree has "details-ask"
+  expect tree missing "details-origin"
+  tap "details-pin"
+  expect text "details-pin" == "Link to this version copied"
+  back
+  clock settle
+  expect text "doc-title" == "Documents"
+  expect tree missing "details-title"
+
+test "details: a version in the history strip opens that exact version"
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/protocol/documents?v=bafyreidkg762nwgm4dca7pqfn3qyvyvpurr4mmh6wbzlmzinip3vx6gtmq"
+  tap "site-url-open"
+  clock data
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  tap "details-version-3"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "details-title"
+  expect text "doc-title" == "Documents"
+  expect state trailVersion == 3
+  expect text "trail-proof" == "Signed · hyper.media · v3"
+  expect enabled "trail-back"
+
+test "details: Bookmark in Page details saves the exact version's address"
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/protocol/documents?v=bafyreidkg762nwgm4dca7pqfn3qyvyvpurr4mmh6wbzlmzinip3vx6gtmq"
+  tap "site-url-open"
+  clock data
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  expect text "details-bookmark" == "Bookmark"
+  tap "details-bookmark"
+  clock data
+  expect text "details-bookmark" == "Remove bookmark"
+  tap "details-bookmark"
+  clock data
+  expect text "details-bookmark" == "Bookmark"
+
+test "details: Ask closes Page details and opens Agents"
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/protocol/documents"
+  tap "site-url-open"
+  clock data
+  clock settle
+  tap "trail-address"
+  clock settle
+  tap "details-ask"
+  clock settle
+  expect tree has "agents-placeholder"
+  tap "agents-done"
+  clock settle
+  expect text "doc-title" == "Documents"
+
+// Native only: the web host reports nothing from a cross-origin frame, so there the page is never confirmed loaded
+// (the web-only case below).
+test "details: a web page shows its origin, connection and not signed, and nothing it cannot prove" on ios
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/activity/hm/api/config"
+  tap "site-url-browse"
+  clock data
+  clock settle
+  clock until state webFrameState == "loaded" within 15000
+  expect text "trail-proof" == "Web page · not signed"
+  tap "trail-address"
+  clock settle
+  expect text "details-proof" == "Web page · not signed"
+  expect text "details-origin" == "127.0.0.1:4790"
+  expect text "details-connection" == "Not encrypted (HTTP)"
+  expect text "details-unsigned" == "Not signed"
+  expect tree missing "details-signer"
+  expect tree missing "details-version"
+  expect tree missing "details-citations"
+  expect tree missing "details-pin"
+  expect tree missing "details-directory"
+  expect disabled "details-bookmark"
+  expect enabled "details-share"
+
+test "details: Start's pill still opens Search, not Page details"
+  clock data
+  clock settle
+  tap "trail-tabs"
+  clock settle
+  tap "trail-new"
+  clock data
+  clock settle
+  tap "trail-address"
+  clock settle
+  expect tree has "site-url"
+  expect tree missing "details-title"
+
+// Ion's review of mobile#1: a pinned text range keeps its selector in the Address row and in the link Pin version copies.
+// Exact's tests cannot read the clipboard, so the case asserts `readDetails.pinUrl`, the value the pin action copies.
+test "details: a pinned text range keeps its selector in the address and in the pinned link"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Archived fixture"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  expect state readDetails.pinUrl == "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  expect enabled "details-pin"
+  tap "details-pin"
+  expect text "details-pin" == "Link to this version copied"
+
+// Seed Browser, Page details: the address shows the version and the block, also for a page opened at latest;
+// Ion's review of mobile#1: Pin version keeps the block and sets the shown version.
+test "details: a latest block link shows its version and block, and Pin keeps them"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture#wanted"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=latest-fixture#wanted"
+  expect state readDetails.pinUrl == "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=latest-fixture#wanted"
+  expect enabled "details-pin"
+  tap "details-pin"
+  expect text "details-pin" == "Link to this version copied"
+
+// Ion's second review of mobile#1: an encoded `v` key (`?%76=`) is still the version, so the pinned link replaces it
+// and the reader opens that link at the same passage.
+test "details: Pin version replaces an encoded version key and the copied link reopens the passage"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?%76=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "code-block" == "block"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?%76=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  expect state readDetails.pinUrl == "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  tap "details-search"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Archived fixture"
+  expect text "code-block" == "block"
+  expect tree missing "block-1"
+
+// An HTTP gateway link cannot be bookmarked, but Page details still shows and pins its exact address.
+test "details: an HTTP gateway link keeps its range in the address and the pinned link reopens it"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "code-block" == "block"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  expect state readDetails.pinUrl == "http://127.0.0.1:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  expect enabled "details-pin"
+  tap "details-search"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted[9:14]"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Archived fixture"
+  expect text "code-block" == "block"
+  expect tree missing "block-1"
+
+// App Pages opens only at latest, so Page details shows the view's address and offers no Pin version.
+test "details: App Pages shows its view address and offers no Pin version"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app/:app/pages"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "app-pages-title" == "Pages"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app/:app/pages"
+  expect state readDetails.ref == "z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app"
+  expect state readDetails.pinUrl == ""
+  expect disabled "details-pin"
+
+// Ion's review of #13: a Seed page that failed to load is not called Signed in Page details, and no signer, version
+// or counts are shown for it; the address it asked for is still shown.
+test "details: a page that failed to load says Couldn't load, not Signed"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#wanted[0:6]"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect tree has "doc-error"
+  expect text "trail-proof" == "Couldn’t load · localhost:4790"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-proof" == "Couldn’t load · localhost:4790"
+  expect tree has "details-unproven"
+  expect tree missing "details-signer"
+  expect tree missing "details-version"
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#wanted[0:6]"
+  expect disabled "details-pin"
+
+// Ion's review of #13 at c0c8407: the pin guard reads the parsed target, so a view spelled %3A is still a view.
+test "details: an encoded App Pages view offers no Pin version either"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app/%3Aapp/pages"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "app-pages-title" == "Pages"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect state readDetails.ref == "z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app"
+  expect state readDetails.pinUrl == ""
+  expect disabled "details-pin"
+
+// Ion's review of #13 at 6e986da: an address with `v` and `l` follows latest, so the Address row shows the version
+// actually loaded (with `l` and the block kept), not the older `v` it was opened with.
+test "details: a v-and-l address shows the latest version it loaded"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su&l#wanted"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=latest-fixture&l#wanted"
+
+// Ion's review of #13 at c18b8c8: Details describes what the web frame settled on. A page that never loaded shows its
+// requested address as not loaded, no connection (never "Encrypted"), and no Share or Bookmark.
+test "details: a web page that failed to load shows its requested address as not loaded and offers no Share" on ios
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://127.0.0.1:1/never"
+  tap "site-url-browse"
+  clock data
+  clock settle
+  clock until state webFrameState == "failed" within 15000
+  expect text "trail-proof" == "Web page · couldn’t load"
+  tap "trail-address"
+  clock settle
+  expect text "details-proof" == "Web page · couldn’t load"
+  expect text "details-requested" == "https://127.0.0.1:1/never"
+  expect text "details-connection" == "None: the page didn’t load"
+  expect tree missing "details-origin"
+  expect disabled "details-bookmark"
+  expect disabled "details-share"
+
+// Ion's review of #13 at c18b8c8: Details describes only what the frame reported. The web host reports nothing from a
+// cross-origin frame, so the page is shown as requested and not confirmed, with no connection, Share or Bookmark.
+test "details: a web page whose frame has reported nothing is not described as loaded" on web
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/activity/hm/api/config"
+  tap "site-url-browse"
+  clock data
+  clock settle
+  tap "trail-address"
+  clock settle
+  expect state webFrameState == ""
+  expect text "details-proof" == "Web page · loading"
+  expect text "details-requested" == "http://127.0.0.1:4790/activity/hm/api/config"
+  expect text "details-connection" == "Not connected yet"
+  expect tree missing "details-origin"
+  expect disabled "details-share"
+  expect disabled "details-bookmark"
+
+// Ion's review of #13 at a1a5705: after a page loads and then a link it follows fails, Details names the link's address
+// as not loaded (not the previous page's), with no connection and Share and Bookmark disabled.
+test "details: a followed link that fails is shown as the not-loaded request, not the previous page" on ios
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/web-fixture/link-fails"
+  tap "site-url-browse"
+  clock data
+  clock settle
+  clock until state webFrameState == "loaded" within 15000
+  request POST "/web-fixture/follow" { }
+  clock until state webFrameState == "failed" within 15000
+  expect state webFrameRequested == "https://127.0.0.1:1/gone"
+  tap "trail-address"
+  clock settle
+  expect text "details-proof" == "Web page · couldn’t load"
+  expect text "details-requested" == "https://127.0.0.1:1/gone"
+  expect text "details-connection" == "None: the page didn’t load"
+  expect tree missing "details-origin"
+  expect disabled "details-share"
+  expect disabled "details-bookmark"
+
+// Ion's review of #13 at 1e73907: after a document move, Pin keeps the rendered range on the destination, and the
+// copied address reopens the same passage.
+test "details: a moved range pins the destination with its range, and the copied address reopens the passage"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/moved-fixture#wanted[0:5]"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Moved fixture"
+  expect text "code-block" == "moved"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/moved-target?v=bafyreifzfjxxmf4t5crvuvkpufpm4argcbv6wmjheun6xqojfukhbrwltq#wanted[0:5]"
+  expect state readDetails.pinUrl == "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/moved-target?v=bafyreifzfjxxmf4t5crvuvkpufpm4argcbv6wmjheun6xqojfukhbrwltq#wanted[0:5]"
+  expect enabled "details-pin"
+  tap "details-search"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/moved-target?v=bafyreifzfjxxmf4t5crvuvkpufpm4argcbv6wmjheun6xqojfukhbrwltq#wanted[0:5]"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Moved fixture"
+  expect text "code-block" == "moved"
+  expect tree missing "block-1"

@@ -19,6 +19,9 @@ const routes = new Set([
   '/api/Query',
   '/api/QueryDocuments',
   '/api/ListComments',
+  // The redesigned reader reads each page's citation and comment counts (margin notes, Page details).
+  '/api/InteractionSummary',
+  '/api/ListChanges',
 ])
 export const fixtureUid = data.uid
 
@@ -155,6 +158,23 @@ export function createRead15Fixture(label = 'primary', large = false) {
         return path === undefined
           ? json({error: 'Unknown fixture comment target'}, 404)
           : envelope({comments: commentsOn(path), authors: {[data.uid]: {metadata: specs['']!.metadata}}})
+      }
+      case '/api/InteractionSummary': {
+        // A read like the others: these publications have no citations or comments.
+        let id: string | null = null
+        try {
+          id = JSON.parse(q.get('id') ?? 'null')?.id ?? null
+        } catch {}
+        return pathOf(id) === undefined
+          ? json({error: 'Unknown fixture document'}, 404)
+          : envelope({citations: 0, comments: 0, changes: 0, children: 0, authorUids: [], blocks: {}})
+      }
+      case '/api/ListChanges': {
+        // Page details' version history: these publications expose no change history.
+        const id = q.get("targetId")
+        return pathOf(id) === undefined
+          ? json({error: 'Unknown fixture document'}, 404)
+          : envelope({changes: [], latestVersion: ''})
       }
       case '/api/Query': {
         const includes = JSON.parse(q.get('includes') ?? 'null')

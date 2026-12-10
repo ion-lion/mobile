@@ -13,7 +13,9 @@ test "typing an App address reads its publication and Back restores the source"
   expect text "doc-title" == "Mobile"
   expect text "block-0" == "READ15 source document on the nondefault site."
   expect state readContextServer == "http://127.0.0.1:4791"
-  tap "open-site"
+  tap "trail-address"
+  clock settle
+  tap "details-search"
   clock settle
   type "site-url" "http://127.0.0.1:4792/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/apps/crm"
   tap "site-url-open"

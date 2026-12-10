@@ -8,7 +8,9 @@ test "find a collection, agent and app alongside documents in the current space"
   type "me-server-input" "http://127.0.0.1:4791"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"

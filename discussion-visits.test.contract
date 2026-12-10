@@ -1,3 +1,4 @@
+// Identity is a sheet in the Seed Browser: these cases close it (Done) where they once picked the Read tab.
 // Loopback read fixtures only. These cases never press a publish control or sign a comment.
 test "discussion: a different read gateway cannot post or silently use the configured server"
   at "/me/server"
@@ -15,7 +16,7 @@ test "discussion: a different read gateway cannot post or silently use the confi
   clock data
   clock settle
   expect state server == "http://127.0.0.1:4790"
-  tap "tab-read"
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -56,7 +57,7 @@ test "discussion: a fresh nested bookmark ignores past empty selections but rest
   tap "me-import-save"
   clock data
   clock settle
-  tap "tab-read"
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -113,7 +114,9 @@ test "discussion: a listed thread stays readable if the gateway disconnects befo
   type "me-server-input" "http://127.0.0.1:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   tap "open-site"
   clock settle

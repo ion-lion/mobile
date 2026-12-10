@@ -1,4 +1,3 @@
-use BookmarkStar from "./bookmarks.contract"
 use TrailBar, TrailView from "./trail-browser.contract"
 use tid from "./read.contract"
 
@@ -32,6 +31,9 @@ component WebPageScreen
     trailNativeOp: string
     trailEndNative: action
     trailReload: action
+    webNoticeSeen: string[]
+    webNoticeDismiss: action
+    webFrameReport: action
   state attempted = ""
   state committed = ""
   state flight = 0
@@ -55,6 +57,9 @@ component WebPageScreen
   derive canRetry = mounted and failure != "" and webOrigin(attempted) != ""
   derive pageLabel = origin.startsWith("http://") ? `Not secure · ${origin}` : origin
   derive waitingLabel = loading ? "Opening web page…" : "Waiting for web page…"
+  // The identity notice is about the site, so it is keyed by the origin in view (else the one being opened).
+  derive noticeSite = origin != "" ? origin : webOrigin(attempted != "" ? attempted : address)
+  derive showNotice = mounted and noticeSite != "" and not webNoticeSeen.includes(noticeSite)
   derive status = not mounted ? "Unsupported web address" : (failure != "" ? failure : (hasPage ? pageLabel : waitingLabel))
   action started(e: FrameNavigation)
     if active and not stopped and e.partitioned and e.navigationId > flight
@@ -66,19 +71,24 @@ component WebPageScreen
         linkFlight = e.navigationType == "push"
       pendingCommand = ""
       flight = e.navigationId
-      attempted = e.destination == "" and not firstSettled ? address : e.destination
+      let destination = e.destination == "" and not firstSettled ? address : e.destination
+      attempted = destination
       committed = ""
       failure = ""
       loading = true
+      webFrameReport(owner, "", "loading", destination)
     else if active and not stopped and e.partitioned and e.navigationId == flight and loading and pendingCommand == "" and failure == ""
       // Redirects belong to this flight, not to a new trail entry.
       if e.destination != ""
         attempted = e.destination
+        webFrameReport(owner, "", "loading", e.destination)
   // KVO also emits this for titles/icons after failure. It is display-only:
   // neither a native commit nor a settled-looking state notification is success.
   action moved(e: FrameNavigation)
     if active and not stopped and pendingCommand == "" and e.partitioned and e.navigationId == flight and flight > 0 and failure == "" and e.error == "" and e.destination == ""
       committed = e.url
+      if e.navigationId == settledFlight
+        webFrameReport(owner, e.url, "loaded", e.url)
       if e.navigationId == settledFlight and rememberedUrl != e.url
         // A display-only notification is not proof that the trail cursor advanced.
         historyKnown = false
@@ -97,6 +107,7 @@ component WebPageScreen
       committed = e.url
       loading = false
       settledFlight = e.navigationId
+      webFrameReport(owner, e.url, "loaded", e.url)
       if webOrigin(e.url) != ""
         if not firstSettled
           firstSettled = true
@@ -123,13 +134,15 @@ component WebPageScreen
       trailFrameHistory(owner, false, false)
       trailEndNative(owner)
       // A crash without a provisional navigation has no new destination.
+      let failedAt = e.navigationId > flight ? (flight == 0 ? address : committed) : attempted
       if e.navigationId > flight
-        attempted = flight == 0 ? address : committed
+        attempted = failedAt
         linkFlight = false
       flight = e.navigationId
       loading = false
       committed = ""
       failure = e.error == "crashed" ? "This page stopped responding." : (e.error == "AbortError" ? "Navigation stopped." : "Couldn’t load the web page.")
+      webFrameReport(owner, "", "failed", failedAt)
   action refreshPage
     if active and hasPage and not loading
       trailReload(owner)
@@ -140,6 +153,7 @@ component WebPageScreen
       stopped = false
       failure = ""
       loading = true
+      webFrameReport(owner, "", "loading", attempted)
       navigate(frameId, attempted)
   action halt
     if active and mounted and loading
@@ -153,6 +167,7 @@ component WebPageScreen
       loading = false
       committed = ""
       failure = "Navigation stopped."
+      webFrameReport(owner, "", "failed", attempted)
       stopLoading(frameId)
   action toggleCurrent
     if hasPage and origin.startsWith("https://")
@@ -161,25 +176,32 @@ component WebPageScreen
     if active and hasPage and not loading
       share(url=committed)
   view
-    column navigationKey=eid position="absolute" inset=0 display="flex" flex-direction="column"
-      header
-        text "Web page" role="heading" aria-level=2
-        BookmarkStar(saved=savedUrls.includes(committed), enabled=(shelfReady and hasPage and not loading and origin.startsWith("https://")), reason="No HTTPS page is committed.", toggle=toggleCurrent, testId=tid(active, "web-bookmark-star"))
+    // Same chrome as a Seed page (Seed Browser direction, "A web page"): no top bar of its own, the page, then the
+    // toolbar. The first time per site a one-line notice says the page cannot see your identity.
+    column navigationKey=eid navigationBar="none" position="absolute" inset=0 display="flex" flex-direction="column"
+      if showNotice
+        row align-items="center" gap=8 margin="8px 12px 4px 12px" padding="6px 4px 6px 12px" border-radius=12 background-color="-exact-secondary-background" testId=tid(active, "web-notice")
+          image "symbol:info" width=15 height=15 color="-exact-secondary-label" flex-shrink=0 aria-hidden=true
+          text "This is a web page. It can’t see your identity or sign anything." font="-exact-footnote" color="-exact-secondary-label" flex=1 min-width=0
+          button press=webNoticeDismiss(noticeSite) aria-label="Dismiss" min-width=44 min-height=44 flex-shrink=0 testId=tid(active, "web-notice-dismiss")
+            image "symbol:close" width=13 height=13 color="-exact-secondary-label"
       if mounted
         iframe id=frameId src=address partition="ordinary-web" apple.allowsBackForwardNavigationGestures=false navigate=started currententrychange=moved navigatesuccess=finished navigateerror=failed aria-label="Web content" testId=tid(active, "web-frame") width="100%" flex=1 min-height=0
       else
-        column flex=1 justify-content="center" padding=16
+        column flex=1 justify-content="center" padding=16 gap=12
           text "This address can’t be shown in this browser. Go back to continue." font="-exact-body"
           button "Back" press=close min-height=44 testId=tid(active, "web-close")
-      column gap=4 padding=8
-        text status role="status" aria-label=`Web address: ${status}` font="-exact-body" testId=tid(active, "web-origin")
-        if outsideTrail
-          text `This page changed address outside its saved trail: ${committed}` role="status"
-        row role="group" aria-label="Web page actions" flex-wrap="wrap" justify-content="space-around"
+      // The committed origin, read from the native frame (never the page), with Reload (or Stop, or Retry): the web
+      // page design keeps this strip visible on every page, a healthy HTTPS page included.
+      row align-items="center" gap=8 padding="4px 8px 4px 16px" min-height=44
+        text status role="status" aria-label=`Web address: ${status}` font="-exact-footnote" color=(failure != "" ? "-exact-label" : "-exact-secondary-label") flex=1 min-width=0 line-clamp=2 testId=tid(active, "web-origin")
+        row role="group" aria-label="Web page actions" flex-shrink=0
           if loading and mounted
             button "Stop" press=halt min-height=44 min-width=44 testId=tid(active, "web-stop")
           else if failure != ""
             button "Retry" press=retryPage disabled=(not canRetry) min-height=44 min-width=44 testId=tid(active, "web-retry")
           else
             button "Reload" press=refreshPage disabled=(not hasPage) min-height=44 min-width=44 testId=tid(active, "web-reload")
-      TrailBar(active=active, canShare=(hasPage and not loading), share=sharePage)
+      if outsideTrail
+        text `This page changed address outside its saved trail: ${committed}` role="status" font="-exact-footnote" padding="0 16px 4px 16px"
+      TrailBar(active=active, canShare=(hasPage and not loading), share=sharePage, bookmarkSaved=savedUrls.includes(committed), canBookmark=(shelfReady and hasPage and not loading and origin.startsWith("https://")), bookmarkReason="No HTTPS page is committed.", bookmark=toggleCurrent, bookmarkId="web-bookmark-star", mark="", site="", status=(failure != "" ? "failed" : ""))

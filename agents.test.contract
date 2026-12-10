@@ -305,3 +305,52 @@ test "timer waits show a countdown and budget pauses resume through SignalRun"
   clock settle
   tap "answer-run-budget-pause"
   clock until state agentsRuns.0 .label == "Done" within 15000
+
+// Ion's review of #13: a reply acts only where it was sent from. A New conversation answered after the person left
+// the agent's screen does not navigate.
+test "a late new-conversation reply does not move a screen the person left"
+  request POST "/dev/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  clock settle
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "agent-new-session"
+  back
+  clock settle
+  clock data
+  clock settle
+  expect tree missing "agents-composer"
+  expect tree has "agent-mock-agent-1"
+
+// Ion's review of #13: a send clears only the text it sent; a newer draft typed while it was in flight stays.
+test "a send reply clears only the draft it sent"
+  request POST "/dev/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  clock settle
+  tap "agent-mock-agent-1"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  type "agents-composer" "Read that document"
+  tap "agents-send"
+  type "agents-composer" "And then summarize it"
+  clock until state agentsThread.status == "idle" within 15000
+  clock settle
+  expect text "agents-composer" == "And then summarize it"
+
+// Ion's review of #13: signed Agents reads run only while an Agents screen is visible, not while another screen covers it.
+// Web only: the case covers Agents with a deep link, which iOS does not present over an open sheet.
+test "Agents stops its signed reads while another screen covers it" on web
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  clock settle
+  expect state agentsActive == true
+  type "app" "/me"
+  clock settle
+  expect tree has "me-placeholder"
+  expect state agentsActive == false
+  back
+  clock settle
+  expect state agentsActive == true

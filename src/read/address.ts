@@ -98,7 +98,8 @@ function isTsid(s: string) {
     return false
   }
 }
-function parseQuery(raw: string | null): QueryField[] {
+/** Splits a raw query into fields, decoding each key and value the way the reader does while keeping `raw` as written. */
+export function parseQuery(raw: string | null): QueryField[] {
   const decode = (s: string) => decodeURIComponent(s.replace(/\+/g, ' '))
   return raw
     ? raw.split('&').map((field) => {
@@ -263,6 +264,18 @@ export function parseSeedAddress(input: string): SeedAddress {
   } catch {
     return bad('encoding-or-authority')
   }
+}
+
+/**
+ * The hm:// form of a Seed reference that resolved to account `uid`: its path, query and fragment exactly as written,
+ * whether it was opened as hm://, through an HTTP(S) gateway or on a registered site.
+ */
+export function hmAddressOf(uid: string, address: SeedReference): string {
+  const path =
+    address.source.kind === 'gateway' ? '/' + address.rawPath.split('/').slice(3).join('/') : address.rawPath
+  return `hm://${uid}${path === '/' ? '' : path}${address.rawQuery === null ? '' : `?${address.rawQuery}`}${
+    address.rawFragment === null ? '' : `#${address.rawFragment}`
+  }`
 }
 
 /** Trusted registration fact for one canonical web origin; never an implicit current site or default server. */

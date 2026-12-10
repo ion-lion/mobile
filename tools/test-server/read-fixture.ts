@@ -163,6 +163,19 @@ export function readFixture(url: URL): Response {
       if (id === discussionRef || id === encodedDiscussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
+      // A document moved to moved-target (page-details' moved-range case); the target has a real version CID, so a
+      // pinned link to it reopens.
+      if (id === `hm://${bookmarkUid}/moved-fixture`)
+        return api({type: 'redirect', redirectTarget: {id: `hm://${bookmarkUid}/moved-target`}})
+      if (id === `hm://${bookmarkUid}/moved-target` || id === `hm://${bookmarkUid}/moved-target?v=${replyVersion}`)
+        return api({type: 'document', document: {
+          account: bookmarkUid, path: '/moved-target', version: replyVersion, updateTime: '2025-01-01T00:00:00Z',
+          metadata: {name: 'Moved fixture'}, authors: [],
+          content: [
+            {block: {id: 'other', type: 'Paragraph', text: 'Not the saved block.'}},
+            {block: {id: 'wanted', type: 'Code', text: 'moved block text'}},
+          ],
+        }})
       if (id === appRef)
         return api({type: 'document', document: {
           account: bookmarkUid, path: appPath, version: oldVersion,

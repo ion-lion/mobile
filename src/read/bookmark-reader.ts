@@ -32,6 +32,7 @@ export function bookmarkShelf(owner: string, saved: Bookmark[], hidden: string[]
           example: !savedUrls.has(item.url),
           count: 0,
           countLabel: '',
+          changedAt: 0,
         },
       ]
     }),
@@ -53,6 +54,9 @@ async function bookmarkCounts(
     server,
     owner,
     epoch,
+    // Only a bookmark that was actually compared counts: a successful check AND a baseline to compare it with. One
+    // saved while offline has no baseline (until it is opened and acknowledged), so it never makes "Nothing new" true.
+    checked: results.filter((r) => r.ok && baseline.has(r.url)).length,
     items: rows.map((item) => {
       const s = baseline.get(item.url),
         r = checks.get(item.url)
@@ -65,7 +69,7 @@ async function bookmarkCounts(
       ]
         .filter(Boolean)
         .join(', ')
-      return {...item, count, countLabel: label}
+      return {...item, count, countLabel: label, changedAt: r.changeTime}
     }),
   }
 }

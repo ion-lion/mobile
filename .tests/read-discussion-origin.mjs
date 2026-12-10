@@ -36,6 +36,8 @@ function site(name, count) {
         reads.push([name, 'list'])
         return json({comments})
       case '/api/ResourceMetadata':
+        // The Seed Browser's site row names the page's site from its home document.
+        if (id === `hm://${uid}`) return json({metadata: {name: `${name} site`}})
         assert.equal(id, target)
         reads.push([name, 'metadata'])
         return json({metadata: {name: `${name} document`}})
@@ -80,7 +82,8 @@ try {
 
   // Open an originless discussion at configured B without replacing A's trail.
   // The same thread ID exists on both gateways.
-  await session.tap('tab-me')
+  // Identity is a sheet over the page in the Seed Browser.
+  await session.tap('trail-identity')
   await settle(session)
   await session.tap('me-server')
   await settle(session)
@@ -88,10 +91,15 @@ try {
   await session.tap('me-server-connect')
   await settle(session)
   assert.equal((await session.state()).slots.server, b.url.origin)
-  await session.tap('tab-read')
+  await session.back()
+  await settle(session)
+  await session.tap('me-done')
   await settle(session)
   assert.equal(await originOf(session), a.url.origin)
-  await session.tap('open-site')
+  // Search and go opens from Page details (the address pill) on a Seed page.
+  await session.tap('trail-address')
+  await settle(session)
+  await session.tap('details-search')
   await settle(session)
   await session.type('site-url', `${target}/:comments`)
   await session.tap('site-url-open')

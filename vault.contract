@@ -18,6 +18,8 @@ shape VaultStatus
   syncedVersion: number
   lastSync: string
   ids: string[]
+  // Identities the remote vault is confirmed to hold (src/vault/store.ts): the only ones Identity calls synced.
+  syncedIds: string[]
 
 shape VaultPage
   visibilityState: string
@@ -139,13 +141,14 @@ component VaultScreen
               if status.connection == "pending"
                 button press=resume testId="vault-resume"
                   text "Continue pending connection"
-              text "Keep your identities in sync across devices. Approve this device in your vault’s browser page." color="-exact-secondary-label"
             else
               button press=command("local") disabled=busy testId="vault-local"
                 text "Switch to local"
               button press=askLogout disabled=busy testId="vault-logout"
                 text "Log out and clear this device" color="-exact-system-red"
-              text "Switching to local keeps your identities on this device." color="-exact-secondary-label"
+            // The help is the section's footer, so it keeps the list's inset instead of the card's bottom edge.
+            footer
+              text (status.mode == "Local" ? "Keep your identities in sync across devices. Approve this device in your vault’s browser page." : "Switching to local keeps your identities on this device.")
           section
             button press=command("lock") disabled=busy testId="vault-lock"
               text "Lock vault"

@@ -46,7 +46,10 @@ try {
   await s.tap('me-server-connect')
   await settle()
   assert.equal((await s.state()).slots.server, gateway.url.origin)
-  await s.tap('tab-read')
+  // Identity is a sheet in the Seed Browser: leave the server screen, then close the sheet.
+  await s.back()
+  await settle()
+  await s.tap('me-done')
   await settle()
   await s.type('app', `/comments/${encodeURIComponent(ref)}`)
   await settle()

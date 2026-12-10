@@ -9,7 +9,7 @@ import {
   type BookmarkSnapshot,
 } from './bookmarks'
 import {CID} from 'multiformats/cid'
-import {parseSeedAddress, planSeedRead, type Fragment, type ReadPlan} from './address'
+import {hmAddressOf, parseSeedAddress, planSeedRead, type Fragment, type ReadPlan} from './address'
 import {api, queryDocuments, siteConfig} from './client'
 import {
   addressRouteOfRef,
@@ -64,6 +64,15 @@ export type DocPage = {
   shareAsUrl: boolean
   appPages: boolean
   unlistedPages: DocItem[]
+  /** The site's name (its home document's name), for the thin site row above the page; "" when unknown. */
+  siteName: string
+  /** The site's icon URL (its home document's icon), '' for none. */
+  siteIcon: string
+  /**
+   * The hm:// form of the exact address shown, with its version, view, block or range as written, even when it cannot be
+   * bookmarked (an HTTP gateway link). Empty when the read was redirected to another document.
+   */
+  exactUrl: string
 }
 export type DirItem = {
   bookmarkUrl: string
@@ -205,7 +214,20 @@ async function accountMeta(server: string, uid: string): Promise<{name: string; 
   return m
 }
 
-async function person(server: string, uid: string): Promise<Person> {
+/** A site's name and icon: its home document's (an account's profile can be empty while its site has a name). */
+async function siteMeta(server: string, uid: string): Promise<{name: string; icon: string}> {
+  const key = `${server}|site:${uid}`
+  const hit = metaCache.get(key)
+  if (hit) return hit
+  const started = generation(server)
+  const m = await api(server, 'ResourceMetadata', {id: hmUrl(uid)})
+  const site = {name: String(m?.metadata?.name ?? '').trim(), icon: mediaUrl(server, m?.metadata?.icon, 'S')}
+  if (generation(server) === started) metaCache.set(key, site)
+  return site
+}
+
+/** An account as a Person: its profile name (else short id) and avatar on `server`. */
+export async function person(server: string, uid: string): Promise<Person> {
   const m = await accountMeta(server, uid).catch(() => ({name: '', icon: ''}))
   return {uid, name: m.name || shortId(uid), avatar: m.icon, href: authorHref(uid), shortId: shortId(uid)}
 }
@@ -471,6 +493,9 @@ async function buildPage(server: string, requested: string, link: string | undef
   let version: string | undefined
   let focus: Fragment | null = null
   let appPages = false
+  let exactUrl = ''
+  // The block or range as written, to keep on a moved document's destination (rendered there by its block id).
+  let rawFragment: string | null = null
   if (link !== undefined) {
     const plan = await resolveAddress(link)
     if (plan.kind !== 'read') {
@@ -486,13 +511,19 @@ async function buildPage(server: string, requested: string, link: string | undef
     server = plan.origin ?? server
     requestedRef = refOf(plan.uid, target.path)
     version = target.version.kind === 'pinned' ? target.version.value : undefined
+    exactUrl = hmAddressOf(plan.uid, plan.address)
+    rawFragment = plan.address.rawFragment
   } else {
     const {uid, path} = parseRef(requested)
     requestedRef = requested === '' ? await siteHomeUid(server) : refOf(uid, path)
     if (!requestedRef) throw new Error('This link is not a document.')
+    exactUrl = hmUrl(requestedRef)
   }
   const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || requested.startsWith('bookmark:'))
   const {uid, path} = parseRef(ref)
+  // After a move the page shown is the destination: its exact address is the destination with the block or range that
+  // was rendered from it, so Page details and Pin describe (and reopen) the passage on screen.
+  if (ref !== requestedRef) exactUrl = `${hmUrl(ref)}${rawFragment === null ? '' : `#${rawFragment}`}`
   const allContent: HMBlockNode[] = doc.content ?? []
   if (appPages) {
     if (doc.metadata?.type !== 'hm://hyper.media/app') throw new Error('This address does not point to an app.')
@@ -503,7 +534,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', ...shareFields(link!),
-      publicationKind: '', appPages: true, unlistedPages: unlisted,
+      publicationKind: '', appPages: true, unlistedPages: unlisted, siteName: '', siteIcon: '', exactUrl,
     }
   }
   let content = allContent
@@ -563,10 +594,13 @@ async function buildPage(server: string, requested: string, link: string | undef
       ),
     )
   }
+  // Citation counts are not read here: the body never waits for them (loadInteractions, the `readInteractions`
+  // resource, loads them beside it and is shared with Page details).
   const authorUids: string[] = Array.isArray(doc.authors) ? [...new Set<string>(doc.authors)] : []
-  const [children, authors] = await Promise.all([
+  const [children, authors, site] = await Promise.all([
     focus ? Promise.resolve([]) : childItems(server, uid, path, content),
     Promise.all(authorUids.slice(0, 5).map((a) => person(server, a))),
+    focus ? Promise.resolve({name: '', icon: ''}) : siteMeta(server, uid).catch(() => ({name: '', icon: ''})),
     Promise.all(work),
   ])
   // Only offer a star for an address this page actually represents. Keep a redirect,
@@ -594,8 +628,64 @@ async function buildPage(server: string, requested: string, link: string | undef
     version: typeof doc.version === 'string' ? doc.version : '',
     appPages: false,
     unlistedPages: [],
+    siteName: site.name,
+    siteIcon: site.icon,
+    exactUrl,
     ...shareFields(link || `${server}/hm/${hmUrl(ref).slice(5)}`),
   }
+}
+
+/** One document's interaction counts, shared by the reader's per-block counts and Page details. -1 is unknown. */
+export type Interactions = {
+  server: string
+  ref: string
+  citations: number
+  comments: number
+  blocks: {id: string; cites: number}[]
+  error: string
+}
+
+/**
+ * Loads `ref`'s InteractionSummary once for the reader and Page details. It is a separate request from the document,
+ * so the body is readable while this is pending or after it fails (counts are then unknown, never guessed).
+ */
+export async function loadInteractions(server: string, ref: string): Promise<Interactions> {
+  const out: Interactions = {server, ref, citations: -1, comments: -1, blocks: [], error: ''}
+  if (!ref) return out
+  const {uid, path} = parseRef(ref)
+  try {
+    const id = hmUrl(refOf(uid, path))
+    const summary = await api(server, 'InteractionSummary', {
+      id: {id, uid, path, version: null, blockRef: null, blockRange: null, hostname: null, scheme: null, latest: true},
+    })
+    const count = (n: unknown) => (typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : -1)
+    out.citations = count(summary?.citations)
+    out.comments = count(summary?.comments)
+    out.blocks = [...citationCounts(summary?.blocks)].map(([id, cites]) => ({id, cites}))
+  } catch (e) {
+    out.error = e instanceof Error ? e.message : String(e)
+  }
+  return out
+}
+
+/** Per-block citation counts of the latest version of `uid/path`, from the server's InteractionSummary. */
+export async function blockCitations(server: string, uid: string, path: string[]): Promise<Map<string, number>> {
+  const id = hmUrl(refOf(uid, path))
+  const summary = await api(server, 'InteractionSummary', {
+    id: {id, uid, path, version: null, blockRef: null, blockRange: null, hostname: null, scheme: null, latest: true},
+  })
+  return citationCounts(summary?.blocks)
+}
+
+/** Keeps the positive whole-number citation counts of an InteractionSummary `blocks` record. */
+export function citationCounts(blocks: unknown): Map<string, number> {
+  const out = new Map<string, number>()
+  if (!blocks || typeof blocks !== 'object') return out
+  for (const [id, v] of Object.entries(blocks as Record<string, {citations?: unknown}>)) {
+    const n = v?.citations
+    if (typeof n === 'number' && Number.isSafeInteger(n) && n > 0) out.set(id, n)
+  }
+  return out
 }
 
 // The reader has already selected the address. Hand the sheet a URL only if its spelling is an
@@ -640,6 +730,9 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
     version: '',
     appPages: false,
     unlistedPages: [],
+    siteName: '',
+    siteIcon: '',
+    exactUrl: '',
     ...shareFields(address && address.kind !== 'invalid' ? link ?? '' : ''),
   }
 }

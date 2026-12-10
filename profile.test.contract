@@ -72,3 +72,57 @@ test "profile: a missing key cannot edit or publish"
   expect text "profile-load-error" == "This identity is no longer on this device."
   expect tree missing "profile-save"
   expect tree has "profile-import"
+
+// Ion's review of #13: No identity signs nothing. With No identity chosen, Save is disabled and the form says so;
+// "Use this identity" chooses it and Save works again.
+test "profile: with No identity chosen, Save signs nothing until this identity is chosen"
+  at "/me/id/z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/edit"
+  epoch now
+  request POST "/profile-fixture/reset" { }
+  clock settle
+  clock data
+  tap "profile-server"
+  clock settle
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  clock data
+  tap "profile-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  clock data
+  expect state currentAccount == "z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
+  expect tree missing "profile-signer"
+  tap "profile-cancel"
+  clock settle
+  tap "me-none"
+  clock settle
+  expect state currentAccount == ""
+  // Close Identity before the deep link, which iOS would otherwise leave under the sheet.
+  tap "me-done"
+  clock settle
+  type "app" "/me/id/z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/edit"
+  clock settle
+  clock data
+  clock settle
+  expect tree has "profile-form"
+  expect text "profile-signer-text" == "No identity is chosen, so nothing is signed. Use this identity to save its profile."
+  type "profile-name" "Signed only when chosen"
+  expect disabled "profile-save"
+  tap "profile-use-identity"
+  clock settle
+  expect state currentAccount == "z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
+  expect tree missing "profile-signer"
+  expect enabled "profile-save"
+  tap "profile-save"
+  clock data
+  clock settle
+  clock data
+  expect tree has "profile-success"
+  expect state profileData.name == "Signed only when chosen"

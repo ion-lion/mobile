@@ -62,7 +62,10 @@ try {
   assert.equal(await text('doc-error'), null)
   const first = (await session.state()).slots.trail.token
 
-  await session.tap('open-site')
+  // The Seed Browser opens Search and go from Page details (the address pill) on a Seed page.
+  await session.tap('trail-address')
+  await settle()
+  await session.tap('details-search')
   await settle()
   assert.equal(reads, 2, 'opening a modal must not fetch the covered reader')
   const secondDone = defer()

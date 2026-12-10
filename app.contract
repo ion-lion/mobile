@@ -4,13 +4,15 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 // blocks (there is one in the component's declarations, one in actions, one in the view's route switch).
 use BookmarkItem, BookmarksScreen, BookmarksGrid from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
-use OpenSiteScreen, ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage from "./read.contract"
+use ReadOpenReply, StartChanges, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, Interactions, BlockCites from "./read.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
+use PageDetailsScreen, PageDetails from "./page-details.contract"
+use SearchGoScreen, SearchGo from "./search-go.contract"
 use ScopedActivityScreen, ScopedActivityPage, ScopedActivityRow from "./scoped-activity.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply from "./discuss.contract"
-use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
+use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport from "./me.contract"
 
 
 // >>> pkg:profile imports
@@ -64,6 +66,10 @@ shape BookmarkCounts
   owner: string
   epoch: number
   items: BookmarkItem[]
+  // How many bookmarks were compared: answered by the server and with a baseline to compare against. Start says
+  // "Nothing new" only when every eligible bookmark was (a complete comparison), never after a partial or failed
+  // check, nor for a bookmark saved offline that has no baseline yet.
+  checked: number
 
 shape ReadDocLoad
   token: string
@@ -76,11 +82,15 @@ shape Time
   epochAtZero: number
   utcOffset: number
 
+// Seed Browser: one stack, no tab bar. The browser is the root; Identity (me), Inbox (activity) and Agents are
+// sheets: the first of their routes on the stack is presented as a sheet over the browser, and the routes pushed
+// after it push inside that sheet (Exact: "a sheet and its navigation stack", ModalStackIOSTests).
 routes nav
-  tab read "/"
+  read "/"
     doc "/d/:ref"
     // >>> pkg:read routes
     trail-tabs "/read/tabs"
+    page-details "/read/details"
     bookmarks "/bookmarks"
     open-site "/open-site"
     web-page "/web/:address"
@@ -94,33 +104,40 @@ routes nav
     comments "/comments/:ref"
     compose "/compose/:ref"
     // <<< pkg:discuss routes
-  tab activity "/activity"
-    // >>> pkg:activity routes
-    activity-email "/activity/email"
-    // <<< pkg:activity routes
-  tab agents "/agents"
-    // >>> pkg:agents routes
-    new-agent "/agents/new"
-    agent-server "/agents/server"
-    agent "/agents/:id"
-    session "/s/:id"
-    providers "/providers"
-    agents-test "/agents-test"
-    // <<< pkg:agents routes
-  tab me "/me"
-    // >>> pkg:me routes
-    identity "/me/id/:uid"
-    create "/me/create"
-    import "/me/import"
-    server "/me/server"
-    // <<< pkg:me routes
-    // >>> pkg:profile routes
-    profile-edit "/me/id/:uid/edit"
-    // <<< pkg:profile routes
-    // >>> pkg:vault routes
-    vault "/me/vault"
-    vault-connect "/me/vault/connect"
-    // <<< pkg:vault routes
+    activity "/activity"
+      // >>> pkg:activity routes
+      activity-email "/activity/email"
+      // <<< pkg:activity routes
+    agents "/agents"
+      // >>> pkg:agents routes
+      new-agent "/agents/new"
+      agent-server "/agents/server"
+      agent "/agents/:id"
+      session "/s/:id"
+      providers "/providers"
+      agents-test "/agents-test"
+      // <<< pkg:agents routes
+    me "/me"
+      // >>> pkg:me routes
+      identity "/me/id/:uid"
+      create "/me/create"
+      import "/me/import"
+      server "/me/server"
+      // <<< pkg:me routes
+      // >>> pkg:profile routes
+      profile-edit "/me/id/:uid/edit"
+      // <<< pkg:profile routes
+      // >>> pkg:vault routes
+      vault "/me/vault"
+      vault-connect "/me/vault/connect"
+      // <<< pkg:vault routes
+
+// The routes of the Identity, Inbox and Agents sheets. The first of them on the stack is the sheet's root.
+// Public Activity's route for a space or a document id (scoped-activity.contract): `hm://<id>/:activity[/space]` with
+// the scope, the title shown while it loads and the Seed server it reads from.
+fn scopedAddress(ref: string, scope: string): string = `hm://${ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:activity${scope == "space" ? "/space" : ""}`
+fn scopedQuery(scope: string, title: string, server: string): string = `?scope=${scope}&title=${encodeURIComponent(title)}&bookmarkServer=${encodeURIComponent(server)}`
+fn appSheetRoute(name: string): bool = ["activity", "activity-email", "agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test", "me", "identity", "create", "import", "server", "profile-edit", "vault", "vault-connect"].includes(name)
 
 // >>> pkg:crypto shapes
 shape CryptoSelfTest
@@ -154,7 +171,12 @@ component App
     after(8000, trailCancelNative)
   derive trailBusy = trailNativeOp != "" or trailLeaving or pending(trailReply) or failed(trailReply) or trail.selected == 0
   derive trailError = failed(trailReply) ? "Could not load or save browser tabs on this device." : trail.error
-  derive trailVisible = nav.tab == "read" and top(nav).name == "read"
+  // Where the open sheet (Identity, Inbox or Agents) starts on the stack, -1 when none is open.
+  derive appSheetAt = stack(nav).map(e => appSheetRoute(e.name)).indexOf(true)
+  // The open sheet's root entry (its key, "" when none) and the browser's location under it.
+  derive appSheetKey = appSheetAt < 0 ? "" : stack(nav).slice(appSheetAt, appSheetAt + 1).map(e => `${e.id}`).join("")
+  derive appSheetUnder = appSheetAt <= 0 ? "/" : stack(nav).slice(appSheetAt - 1, appSheetAt).map(e => e.url).join("")
+  derive trailVisible = top(nav).name == "read"
   // Never accept an event from an invalidated lifetime, even after the same tab/URL is visible again.
   task trailHidden when not trailVisible and trail.frameId != "" key = trail.frameId
     after(1, trailParkFrame)
@@ -180,6 +202,12 @@ component App
   state readSiteRoute = ""
   derive readSiteReplyCurrent = readSiteOwner == trail.token and readSiteTab == trail.selected and readSiteRoute == `${top(nav).id}` and top(nav).name == "open-site" and readSiteSubmittedRevision == readSiteRevision
   mutation readSiteOpened as shape ReadOpenReply then readSiteAfterOpen
+  // Search and go: only the open sheet's text is searched. An address never reaches the Search API.
+  derive readSearchDraft = top(nav).name == "open-site" ? readSiteDraft : ""
+  resource readSearch = readSearchGo(server, readSearchDraft) as shape SearchGo else empty()
+  derive readSearchCurrent = readSearch.query == readSearchDraft and readSearch.server == server
+  derive readSearchNeedle = readSearchDraft.trim().toLowerCase()
+  derive readSearchBookmarks = readSearchNeedle.length < 2 ? [] : readShelfItems.filter(b => b.title.toLowerCase().includes(readSearchNeedle) or b.url.toLowerCase().includes(readSearchNeedle)).slice(0, 5)
   state readEpoch = 0
   // A minute clock for relative dates ("2 days ago") in Read and Discuss: views read it, sources never do.
   state readTick = 0
@@ -189,7 +217,7 @@ component App
   state dirCursor = ""
   state dirOwner = ""
   state dirSearchTerm = ""
-  derive readStack = nav.tabs.filter(t => t.name == "read").map(t => t.stack).flat()
+  derive readStack = appSheetAt < 0 ? stack(nav) : stack(nav).slice(0, appSheetAt)
   derive readLookupServer = trail.kind == "seed" ? trail.server : server
   derive readActivityContext = readStack.filter(e => e.name == "thread" and searchParam(e, "from") == "activity").length > 0
   derive readContextRef = readActivityContext ? "" : trailLaunch
@@ -215,7 +243,7 @@ component App
   task readRecentLoaded when readRecentPages.length > 0 key = `${trail.token}|${readLookupServer}|${readEpoch}`
     after(1, readRememberDoc)
   // Deep links, Activity/Agents document opens and scoped in-app links are ingress, not history entries in nav.
-  task trailIncoming when nav.tab == "read" and (top(nav).name == "doc" or top(nav).name == "web-page") and not trailBusy key = top(nav).id
+  task trailIncoming when appSheetAt < 0 and (top(nav).name == "doc" or top(nav).name == "web-page") and not trailBusy key = top(nav).id
     after(1, trailAcceptIncoming)
 
   derive dirVisit = dirUid == "" ? "" : `${top(nav).id}|${readContextServer}|${dirUid}`
@@ -235,11 +263,28 @@ component App
   derive readShelfReady = not pending(readShelf) and not failed(readShelf) and readShelf.owner == currentAccount
   derive readSavedUrls = readShelfReady ? readShelf.saved : []
   // The read stack root also hosts Seed documents and web frames, not only Start.
-  derive readOnShelf = readShelfReady and nav.tab == "read" and ((trailVisible and trail.kind == "") or top(nav).name == "bookmarks")
+  derive readOnShelf = readShelfReady and ((trailVisible and trail.kind == "") or top(nav).name == "bookmarks")
   resource readCounts = readBookmarkCounts(server, currentAccount, (readOnShelf ? readShelf.eligible : []), (readOnShelf ? readShelf.seen : []), readEpoch, (readOnShelf ? readShelf.items : [])) as shape BookmarkCounts else empty()
   derive readLiveCounts = readOnShelf and not pending(readCounts) and not failed(readCounts) and readCounts.server == server and readCounts.owner == currentAccount and readCounts.epoch == readEpoch
   derive readShelfItems = readShelfReady ? (readLiveCounts ? readCounts.items : readShelf.items) : []
+  // Change awareness: Seed bookmarks with something new since they were last opened, newest change first.
+  derive readChangedItems = sortBy(readShelfItems.filter(b => b.kind == "Doc" and b.count > 0), b => 0 - b.changedAt)
+  derive readChangesChecked = readLiveCounts and readShelf.eligible.length > 0 and readCounts.checked == readShelf.eligible.length
   derive readAckPages = docs.filter(d => readBookmarkAckEntry == trail.token and readBookmarkOpenedOwner == currentAccount and trail.lookup == "bookmark" and d.ref == `bookmark:${d.bookmarkUrl}` and d.error == "" and d.version != "" and readSavedUrls.includes(d.bookmarkUrl))
+  // Page details (Seed Browser step 3): the facts behind the visible Seed page's pill and its details sheet.
+  // From this visit's settled snapshot (#9's readDisplayDocs), so the facts stay while Page details covers the page.
+  derive readShownPages = trail.kind == "seed" ? readDisplayDocs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error == "" and d.uid != "") : []
+  derive readShownFailed = trail.kind == "seed" and not pending(docLoad) and readDisplayDocs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error != "").length > 0
+  derive readDetailsRef = match first(readShownPages) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
+  derive readDetailsVersion = match first(readShownPages) { case some(d) => d.version, case none => "" }
+  // The exact address the reader opened (with its block or text range, also from an HTTP gateway), which the pin link keeps.
+  derive readDetailsAddress = match first(readShownPages) { case some(d) => d.exactUrl, case none => "" }
+  // Interaction counts load beside the document, never before its body: per-block citations in the reader and the
+  // counts in Page details come from this one answer.
+  resource readInteractions = readInteractions(readLookupServer, readDetailsRef, readEpoch) as shape Interactions else empty()
+  derive readBlockCites = readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions.blocks : []
+  resource readDetails = readPageDetails(readLookupServer, readDetailsRef, readDetailsVersion, readDetailsAddress, readEpoch) as shape PageDetails else empty()
+  derive trailVersion = readDetailsRef != "" and readDetails.ref == readDetailsRef and readDetails.server == readLookupServer and readDetails.version == readDetailsVersion ? readDetails.number : 0
   task readLoadedBookmark when readAckPages.length > 0 key = `${trail.token}|${readLookupServer}|${readEpoch}`
     after(1, readAckBookmark)
   // <<< pkg:read decl
@@ -291,7 +336,9 @@ component App
   state activityAskServer = ""
   state activityAskAccount = ""
   state activityAskAt = 0
-  derive activityActive = nav.tab == "activity"
+  // Inbox reads are signed, so they run only while an Inbox screen is the visible one, not while another screen (such as
+  // Identity, where the person may choose another identity) covers it.
+  derive activityActive = appSheetAt >= 0 and ["activity", "activity-email"].includes(top(nav).name)
   resource activityData = activityLoad(activityAskServer, activityAskAccount, activityAskAt > 0, time.utcOffset) with activityAskAt as shape ActivityPage else empty()
   mutation activityChanged as shape ActivityReply refreshes activityData then activityAfterChange
   derive activityReady = activityData.account == currentAccount and activityData.server == server
@@ -331,6 +378,14 @@ component App
   state agentServer = "https://agentic.seed.hyper.media" persist
   state agentsTestAccount = ""
   state agentsDraft = ""
+  // Search and go's Ask: the question waits in the composer of the conversation the person opens next.
+  state agentsAsk = ""
+  // The identity whose unsent question and composer draft these are. Another identity never sees or sends them: a
+  // switch drops them (agentsScopeDraft), and the views read them only while the owner is the agents account.
+  state agentsDraftOwner = ""
+  derive agentsDraftMine = agentsDraftOwner == agentsAccount
+  task agentsScopeDraft when not agentsDraftMine and (agentsAsk != "" or agentsDraft != "") key = agentsAccount
+    after(1, agentsDropDraft)
   state agentsOptimistic = ""
   state agentsName = ""
   state agentsPrompt = "You are a helpful assistant working inside Seed Hypermedia."
@@ -347,7 +402,16 @@ component App
   state agentsOptimisticAfter = 0
   derive agentsAccount = agentsTestAccount != "" ? agentsTestAccount : currentAccount
   derive agentsOwner = `${agentServer}|${agentsAccount}`
-  derive agentsActive = nav.tab == "agents"
+  // Agents reads are signed, so they run only while an Agents screen is the visible one: covered by another screen (such
+  // as Identity) they stop, and restart for the identity chosen there when the person comes back.
+  derive agentsActive = appSheetAt >= 0 and ["agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test"].includes(top(nav).name)
+  // Where a command was sent from (route visit, account, server). Its reply acts (navigates, clears the draft) only
+  // while that is still where the person is, so a late reply never moves a dismissed sheet or another identity.
+  derive agentsHere = `${top(nav).id}|${agentsAccount}|${agentServer}`
+  state agentsSentFrom = ""
+  state agentsSentText = ""
+  state agentsProviderFrom = ""
+  state agentsSettingFrom = ""
   derive agentsAgentId = match stack(nav).filter(e => e.name == "agent").at(-1) { case some(e) => e.params.id, case none => "" }
   derive agentsSessionId = match stack(nav).filter(e => e.name == "session").at(-1) { case some(e) => e.params.id, case none => "" }
   resource agentsData = agentsOverview(agentServer, agentsAccount, agentsAgentId, agentsActive, agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentsOverview else empty()
@@ -362,10 +426,11 @@ component App
   derive agentsReady = agentsData.owner == agentsOwner and agentsData.agentId == agentsAgentId
   derive agentsModelsReady = agentsModelData.owner == `${agentsOwner}|${agentsProvider}`
   derive agentsThreadReady = agentsThread.owner == agentsOwner and agentsThread.sessionId == agentsSessionId
-  derive agentsError = pending(agentsChanged) ? "" : match agentsChanged { case some(r) => r.error, case none => "" }
+  // A reply's error is shown only where its command was sent from, as its success effects are (agentsSentFrom).
+  derive agentsError = pending(agentsChanged) or agentsSentFrom != agentsHere ? "" : match agentsChanged { case some(r) => r.error, case none => "" }
   derive agentsRunError = agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.error != "" ? agentsLiveRuns.error : agentsRunData.owner == agentsOwner ? agentsRunData.error : ""
-  derive agentsSettingError = match agentsSetting { case some(r) => r.error, case none => "" }
-  derive agentsProviderError = match agentsProviderSaved { case some(r) => r.error, case none => "" }
+  derive agentsSettingError = agentsSettingFrom != `${top(nav).id}` ? "" : match agentsSetting { case some(r) => r.error, case none => "" }
+  derive agentsProviderError = agentsProviderFrom != agentsHere ? "" : match agentsProviderSaved { case some(r) => r.error, case none => "" }
   mutation agentsChanged as shape AgentReply refreshes agentsData, agentsRunData then agentsAfterChange
   mutation agentsSetting as shape AgentSettingReply then agentsAfterSetting
   mutation agentsTestKey as shape AgentSettingReply then agentsAfterTestKey
@@ -402,20 +467,24 @@ component App
   resource meProfiles = meProfileNames(server, meIds.map(i => i.accountId)) as shape MeProfile[] else empty()
   resource meImportCheck = meCheckImport(meImportText) as shape MeCheck
   mutation meWords as shape MeWords
-  mutation meCreated as shape MeReply refreshes meIds then meAfterAdd
-  mutation meImported as shape MeReply refreshes meIds then meAfterImport
+  mutation meCreated as shape MeAdded refreshes meIds then meAfterAdd
+  mutation meImported as shape MeAdded refreshes meIds then meAfterImport
   mutation meRemoved as shape MeReply refreshes meIds then meAfterRemove
   mutation meServerChecked as shape MeReply then meAfterServer
   mutation meExported as shape MeExport
   // The account the shown export belongs to: an export is displayed only on that identity's screen (review-cx).
   state meExportFor = ""
   mutation meRenamed as shape MeReply refreshes meIds
-  derive meCreateError = match meCreated { case some(r) => r.error, case none => "" }
-  derive meImportError = match meImported { case some(r) => r.error, case none => "" }
-  derive meServerError = match meServerChecked { case some(r) => r.error, case none => "" }
+  // Each Identity write records the screen visit it was sent from; its error shows, and its navigation runs, only there.
+  state meSentFrom = ""
+  derive meHere = `${top(nav).id}`
+  // Create and import each carry their own request record in the reply (MeAdded: visit and signer).
+  derive meCreateError = match meCreated { case some(r) => (r.visit == meHere ? r.error : ""), case none => "" }
+  derive meImportError = match meImported { case some(r) => (r.visit == meHere ? r.error : ""), case none => "" }
+  derive meServerError = meSentFrom != meHere ? "" : match meServerChecked { case some(r) => r.error, case none => "" }
   derive meWordList = match meWords { case some(r) => r.words, case none => [] }
   derive meMnemonic = match meWords { case some(r) => r.mnemonic, case none => "" }
-  derive meRenameError = match meRenamed { case some(r) => r.error, case none => "" }
+  derive meRenameError = meSentFrom != meHere ? "" : match meRenamed { case some(r) => r.error, case none => "" }
   derive meExportText = match meExported { case some(r) => r.text, case none => "" }
   // <<< pkg:me decl
   // >>> pkg:profile decl
@@ -433,7 +502,11 @@ component App
   state vaultURL = "https://hyper.media/vault"
   state vaultNow = 0
   resource vaultPage = exactPage() as shape VaultPage
+  state vaultStartFrom = ""
   resource vaultStatus = vaultRead(meIds) with time.epochAtZero as shape VaultStatus else empty()
+  // What Identity may say about where a key lives (me.contract's meKeyScope): "local" only once a resolved status rules a
+  // remote vault out; "vault" for a connected one; otherwise (loading, failed, locked, connecting) "unknown".
+  derive meVaultScope = pending(vaultStatus) or failed(vaultStatus) or vaultStatus.mode == "" or vaultStatus.error != "" or vaultStatus.locked ? "unknown" : (vaultStatus.connection == "connected" ? "vault" : (vaultStatus.connection == "disconnected" and vaultStatus.mode == "Local" ? "local" : "unknown"))
   mutation vaultStarted as shape VaultStatus refreshes vaultStatus then vaultAfterStart
   mutation vaultChanged as shape VaultStatus refreshes vaultStatus, meIds then vaultAfterChange
   mutation vaultEdited as shape VaultStatus queue refreshes vaultStatus, meIds
@@ -454,15 +527,22 @@ component App
     after(2000, back)
   // <<< pkg:vault decl
 
-  action pick(name: string)
-    if name != nav.tab and trailVisible
-      trailParkFrame()
-    nav = select(nav, name)
-  // The toolbar's Identity and Ask buttons and Start's Inbox bell. Each is a tab beside Read, so it
-  // parks the live web frame (pick) and Read keeps its tab and entry when the person comes back.
+  // The toolbar's Identity and Ask buttons and Start's Inbox bell. The Seed Browser has no tab bar: Identity (me),
+  // Inbox (activity) and Agents are sheets over the browser, each with its own navigation stack, that a swipe down or
+  // Done closes. The browser's entry stays under the sheet, so closing one returns to the same page.
   action browserOpen(name: string)
     if trailVisible
-      pick(name)
+      trailParkFrame()
+      nav = push(nav, name == "me" ? path("me") : (name == "activity" ? path("activity") : path("agents")))
+  // Closes the open sheet with everything pushed inside it.
+  action browserClose
+    if appSheetAt > 0
+      nav = go(nav, appSheetUnder)
+  // From inside the Identity sheet: Agents and the Inbox push inside it, under Back.
+  action browserAgents
+    nav = push(nav, path("agents"))
+  action browserInbox
+    nav = push(nav, path("activity"))
   action follow(url: string)
     if url.startsWith("/web/") and trailVisible and trail.kind == "seed"
       // Bind the tap now: a queued checkpoint/commit is fine, a departing reader is not.
@@ -473,8 +553,8 @@ component App
     else
       if trailVisible
         trailParkFrame()
-      let href = nav.tab == "read" ? discussScopedHref(readScopedHref(url, readContextServer), readContextServer) : readScopedHref(url, readContextServer)
-      nav = url.startsWith("/d/") and nav.tab != "read" ? open(nav, href) : go(nav, href)
+      let href = discussScopedHref(readScopedHref(url, readContextServer), readContextServer)
+      nav = url.startsWith("/d/") and appSheetAt > 0 ? go(go(nav, appSheetUnder), href) : go(nav, href)
   action back
     if trailVisible and trail.canBack
       trailStep("back", trail.selected)
@@ -526,6 +606,35 @@ component App
     if trailVisible and not trailLeaving and owner == trail.frameId and owner != trailParkedFrame
       trailNativeBack = backward
       trailNativeForward = forward
+  // Sites whose web page notice ("it can't see your identity") was dismissed, by origin; shown once per site.
+  state webNoticeSeen: string[] = [] persist
+  // What the visible web frame actually settled on (web-page.contract reports it): "loading", "loaded" with its
+  // committed URL, or "failed". Page details describes this, never the requested address as if it had loaded.
+  state webFrameOwner = ""
+  state webFrameCommitted = ""
+  state webFrameState = ""
+  // `requested` is the address the frame is loading, loaded or failed on (a followed link's, not the trail's last
+  // committed visit).
+  state webFrameRequested = ""
+  action webFrameReport(owner: string, committed: string, state: string, requested: string)
+    webFrameOwner = owner
+    webFrameCommitted = committed
+    webFrameState = state
+    webFrameRequested = requested
+  // One Share for a Seed page, used by the toolbar and Page details alike. Exact accepts only an absolute, escaped
+  // HTTP(S) address in `url` (#9's exact-address rule, DocPage.shareAsUrl); anything else (an hm:// link, a bare site,
+  // an unescaped gateway range) is shared verbatim as a single text item.
+  action readShareDoc(title: string, address: string, asUrl: bool)
+    if asUrl
+      share(title=title, url=address)
+    else
+      share(title=title, text=address)
+  action webNoticeDismiss(site: string)
+    if not webNoticeSeen.includes(site)
+      webNoticeSeen = webNoticeSeen.concat([site]).slice(-200)
+  // A tap on the folded toolbar brings row 2 back (Seed Browser direction: "returns on scroll up or tap").
+  action trailUnfold
+    trailCompact = false
   action trailScrolled(token: string, y: number)
     if trailVisible and token == trail.token and trail.kind == "seed" and y >= 0
       // The first position of an entry only sets the baseline: restoring a scroll is not a scroll down.
@@ -554,7 +663,7 @@ component App
     trailLeaving = true
     send trailReply = readTrailCommand(op, trail.token, kind, url, (kind == "web" ? "" : context), "", trail.selected, trailLiveY)
   action trailAcceptIncoming
-    if nav.tab == "read" and not trailBusy
+    if appSheetAt < 0 and not trailBusy
       if top(nav).name == "doc"
         let ref = top(nav).params.ref
         if ref.startsWith("bookmark:")
@@ -600,6 +709,33 @@ component App
       trailOpen(kind, url, context, "")
   action readClearRecents
     send readRecentSaved = readSaveRecent("clear", "", "", "")
+  // The address pill: Start's opens Search (Open site); a Seed or web page's opens Page details.
+  action readOpenAddress
+    if trail.kind == ""
+      readShowOpenSite()
+    else
+      if trailVisible and not trailBusy
+        trailParkFrame()
+        nav = push(nav, path("page-details"))
+  action readDetailsRetry
+    refresh readDetails
+  action readDetailsVersionOpen(url: string)
+    nav = push(back(nav), path("doc", url))
+  action readDetailsDir(uid: string)
+    nav = push(back(nav), path("directory", uid))
+  // The web frame was already parked when Page details opened, so this pops that sheet and opens Agents.
+  action readDetailsAsk
+    nav = push(back(nav), path("agents"))
+  // Search and go from Page details: the sheet closes and Search opens in this tab (a Seed page has no Search button).
+  // The web frame was already parked when Page details opened.
+  action readDetailsSearch
+    if top(nav).name == "page-details" and not trailBusy
+      readSiteOwner = trail.token
+      readSiteTab = trail.selected
+      readSiteRevision = readSiteRevision + 1
+      readSiteDraft = ""
+      readSiteError = ""
+      nav = push(back(nav), path("open-site"))
   action readShowOpenSite
     if trailVisible and not trailBusy
       readSiteOwner = trail.token
@@ -638,6 +774,32 @@ component App
                 trailOpen("seed", r.url, context, "")
         case none
           readSiteError = "Could not open this link. Try again."
+  // Search and go's rows. Each closes the sheet, so Back from the opened page returns to where the person was.
+  // A network hit came from the Search API on `server`, so it opens on that gateway, not the covered reader's.
+  action readSearchOpen(url: string)
+    if not trailBusy
+      nav = back(nav)
+      trailOpen("seed", url, server, "")
+  action readSearchWeb(url: string)
+    nav = push(back(nav), path("web-page", url))
+  // A bookmark row opens exactly as the shelf does (its saved gateway, view and read acknowledgement), after the
+  // sheet closes.
+  action readSearchBookmark(url: string)
+    let n = back(nav)
+    readOpenBookmarkFrom(n, n, url)
+  action readSearchAsk
+    let question = readSiteDraft.trim()
+    agentsAsk = question
+    agentsDraft = question
+    agentsDraftOwner = agentsAccount
+    nav = push(back(nav), path("agents"))
+  action agentsClearAsk
+    agentsAsk = ""
+    agentsDraft = ""
+  action agentsDropDraft
+    agentsAsk = ""
+    agentsDraft = ""
+    agentsDraftOwner = agentsAccount
   action readClockStep
     readTick = performanceNow()
   action readKeepDoc
@@ -673,6 +835,10 @@ component App
     dirCursor = ""
     dirOwner = ""
     nav = back(nav)
+  // A profile's Home document and Documents rows: pop the profile and open the document as a trail page, as a
+  // directory row does. A plain link pushed above the profile was never accepted and stayed on "Opening address…".
+  action readAuthorOpen(href: string)
+    nav = go(back(nav), readScopedHref(href, readContextServer))
   action readDirOpen(href: string)
     let n = back(nav)
     nav = go(n, readScopedHref(href, readContextServer))
@@ -686,26 +852,27 @@ component App
   action readSetBookmarkFilter(v: string)
     readBookmarkFilter = v
   action readOpenBookmark(url: string)
+    readOpenBookmarkFrom(nav, (top(nav).name == "bookmarks" ? back(nav) : nav), url)
+  // Opens a bookmark: a Seed one with a saved view pushes that view onto `over`; anything that opens in the reader
+  // (a web bookmark, a Seed page on its saved gateway, armed so that a successful read acknowledges its changes)
+  // leaves the navigation at `reader`, the stack with any covering sheet or list closed.
+  action readOpenBookmarkFrom(over: Router, reader: Router, url: string)
     if not trailBusy
       readBookmarkAckEntry = ""
       readEpoch = readEpoch + 1
       if url.startsWith("https://")
         trailOpen("web", url, "", "")
-        if top(nav).name == "bookmarks"
-          nav = back(nav)
+        nav = reader
       else
-        readOpenSeedBookmark(url)
-  action readOpenSeedBookmark(url: string)
-    let context = match first(readShelf.contexts.filter(c => c.url == url)) { case some(c) => c.server, case none => server }
-    match first(readShelf.details.filter(d => d.url == url))
-      case some(d)
-        nav = push(nav, d.href + "&bookmarkServer=" + encodeURIComponent(context))
-      case none
-        readBookmarkOpenedOwner = currentAccount
-        readBookmarkOpening = true
-        trailOpen("seed", url, context, "bookmark")
-        if top(nav).name == "bookmarks"
-          nav = back(nav)
+        let context = match first(readShelf.contexts.filter(c => c.url == url)) { case some(c) => c.server, case none => server }
+        match first(readShelf.details.filter(d => d.url == url))
+          case some(d)
+            nav = push(over, d.href + "&bookmarkServer=" + encodeURIComponent(context))
+          case none
+            readBookmarkOpenedOwner = currentAccount
+            readBookmarkOpening = true
+            trailOpen("seed", url, context, "bookmark")
+            nav = reader
   action readRemoveBookmark(url: string)
     send readBookmarkChanged = readBookmarkWrite(readContextServer, currentAccount, "remove", url, "", "", 0, 0, "", "", "")
   action readToggleBookmark(url: string, title: string, version: string, comments: number, changeTime: number)
@@ -784,11 +951,13 @@ component App
   action activityRefresh
     activityAsk()
   action activityMe
-    nav = select(nav, "me")
+    nav = push(nav, path("me"))
+  // Opening the editor claims no draft: until the person edits, it shows the address the Inbox read loaded (which may
+  // still be on its way, as when Identity opens the editor directly), never a blank copied before the read arrived.
   action activitySettings
-    activityEmailOwner = currentAccount
-    activityEmailServer = server
-    activityEmail = activityReady ? activityData.email : ""
+    activityEmailOwner = ""
+    activityEmailServer = ""
+    activityEmail = ""
     activityChanged = none
     nav = push(nav, path("activity-email"))
   action activityEditEmail(value: string)
@@ -805,7 +974,7 @@ component App
     send activityChanged = activityApply(server, currentAccount, "mark-all-read", "", 0, time.epochAtZero + performanceNow(), time.utcOffset)
   action activityOpenRow(id: string, at: number, href: string)
     send activityChanged = activityApply(server, currentAccount, "mark-event-read", id, at, time.epochAtZero + performanceNow(), time.utcOffset)
-    let readNav = select(nav, "read")
+    let readNav = appSheetAt > 0 ? go(nav, appSheetUnder) : nav
     nav = go(readNav, href.startsWith("/c/") ? `${href}?from=activity` : href)
   action activityAfterChange
     match activityChanged
@@ -857,10 +1026,9 @@ component App
       case none
         if scopedActive
           scopedError = "Error loading feed"
-  action scopedOpen(ref: string, scope: string, title: string)
-    let encoded = ref.split("/").map(segment => encodeURIComponent(segment)).join("/")
-    let address = `hm://${encoded}/:activity${scope == "space" ? "/space" : ""}`
-    nav = push(nav, path("scoped-activity", address) + "?scope=" + scope + "&title=" + encodeURIComponent(title) + "&bookmarkServer=" + encodeURIComponent(readContextServer))
+  // Activity from Page details: the sheet closes and the feed opens in this tab, as Directory does.
+  action readDetailsActivity(ref: string, scope: string, title: string)
+    nav = push(back(nav), path("scoped-activity", scopedAddress(ref, scope)) + scopedQuery(scope, title, readContextServer))
   action scopedToggle
     if scopedActive and readShelfReady
       let scope = searchParam(top(nav), "scope") == "space" ? "Space" : "Document"
@@ -880,15 +1048,20 @@ component App
       nav = push(nav, path("scoped-publication", address) + "?bookmarkServer=" + context)
   // <<< pkg:activity actions
   // >>> pkg:agents actions
+  // Links inside the Agents sheet. A callback that lands after the sheet was dismissed does nothing, so it can never
+  // push onto the browser underneath.
   action agentsNavigate(url: string)
+    if agentsActive
+      agentsGo(url)
+  action agentsGo(url: string)
     agentsRequestTime = performanceNow()
     agentsReadTime = performanceNow()
     agentsSessionPages = 1
-    agentsDraft = ""
+    agentsDraft = agentsDraftMine ? agentsAsk : ""
     agentsOptimistic = ""
     agentsChanged = none
     if url.startsWith("hm://")
-      nav = go(nav, path("doc", url))
+      nav = go(appSheetAt > 0 ? go(nav, appSheetUnder) : nav, path("doc", url))
     else if url.startsWith("https://") or url.startsWith("http://")
       openURL(url)
     else
@@ -932,23 +1105,27 @@ component App
   action agentsEditServer(v: string)
     agentsServerDraft = v
   action agentsSaveServer
+    agentsSettingFrom = `${top(nav).id}`
     send agentsSetting = agentsNormalizeServer(agentsServerDraft)
   action agentsAfterSetting
     match agentsSetting
       case some(r)
         if r.error == ""
           agentServer = r.url
-          nav = back(nav)
+          if agentsSettingFrom == `${top(nav).id}`
+            nav = back(nav)
       case none
         agentsServerDraft = agentsServerDraft
   action agentsSetupTest
+    agentsSettingFrom = `${top(nav).id}`
     send agentsTestKey = agentsUseTestKey()
   action agentsAfterTestKey
     match agentsTestKey
       case some(r)
         agentsTestAccount = r.id
         agentServer = r.url
-        nav = replace(nav, path("agents"))
+        if agentsSettingFrom == `${top(nav).id}`
+          nav = replace(nav, path("agents"))
       case none
         agentsTestAccount = ""
   action agentsInitCreate
@@ -969,47 +1146,60 @@ component App
   action agentsPickModel(v: string)
     agentsModel = v
   action agentsCreate
+    agentsSentFrom = agentsHere
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-agent", "", agentsName, agentsProvider, agentsModel, agentsPrompt, time.epochAtZero + performanceNow())
   action agentsNewSession
+    agentsSentFrom = agentsHere
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-session", agentsAgentId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsEdit(v: string)
     agentsDraft = v
+    agentsDraftOwner = agentsAccount
   action agentsSend
-    if agentsDraft.trim() != "" and not pending(agentsChanged)
+    if agentsDraftMine and agentsDraft.trim() != "" and not pending(agentsChanged)
+      agentsAsk = ""
+      agentsSentFrom = agentsHere
+      agentsSentText = agentsDraft.trim()
       agentsOptimistic = agentsDraft.trim()
       agentsOptimisticAfter = agentsThread.rows.length
       send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow())
     focus("agents-composer")
   action agentsStop
+    agentsSentFrom = agentsHere
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "stop", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsRetryTurn
+    agentsSentFrom = agentsHere
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "retry", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsCancel(id: string)
+    agentsSentFrom = agentsHere
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "cancel", id, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsSignal(id: string, signal: string)
+    agentsSentFrom = agentsHere
     send agentsChanged = agentsCommand(agentServer, agentsAccount, "signal", id, signal, "", "", "", time.epochAtZero + performanceNow())
   action agentsAfterChange
     agentsOptimistic = ""
     match agentsChanged
       case some(r)
-        if r.error == ""
+        if r.error == "" and agentsSentFrom == agentsHere
           if r.command == "create-agent"
             nav = replace(nav, path("agent", r.id))
           if r.command == "create-session"
             nav = go(nav, path("session", r.id))
           if r.command == "send"
-            agentsDraft = ""
+            // Only the text that was sent is cleared; a newer draft typed meanwhile stays.
+            if agentsDraftMine and agentsDraft.trim() == agentsSentText
+              agentsDraft = ""
             if r.id != agentsSessionId
               nav = replace(nav, path("session", r.id))
             scrollIntoView("agents-transcript", match agentsThread.rows.at(-1) { case some(m) => m.id, case none => "" }, block="end")
       case none
         agentsOptimistic = ""
   action agentsSaveProvider(type: string, name: string, key: string, url: string)
+    agentsProviderFrom = agentsHere
     send agentsProviderSaved = agentsSaveProvider(agentServer, agentsAccount, type, name, key, url, time.epochAtZero + performanceNow())
   action agentsAfterProvider
     match agentsProviderSaved
       case some(r)
-        if r.error == ""
+        if r.error == "" and agentsProviderFrom == agentsHere
           nav = back(nav)
       case none
         agentsProvider = agentsProvider
@@ -1028,16 +1218,18 @@ component App
     copyText(meMnemonic)
   action meCreate
     if meMnemonic != "" and meConfirmed and not pending(meCreated)
-      send meCreated = meCreateIdentity(meMnemonic, meName.trim(), time.epochAtZero + performanceNow())
+      send meCreated = meCreateIdentity(meMnemonic, meName.trim(), time.epochAtZero + performanceNow(), meHere, currentAccount)
   action meAfterAdd
     match meCreated
       case some(r)
         if r.ok
-          currentAccount = r.value
+          // The key is saved either way; it becomes the signer only from its own form, with the signer unchanged.
+          if r.visit == meHere and r.signer == currentAccount
+            currentAccount = r.value
           meWords = none
           meName = ""
           meConfirmed = false
-          if top(nav).name == "create"
+          if top(nav).name == "create" and r.visit == meHere
             nav = back(nav)
       case none
         meName = meName
@@ -1051,15 +1243,16 @@ component App
     meImportName = v
   action meImport
     if meImportCheck.valid and not pending(meImported)
-      send meImported = meImportIdentity(meImportText, meImportName.trim(), time.epochAtZero + performanceNow())
+      send meImported = meImportIdentity(meImportText, meImportName.trim(), time.epochAtZero + performanceNow(), meHere, currentAccount)
   action meAfterImport
     match meImported
       case some(r)
         if r.ok
-          currentAccount = r.value
+          if r.visit == meHere and r.signer == currentAccount
+            currentAccount = r.value
           meImportText = ""
           meImportName = ""
-          if top(nav).name == "import"
+          if top(nav).name == "import" and r.visit == meHere
             nav = back(nav)
       case none
         meImportName = meImportName
@@ -1076,6 +1269,7 @@ component App
       showModal("me-remove")
   action meRemove
     readBookmarkRemovedOwner = meAimed
+    meSentFrom = meHere
     send meRemoved = meRemoveIdentity(meAimed, currentAccount)
   action meAfterRemove
     match meRemoved
@@ -1084,7 +1278,7 @@ component App
           send readBookmarkChanged = readBookmarkWrite(server, readBookmarkRemovedOwner, "forget-owner", "", "", "", 0, 0, "", "", "")
           currentAccount = r.value
           meExported = none
-          if top(nav).name == "identity"
+          if top(nav).name == "identity" and meSentFrom == meHere
             nav = back(nav)
       case none
         meAimed = meAimed
@@ -1095,6 +1289,7 @@ component App
   action meEditRename(v: string)
     meRenameDraft = v
   action meRename(id: string)
+    meSentFrom = meHere
     send meRenamed = meRenameIdentity(id, meRenameDraft.trim())
   action meAskExport
     showModal("me-export")
@@ -1117,6 +1312,7 @@ component App
     meServerDraft = v
   action meConnect
     if meServerDraft.trim() != "" and not pending(meServerChecked)
+      meSentFrom = meHere
       send meServerChecked = meCheckServer(meServerDraft)
   action meAfterServer
     match meServerChecked
@@ -1141,8 +1337,9 @@ component App
   action profileRetry
     refresh profileData
   action profileSave(uid: string, name: string, summary: string)
-    if profileReady and profileData.error == "" and name.trim() != "" and not pending(profileSaved)
-      send profileSaved = profilePublish(server, uid, name, summary, time.epochAtZero + performanceNow(), top(nav).id)
+    // Only the chosen identity signs: with No identity, or another identity chosen, nothing is sent.
+    if profileReady and profileData.error == "" and name.trim() != "" and uid != "" and uid == currentAccount and not pending(profileSaved)
+      send profileSaved = profilePublish(server, uid, currentAccount, name, summary, time.epochAtZero + performanceNow(), top(nav).id)
   action profileAfterSave
     match profileSaved
       case some(r)
@@ -1159,11 +1356,12 @@ component App
   action vaultConnect
     if not vaultBusy
       vaultNow = time.epochAtZero + performanceNow()
+      vaultStartFrom = `${top(nav).id}`
       send vaultStarted = vaultStart(vaultURL, server, time.epochAtZero + performanceNow())
   action vaultAfterStart
     match vaultStarted
       case some(r)
-        if r.connection == "pending"
+        if r.connection == "pending" and vaultStartFrom == `${top(nav).id}`
           if top(nav).name != "vault-connect"
             nav = push(nav, path("vault-connect"))
           openURL(r.connectUrl)
@@ -1191,7 +1389,8 @@ component App
     refresh meIds
   action vaultRefreshIdentities
     refresh meIds
-    if vaultStatus.error == "" and not vaultStatus.ids.includes(currentAccount) and not vaultStatus.locked
+    // "No identity" is a choice the vault keeps: only an identity the vault no longer has is replaced.
+    if vaultStatus.error == "" and currentAccount != "" and not vaultStatus.ids.includes(currentAccount) and not vaultStatus.locked
       currentAccount = vaultStatus.ids.slice(0, 1).join("")
   action vaultCancel
     send vaultChanged = vaultCommand("cancel", time.epochAtZero + performanceNow())
@@ -1215,7 +1414,14 @@ component App
     trailBusy
     trailStep
     trailShowTabs
-    trailAddress = readShowOpenSite
+    trailAddress = readOpenAddress
+    trailUnfold
+    webNoticeSeen
+    webNoticeDismiss
+    webFrameReport
+    readBlockCites
+    readShareDoc
+    trailVersion
     browserOpen
     browserAccountName = discussAccountName
     trailCompact
@@ -1231,12 +1437,9 @@ component App
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app" width="100%" height="100%" accent-color="brand"
       display="flex" flex-direction="column"
-      if failed(readShelf) or failed(readBookmarkChanged)
-        text "Could not access bookmarks on this device." role="alert" testId="bookmark-storage-error"
-      column flex=1 min-height=0 position="relative"
-        for t in nav.tabs key=t.name
-          column role="tabpanel" id=`panel-${t.name}` position="absolute" inset=0
-            for e in t.stack key=e.id
+      // Without tabs the routes are the root's own children. The routes keep the indentation they had inside the
+      // former tab panels, so the view's blocks line up with every branch that edits them.
+      for e in stack(nav) key=e.id
               if e.name == "read"
                 for surface in [(trail.kind == "web" ? trail.frameId : trail.token)] key=surface
                   if trail.kind == ""
@@ -1245,10 +1448,11 @@ component App
                         text "New tab" role="heading" aria-level=1 testId=(e.id == top(nav).id ? "start-title" : "")
                         button press=browserOpen("activity") aria-label="Inbox" min-width=44 min-height=44 testId=(e.id == top(nav).id ? "start-inbox" : "")
                           image "symbol:notifications"
-                        button press=readShowOpenSite disabled=trailBusy aria-label="Open site" testId=(e.id == top(nav).id ? "open-site" : "")
-                          text "Open site"
+                        button press=readShowOpenSite disabled=trailBusy aria-label="Search" min-width=44 min-height=44 testId=(e.id == top(nav).id ? "open-site" : "")
+                          image "symbol:search"
                       list appearance="none" flex=1 min-height=0
                         BookmarksGrid(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, open=readOpenBookmark, remove=readRemoveBookmark, all=readAllBookmarks)
+                        StartChanges(active=(e.id == top(nav).id), items=readChangedItems, checked=readChangesChecked, open=readOpenBookmark)
                         if failed(readRecents) or failed(readRecentSaved)
                           text "Could not access recent visits on this device." role="alert"
                         if readRecents.length > 0
@@ -1258,25 +1462,27 @@ component App
                               text visit.title
                           button "Clear recent visits" press=readClearRecents min-height=44
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
-                      TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite)
+                      TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite, bookmarkSaved=false, canBookmark=false, bookmarkReason="Start has nothing to bookmark.", bookmark=readShowOpenSite, bookmarkId="trail-bookmark", mark="", site="", status="")
                   if trail.kind == "seed"
-                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, openActivity=scopedOpen, eventDestination=false, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
+                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, eventDestination=false, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
               if e.name == "bookmarks"
                 BookmarksScreen(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, selectedFilter=readBookmarkFilter, setFilter=readSetBookmarkFilter, open=readOpenBookmark, remove=readRemoveBookmark, back=back, refresh=readRefresh)
               if e.name == "open-site"
-                OpenSiteScreen(eid=`${e.id}`, active=(e.id == top(nav).id), draft=readSiteDraft, error=readSiteError, busy=pending(readSiteOpened), edit=readEditSite, submit=readSubmitSite, close=back)
+                SearchGoScreen(eid=`${e.id}`, active=(e.id == top(nav).id), draft=readSiteDraft, error=readSiteError, busy=pending(readSiteOpened), result=(readSearchCurrent ? readSearch : SearchGo(server="", query="", kind="", hits=[], error="")), loading=pending(readSearch), bookmarks=readSearchBookmarks, edit=readEditSite, submit=readSubmitSite, openHit=readSearchOpen, openBookmark=readSearchBookmark, ask=readSearchAsk, openWeb=readSearchWeb, close=back)
               if e.name == "doc" or e.name == "web-page"
                 column navigationKey=`${e.id}` position="absolute" inset=0
                   text "Opening address…" role="status"
               if e.name == "trail-tabs"
                 TrailTabsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), close=back)
+              if e.name == "page-details"
+                PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownPages, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"
-                AuthorScreen(eid=`${e.id}`, uid=e.params.uid, active=(e.id == top(nav).id), authors=authors, loading=pending(authors), retry=readAuthorRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"))
+                AuthorScreen(eid=`${e.id}`, uid=e.params.uid, active=(e.id == top(nav).id), authors=authors, loading=pending(authors), retry=readAuthorRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), open=readAuthorOpen)
               // <<< pkg:read view
               // >>> pkg:discuss view
               if e.name == "thread"
@@ -1290,9 +1496,9 @@ component App
               if e.name == "scoped-activity"
                 ScopedActivityScreen(eid=`${e.id}`, active=(e.id == top(nav).id), title=(scopedVisit == `${e.id}` ? scopedTitle : searchParam(e, "title")), scope=(searchParam(e, "scope") == "space" ? "Space" : "Document"), filter=(scopedVisit == `${e.id}` ? scopedFilter : "All"), rows=(scopedVisit == `${e.id}` ? scopedRows : []), loading=(scopedVisit != `${e.id}` or pending(scopedResponse)), next=(scopedVisit == `${e.id}` ? scopedNext : ""), error=(scopedVisit == `${e.id}` ? scopedError : ""), saved=readSavedUrls.includes(e.params.address), canSave=readShelfReady, toggle=scopedToggle, selectFilter=scopedReset, openEvent=scopedEvent, loadMore=scopedMore, retry=scopedRetry, back=back)
               if e.name == "scoped-publication"
-                DocScreen(eid=`${e.id}`, token="", restoreY=0, ref=e.params.ref, home=false, active=(e.id == top(nav).id), origin=readContextServer, docs=(scopedDocument.token == `${e.id}` and scopedDocument.ref == e.params.ref and scopedDocument.server == readContextServer ? scopedDocument.pages : []), loading=pending(scopedDocument), retry=scopedPublicationRetry, refresh=scopedPublicationRetry, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, openActivity=scopedOpen, eventDestination=true, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussPanes))
+                DocScreen(eid=`${e.id}`, token="", restoreY=0, ref=e.params.ref, home=false, active=(e.id == top(nav).id), origin=readContextServer, docs=(scopedDocument.token == `${e.id}` and scopedDocument.ref == e.params.ref and scopedDocument.server == readContextServer ? scopedDocument.pages : []), loading=pending(scopedDocument), retry=scopedPublicationRetry, refresh=scopedPublicationRetry, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, eventDestination=true, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussPanes))
               if e.name == "activity"
-                ActivityScreen(eid=`${e.id}`, title="Activity", ready=activityReady, hasIdentity=(currentAccount != ""), page=activityData, loading=pending(activityData), error=activityError, saving=pending(activityChanged), saveError=(pending(activityChanged) ? "" : activitySaveError), now=(time.epochAtZero + activityTick), offset=time.utcOffset, retry=activityRefresh, openMe=activityMe, settings=activitySettings, markAll=activityMarkAll, openRow=activityOpenRow)
+                ActivityScreen(eid=`${e.id}`, title="Inbox", ready=activityReady, hasIdentity=(currentAccount != ""), page=activityData, loading=pending(activityData), error=activityError, saving=pending(activityChanged), saveError=(pending(activityChanged) ? "" : activitySaveError), now=(time.epochAtZero + activityTick), offset=time.utcOffset, retry=activityRefresh, openMe=activityMe, settings=activitySettings, markAll=activityMarkAll, openRow=activityOpenRow, sheet=(appSheetKey == `${e.id}`), close=browserClose)
               if e.name == "activity-email"
                 ActivityEmailScreen(eid=`${e.id}`, ready=activityReady, hasIdentity=(currentAccount != ""), page=activityData, draft=activityDraft, saving=pending(activityChanged), error=(pending(activityChanged) ? "" : activitySaveError), loadError=activityError, edit=activityEditEmail, save=activitySetEmail, resend=activityResend, remove=activityRemoveEmail, retry=activityRefresh, openMe=activityMe)
               // <<< pkg:activity view
@@ -1306,7 +1512,11 @@ component App
                   server=agentServer,
                   account=agentsAccount,
                   retry=agentsRefresh,
-                  follow=agentsNavigate
+                  follow=agentsNavigate,
+                  sheet=(appSheetKey == `${e.id}`),
+                  close=browserClose,
+                  ask=(agentsDraftMine ? agentsAsk : ""),
+                  clearAsk=agentsClearAsk
                 )
               if e.name == "agent"
                 AgentDetailScreen(
@@ -1329,7 +1539,7 @@ component App
                   loading=pending(agentsThread),
                   runs=agentsRuns,
                   error=(agentsError != "" ? agentsError : agentsRunError),
-                  draft=agentsDraft,
+                  draft=(agentsDraftMine ? agentsDraft : ""),
                   optimistic=agentsVisibleOptimistic,
                   sending=pending(agentsChanged),
                   edit=agentsEdit,
@@ -1389,10 +1599,10 @@ component App
                     text "Use mock agents"
               // <<< pkg:agents view
               if e.name == "me"
-                MeScreen(eid=`${e.id}`, title="Me", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry)
+                MeScreen(eid=`${e.id}`, title="Identity", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, vaultIds=(vaultStatus.connection == "connected" ? vaultStatus.ids : []), syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope, sheet=(appSheetKey == `${e.id}`), loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry, close=browserClose, openAgents=browserAgents, openInbox=browserInbox, openEmail=activitySettings)
               // >>> pkg:me view
               if e.name == "identity"
-                MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport)
+                MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport, syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope)
               if e.name == "create"
                 MeCreateScreen(eid=`${e.id}`, words=meWordList, name=meName, confirmed=meConfirmed, creating=pending(meCreated), error=(pending(meCreated) ? "" : meCreateError), editName=meEditName, confirm=meConfirm, copyWords=meCopyWords, create=meCreate, cancel=back)
               if e.name == "import"
@@ -1412,6 +1622,8 @@ component App
                   saved=(match profileSaved { case some(r) => r.ok and r.account == profileUid and r.server == server and r.visit == top(nav).id, case none => false }),
                   hasKey=(meIds.filter(i => i.accountId == profileUid).length > 0),
                   openImport=meOpenImport,
+                  current=currentAccount,
+                  switchTo=meSwitch,
                   save=profileSave,
                   cancel=profileClose,
                   retry=profileRetry
@@ -1450,16 +1662,7 @@ component App
                   openBrowser=vaultOpenBrowser
                 )
               // <<< pkg:vault view
-      row role="tablist" testId="tabs"
-        button role="tab" aria-controls="panel-read" aria-selected=(nav.tab == "read") press=pick("read") testId="tab-read" flex=1
-          image "symbol:book"
-          text "Read"
-        button role="tab" aria-controls="panel-activity" aria-selected=(nav.tab == "activity") press=pick("activity") testId="tab-activity" flex=1
-          image "symbol:notifications"
-          text "Activity"
-        button role="tab" aria-controls="panel-agents" aria-selected=(nav.tab == "agents") press=pick("agents") testId="tab-agents" flex=1
-          image "symbol:sparkles"
-          text "Agents"
-        button role="tab" aria-controls="panel-me" aria-selected=(nav.tab == "me") press=pick("me") testId="tab-me" flex=1
-          image "symbol:person"
-          text "Me"
+      // Without tabs the routes are the root's own children; this alert paints over them.
+      if failed(readShelf) or failed(readBookmarkChanged)
+        text "Could not access bookmarks on this device." role="alert" position="absolute" top=0 left=0 right=0 padding=8
+          background-color="-exact-background" testId="bookmark-storage-error"
