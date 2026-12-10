@@ -130,6 +130,13 @@ export function readFixture(url: URL): Response {
       if (id === discussionRef || id === encodedDiscussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
+      if (id === `${root}/future-block`)
+        return api({type: 'document', document: {
+          account: site, path: '/future-block', version: oldVersion, authors: [], metadata: {name: 'Future block fixture'},
+          content: [{block: {id: 'widget', type: 'FutureWidget', link: `${root}/café?tag=%2f#part`},
+            children: [{block: {id: 'source', type: 'Code', text: 'Child remains readable'}}]},
+            {block: {id: 'message', type: 'FutureNote', text: 'A note from a newer reader'}}],
+        }})
       // Both bookmark spellings read one resource. A publication exposes its exact Share address on screen.
       if (id === `${root}/caf%C3%A9`)
         return api({type: 'document', document: {

@@ -34,7 +34,7 @@ export type DocItem = {
 }
 export type DocBlock = {
   id: string
-  kind: string // text | heading | code | math | image | table | embed | query | button | media | empty
+  kind: string // text | heading | code | math | image | table | embed | query | button | media | unsupported | empty
   depth: number
   marker: string // "•", "3.", "" ; list markers for list children
   quote: boolean
@@ -378,12 +378,19 @@ export function blocksToRows(content: HMBlockNode[], ctx: Ctx, pending?: Pending
         case 'TableRow':
         case 'TableColumn':
           return
-        default:
+        case 'Group':
           if (!(b.text ?? '').trim()) {
             walk(node.children ?? [], depth, String(at.childrenType ?? ''), headingLevel)
             return
           }
           row = emptyBlock(b.id, 'text', depth)
+          row.md = inlineMarkdown(b.text ?? '', b.annotations, ctx)
+          break
+        default:
+          // Describe unfamiliar blocks without fetching or opening their target.
+          row = emptyBlock(b.id, 'unsupported', depth)
+          row.title = `Unsupported block: ${b.type}`
+          row.summary = b.link ?? ''
           row.md = inlineMarkdown(b.text ?? '', b.annotations, ctx)
       }
       if (childrenType === 'Unordered') row.marker = '•'

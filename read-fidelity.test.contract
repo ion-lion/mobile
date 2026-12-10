@@ -1,0 +1,52 @@
+// B5: passive fallback, using a synthetic resource from the local test server.
+test "an unknown block shows its type, supplied address, text and nested content"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  type "app" "/d/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Ffuture-block"
+  clock settle
+  clock data
+  expect text "doc-title" == "Future block fixture"
+  expect text "unsupported-type-0" == "Unsupported block: FutureWidget"
+  expect text "unsupported-target-0" == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/café?tag=%2f#part"
+  expect text "code-block" == "Child remains readable"
+  expect text "unsupported-type-2" == "Unsupported block: FutureNote"
+  expect text "unsupported-text-2" == "A note from a newer reader"
+
+// A4: qualified direct view, not a substitute document body.
+test "attributes fallback preserves the requested address after Retry"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  type "app" "/d/hm%3A%2F%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Ffuture-block%2F%3Aattributes%3Fsort%3Ddesc%26tag%3D%252f%26tag%3Da%2Bb"
+  clock settle
+  clock data
+  expect text "doc-error" == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/future-block/:attributes?sort=desc&tag=%2f&tag=a+b"
+  expect tree missing "block-0"
+  tap "retry"
+  clock data
+  expect text "doc-error" == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/future-block/:attributes?sort=desc&tag=%2f&tag=a+b"
+  expect tree missing "block-0"
+  expect enabled "trail-share"
+
+// A4: qualified direct view, not a substitute document body.
+test "activity/versions fallback preserves the requested address after Retry"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  type "app" "/d/hm%3A%2F%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Ffuture-block%2F%3Aactivity%2Fversions%3Fsort%3Ddesc%26tag%3D%252f%26tag%3Da%2Bb"
+  clock settle
+  clock data
+  expect text "doc-error" == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/future-block/:activity/versions?sort=desc&tag=%2f&tag=a+b"
+  expect tree missing "block-0"
+  tap "retry"
+  clock data
+  expect text "doc-error" == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/future-block/:activity/versions?sort=desc&tag=%2f&tag=a+b"
+  expect tree missing "block-0"
+  expect enabled "trail-share"

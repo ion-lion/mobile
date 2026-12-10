@@ -200,6 +200,12 @@ component DocBlockView
       column flex=1 min-width=0 gap=6 padding-left=(b.quote ? 12 : 0) border-left-style=(b.quote ? "solid" : "none") border-left-width=(b.quote ? 3 : 0) border-color="-exact-separator"
         if b.kind == "text"
           text b.md markup="markdown" font="type.reading" color="-exact-label" user-select="text"
+        if b.kind == "unsupported"
+          text b.title font="-exact-headline" color="-exact-label" testId=tid(active, `unsupported-type-${index}`)
+          if b.md != ""
+            text b.md markup="markdown" font="type.reading" color="-exact-label" user-select="text" testId=tid(active, `unsupported-text-${index}`)
+          if b.summary != ""
+            text b.summary font="-exact-footnote" color="-exact-secondary-label" user-select="text" testId=tid(active, `unsupported-target-${index}`)
         if b.kind == "heading"
           text b.md markup="markdown" font=(b.level == 0 ? "-exact-title2" : "-exact-title3") font-weight=700 color="-exact-label" padding-top=(b.level == 0 ? 16 : 8)
         if b.kind == "table"

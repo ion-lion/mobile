@@ -251,3 +251,19 @@ test('inline links, mentions, embeds and buttons route the original address, not
   for (const row of rows) expect(decodeURIComponent(row.href.slice(3))).toBe(`@read:${S}|${url}`)
   expect(pending.embeds.get('Embed')).toBe(url)
 })
+
+for (const text of ['', '😀 a literal *']) {
+  test(`unknown block retains its identity and passive target with text ${JSON.stringify(text)}`, () => {
+    const target = `hm://${HM}/café?tag=%2f#part`
+    const pending: Pending = {embeds: new Map(), queries: new Map()}
+    const rows = blocksToRows([{
+      block: {type: 'FutureWidget', id: 'widget', text, link: target},
+      children: [{block: {type: 'Paragraph', id: 'child', text: 'Still here'}}],
+    }], ctx, pending)
+    expect(rows.map(r => r.id)).toEqual(['widget', 'child'])
+    expect(rows[0]).toMatchObject({kind: 'unsupported', title: 'Unsupported block: FutureWidget', summary: target,
+      md: text ? '😀 a literal \\*' : '', href: '', src: ''})
+    expect(rows[1]?.md).toBe('Still here')
+    expect(pending.embeds.size + pending.queries.size).toBe(0)
+  })
+}
