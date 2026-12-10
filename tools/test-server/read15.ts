@@ -186,6 +186,7 @@ export function createRead15Fixture(label = 'primary', large = false) {
         return json({error: 'Unknown fixture route'}, 404)
     }
   }
+  const directoryRows = new Map([[data.uid, rows]])
   async function handle(req: Request): Promise<Response> {
     const url = new URL(req.url)
     // Observing counts must not change the evidence. No HTTP reset; restart or compare snapshots.
@@ -211,7 +212,7 @@ export function createRead15Fixture(label = 'primary', large = false) {
         response = json({error: 'Injected directory outage'}, 503)
       } else {
         try {
-          response = json(await directoryPage(req, data.uid, rows))
+          response = json(await directoryPage(req, directoryRows))
         } catch {
           response = json({error: 'Malformed fixture request'}, 400)
         }

@@ -764,8 +764,19 @@ export async function loadDirectory(server: string, uid: string, query = '', cur
         ? [{...row, path: row.path.slice(1).split('/')}]
         : [],
     )
-    listing.rows = [...listing.rows, ...added]
-    const items = [home, ...treeOrder(server, uid, listing.rows).map((i) => ({...i, depth: i.depth + 1}))]
+    // A path-sorted descendant page can be entirely inside the first branch.
+    // In a large browse, show direct children first; retain the fetched page for
+    // Load more so descendants without a published parent are still reachable.
+    let visible = [...listing.rows, ...added]
+    if (!query && !cursor && res.nextPageToken && added.some((row: {path: string[]}) => row.path.length > 1)) {
+      const level = await api(server, 'Query', {includes: [{space: uid, path: '', mode: 'Children'}]})
+      if (!Array.isArray(level?.results)) throw new Error("Couldn't load this space.")
+      visible = level.results
+      listing.rows = [...added, ...visible]
+    } else {
+      listing.rows = visible
+    }
+    const items = [home, ...treeOrder(server, uid, visible).map((i) => ({...i, depth: i.depth + 1}))]
     return listing.page = {
       ...base,
       next: res.nextPageToken ?? '',

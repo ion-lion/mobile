@@ -11,7 +11,7 @@ const server = Bun.serve({
     const response = await handle(request)
     const url = new URL(request.url)
     const directoryRead = request.method === 'POST' && url.pathname === '/api/QueryDocuments' ||
-      request.method === 'GET' && url.pathname === '/api/Query' && url.searchParams.get('includes')?.includes('AllDescendants')
+      request.method === 'GET' && url.pathname === '/api/Query' && Boolean(url.searchParams.get('includes'))
     if (!directoryRead || !response.ok) return response
     const body = await response.arrayBuffer()
     // Simulate time to transfer the response at the same bandwidth for both APIs. Other reads are immediate.

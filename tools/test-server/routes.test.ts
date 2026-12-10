@@ -1,5 +1,6 @@
 import {describe, expect, test} from 'bun:test'
 import {handle} from './routes'
+import {encode} from '../../src/crypto/cbor'
 import {sources as me} from '../../src/me/sources'
 import {resolveNotifyUrl} from '../../src/activity/client'
 
@@ -43,6 +44,28 @@ describe('combined test server browser boundary', () => {
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*')
     expect(response.headers.get('Access-Control-Allow-Methods')).toContain('POST')
     expect(response.headers.get('Access-Control-Allow-Headers')).toContain('Content-Type')
+  })
+
+  test('localhost reader serves a QueryDocuments cursor and preserves the requested space', async () => {
+    const site = 'z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53'
+    const readPage = (space: string, pageToken?: string) => handle(new Request('http://localhost:4790/api/QueryDocuments', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/cbor'},
+      body: encode({
+        filter: {and: {filters: [{spaceMatch: {space}}]}},
+        sort: [{attribute: 'BUILTIN_SORT_ATTRIBUTE_PATH'}],
+        pageSize: 1,
+        ...(pageToken ? {pageToken} : {}),
+      }),
+    }))
+    const firstResponse = await readPage(site)
+    expect(firstResponse.status).toBe(200)
+    const first = await firstResponse.json()
+    expect(first).toMatchObject({documents: [{account: site, path: '/glossary'}]})
+    expect(typeof first.nextPageToken).toBe('string')
+    const second = await (await readPage(site, first.nextPageToken)).json()
+    expect(second).toMatchObject({documents: [{account: site, path: '/page-1'}]})
+    expect((await readPage('unknown-space')).status).toBe(400)
   })
 
   test('errors also carry CORS, so the browser can show the actual failure', async () => {
