@@ -29,12 +29,19 @@ shape TextRun
   code: bool
   decoration: string
 
+shape ReadSpan
+  href: string
+  from: number
+  to: number
+
 shape ReadCell
+  spans: ReadSpan[]
   id: string
   prefix: string
   runs: TextRun[]
 
 shape DocBlock
+  spans: ReadSpan[]
   cells: ReadCell[]
   runs: TextRun[]
   id: string
@@ -209,22 +216,49 @@ component DocCard
               view flex=1
             CommentCount(count=item.comments, testId=(testId == "" ? "" : `${testId}-comments`))
 
-component ReaderRuns
+component ReaderPhrase
   props
     runs: TextRun[]
+    ownerId: string
+    offset: number
     prefix: string
     font: string
     heavy: bool
     testId: string
   view
-    text font=font color="-exact-label" user-select="text" testId=testId
+    text max-width="100%" font=font color="-exact-label" user-select="text" testId=ownerId
       if prefix != ""
         text prefix font=font font-weight=600
       for r, i in runs key=r.start
         if r.code
-          text r.text font="type.code" font-weight=(heavy or r.bold ? 700 : 400) font-style=(r.italic ? "italic" : "normal") text-decoration-line=r.decoration color=(r.href == "" ? "-exact-label" : "brand") href=r.href testId=(testId == "" ? "" : `${testId}-run-${i}`)
+          text r.text font="type.code" font-weight=(heavy or r.bold ? 700 : 400) font-style=(r.italic ? "italic" : "normal") text-decoration-line=r.decoration color=(r.href == "" ? "-exact-label" : "brand") testId=(testId == "" ? "" : `${testId}-run-${offset + i}`)
         else
-          text r.text font=font font-weight=(heavy or r.bold ? 700 : 400) font-style=(r.italic ? "italic" : "normal") text-decoration-line=r.decoration color=(r.href == "" ? "-exact-label" : "brand") href=r.href testId=(testId == "" ? "" : `${testId}-run-${i}`)
+          text r.text font=font font-weight=(heavy or r.bold ? 700 : 400) font-style=(r.italic ? "italic" : "normal") text-decoration-line=r.decoration color=(r.href == "" ? "-exact-label" : "brand") testId=(testId == "" ? "" : `${testId}-run-${offset + i}`)
+
+// Keep unlinked prose and table cells as one paragraph. Where text contains a
+// link, its styled words belong to ONE real link, not both a paragraph and a
+// second accessibility-only list. Both activation paths follow the same href.
+component ReaderRuns
+  props
+    runs: TextRun[]
+    spans: ReadSpan[]
+    prefix: string
+    font: string
+    heavy: bool
+    testId: string
+  view
+    if spans.length == 0
+      ReaderPhrase(ownerId=testId, runs=runs, offset=0, prefix=prefix, font=font, heavy=heavy, testId=testId)
+    else
+      row flex-wrap="wrap" align-items="baseline" testId=testId
+        if prefix != ""
+          text prefix font=font font-weight=600
+        for s in spans key=s.from
+          if s.href != ""
+            link href=s.href aria-label=runs.slice(s.from, s.to).map(r => r.text).join("") max-width="100%" text-decoration-line="none" testId=(testId == "" ? "" : `${testId}-link-${s.from}`)
+              ReaderPhrase(ownerId="", runs=runs.slice(s.from, s.to), offset=s.from, prefix="", font=font, heavy=heavy, testId=testId)
+          else
+            ReaderPhrase(ownerId="", runs=runs.slice(s.from, s.to), offset=s.from, prefix="", font=font, heavy=heavy, testId=testId)
 
 component ReaderImage
   props
@@ -260,7 +294,7 @@ component DocBlockView
       column flex=1 min-width=0 gap=6 padding-left=(b.quote ? 12 : 0) border-left-style=(b.quote ? "solid" : "none") border-left-width=(b.quote ? 3 : 0) border-color="-exact-separator"
         if b.kind == "text"
           if b.runs.length > 0
-            ReaderRuns(runs=b.runs, prefix="", font="-exact-body", heavy=false, testId=tid(active, `prose-${b.id}`))
+            ReaderRuns(runs=b.runs, spans=b.spans, prefix="", font="-exact-body", heavy=false, testId=tid(active, `prose-${b.id}`))
           else
             text b.md font="type.reading" color="-exact-label" user-select="text"
         if b.kind == "unsupported"
@@ -272,12 +306,12 @@ component DocBlockView
         if b.kind == "heading"
           if b.runs.length > 0
             column padding-top=(b.level == 0 ? 16 : 8)
-              ReaderRuns(runs=b.runs, prefix="", font=(b.level == 0 ? "-exact-title2" : "-exact-title3"), heavy=true, testId=tid(active, `heading-${b.id}`))
+              ReaderRuns(runs=b.runs, spans=b.spans, prefix="", font=(b.level == 0 ? "-exact-title2" : "-exact-title3"), heavy=true, testId=tid(active, `heading-${b.id}`))
           else
             text b.md font=(b.level == 0 ? "-exact-title2" : "-exact-title3") font-weight=700 color="-exact-label" padding-top=(b.level == 0 ? 16 : 8)
         if b.kind == "table"
           for c, j in b.cells key=c.id
-            ReaderRuns(runs=c.runs, prefix=c.prefix, font="-exact-callout", heavy=false, testId=tid(active, `cell-${b.id}-${j}`))
+            ReaderRuns(runs=c.runs, spans=c.spans, prefix=c.prefix, font="-exact-callout", heavy=false, testId=tid(active, `cell-${b.id}-${j}`))
         if b.kind == "code" or b.kind == "math"
           column background-color="-exact-secondary-background" border-radius=10 padding="12px 14px" gap=6
             if b.caption != ""

@@ -34,3 +34,19 @@ test('annotated prose has code-point styled runs with destinations separate from
     ['Field station', linkTarget(`hm://${site}`, ctx.server)],
   ])
 })
+
+test('style boundaries do not split one link; adjacent links to the same target stay distinct', () => {
+  const link = `hm://${site}/future-block?v=${version}`
+  const block = {
+    id: 'p', type: 'Paragraph', text: '🌄 abcdend',
+    annotations: [
+      {type: 'Link', link, starts: [2, 4], ends: [4, 6]},
+      {type: 'Bold', starts: [3], ends: [4]},
+    ],
+  }
+  const [row] = blocksToRows([{block}], ctx)
+  const href = linkTarget(link, ctx.server)
+  expect(row!.spans.map(s => [row!.runs.slice(s.from, s.to).map(r => r.text).join(''), s.href])).toEqual([
+    ['🌄 ', ''], ['ab', href], ['cd', href], ['end', ''],
+  ])
+})

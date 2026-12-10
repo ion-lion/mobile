@@ -41,10 +41,13 @@ type TextRun = {
   code: boolean
   decoration: string
 }
-type ReadCell = {id: string; prefix: string; runs: TextRun[]}
+// Half-open slices into runs: one native link per annotation, even across style changes.
+type ReadSpan = {from: number; to: number; href: string}
+type ReadCell = {id: string; prefix: string; runs: TextRun[]; spans: ReadSpan[]}
 export type DocBlock = {
   runs: TextRun[]
   cells: ReadCell[]
+  spans: ReadSpan[]
   id: string
   kind: string // text | heading | code | math | image | table | embed | query | button | media | unsupported | empty
   depth: number
@@ -81,6 +84,7 @@ export function emptyBlock(id: string, kind: string, depth: number): DocBlock {
     depth,
     runs: [],
     cells: [],
+    spans: [],
     marker: '',
     quote: false,
     md: '',
@@ -229,7 +233,7 @@ export function inlineMarkdown(text: string, annotations: HMAnnotation[] | undef
 }
 
 // The native reader takes labels and destinations separately. Never parse our own Markdown back into UI.
-function textRuns(block: HMBlock, ctx: Ctx): TextRun[] {
+function textRuns(block: HMBlock, ctx: Ctx, spans: ReadSpan[]): TextRun[] {
   const text = block.text ?? ''
   const plain = (value: string): TextRun => ({
     start: 0,
@@ -263,6 +267,7 @@ function textRuns(block: HMBlock, ctx: Ctx): TextRun[] {
   const edges = [...new Set([0, ...events.keys(), chars.length])].sort((a, b) => a - b)
   const active = new Set<Mark>(),
     result: TextRun[] = []
+  let previousLink: Mark | undefined
   for (let i = 0; i + 1 < edges.length; i++) {
     const start = edges[i]!
     for (const e of events.get(start) ?? []) e.open ? active.add(e.mark) : active.delete(e.mark)
@@ -278,6 +283,14 @@ function textRuns(block: HMBlock, ctx: Ctx): TextRun[] {
     const decoration =
       [has('Underline') || href ? 'underline' : '', has('Strike') ? 'line-through' : ''].filter(Boolean).join(' ') ||
       'none'
+    // Only linked text needs several owners. Keep the leading plain stretch (if any)
+    // together, and start a fresh owner for adjacent links even to the same address.
+    const owner = href ? link : undefined
+    if (owner !== previousLink) {
+      if (!spans.length && result.length) spans.push({from: 0, to: result.length, href: ''})
+      spans.push({from: result.length, to: result.length + 1, href})
+      previousLink = owner
+    } else if (spans.length) spans[spans.length - 1]!.to = result.length + 1
     result.push({start, text: value, href, bold: has('Bold'), italic: has('Italic'), code: has('Code'), decoration})
   }
   return result
@@ -285,7 +298,7 @@ function textRuns(block: HMBlock, ctx: Ctx): TextRun[] {
 
 function prose(row: DocBlock, block: HMBlock, ctx: Ctx) {
   if (ctx.markdownOnly) row.md = inlineMarkdown(block.text ?? '', block.annotations, ctx)
-  else if (block.annotations?.length) row.runs = textRuns(block, ctx)
+  else if (block.annotations?.length) row.runs = textRuns(block, ctx, row.spans)
   else row.md = block.text ?? ''
 }
 
@@ -386,7 +399,8 @@ function readCells(node: HMBlockNode, ctx: Ctx): ReadCell[] {
     const byId = new Map(items.map((c) => [c.block.attributes?.columnId, c]))
     const ordered = columns.length ? columns.map((id) => byId.get(id)) : items
     ordered.forEach((cell, i) => {
-      const runs = cell ? textRuns(cell.block, ctx) : []
+      const spans: ReadSpan[] = []
+      const runs = cell ? textRuns(cell.block, ctx, spans) : []
       const column = `Column ${i + 1}`
       if (header)
         headers[i] = runs
@@ -398,6 +412,7 @@ function readCells(node: HMBlockNode, ctx: Ctx): ReadCell[] {
         id: JSON.stringify([row.block.id, columns[i] ?? i]),
         prefix: `${label}: ${runs.length ? '' : 'Empty'}`,
         runs,
+        spans,
       })
     })
   }
