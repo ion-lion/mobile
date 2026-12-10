@@ -110,3 +110,21 @@ test "the pinned rich reading fixture opens for the accessibility walkthrough"
   clock settle
   clock data
   expect text "doc-title" == "Future block fixture"
+
+// Discussion uses Markdown bubbles; document fallback cards must not replace what a commenter wrote.
+test "the future-block discussion keeps its root and both reply bodies"
+  fail fetch "https:"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/future-block"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "unsupported-type-0" == "Unsupported block: FutureWidget"
+  tap "thread-0"
+  clock settle
+  clock data
+  expect text "thread-root" == "Instrument reading"
+  expect text "thread-reply-1" == "Historical note"
+  expect text "thread-reply-2" == "Field report"

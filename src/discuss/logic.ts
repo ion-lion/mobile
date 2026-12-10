@@ -113,6 +113,10 @@ export function commentMarkdown(content: HMBlockNode[], server: string): string 
     const indent = '  '.repeat(Math.max(0, r.depth))
     const lead = r.marker ? `${r.marker} ` : ''
     switch (r.kind) {
+      case 'unsupported':
+        // This surface shows Markdown, not the document reader's fallback card.
+        out.push(indent + lead + (r.md.trim() ? r.md.trimEnd() : r.title))
+        break
       case 'text':
       case 'heading':
       case 'table':

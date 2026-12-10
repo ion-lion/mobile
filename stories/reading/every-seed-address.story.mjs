@@ -1,4 +1,4 @@
-// Read a real historical page on the production gateway. Loopback variants live in read-fidelity.test.contract.
+// The pinned attributes page is public; start tools/test-server/index.ts on localhost:4790 for the field notes.
 export default {
   id: 'US-READ-14',
   title: 'Read every Seed address without loss',
@@ -17,6 +17,25 @@ export default {
         await t.expectText('attributes-site', 'Read from https://hyper.media')
       })
     }
+    const site = 'z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53'
+    await t.step('Read a labelled table cell and follow the annotated link', async () => {
+      await t.tap('open-site')
+      await t.type('site-url', `http://localhost:4790/hm/${site}/rich-reading?v=${pin}`)
+      await t.tap('site-url-open')
+      await t.see('cell-table-3')
+      await t.expectText('cell-table-3', 'Row 1, Reading: 12 degrees')
+      await t.tap('prose-marks-link-3')
+      await t.see('unsupported-type-0')
+      await t.expectText('unsupported-target-0', `hm://${site}/café?tag=%2f#part`)
+      await t.expectText('code-block', 'Child remains readable')
+    })
+    await t.step('Open the discussion and read the original root and reply text', async () => {
+      await t.tap('thread-0')
+      await t.see('thread-root')
+      await t.expectText('thread-root', 'Instrument reading')
+      await t.expectText('thread-reply-1', 'Historical note')
+      await t.expectText('thread-reply-2', 'Field report')
+    })
     await t.pending('Verify all remaining entry points and rich content with VoiceOver at maximum text size')
   },
 }

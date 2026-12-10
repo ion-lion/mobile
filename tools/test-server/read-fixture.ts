@@ -43,6 +43,22 @@ const discussionReply = {
 // The encoded-path document owns a different thread, not a copy of the first document’s IDs.
 const encodedRoot = {...discussionRoot, id: `${bookmarkUid}/z6A3zqSiLpTfq7`, targetPath: encodedDiscussionPath}
 
+// One thread on the future-block document exercises the Markdown bubbles independently of its cards.
+const fieldComments = [
+  ['z6A3zqSiLpTfq8', 'FutureWidget', 'Instrument reading'],
+  ['z6A3zqSiLpTfq9', 'Link', 'Historical note'],
+  ['z6A3zqSiLpTfqA', 'Nostr', 'Field report'],
+].map(([tsid, type, text], i) => ({
+  ...discussionRoot,
+  id: `${site}/${tsid}`,
+  targetAccount: site,
+  targetPath: '/future-block',
+  author: site,
+  createTime: `2025-01-01T00:00:0${i}Z`,
+  ...(i ? {threadRoot: `${site}/z6A3zqSiLpTfq8`, replyParent: `${site}/z6A3zqSiLpTfq8`} : {}),
+  content: [{block: {id: 'body', type, text}}],
+}))
+
 // A post to the thread root or a top-level comment must fail even if the UI looks correct.
 export async function publishReadFixture(req: Request): Promise<Response> {
   try {
@@ -159,6 +175,7 @@ export function readFixture(url: URL): Response {
       return api({events: [], nextPageToken: ''})
     }
     case '/api/ResourceMetadata':
+      if (id === `${root}/future-block`) return api({metadata: {name: 'Future block fixture'}})
       if (id === root) return api({metadata: {name: 'Hypermedia'}})
       if (id === discussionRef || id === encodedDiscussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
@@ -191,6 +208,8 @@ export function readFixture(url: URL): Response {
             {block: {id: 'page-card', type: 'Embed', link: `${appRef}/forecast`}},
           ],
         }})
+      const fieldComment = fieldComments.find(c => id === `hm://${c.id}`)
+      if (fieldComment) return api({type: 'comment', comment: fieldComment})
       if (id === `hm://${encodedRoot.id}`) return api({type: 'comment', comment: encodedRoot})
       if (id === `hm://${rootId}` || id === `hm://${replyId}`)
         return api({type: 'comment', comment: id === `hm://${rootId}` ? discussionRoot : discussionReply})
@@ -259,6 +278,7 @@ export function readFixture(url: URL): Response {
       return api({entities: []})
     case '/api/ListComments': {
       const target = JSON.parse(url.searchParams.get('targetId') ?? '{}').id
+      if (target === `${root}/future-block`) return api({comments: fieldComments, authors: {[site]: {metadata: {name: 'Observer'}}}})
       const comments = target === discussionRef ? [discussionRoot, discussionReply] : target === encodedDiscussionRef ? [encodedRoot] : []
       return api({comments, authors: {[bookmarkUid]: {metadata: {name: 'Fixture writer'}}}})
     }
