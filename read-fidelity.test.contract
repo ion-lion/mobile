@@ -50,3 +50,55 @@ test "activity/versions fallback preserves the requested address after Retry"
   expect text "doc-error" == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/future-block/:activity/versions?sort=desc&tag=%2f&tag=a+b"
   expect tree missing "block-0"
   expect enabled "trail-share"
+
+// A4: the configured default is not the site named by the gateway URL.
+test "attributes opens the archived attributes on the requested site"
+  fail fetch "https:"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture/:attributes?tag=%2f&%76=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su&tag=a+b"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Attributes"
+  expect text "attributes-site" == "Read from http://localhost:4790"
+  expect text "attributes-version" == "Pinned version: bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+  expect text "attribute-key-0" == "name"
+  expect text "attribute-value-0" == "Archived fixture"
+  expect text "attributes-address" == "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture/:attributes?tag=%2f&%76=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su&tag=a+b"
+  expect tree missing "block-0"
+  expect tree missing "doc-empty"
+  expect enabled "trail-share"
+
+// A4: the configured default is not the site named by the gateway URL.
+test "metadata opens the archived attributes on the requested site"
+  fail fetch "https:"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture/:metadata?tag=%2f&%76=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su&tag=a+b"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Attributes"
+  expect text "attributes-site" == "Read from http://localhost:4790"
+  expect text "attributes-version" == "Pinned version: bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+  expect text "attribute-key-0" == "name"
+  expect text "attribute-value-0" == "Archived fixture"
+  expect text "attributes-address" == "http://localhost:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture/:metadata?tag=%2f&%76=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su&tag=a+b"
+  expect tree missing "block-0"
+  expect tree missing "doc-empty"
+  expect enabled "trail-share"
+
+test "the pinned rich reading fixture opens for the accessibility walkthrough"
+  fail fetch "https:"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/rich-reading?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Rich reading fixture"
+  expect text "code-block" == "x < 2"

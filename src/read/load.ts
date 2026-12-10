@@ -62,6 +62,8 @@ export type DocPage = {
   version: string
   shareUrl: string
   shareAsUrl: boolean
+  attributeMode: string
+  attributeRows: {key: string; value: string}[]
   appPages: boolean
   unlistedPages: DocItem[]
 }
@@ -470,6 +472,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   let requestedRef: string
   let version: string | undefined
   let focus: Fragment | null = null
+  let attributeMode = ''
   let appPages = false
   if (link !== undefined) {
     const plan = await resolveAddress(link)
@@ -480,7 +483,11 @@ async function buildPage(server: string, requested: string, link: string | undef
     const {target, fragment} = plan.address
     appPages = target.kind === 'view' && target.view.name === 'app' && target.view.args[0] === 'pages' &&
       target.version.kind === 'latest' && !fragment
-    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages)
+    if (target.kind === 'view' && target.view.name === 'attributes' && !fragment &&
+        target.version.kind !== 'latest-with-citation' && plan.address.query.every(({key}) => key === 'v' || key === 'tag')) {
+      attributeMode = target.version.kind === 'pinned' ? 'Pinned version' : 'Latest version'
+    }
+    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages && !attributeMode)
       throw new Error(`This reader cannot display the requested ${target.kind}.`)
     focus = fragment
     server = plan.origin ?? server
@@ -491,9 +498,22 @@ async function buildPage(server: string, requested: string, link: string | undef
     requestedRef = requested === '' ? await siteHomeUid(server) : refOf(uid, path)
     if (!requestedRef) throw new Error('This link is not a document.')
   }
-  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || requested.startsWith('bookmark:'))
+  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || !!attributeMode || requested.startsWith('bookmark:'))
   const {uid, path} = parseRef(ref)
   const allContent: HMBlockNode[] = doc.content ?? []
+  if (attributeMode) {
+    const metadata = doc.metadata ?? {}
+    if (typeof metadata !== 'object' || Array.isArray(metadata)) throw new Error('The server returned unreadable attributes.')
+    const attributeRows = Object.entries(metadata).map(([key, value]) => ({
+      key, value: typeof value === 'string' ? value : JSON.stringify(value),
+    }))
+    return {
+      ref: requested, server, uid, path: path.join('/'), title: 'Attributes', summary: '', icon: '', error: '',
+      authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '', attributeMode, attributeRows,
+      version: typeof doc.version === 'string' ? doc.version : '', ...shareFields(link!),
+      publicationKind: '', appPages: false, unlistedPages: [],
+    }
+  }
   if (appPages) {
     if (doc.metadata?.type !== 'hm://hyper.media/app') throw new Error('This address does not point to an app.')
     const {listed, unlisted} = await loadAppPages(server, uid, path, allContent)
@@ -503,7 +523,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', ...shareFields(link!),
-      publicationKind: '', appPages: true, unlistedPages: unlisted,
+      publicationKind: '', attributeMode: '', attributeRows: [], appPages: true, unlistedPages: unlisted,
     }
   }
   let content = allContent
@@ -592,6 +612,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     dirHref: directoryHref(uid),
     bookmarkUrl: ref === requestedRef ? address ?? '' : '',
     version: typeof doc.version === 'string' ? doc.version : '',
+    attributeMode: '', attributeRows: [],
     appPages: false,
     unlistedPages: [],
     ...shareFields(link || `${server}/hm/${hmUrl(ref).slice(5)}`),
@@ -638,6 +659,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
     dirHref: uid ? directoryHref(uid) : '',
     bookmarkUrl: '',
     version: '',
+    attributeMode: '', attributeRows: [],
     appPages: false,
     unlistedPages: [],
     ...shareFields(address && address.kind !== 'invalid' ? link ?? '' : ''),

@@ -1,3 +1,4 @@
+import {richReading} from "./rich-reading"
 import {decode} from '../../src/crypto/cbor'
 
 // Fixed API responses for the local reader and bookmark Contracts.
@@ -147,7 +148,10 @@ export function readFixture(url: URL): Response {
       if (id === discussionRef || id === encodedDiscussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
-      if (id === `${root}/future-block`)
+      if (id === `${root}/rich-reading?v=${oldVersion}`)
+        return api({type: 'document', document: {account: site, path: '/rich-reading', version: oldVersion,
+          metadata: {name: 'Rich reading fixture'}, content: richReading(site, oldVersion), authors: []}})
+      if (id === `${root}/future-block` || id === `${root}/future-block?v=${oldVersion}`)
         return api({type: 'document', document: {
           account: site, path: '/future-block', version: oldVersion, authors: [], metadata: {name: 'Future block fixture'},
           content: [{block: {id: 'widget', type: 'FutureWidget', link: `${root}/café?tag=%2f#part`},

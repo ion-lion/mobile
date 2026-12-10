@@ -47,7 +47,13 @@ shape Person
   href: string
   shortId: string
 
+shape AttributeRow
+  key: string
+  value: string
+
 shape DocPage
+  attributeMode: string
+  attributeRows: AttributeRow[]
   publicationKind: string
   ref: string
   server: string
@@ -316,7 +322,7 @@ component DocScreen
     eventDestination: bool
     close: action
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[]) }
+  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(attributeMode="", attributeRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[]) }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
   derive commentCount = match first(discussions.filter(d => d.server == page.server and d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
@@ -353,18 +359,18 @@ component DocScreen
         if page.dirHref != ""
           button press=openDir(page.uid) aria-label="Directory" testId=tid(active, "open-directory")
             image "symbol:list"
-        if page.uid != "" and not page.appPages
+        if page.uid != "" and not page.appPages and page.attributeMode == ""
           button press=follow(`/comments/${encodeURIComponent(docRef(page))}`) display="flex" flex-direction="row" align-items="center" gap=4 aria-label=(commentCount == 0 ? "Discussion" : `Discussion, ${commentCount} ${commentCount == 1 ? "comment" : "comments"}`) testId=tid(active, "open-discussion")
             image "symbol:messages"
             if commentCount > 0
               text `${commentCount}` font-variant-numeric="tabular-nums"
       list id=`content-${eid}` scroll=scrolled scrollTop=(loaded ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(active and loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
-        if loaded and not eventDestination and page.path == ""
+        if loaded and page.attributeMode == "" and not eventDestination and page.path == ""
           row align-items="center" gap=8 padding="0px 16px"
             text page.title flex=1
             button press=openActivity(docRef(page), "space", page.title) min-height=44 testId=tid(active, "space-activity")
               text "Activity"
-        if loaded
+        if loaded and page.attributeMode == ""
           button popovertarget=`page-details-${eid}` min-height=44 aria-label="Page details" testId=tid(active, "page-details")
             text "Page details"
         if home
@@ -382,6 +388,17 @@ component DocScreen
             else
               if active
                 progress aria-label="Loading" testId=tid(active, "doc-loading")
+        else if page.attributeMode != ""
+          column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+            text `Read from ${page.server}` overflow-wrap="anywhere" testId=tid(active, "attributes-site")
+            text `${page.attributeMode}: ${page.version != "" ? page.version : "Unavailable"}` overflow-wrap="anywhere" user-select="text" testId=tid(active, "attributes-version")
+            text page.shareUrl overflow-wrap="anywhere" user-select="text" testId=tid(active, "attributes-address")
+            if page.attributeRows.length == 0
+              text "No attributes."
+            for a, j in page.attributeRows key=a.key
+              column gap=2
+                text a.key font="-exact-headline" overflow-wrap="anywhere" testId=tid(active, `attribute-key-${j}`)
+                text a.value overflow-wrap="anywhere" user-select="text" testId=tid(active, `attribute-value-${j}`)
         else if page.appPages
           column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             text "Pages" role="heading" aria-level=2 testId=tid(active, "app-pages-title")
@@ -445,7 +462,7 @@ component DocScreen
 
       column id=`page-details-${eid}` popover="auto" role="menu"
         text page.bookmarkUrl
-        if loaded and not eventDestination
+        if loaded and page.attributeMode == "" and not eventDestination
           button press=openActivity(docRef(page), "document", page.title) popovertarget=`page-details-${eid}` popovertargetaction="hide" min-height=44 testId=tid(active, "document-activity")
             text "Activity"
         button press=toggleCurrent disabled=(not readShelfReady or not loaded or loading or page.bookmarkUrl == "") popovertarget=`page-details-${eid}` popovertargetaction="hide" testId=tid(active, "page-details-bookmark")
