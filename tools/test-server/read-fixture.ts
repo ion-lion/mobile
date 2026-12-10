@@ -1,5 +1,6 @@
 import {directoryPage} from './directory-pages'
 import {decode} from '../../src/crypto/cbor'
+import {PORT} from './ports'
 
 // Fixed API responses for the local reader and bookmark Contracts.
 // routes.ts reserves localhost for this site; it never proxies to a live server.
@@ -66,7 +67,7 @@ const glossaryButton = {
     id: 'browse',
     type: 'Button',
     text: 'Open ordinary HTTP',
-    link: 'HTTP://127.0.0.1:4790/activity/hm/api/config?x=%2f&x=a+b#part',
+    link: `HTTP://127.0.0.1:${PORT}/activity/hm/api/config?x=%2f&x=a+b#part`,
   },
 }
 // The frame must mount even if this reserved domain never resolves.

@@ -10,8 +10,8 @@ import {
   type State,
 } from '../../src/crypto'
 import {buildBearerAuth} from '../../src/vault/api'
+import {ORIGIN} from '../test-server/ports'
 
-const ORIGIN = 'http://127.0.0.1:4790'
 const BASE = `${ORIGIN}/vault`
 const secret = new Uint8Array(32).fill(11)
 const dek = new Uint8Array(64).fill(12)

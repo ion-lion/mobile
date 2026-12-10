@@ -2,6 +2,7 @@
 import data from './read15-fixtures.json'
 import {directoryPage} from './directory-pages'
 import {largeDirectoryRows} from './large-directory'
+import {READ15_PORTS} from './ports'
 
 type Spec = {metadata: {name: string; type?: string}; text: string; embed?: string; isCollection?: boolean}
 const CORS = {
@@ -245,19 +246,19 @@ export function createRead15Fixture(label = 'primary', large = false) {
 export const read15 = createRead15Fixture()
 export const read15Secondary = createRead15Fixture('secondary')
 
-/** Same process as Exact's 4790 server: exit tears down both listeners. Fail loudly on occupied ports. */
+/** Same process as Exact's combined test server: exit tears down both listeners. Fail loudly on occupied ports. */
 export function startRead15Fixtures() {
   const servers: ReturnType<typeof Bun.serve>[] = []
   try {
     for (const [port, fixture] of [
-      [4791, read15],
-      [4792, read15Secondary],
+      [READ15_PORTS[0], read15],
+      [READ15_PORTS[1], read15Secondary],
     ] as const)
       servers.push(Bun.serve({hostname: '127.0.0.1', port, fetch: fixture.handle}))
   } catch (error) {
     for (const server of servers) server.stop(true)
     throw error
   }
-  console.log('READ15 read-only fixtures: http://127.0.0.1:4791 + http://127.0.0.1:4792; GET /_counts')
+  console.log(`READ15 read-only fixtures: http://127.0.0.1:${READ15_PORTS[0]} + http://127.0.0.1:${READ15_PORTS[1]}; GET /_counts`)
   return servers
 }
