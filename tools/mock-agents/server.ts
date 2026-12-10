@@ -116,8 +116,9 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
  * specific behaviour on purpose ("plan this", "delegate this") while anything else gets the simple
  * streaming reply.
  */
-function scriptFor(text: string): 'plan' | 'tool' | 'park' | 'simple' {
+function scriptFor(text: string): 'plan' | 'tool' | 'park' | 'link' | 'simple' {
   const lower = text.toLowerCase()
+  if (lower.includes('send me a link')) return 'link'
   if (lower.includes('plan')) return 'plan'
   if (lower.includes('search') || lower.includes('read') || lower.includes('tool')) return 'tool'
   if (lower.includes('ask me') || lower.includes('approve')) return 'park'
@@ -245,6 +246,8 @@ async function runTurn(session: MockSession, userText: string, account: string):
       setSessionStatus(session, 'idle')
       // Stays parked until SignalRun arrives — waiting is free, so nothing is scheduled here.
       return
+    } else if (script === 'link') {
+      await streamAssistant(session, 'Here is [the spec](https://example.com/spec?x=1#part) you asked for.', runId)
     } else {
       await streamAssistant(
         session,
@@ -300,6 +303,9 @@ async function resumeParkedRun(run: RunInfo): Promise<void> {
 // ─── Action handling ─────────────────────────────────────────────────────────
 
 let rejectNextMessage = false
+// What the app actually sent, for the Ask contracts' payload assertions.
+let messagesReceived = 0
+let lastMessage: {text: string; context: string[] | null} | null = null
 let subscriptionCount = 0
 let lastReadTimestamp = 0
 let readCount = 0
@@ -429,7 +435,17 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
         .map((part) => part.text)
         .join('\n')
       const clientMessageId = parts.find((part) => part.type === 'text')?.clientMessageId
-      append(session, {type: 'message', role: 'user', content: text, actor: 'user', clientMessageId})
+      const contextLines = parts.filter((part) => part.type === 'context').flatMap((part) => part.lines ?? [])
+      messagesReceived++
+      lastMessage = {text, context: parts.some((part) => part.type === 'context') ? contextLines : null}
+      append(session, {
+        type: 'message',
+        role: 'user',
+        content: text,
+        actor: 'user',
+        clientMessageId,
+        ...(contextLines.length ? {contextLines} : {}),
+      })
       if (!session.info.title) session.info.title = text.slice(0, 60)
       // Detached on purpose: the action returns immediately and the turn plays out over the socket,
       // which is the behaviour the client is written against.
@@ -706,6 +722,8 @@ function seedParity() {
 
 function reset() {
   rejectNextMessage = false
+  messagesReceived = 0
+  lastMessage = null
   subscriptionCount = 0
   readCount = 0
   lastReadTimestamp = 0
@@ -795,6 +813,19 @@ const server = Bun.serve({
       const actual = providers.get(wanted.name)
       const ok = actual?.type === wanted.type && actual?.baseUrl === wanted.baseUrl
       return Response.json({ok, actual}, {status: ok ? 200 : 409, headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/assert-last-message' && request.method === 'POST') {
+      const wanted = (await request.json()) as {text: string; context: string[] | null; count?: number}
+      const ok =
+        lastMessage?.text === wanted.text &&
+        JSON.stringify(lastMessage?.context ?? null) === JSON.stringify(wanted.context ?? null) &&
+        (wanted.count === undefined || wanted.count === messagesReceived)
+      return Response.json({ok, lastMessage, messagesReceived}, {status: ok ? 200 : 409, headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/assert-message-count' && request.method === 'POST') {
+      const wanted = (await request.json()) as {count: number}
+      const ok = wanted.count === messagesReceived
+      return Response.json({ok, messagesReceived}, {status: ok ? 200 : 409, headers: CORS_HEADERS})
     }
     if (url.pathname === '/dev/reject-next-message' && request.method === 'POST') {
       rejectNextMessage = true

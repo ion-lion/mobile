@@ -93,7 +93,7 @@ test "details: Bookmark in Page details saves the exact version's address"
   clock data
   expect text "details-bookmark" == "Bookmark"
 
-test "details: Ask closes Page details and opens Agents"
+test "details: with no identity, Ask closes Page details and opens Agents"
   clock data
   clock settle
   tap "open-site"

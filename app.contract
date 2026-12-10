@@ -10,7 +10,7 @@ use PageDetailsScreen, PageDetails from "./page-details.contract"
 use SearchGoScreen, SearchGo from "./search-go.contract"
 use ScopedActivityScreen, ScopedActivityPage, ScopedActivityRow from "./scoped-activity.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
-use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
+use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentPageContext from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport from "./me.contract"
 
@@ -377,8 +377,9 @@ component App
   // >>> pkg:agents decl
   state agentServer = "https://agentic.seed.hyper.media" persist
   state agentsTestAccount = ""
+  state agentsTestBrowser = false
   state agentsDraft = ""
-  // Search and go's Ask: the question waits in the composer of the conversation the person opens next.
+  // Search and go's Ask with no identity yet: the question waits in the composer of the next conversation.
   state agentsAsk = ""
   // The identity whose unsent question and composer draft these are. Another identity never sees or sends them: a
   // switch drops them (agentsScopeDraft), and the views read them only while the owner is the agents account.
@@ -386,6 +387,27 @@ component App
   derive agentsDraftMine = agentsDraftOwner == agentsAccount
   task agentsScopeDraft when not agentsDraftMine and (agentsAsk != "" or agentsDraft != "") key = agentsAccount
     after(1, agentsDropDraft)
+  // Ask about this page (mobile/design/workflows/ask-about-this-page). Page details' Ask snapshots the page into one
+  // draft conversation ("/s/draft-<n>") of one identity on one agent server. The chip shows exactly what the first
+  // message will carry, and nothing leaves the app before the person taps Send.
+  state agentsDraftSeq = 0
+  state agentsAbout = ""
+  state agentsAboutAddress = ""
+  state agentsAboutNote = ""
+  state agentsAboutLines = ""
+  state agentsAboutDraft = ""
+  state agentsAboutOwner = ""
+  // A conversation Ask created whose first message failed: it keeps the snapshot until a message reaches the agent.
+  state agentsAboutSession = ""
+  // The agent the draft goes to, chosen on the draft before Send.
+  state agentsAskAgent = ""
+  // The Ask draft a first message was sent from, so its reply clears or keeps that draft's snapshot only.
+  state agentsSentDraft = ""
+  task agentsScopeAbout when (agentsAbout != "" or agentsAskAgent != "") and agentsAboutOwner != agentsOwner key = agentsOwner
+    after(1, agentsDropAbout)
+  // The agent last used, per identity and agent server (`<server>|<account>|<agent id>`).
+  state agentsLastAgent = "" persist
+  derive agentsLastAgentId = agentsLastAgent.startsWith(`${agentsOwner}|`) ? agentsLastAgent.slice(agentsOwner.length + 1) : ""
   state agentsOptimistic = ""
   state agentsName = ""
   state agentsPrompt = "You are a helpful assistant working inside Seed Hypermedia."
@@ -407,19 +429,36 @@ component App
   derive agentsActive = appSheetAt >= 0 and ["agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test"].includes(top(nav).name)
   // Where a command was sent from (route visit, account, server). Its reply acts (navigates, clears the draft) only
   // while that is still where the person is, so a late reply never moves a dismissed sheet or another identity.
-  derive agentsHere = `${top(nav).id}|${agentsAccount}|${agentServer}`
+  // A conversation is named by its session (or Ask draft) id, so a first send that recovers in place keeps its error.
+  derive agentsHere = `${top(nav).name == "session" ? `s:${agentsSessionId}` : `${top(nav).id}`}|${agentsAccount}|${agentServer}`
   state agentsSentFrom = ""
   state agentsSentText = ""
   state agentsProviderFrom = ""
   state agentsSettingFrom = ""
   derive agentsAgentId = match stack(nav).filter(e => e.name == "agent").at(-1) { case some(e) => e.params.id, case none => "" }
   derive agentsSessionId = match stack(nav).filter(e => e.name == "session").at(-1) { case some(e) => e.params.id, case none => "" }
+  // "/s/draft-<n>" is a conversation not started yet: nothing to load until its first message creates it.
+  derive agentsDrafting = agentsSessionId.startsWith("draft-")
+  derive agentsLiveSession = agentsActive and top(nav).name == "session" and not agentsDrafting
+  derive agentsNewThread = AgentThread(owner=agentsOwner, sessionId=agentsSessionId, agentId="", title="New conversation", parentId="", rows=[], text="", phase="", status="idle", connection="", error="", revision=0)
+  derive agentsSigner = agentsTestAccount != "" ? "Test identity" : discussAccountName
+  // What Ask may attach about the page on view (agentsPageContext): the reader's exact Seed address (exactUrl) pinned to
+  // the version it rendered (as Page details pins it), or, only once the web frame reports a loaded page, that page's origin and path.
+  derive agentsShownAddress = match first(readShownPages) { case some(d) => d.exactUrl, case none => "" }
+  derive agentsShownVersion = match first(readShownPages) { case some(d) => d.version, case none => "" }
+  derive agentsShownTitle = match first(readShownPages) { case some(d) => (d.title != "" ? d.title : "This page"), case none => "This page" }
+  resource agentsPageCtx = agentsPageContext(trail.kind, agentsShownAddress, agentsShownVersion, (webFrameOwner == trail.frameId ? webFrameState : ""), (webFrameOwner == trail.frameId ? webFrameCommitted : "")) as shape AgentPageContext else empty()
+  derive agentsAboutShown = agentsAbout != "" and agentsAboutOwner == agentsOwner and ((agentsDrafting and agentsSessionId == agentsAboutDraft) or (agentsAboutSession != "" and agentsSessionId == agentsAboutSession))
+  // The draft's destinations: the last-used agent for this identity and server first; none is guessed.
+  derive agentsDestinations = agentsReady and agentsData.error == "" ? agentsData.agents.filter(a => a.id == agentsLastAgentId).concat(agentsData.agents.filter(a => a.id != agentsLastAgentId)) : []
+  derive agentsDestination = agentsDestinations.filter(a => a.id == agentsAskAgent).length > 0 ? agentsAskAgent : ""
+  derive agentsDestinationsState = agentsReady ? (agentsData.error != "" ? "failed" : "ready") : (pending(agentsData) ? "loading" : (failed(agentsData) ? "failed" : "loading"))
   resource agentsData = agentsOverview(agentServer, agentsAccount, agentsAgentId, agentsActive, agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentsOverview else empty()
   resource agentsModelData = agentsModels(agentServer, agentsAccount, agentsProvider, top(nav).name == "new-agent", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentModels else empty()
-  resource agentsThreadData = agentsSession(agentServer, agentsAccount, agentsSessionId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentThread else empty()
-  resource agentsThread = agentsSessionStream(agentServer, agentsAccount, agentsSessionId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0), agentsThreadData) as shape AgentThread else empty()
-  resource agentsRunData = agentsLoadRuns(agentServer, agentsAccount, agentsSessionId, agentsThread.revision, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentRuns else empty()
-  resource agentsLiveRuns = agentsRunStream(agentServer, agentsAccount, agentsRunData.rootId, agentsActive and top(nav).name == "session", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentRuns else empty()
+  resource agentsThreadData = agentsSession(agentServer, agentsAccount, agentsSessionId, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentThread else empty()
+  resource agentsThread = agentsSessionStream(agentServer, agentsAccount, agentsSessionId, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsRequestTime : 0), agentsThreadData) as shape AgentThread else empty()
+  resource agentsRunData = agentsLoadRuns(agentServer, agentsAccount, agentsSessionId, agentsThread.revision, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentRuns else empty()
+  resource agentsLiveRuns = agentsRunStream(agentServer, agentsAccount, agentsRunData.rootId, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentRuns else empty()
   resource agentsAgentLive = agentsAgentStream(agentServer, agentsAccount, agentsAgentId, agentsActive and top(nav).name == "agent", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentLive else empty()
   derive agentsVisibleOptimistic = agentsThread.rows.slice(agentsOptimisticAfter).filter(r => r.mine and r.text == agentsOptimistic).length > 0 ? "" : agentsOptimistic
   derive agentsRuns = not (agentsRunData.owner == agentsOwner and agentsRunData.sessionId == agentsSessionId) ? [] : agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.rootId == agentsRunData.rootId and agentsLiveRuns.version >= agentsRunData.version and agentsLiveRuns.rows.length > 0 ? agentsRunData.rows.filter(r => r.id != agentsRunData.rootId).concat(agentsLiveRuns.rows) : agentsRunData.rows
@@ -445,11 +484,13 @@ component App
     every(1000, agentsTick)
   task agentsVisit when agentsActive key = top(nav).id
     after(1, agentsStampVisit)
+  task agentsRememberAgent when agentsAgentId != "" and agentsAgentId != agentsLastAgentId key = agentsAgentId
+    after(1, agentsNoteAgent)
   task agentsAgentChanged when agentsActive and top(nav).name == "agent" and agentsAgentLive.revision > 0 key = agentsAgentLive.revision
     after(1, agentsRefreshList)
   task agentsHealth when agentsActive
     every(60000, agentsRefreshReads)
-  task agentsReconnect when agentsActive and ((top(nav).name == "session" and (agentsThread.connection == "Disconnected" or agentsLiveRuns.error != "")) or (top(nav).name == "agent" and agentsAgentLive.error != "")) key = agentsReconnectAttempt
+  task agentsReconnect when agentsActive and ((agentsLiveSession and (agentsThread.connection == "Disconnected" or agentsLiveRuns.error != "")) or (top(nav).name == "agent" and agentsAgentLive.error != "")) key = agentsReconnectAttempt
     every(1000, agentsMaybeReconnect)
   // <<< pkg:agents decl
   // >>> pkg:me decl
@@ -723,9 +764,13 @@ component App
     nav = push(back(nav), path("doc", url))
   action readDetailsDir(uid: string)
     nav = push(back(nav), path("directory", uid))
-  // The web frame was already parked when Page details opened, so this pops that sheet and opens Agents.
+  // Ask starts an agent conversation about this page (seed-browser.md, Page details). The web frame was already
+  // parked when Page details opened.
   action readDetailsAsk
-    nav = push(back(nav), path("agents"))
+    let draft = `draft-${agentsDraftSeq + 1}`
+    nav = agentsAccount == "" ? push(back(nav), path("agents")) : push(push(back(nav), path("agents")), path("session", draft))
+    if agentsAccount != ""
+      agentsAskAbout(draft)
   // Search and go from Page details: the sheet closes and Search opens in this tab (a Seed page has no Search button).
   // The web frame was already parked when Page details opened.
   action readDetailsSearch
@@ -787,6 +832,7 @@ component App
   action readSearchBookmark(url: string)
     let n = back(nav)
     readOpenBookmarkFrom(n, n, url)
+  // Search and go's Ask prefills the question in Agents, unchanged by Ask about this page (the workflow keeps it).
   action readSearchAsk
     let question = readSiteDraft.trim()
     agentsAsk = question
@@ -1048,6 +1094,37 @@ component App
       nav = push(nav, path("scoped-publication", address) + "?bookmarkServer=" + context)
   // <<< pkg:activity actions
   // >>> pkg:agents actions
+  // Page details' Ask (the caller opened Agents on the draft): snapshot the page for this draft, identity and server.
+  // Nothing is sent; the person sees the context and the destination, and taps Send.
+  action agentsAskAbout(draft: string)
+    agentsDraftSeq = agentsDraftSeq + 1
+    agentsAboutDraft = draft
+    agentsAboutSession = ""
+    agentsAboutOwner = agentsOwner
+    agentsAbout = trail.kind == "web" ? "Web page" : (agentsPageCtx.label == "" ? agentsShownTitle : `${agentsShownTitle} · ${agentsPageCtx.label}`)
+    agentsAboutAddress = agentsPageCtx.ok ? agentsPageCtx.address : ""
+    agentsAboutNote = agentsPageCtx.ok ? "" : (agentsPageCtx.note != "" ? agentsPageCtx.note : "This page cannot be shared, so the question is sent without it.")
+    agentsAboutLines = agentsPageCtx.ok ? agentsPageCtx.lines : ""
+    agentsAskAgent = agentsLastAgentId
+    agentsDraft = agentsDraftMine ? agentsAsk : ""
+    agentsDraftOwner = agentsAccount
+  // Removing the chip strips the whole page context, never the question.
+  action agentsClearAbout
+    agentsAbout = ""
+    agentsAboutAddress = ""
+    agentsAboutNote = ""
+    agentsAboutLines = ""
+    agentsAboutSession = ""
+  action agentsDropAbout
+    agentsClearAbout()
+    agentsAskAgent = ""
+    agentsAboutOwner = agentsOwner
+  action agentsPickDestination(id: string)
+    agentsAskAgent = id
+  action agentsSetupAgent
+    agentsNavigate("/agents/new")
+  action agentsNoteAgent
+    agentsLastAgent = `${agentsOwner}|${agentsAgentId}`
   // Links inside the Agents sheet. A callback that lands after the sheet was dismissed does nothing, so it can never
   // push onto the browser underneath.
   action agentsNavigate(url: string)
@@ -1063,7 +1140,8 @@ component App
     if url.startsWith("hm://")
       nav = go(appSheetAt > 0 ? go(nav, appSheetUnder) : nav, path("doc", url))
     else if url.startsWith("https://") or url.startsWith("http://")
-      openURL(url)
+      // Links go anywhere in the same browser (seed-browser.md): a web address opens as a Web page in the tab.
+      nav = go(appSheetAt > 0 ? go(nav, appSheetUnder) : nav, path("web-page", url))
     else
       nav = go(nav, url)
   action agentsTick
@@ -1116,7 +1194,8 @@ component App
             nav = back(nav)
       case none
         agentsServerDraft = agentsServerDraft
-  action agentsSetupTest
+  action agentsSetupTest(browser: bool)
+    agentsTestBrowser = browser
     agentsSettingFrom = `${top(nav).id}`
     send agentsTestKey = agentsUseTestKey()
   action agentsAfterTestKey
@@ -1125,7 +1204,7 @@ component App
         agentsTestAccount = r.id
         agentServer = r.url
         if agentsSettingFrom == `${top(nav).id}`
-          nav = replace(nav, path("agents"))
+          nav = agentsTestBrowser ? push(go(nav, "/"), path("agents")) : replace(nav, path("agents"))
       case none
         agentsTestAccount = ""
   action agentsInitCreate
@@ -1155,13 +1234,24 @@ component App
     agentsDraft = v
     agentsDraftOwner = agentsAccount
   action agentsSend
-    if agentsDraftMine and agentsDraft.trim() != "" and not pending(agentsChanged)
+    if agentsDraftMine and agentsDraft.trim() != "" and not pending(agentsChanged) and not (agentsDrafting and agentsDestination == "")
       agentsAsk = ""
       agentsSentFrom = agentsHere
       agentsSentText = agentsDraft.trim()
       agentsOptimistic = agentsDraft.trim()
-      agentsOptimisticAfter = agentsThread.rows.length
-      send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow())
+      if agentsDrafting
+        // The first message goes to the chosen agent, with the snapshot only while its chip is shown.
+        agentsOptimisticAfter = 0
+        agentsSentDraft = agentsSessionId
+        agentsLastAgent = `${agentsOwner}|${agentsDestination}`
+        send agentsChanged = agentsAskSend(agentServer, agentsAccount, agentsDestination, agentsDraft.trim(), (agentsAboutShown ? agentsAboutLines : ""), time.epochAtZero + performanceNow())
+      else if agentsAboutShown
+        agentsOptimisticAfter = agentsThread.rows.length
+        agentsSentDraft = agentsAboutDraft
+        send agentsChanged = agentsAskRetry(agentServer, agentsAccount, agentsSessionId, agentsDraft.trim(), agentsAboutLines, time.epochAtZero + performanceNow())
+      else
+        agentsOptimisticAfter = agentsThread.rows.length
+        send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow())
     focus("agents-composer")
   action agentsStop
     agentsSentFrom = agentsHere
@@ -1179,6 +1269,13 @@ component App
     agentsOptimistic = ""
     match agentsChanged
       case some(r)
+        if r.command == "send" and agentsSentDraft != ""
+          // An Ask first message: its reply belongs to the draft that sent it, wherever the person is now.
+          if r.error == "" and (agentsAboutDraft == agentsSentDraft or (r.id != "" and agentsAboutSession == r.id))
+            agentsClearAbout()
+          else if r.error != "" and r.id != "" and agentsAboutDraft == agentsSentDraft
+            agentsAboutSession = r.id
+          agentsSentDraft = ""
         if r.error == "" and agentsSentFrom == agentsHere
           if r.command == "create-agent"
             nav = replace(nav, path("agent", r.id))
@@ -1191,6 +1288,11 @@ component App
             if r.id != agentsSessionId
               nav = replace(nav, path("session", r.id))
             scrollIntoView("agents-transcript", match agentsThread.rows.at(-1) { case some(m) => m.id, case none => "" }, block="end")
+        else if r.command == "send" and agentsDrafting and r.id != "" and agentsSentFrom == agentsHere
+          // The conversation exists but its first message failed: it replaces the draft in place, keeping the text,
+          // the chosen agent and the snapshot, and the error stays shown there.
+          agentsSentFrom = `s:${r.id}|${agentsAccount}|${agentServer}`
+          nav = replace(nav, path("session", r.id))
       case none
         agentsOptimistic = ""
   action agentsSaveProvider(type: string, name: string, key: string, url: string)
@@ -1534,13 +1636,13 @@ component App
                 AgentSessionScreen(
                   now=time.epochAtZero + agentsLiveTick,
                   eid=`${e.id}`,
-                  thread=agentsThread,
-                  ready=agentsThreadReady,
+                  thread=(agentsDrafting ? agentsNewThread : agentsThread),
+                  ready=(agentsDrafting or agentsThreadReady),
                   loading=pending(agentsThread),
                   runs=agentsRuns,
                   error=(agentsError != "" ? agentsError : agentsRunError),
                   draft=(agentsDraftMine ? agentsDraft : ""),
-                  optimistic=agentsVisibleOptimistic,
+                  optimistic=(agentsSentFrom == agentsHere ? agentsVisibleOptimistic : ""),
                   sending=pending(agentsChanged),
                   edit=agentsEdit,
                   send=agentsSend,
@@ -1549,7 +1651,19 @@ component App
                   retryTurn=agentsRetryTurn,
                   cancel=agentsCancel,
                   signal=agentsSignal,
-                  follow=agentsNavigate
+                  follow=agentsNavigate,
+                  signer=agentsSigner,
+                  about=(agentsAboutShown ? agentsAbout : ""),
+                  aboutAddress=agentsAboutAddress,
+                  aboutNote=agentsAboutNote,
+                  clearAbout=agentsClearAbout,
+                  drafting=agentsDrafting,
+                  destinations=agentsDestinations,
+                  destination=agentsDestination,
+                  destinationsState=agentsDestinationsState,
+                  pickDestination=agentsPickDestination,
+                  retryDestinations=agentsRefresh,
+                  setupAgent=agentsSetupAgent
                 )
               if e.name == "new-agent"
                 AgentCreateScreen(
@@ -1595,8 +1709,11 @@ component App
                   header
                     text "Agents test fixture" role="heading"
                   text "A throwaway identity restricted to the local mock server."
-                  button press=agentsSetupTest testId="agents-test-key"
+                  button press=agentsSetupTest(false) testId="agents-test-key"
                     text "Use mock agents"
+                  // Ask tests need the browser under the Agents sheet.
+                  button press=agentsSetupTest(true) testId="agents-test-key-browser"
+                    text "Use mock agents over the browser"
               // <<< pkg:agents view
               if e.name == "me"
                 MeScreen(eid=`${e.id}`, title="Identity", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, vaultIds=(vaultStatus.connection == "connected" ? vaultStatus.ids : []), syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope, sheet=(appSheetKey == `${e.id}`), loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry, close=browserClose, openAgents=browserAgents, openInbox=browserInbox, openEmail=activitySettings)

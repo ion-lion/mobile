@@ -217,6 +217,15 @@ export function readFixture(url: URL): Response {
           },
         })
       }
+      // Ask's gateway case: a page named "prices%25" (hm path prices%2525), pinned, with a block whose text has a range.
+      if (id === `${root}/prices%2525` || id === `${root}/prices%2525?v=${oldVersion}`)
+        return api({type: 'document', document: {
+          account: site, path: '/prices%25', version: oldVersion,
+          updateTime: '2025-01-01T00:00:00Z',
+          metadata: {name: 'Prices'},
+          authors: [site],
+          content: [{block: {id: 'section', type: 'Paragraph', text: 'Prices rise and fall with the season.'}}],
+        }})
       const name = id === root ? 'Hypermedia' : rows.find((r) => `${root}/${r.id.path[0]}` === id)?.metadata.name
       if (!name) return api({type: 'not-found'})
       return api({
