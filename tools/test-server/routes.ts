@@ -1,3 +1,4 @@
+import {handleCreationFixture} from './create-document-fixture'
 import {handleProfileFixture} from './profile-fixture'
 import {startRead15Fixtures, read15, read15Secondary} from './read15'
 import {isBookmarkDocumentFixture, publishReadFixture, readFixture} from './read-fixture'
@@ -76,6 +77,8 @@ async function route(req: Request): Promise<Response> {
   if (url.pathname === '/api/DocumentInfo' && url.searchParams.get('id')?.endsWith('/bookmark-fixture')) {
     console.log(`bookmark fixture DocumentInfo #${++bookmarkInfoReads}`)
   }
+  const creation = await handleCreationFixture(req, url)
+  if (creation) return creation
   const profile = await handleProfileFixture(req, url)
   if (profile) return profile
   // Distinct loopback host: leave the existing 127.0.0.1 proxy and package mocks untouched.
