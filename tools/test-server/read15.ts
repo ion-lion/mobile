@@ -1,9 +1,9 @@
 // Test-only, closed-world Seed read API. Never forwards to a hosted service.
 import data from './read15-fixtures.json'
 import {directoryPage} from './directory-pages'
+import {largeDirectoryRows} from './large-directory'
 
 type Spec = {metadata: {name: string; type?: string}; text: string; embed?: string; isCollection?: boolean}
-const specs: Record<string, Spec> = data.documents
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Content-Type, Accept',
@@ -43,7 +43,13 @@ const comments = (data.comments.items as CommentSpec[]).map((c) => ({
 }))
 const commentsOn = (path: string) => comments.filter((c) => c.targetPath === `/${path}`)
 
-export function createRead15Fixture(label = 'primary') {
+export function createRead15Fixture(label = 'primary', large = false) {
+  const specs: Record<string, Spec> = large ? {
+    '': {metadata: {name: 'Large space'}, text: 'Synthetic directory fixture with 2,550 documents.'},
+    ...Object.fromEntries(largeDirectoryRows.map(({path, metadata}) => [
+      path.join('/'), {metadata, text: `${metadata.name} in the large directory fixture.`},
+    ])),
+  } : data.documents
   let failDirectory = false
   const counts = {
     injectedFailures: 0,

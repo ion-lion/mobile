@@ -1,18 +1,9 @@
 import {expect, test} from 'bun:test'
 import {directoryPage} from './directory-pages'
+import {largeDirectoryRows as rows} from './large-directory'
 import {forgetAll, loadDirectory} from '../../src/read/load'
 
 const uid = 'z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW'
-const rows = Array.from({length: 2500}, (_, index) => ({
-  path: [`section-${Math.floor(index / 50)}`, `entry-${index}`],
-  metadata: {name: `Entry ${index}`, summary: 'Synthetic document metadata. '.repeat(68)},
-}))
-rows.push(
-  ...Array.from({length: 50}, (_, index) => ({
-    path: [`section-${index}`],
-    metadata: {name: `Section ${index}`, summary: ''},
-  })),
-)
 
 test('a large directory delivers its first level without transferring the entire tree', async () => {
   const sent: {rows: number; bytes: number}[] = []
