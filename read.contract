@@ -226,6 +226,27 @@ component ReaderRuns
         else
           text r.text font=font font-weight=(heavy or r.bold ? 700 : 400) font-style=(r.italic ? "italic" : "normal") text-decoration-line=r.decoration color=(r.href == "" ? "-exact-label" : "brand") href=r.href testId=(testId == "" ? "" : `${testId}-run-${i}`)
 
+component ReaderImage
+  props
+    b: DocBlock
+    active: bool
+  state failedSrc = ""
+  action imageFailed(src: string, message: string)
+    failedSrc = src
+  action retryImage
+    failedSrc = ""
+  view
+    column gap=6
+      if b.src != ""
+        if b.src == failedSrc
+          text "Couldn't load this image." font="-exact-footnote" color="-exact-secondary-label"
+          button press=retryImage align-self="flex-start" min-height=44 aria-label=(b.title == "" ? "Retry image" : `Retry image: ${b.title}`) testId=tid(active, `image-retry-${b.id}`)
+            text "Retry"
+        else
+          image b.src width="100%" max-height=480 border-radius=10 object-fit="contain" aria-label=(b.title == "" ? "Image" : b.title) error=imageFailed(b.src) testId=tid(active, "doc-image")
+      if b.caption != ""
+        text b.caption markup="markdown" font="-exact-footnote" color="-exact-secondary-label"
+
 // One block of a document.
 component DocBlockView
   props
@@ -263,11 +284,7 @@ component DocBlockView
               text b.caption font="-exact-caption1" color="-exact-secondary-label"
             text b.md font="type.code" white-space="pre-wrap" color="-exact-label" user-select="text" testId=tid(active, "code-block")
         if b.kind == "image"
-          column gap=6
-            if b.src != ""
-              image b.src width="100%" max-height=480 border-radius=10 object-fit="contain" aria-label=(b.title == "" ? "Image" : b.title) testId=tid(active, "doc-image")
-            if b.caption != ""
-              text b.caption markup="markdown" font="-exact-footnote" color="-exact-secondary-label"
+          ReaderImage(b=b, active=active)
         if b.kind == "embed"
           link href=b.href display="flex" flex-direction="column" gap=6 padding=14 border-radius=12 background-color="-exact-secondary-background" border-left-style="solid" border-left-width=3 border-color="brand" color="-exact-label" text-decoration-line="none" testId=tid(active, "embed-card")
             if b.src != ""
