@@ -126,7 +126,24 @@ export function readFixture(url: URL): Response {
           activitySummary: {commentCount: 1, latestChangeTime: {seconds: '1738368000'}},
         })
       break
+    case '/api/ListEvents': {
+      const scope = url.searchParams.get('filterResource')
+      const types: string[] = JSON.parse(url.searchParams.get('filterEventType') ?? '[]')
+      const cursor = url.searchParams.get('pageToken')
+      const actor = {metadata: {name: 'Fixture writer'}}
+      const docId = (uid: string, path: string[]) => ({uid, path, version: oldVersion})
+      const rootUpdate = {id: 'root', type: 'doc-update', time: '2026-12-06T12:00:00Z', author: actor, docId: docId(site, []), document: {metadata: {name: 'Hypermedia'}}}
+      const childUpdate = {id: 'child', type: 'doc-update', time: '2026-12-05T12:00:00Z', author: actor, docId: docId(site, ['glossary']), document: {metadata: {name: 'Glossary'}}}
+      const thread = {id: 'thread', type: 'comment', time: '2026-12-04T12:00:00Z', author: actor, commentId: replyId, comment: discussionReply, target: {metadata: {name: 'Bookmark discussion fixture'}}}
+      const citation = {id: 'cite', type: 'citation', citationType: 'd', time: '2026-12-03T12:00:00Z', author: actor, source: {id: {...docId(bookmarkUid, ['bookmark-fixture']), blockRef: 'wanted'}}, target: {metadata: {name: 'Bookmark discussion fixture'}}}
+      if (scope === `${root}*` && types.includes('Ref'))
+        return api(cursor ? {events: [rootUpdate, childUpdate], nextPageToken: ''} : {events: [rootUpdate], nextPageToken: 'older'})
+      if (scope === root && types.includes('Ref')) return api({events: [rootUpdate], nextPageToken: ''})
+      if (scope === discussionRef) return api({events: [...(types.includes('Comment') ? [thread] : []), ...(types.includes('doc/Link') ? [citation] : [])], nextPageToken: ''})
+      return api({events: [], nextPageToken: ''})
+    }
     case '/api/ResourceMetadata':
+      if (id === root) return api({metadata: {name: 'Hypermedia'}})
       if (id === discussionRef || id === encodedDiscussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
