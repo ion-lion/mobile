@@ -7,8 +7,9 @@ bun exact.mjs test ios --sim "$EXACT_SIM" read15-space-directory.test.contract r
 bun test tools/test-server/read15.test.ts
 ```
 
-The contracts send `POST /read15/start` to Exact's combined test server on 4790. Only these tests start the two loopback
-fixtures on 4791/4792. The same synthetic UID and paths exist at both origins; the second serves different paragraph
+Exact's combined test server on 4790 starts the two loopback fixtures on 4791/4792 when it boots, so a test can open a
+fixture address as its first step (the discuss thread tests do). Contracts send `POST /read15/start` to reset the
+read-only baseline (it also starts the fixtures if the boot could not). The same synthetic UID and paths exist at both origins; the second serves different paragraph
 text. `POST /read15/assert-read-only` checks that the test made at least one fixture read and no writes, unknown
 requests or unexpected rejected requests since its start. The retry test deliberately arms one directory-query 503. An
 occupied port is a setup failure. The listeners stop when Exact stops the server.

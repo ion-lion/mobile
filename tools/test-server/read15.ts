@@ -19,6 +19,28 @@ const routes = new Set([
 ])
 export const fixtureUid = data.uid
 
+type CommentSpec = {tsid: string; path: string; text: string; createTime: string; threadRoot?: string; replyParent?: string}
+// Every fixture comment is public and signed by the fixture account; ids are `<uid>/<tsid>` as Seed's are.
+const comments = (data.comments.items as CommentSpec[]).map((c) => ({
+  id: `${data.uid}/${c.tsid}`,
+  version: `bafyread15${c.tsid.toLowerCase()}`,
+  author: data.uid,
+  targetAccount: data.uid,
+  targetPath: `/${c.path}`,
+  ...(c.threadRoot
+    ? {
+        threadRoot: `${data.uid}/${c.threadRoot}`,
+        threadRootVersion: `bafyread15${c.threadRoot.toLowerCase()}`,
+        replyParent: `${data.uid}/${c.replyParent}`,
+        replyParentVersion: `bafyread15${c.replyParent!.toLowerCase()}`,
+      }
+    : {}),
+  content: [{block: {id: `b${c.tsid}`, type: 'Paragraph', text: c.text, attributes: {}, annotations: []}, children: []}],
+  createTime: c.createTime,
+  visibility: 'PUBLIC',
+}))
+const commentsOn = (path: string) => comments.filter((c) => c.targetPath === `/${path}`)
+
 export function createRead15Fixture(label = 'primary') {
   let failDirectory = false
   const counts = {
@@ -98,6 +120,8 @@ export function createRead15Fixture(label = 'primary') {
           : json({error: 'Unknown fixture account'}, 404)
       case '/api/Resource':
       case '/api/ResourceMetadata': {
+        const comment = comments.find((c) => `hm://${c.id}` === q.get('id'))
+        if (comment && url.pathname === '/api/Resource') return envelope({type: 'comment', id: comment.id, comment})
         const path = pathOf(q.get('id'))
         if (path === undefined) return json({error: 'Unknown fixture document'}, 404)
         return envelope(
@@ -121,7 +145,7 @@ export function createRead15Fixture(label = 'primary') {
         }
         return path === undefined
           ? json({error: 'Unknown fixture comment target'}, 404)
-          : envelope({comments: [], authors: {}})
+          : envelope({comments: commentsOn(path), authors: {[data.uid]: {metadata: specs['']!.metadata}}})
       }
       case '/api/Query': {
         const includes = JSON.parse(q.get('includes') ?? 'null')

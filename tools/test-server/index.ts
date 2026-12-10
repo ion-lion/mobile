@@ -4,7 +4,7 @@
 // - mounts package mocks (`handle(req)` → Response | null) on 4790 by path prefix (/activity/, /vault/);
 // - acts as a Seed "server" for tests that point the app at http://127.0.0.1:4790: /hm/api/config is the activity
 //   mock's config, and every other /hm/* and /api/* GET is proxied read-only to https://hyper.media.
-import {handle} from './routes'
+import {handle, startRead15} from './routes'
 
 const server = Bun.serve({
   port: 4790,
@@ -17,5 +17,11 @@ try {
   await import('../mock-agents/server')
 } catch (e) {
   console.error(`agents mock not started: ${e}`)
+}
+// The READ15 fixtures listen from the start, so a test may open a fixture address as its first step.
+try {
+  startRead15()
+} catch (e) {
+  console.error(`READ15 fixtures not started: ${e}`)
 }
 console.log(`Combined test server on http://127.0.0.1:${server.port} (+ agents mock on 3058)`)
