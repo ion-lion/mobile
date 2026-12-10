@@ -20,6 +20,8 @@ test "directory reads App and Agent publications on the opened site and Back res
   clock data
   expect text "directory-title" == "READ15 fixture space"
   type "directory-search" "Clerk"
+  clock +250
+  clock data
   clock settle
   expect text "dir-title-0" == "Clerk"
   expect text "dir-kind-0" == "Agent"
@@ -49,6 +51,8 @@ test "directory reads App and Agent publications on the opened site and Back res
   clock data
   expect text "directory-title" == "READ15 fixture space"
   type "directory-search" "CRM"
+  clock +250
+  clock data
   clock settle
   expect text "dir-title-0" == "CRM"
   expect text "dir-kind-0" == "App"
@@ -77,6 +81,8 @@ test "directory reads App and Agent publications on the opened site and Back res
   clock settle
   clock data
   type "directory-search" "Issue Tracker"
+  clock +250
+  clock data
   clock settle
   expect text "dir-kind-0" == "Collection"
   tap "dir-row-0"

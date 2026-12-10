@@ -1,6 +1,6 @@
 import {handleProfileFixture} from './profile-fixture'
 import {startRead15Fixtures, read15, read15Secondary} from './read15'
-import {isBookmarkDocumentFixture, publishReadFixture, readFixture} from './read-fixture'
+import {isBookmarkDocumentFixture, publishReadFixture, queryReadFixture, readFixture} from './read-fixture'
 import {MOCK_AGENTS_URL} from '../mock-agents/settings'
 import {handle as activity} from '../mock-notify/routes'
 import {handle as vault} from '../mock-vault/routes'
@@ -81,6 +81,7 @@ async function route(req: Request): Promise<Response> {
   // Distinct loopback host: leave the existing 127.0.0.1 proxy and package mocks untouched.
   if (url.hostname === 'localhost') {
     if (req.method === 'GET') return readFixture(url)
+    if (req.method === 'POST' && url.pathname === '/api/QueryDocuments') return queryReadFixture(req)
     if (req.method === 'POST' && url.pathname === '/api/PublishBlobs') return publishReadFixture(req)
     return new Response(null, {status: 405})
   }

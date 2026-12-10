@@ -81,13 +81,21 @@ test "the directory opens, search filters, and a row opens its document"
   expect tree has "dir-row-0"
   expect tree has "dir-row-20"
   type "directory-search" "Glossary"
+  clock +250
+  clock data
   clock settle
   expect text "dir-title-0" == "Glossary"
   expect text "dir-kind-0" == "Document"
   expect tree missing "dir-row-20"
   type "directory-search" "zzzz-no-such-doc"
+  clock +250
+  clock data
+  clock settle
   expect tree has "directory-empty"
   type "directory-search" "Glossary"
+  clock +250
+  clock data
+  clock settle
   tap "dir-row-0"
   clock settle
   clock data
