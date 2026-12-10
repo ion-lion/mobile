@@ -56,6 +56,7 @@ shape DocPage
   title: string
   summary: string
   icon: string
+  cover: string
   error: string
   authors: Person[]
   date: string
@@ -312,7 +313,7 @@ component DocScreen
     canCreate: bool
     create: action
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[]) }
+  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", cover="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[]) }
   derive loaded = page.ref == ref and page.error == "" and page.uid != ""
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
   derive commentCount = match first(discussions.filter(d => d.server == page.server and d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
@@ -393,6 +394,10 @@ component DocScreen
                   text c.title
         else
           column padding="8px 20px 0 20px" gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+            if page.cover != ""
+              image page.cover width="100%" height=160 object-fit="cover" border-radius=8 aria-label="Cover image" testId=tid(active, "doc-cover")
+            if page.icon != ""
+              image page.icon width=44 height=44 object-fit="cover" border-radius=8 aria-label="Document icon" testId=tid(active, "doc-icon")
             if page.publicationKind != ""
               column gap=4
                 text `${page.publicationKind} publication` font="-exact-headline" color="-exact-label" testId=tid(active, "publication-kind")

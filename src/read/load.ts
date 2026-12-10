@@ -50,6 +50,7 @@ export type DocPage = {
   title: string
   summary: string
   icon: string
+  cover: string
   error: string
   authors: Person[]
   date: string
@@ -500,7 +501,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     const name = titleOf(doc.metadata, path, uid)
     return {
       ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
-      icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
+      icon: mediaUrl(server, doc.metadata?.icon, 'S'), cover: '', error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', ...shareFields(link!),
       publicationKind: '', appPages: true, unlistedPages: unlisted,
@@ -583,6 +584,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     title: titleOf(doc.metadata, path, uid),
     summary: String(doc.metadata?.summary ?? ''),
     icon: mediaUrl(server, doc.metadata?.icon, 'S'),
+    cover: mediaUrl(server, doc.metadata?.cover, 'L'),
     error: '',
     authors,
     date: formatDate(doc.updateTime),
@@ -629,6 +631,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
     title: '',
     summary: '',
     icon: '',
+    cover: '',
     error: e instanceof Error && e.message ? e.message : "Couldn't load this document.",
     authors: [],
     date: '',

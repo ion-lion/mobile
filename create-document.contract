@@ -119,3 +119,32 @@ component NewDocumentScreen
             if canPublish and not retryOnly and not cancelling
               button press=publish testId="creation-retry"
                 text "Retry"
+
+shape ReadCreationDraftRow
+  id: string
+  title: string
+  address: string
+  updatedAtMs: number
+
+shape ReadCreationDraftList
+  owner: string
+  available: bool
+  incomplete: bool
+  items: ReadCreationDraftRow[]
+
+shape ReadCreationReopened
+  owner: string
+  id: string
+  allowed: bool
+  capability: string
+  server: string
+  account: string
+  path: string
+  collection: bool
+  title: string
+  summary: string
+  icon: string
+  cover: string
+  manual: bool
+  segment: string
+  error: string

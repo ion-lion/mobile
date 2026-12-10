@@ -10,11 +10,11 @@ use ScopedActivityScreen, ScopedActivityPage, ScopedActivityRow from "./scoped-a
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply from "./discuss.contract"
-use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
+use MeDraftsScreen, MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeCheck, MeExport from "./me.contract"
 
 
 // >>> pkg:read imports
-use ReadCreationPermission, ReadCreationAddress, ReadCreationReply, NewDocumentScreen from "./create-document.contract"
+use ReadCreationPermission, ReadCreationAddress, ReadCreationReply, ReadCreationReopened, ReadCreationDraftList, NewDocumentScreen from "./create-document.contract"
 // <<< pkg:read imports
 
 // >>> pkg:profile imports
@@ -115,6 +115,8 @@ routes nav
   tab me "/me"
     // >>> pkg:me routes
     identity "/me/id/:uid"
+    resumed-document "/me/drafts/new-document"
+    creation-drafts "/me/drafts/:uid"
     create "/me/create"
     import "/me/import"
     server "/me/server"
@@ -264,8 +266,8 @@ component App
   state creationRetryOnly = false
   state creationTaken = false
   state creationCancel = false
-  mutation creationReply as shape ReadCreationReply queue then readCreationApplied
-  derive creationCurrent = top(nav).name == "new-document" and creationToken == trail.token and creationSigner == currentAccount
+  mutation creationReply as shape ReadCreationReply queue refreshes meCreationDrafts then readCreationApplied
+  derive creationCurrent = creationSigner != "" and creationSigner == currentAccount and ((top(nav).name == "new-document" and creationToken == trail.token) or top(nav).name == "resumed-document")
   derive creationKey = creationCurrent and creationTitle.trim() != "" ? `${creationSheet}|${creationRevision}` : ""
   resource creationAddress = readCreationAddress(creationKey, creationServer, creationUid, creationParentPath, creationTitle, creationManual, creationSegment) as shape ReadCreationAddress else empty()
   derive creationAddressCurrent = creationKey != "" and creationAddress.key == creationKey and not pending(creationAddress) and not failed(creationAddress)
@@ -445,6 +447,13 @@ component App
   derive meMnemonic = match meWords { case some(r) => r.mnemonic, case none => "" }
   derive meRenameError = match meRenamed { case some(r) => r.error, case none => "" }
   derive meExportText = match meExported { case some(r) => r.text, case none => "" }
+  derive meDraftOwner = top(nav).name == "creation-drafts" and top(nav).params.uid == currentAccount and currentAccount != "" ? `${currentAccount}|${top(nav).id}` : ""
+  resource meCreationDrafts = readCreationDrafts(meDraftOwner, currentAccount) as shape ReadCreationDraftList else empty()
+  derive meDraftReady = meDraftOwner != "" and meCreationDrafts.owner == meDraftOwner and not pending(meCreationDrafts)
+  state meDraftError = ""
+  state meDraftDiscardId = ""
+  mutation meDraftOpened as shape ReadCreationReopened then meAfterDraftOpen
+  mutation meDraftDiscarded as shape ReadCreationReply refreshes meCreationDrafts then meAfterDraftDiscard
   // <<< pkg:me decl
   // >>> pkg:profile decl
   derive profileUid = top(nav).name == "profile-edit" ? top(nav).params.uid : ""
@@ -504,7 +513,7 @@ component App
       let href = nav.tab == "read" ? discussScopedHref(readScopedHref(url, readContextServer), readContextServer) : readScopedHref(url, readContextServer)
       nav = url.startsWith("/d/") and nav.tab != "read" ? open(nav, href) : go(nav, href)
   action back
-    if top(nav).name == "new-document" and creationCurrent
+    if creationCurrent
       readCreationAskCancel()
     else if trailVisible and trail.canBack
       trailStep("back", trail.selected)
@@ -785,7 +794,10 @@ component App
     creationCancel = false
   action readCreationDiscard
     if creationCurrent and not pending(creationReply) and not creationRetryOnly
-      nav = back(nav)
+      if top(nav).name == "resumed-document"
+        send creationReply = readCreationDiscard(creationSheet, creationSigner)
+      else
+        nav = back(nav)
   action readCreationKeep
     if creationCurrent and creationCancel and not pending(creationReply) and not creationRetryOnly
       send creationReply = readCreationSaveDraft(creationSheet, creationServer, creationSigner, creationUid, creationParentPath, creationCollection, creationTitle, creationSummary, creationIcon, creationCover, creationManual, creationSegment, time.epochAtZero + performanceNow())
@@ -794,10 +806,10 @@ component App
       case some(r)
         if creationCurrent and r.sheet == creationSheet
           if r.status == "published"
-            nav = back(nav)
+            nav = select(back(nav), "read")
             readEpoch = readEpoch + 1
             trailOpen("seed", r.address, creationServer, "")
-          else if r.status == "kept"
+          else if r.status == "kept" or r.status == "discarded"
             nav = back(nav)
           else
             creationError = r.error
@@ -1218,6 +1230,62 @@ component App
       server = "https://hyper.media"
   action meRetry
     refresh meIds
+  action meOpenDrafts(uid: string)
+    if uid == currentAccount and uid != ""
+      meDraftError = ""
+      meDraftDiscardId = ""
+      nav = push(nav, path("creation-drafts", uid))
+  action meOpenCreationDraft(id: string)
+    if meDraftReady and meCreationDrafts.available and not pending(meDraftOpened) and not pending(meDraftDiscarded) and not pending(creationReply) and not trailBusy
+      meDraftError = ""
+      send meDraftOpened = readCreationReopen(meDraftOwner, currentAccount, id)
+  action meAfterDraftOpen
+    match meDraftOpened
+      case some(r)
+        if meDraftOwner != "" and r.owner == meDraftOwner
+          if r.allowed
+            creationToken = trail.token
+            creationSigner = currentAccount
+            creationServer = r.server
+            creationUid = r.account
+            creationParentPath = r.path
+            creationGrant = r.capability
+            creationSheet = r.id
+            creationCollection = r.collection
+            creationTitle = r.title
+            creationSummary = r.summary
+            creationIcon = r.icon
+            creationCover = r.cover
+            creationManual = r.manual
+            creationSegment = r.segment
+            creationRevision = creationRevision + 1
+            creationError = ""
+            creationRetryOnly = false
+            creationTaken = false
+            creationCancel = false
+            nav = push(nav, path("resumed-document"))
+          else
+            meDraftError = r.error
+      case none
+        meDraftError = "Could not open the draft. Try again."
+  action meAskDraftDiscard(id: string)
+    if meDraftReady and meCreationDrafts.available and not pending(meDraftOpened) and not pending(meDraftDiscarded)
+      meDraftDiscardId = id
+      showModal("discard-creation-draft")
+  action meDiscardCreationDraft
+    if meDraftReady and meCreationDrafts.available and meDraftDiscardId != "" and not pending(meDraftOpened) and not pending(meDraftDiscarded)
+      meDraftError = ""
+      send meDraftDiscarded = readCreationDiscard(meDraftDiscardId, currentAccount)
+  action meAfterDraftDiscard
+    match meDraftDiscarded
+      case some(r)
+        if meDraftOwner != "" and r.sheet == meDraftDiscardId
+          meDraftError = r.error
+          meDraftDiscardId = ""
+      case none
+        meDraftError = "Could not discard the draft. Try again."
+  action meRetryDraftList
+    refresh meCreationDrafts
   // <<< pkg:me actions
   // >>> pkg:profile actions
   action profileClose
@@ -1478,7 +1546,11 @@ component App
                 MeScreen(eid=`${e.id}`, title="Me", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry)
               // >>> pkg:me view
               if e.name == "identity"
-                MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport)
+                MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, openDrafts=meOpenDrafts, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport)
+              if e.name == "resumed-document"
+                NewDocumentScreen(eid=`${e.id}`, active=creationCurrent, collection=creationCollection, title=creationTitle, summary=creationSummary, icon=creationIcon, cover=creationCover, address=(creationAddressCurrent ? creationAddress.address : ""), segment=creationSegment, manual=creationManual, status=(creationTaken ? "taken" : (creationAddressCurrent ? creationAddress.status : "")), busy=pending(creationReply), canPublish=creationCanPublish, canEdit=(creationCurrent and not pending(creationReply) and not creationRetryOnly), checking=(creationKey != "" and pending(creationAddress)), error=creationError, retryOnly=creationRetryOnly, cancelling=creationCancel, edit=readCreationEdit, publish=readCreationPublish, cancel=readCreationAskCancel, keep=readCreationKeep, discard=readCreationDiscard, resume=readCreationResume)
+              if e.name == "creation-drafts"
+                MeDraftsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), available=(e.params.uid == currentAccount and currentAccount != "" and (not meDraftReady or meCreationDrafts.available)), loading=(not meDraftReady and not failed(meCreationDrafts)), incomplete=(failed(meCreationDrafts) or (meDraftReady and meCreationDrafts.incomplete)), items=(meDraftReady ? meCreationDrafts.items : []), busy=(pending(meDraftOpened) or pending(meDraftDiscarded) or pending(creationReply) or trailBusy), error=meDraftError, openDraft=meOpenCreationDraft, askDiscard=meAskDraftDiscard, discard=meDiscardCreationDraft, retryList=meRetryDraftList, back=back)
               if e.name == "create"
                 MeCreateScreen(eid=`${e.id}`, words=meWordList, name=meName, confirmed=meConfirmed, creating=pending(meCreated), error=(pending(meCreated) ? "" : meCreateError), editName=meEditName, confirm=meConfirm, copyWords=meCopyWords, create=meCreate, cancel=back)
               if e.name == "import"
