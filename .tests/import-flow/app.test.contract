@@ -1,7 +1,6 @@
 test "review and cancel without writing"
-  tap "fixture-open"
-  clock data
   tap "fixture-prepare"
+  clock settle
   clock data
   expect text "read-import-destination" == "Destination: /writing"
   expect text "read-import-signer" == "Signing as Fixture writer"
@@ -11,19 +10,20 @@ test "review and cancel without writing"
   expect tree missing "read-import-overwrite"
   expect text "fixture-writes" == "none"
   tap "read-import-dismiss"
+  clock settle
   clock data
   expect tree missing "read-import-confirm"
   expect text "fixture-writes" == "none"
   tap "fixture-open"
+  clock settle
   clock data
   expect tree has "read-import-file"
   expect disabled "read-import-web"
   expect tree missing "read-import-confirm"
 
 test "a partial result retains successes and reviews only remaining documents"
-  tap "fixture-open"
-  clock data
   tap "fixture-prepare"
+  clock settle
   clock data
   tap "read-import-confirm"
   clock data
