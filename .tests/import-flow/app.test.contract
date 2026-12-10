@@ -1,0 +1,42 @@
+test "review and cancel without writing"
+  tap "fixture-open"
+  clock data
+  tap "fixture-prepare"
+  clock data
+  expect text "read-import-destination" == "Destination: /writing"
+  expect text "read-import-signer" == "Signing as Fixture writer"
+  expect text "read-import-counts" == "3 to create, 0 to overwrite"
+  expect text "read-import-wordpress-site" == "Example journal"
+  expect text "read-import-wordpress-counts" == "2 posts, 1 page, 1 author"
+  expect tree missing "read-import-overwrite"
+  expect text "fixture-writes" == "none"
+  tap "read-import-dismiss"
+  clock data
+  expect tree missing "read-import-confirm"
+  expect text "fixture-writes" == "none"
+  tap "fixture-open"
+  clock data
+  expect tree has "read-import-file"
+  expect disabled "read-import-web"
+  expect tree missing "read-import-confirm"
+
+test "a partial result retains successes and reviews only remaining documents"
+  tap "fixture-open"
+  clock data
+  tap "fixture-prepare"
+  clock data
+  tap "read-import-confirm"
+  clock data
+  expect text "read-import-partial" == "Import error: second: Fixture write failed"
+  expect tree has "read-import-published-hm://fixture/writing/first"
+  expect text "fixture-writes" == "writing/first"
+  tap "read-import-retry-remaining"
+  clock data
+  expect text "read-import-counts" == "2 to create, 0 to overwrite"
+  expect text "fixture-writes" == "writing/first"
+  tap "read-import-confirm"
+  clock data
+  expect text "read-import-complete" == "Import complete."
+  expect text "fixture-writes" == "writing/first,writing/second,writing/third"
+  tap "read-import-published-hm://fixture/writing/first"
+  expect text "fixture-opened" == "hm://fixture/writing/first"

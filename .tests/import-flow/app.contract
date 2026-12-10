@@ -1,0 +1,69 @@
+use ReadImportSheet, ReadImportPreviewRow, ReadImportPublishedRow from "./import-document.contract"
+
+shape ImportFixtureView
+  phase: string
+  destination: string
+  sourceName: string
+  wordpressSite: string
+  wordpressPosts: number
+  wordpressPages: number
+  wordpressAuthors: number
+  isWordpress: bool
+  overwriteAvailable: bool
+  overwrite: bool
+  rows: ReadImportPreviewRow[]
+  skipped: string[]
+  completed: number
+  total: number
+  published: ReadImportPublishedRow[]
+  unattempted: string[]
+  error: string
+  writes: string
+
+component App
+  state shown = false
+  state opened = ""
+  mutation reply as shape ImportFixtureView queue
+  action showSheet
+    shown = true
+    send reply = importFixture("show")
+  action prepare
+    send reply = importFixture("prepare")
+  action confirm
+    send reply = importFixture("confirm")
+  action dismiss
+    shown = false
+    send reply = importFixture("dismiss")
+  action retry
+    send reply = importFixture("retry")
+  action ignorePicker(kind: string, handle: string)
+    opened = ""
+  action ignoreUrl(url: string)
+    opened = ""
+  action ignoreOverwrite(enabled: bool)
+    opened = ""
+  action ignore
+    opened = ""
+  action openDocument(address: string)
+    opened = address
+  view
+    column position="absolute" inset=0 display="flex" flex-direction="column"
+      if shown
+        button press=prepare testId="fixture-prepare"
+          text "Supply fixture selection"
+      if shown
+        column position="relative" flex=1 min-height=0
+          match reply
+            case some(s)
+              ReadImportSheet(eid="fixture", phase=s.phase, destination=s.destination, signer="Fixture writer", sourceName=s.sourceName, webUrl="", webAvailable=false, wordpressSite=s.wordpressSite, wordpressPosts=s.wordpressPosts, wordpressPages=s.wordpressPages, wordpressAuthors=s.wordpressAuthors, isWordpress=s.isWordpress, overwriteAvailable=s.overwriteAvailable, overwrite=s.overwrite, rows=s.rows, skipped=s.skipped, completed=s.completed, total=s.total, published=s.published, unattempted=s.unattempted, error=s.error, prepareFiles=ignorePicker, editUrl=ignoreUrl, prepareWeb=ignore, setOverwrite=ignoreOverwrite, confirm=confirm, dismiss=dismiss, retryRemaining=retry, openDocument=openDocument)
+            case none
+              text "Opening import…"
+      else
+        button press=showSheet testId="fixture-open"
+          text "Open import"
+      match reply
+        case some(s)
+          text s.writes testId="fixture-writes"
+        case none
+          text "none" testId="fixture-writes"
+      text opened testId="fixture-opened"

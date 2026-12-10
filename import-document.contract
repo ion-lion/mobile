@@ -17,6 +17,7 @@ component ReadImportSheet
     signer: string
     sourceName: string
     webUrl: string
+    webAvailable: bool
     wordpressSite: string
     wordpressPosts: number
     wordpressPages: number
@@ -72,9 +73,11 @@ component ReadImportSheet
           section
             header
               text "Web page"
-            input type="url" value=webUrl input=editUrl placeholder="https://example.com" aria-label="Web URL" autocapitalize="none" autocorrect="off" testId="read-import-url"
-            button press=prepareWeb disabled=(webUrl.trim() == "") testId="read-import-web"
+            input type="url" disabled=(not webAvailable) value=webUrl input=editUrl placeholder="https://example.com" aria-label="Web URL" autocapitalize="none" autocorrect="off" testId="read-import-url"
+            button press=prepareWeb disabled=(not webAvailable or webUrl.trim() == "") testId="read-import-web"
               text "Preview web page"
+            if not webAvailable
+              text "Web import is not available on this server."
             if error != ""
               text error role="alert" testId="read-import-source-error"
         if phase == "preparing"
