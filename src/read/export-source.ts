@@ -4,17 +4,17 @@ import {refOf} from './ids'
 import {fetchDocument} from './load'
 
 const ROOT = 'app:/tmp/document-export'
-const LIMIT = 32 * 1024 * 1024
+const MEDIA_FILE_LIMIT = 32 * 1024 * 1024
 const ID = /^[a-f0-9]{32}$/
 const message = (error: unknown) => error instanceof Error ? error.message : 'The export could not be prepared.'
 const discard = (storage: Storage, id: string) => storage.fs.rm(`${ROOT}/${id}`).catch(() => {})
 
-async function download(source: string, server: string, limit: number): Promise<Uint8Array> {
+async function download(source: string, server: string): Promise<Uint8Array> {
   const url = /^ipfs:\/\//i.test(source) ? `${server}/ipfs/${source.slice(7)}` : source
   const response = await fetch(url, {credentials: 'omit'})
-  if (!response.ok || Number(response.headers.get('content-length')) > limit) throw new Error('Media unavailable.')
+  if (!response.ok || Number(response.headers.get('content-length')) > MEDIA_FILE_LIMIT) throw new Error('Media unavailable.')
   const bytes = new Uint8Array(await response.arrayBuffer())
-  if (!bytes.length || bytes.length > limit) throw new Error('Media unavailable.')
+  if (!bytes.length || bytes.length > MEDIA_FILE_LIMIT) throw new Error('Media unavailable.')
   return bytes
 }
 
@@ -28,13 +28,10 @@ export const exportSources: Partial<Sources> = {
       const directory = `${ROOT}/${id}/${plan.folder}`
       await storage.fs.mkdir(directory)
       const included = new Set<string>()
-      let remaining = LIMIT
       for (const {source, filename} of plan.media) {
-        if (remaining <= 0) break
         try {
-          const data = await download(source, server, remaining)
+          const data = await download(source, server)
           await storage.fs.atomicWriteFile(`${directory}/${filename}`, data)
-          remaining -= data.length
           included.add(source)
         } catch {
           // Missing media is reported once per distinct asset. Markdown retains its original reference.
