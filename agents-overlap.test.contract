@@ -1,0 +1,92 @@
+epoch now
+at "/agents-test"
+
+test "linked Stop reaches the running turn before the message response"
+  request POST "/dev/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  clock settle
+  tap "Mock"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  request POST "/dev/hold-message-response" { "mode": "streaming" }
+  type "agents-composer" "Plan the summary"
+  tap "agents-send"
+  clock until state agentsThread.status == "streaming" within 15000
+  expect disabled "agents-send"
+  tap "agents-stop"
+  clock until state agentsRuns.0 .label == "Canceled" within 5000
+  request POST "/dev/release-message-response" { }
+  clock until state agentsDraft == "" within 15000
+
+test "linked Cancel reaches the waiting run before the message response"
+  request POST "/dev/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  clock settle
+  tap "Mock"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  request POST "/dev/hold-message-response" { "mode": "waiting" }
+  type "agents-composer" "Ask me before continuing"
+  tap "agents-send"
+  clock until state agentsRuns.0 .label == "Waiting" within 15000
+  expect disabled "agents-send"
+  tap "cancel-run-mock-session-18"
+  clock until state agentsRuns.0 .label == "Canceled" within 5000
+  request POST "/dev/release-message-response" { }
+  clock until state agentsDraft == "" within 15000
+
+test "one linked Cancel reaches the waiting run before a second send is acknowledged"
+  request POST "/dev/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  clock settle
+  tap "agent-hm://fixture/mock-agent-1"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  type "agents-composer" "Ask me before continuing"
+  tap "agents-send"
+  clock until state agentsRuns.0 .label == "Waiting" within 15000
+  clock until state agentsDraft == "" within 15000
+  expect tree has "cancel-run-mock-session-18"
+  request POST "/dev/hold-message-response" { "mode": "streaming" }
+  type "agents-composer" "Plan the summary"
+  tap "agents-send"
+  expect disabled "agents-send"
+  request POST "/dev/assert-held-cancel" { "runId": "run-mock-session-18", "count": 0 }
+  tap "cancel-run-mock-session-18"
+  request POST "/dev/assert-held-cancel" { "runId": "run-mock-session-18", "count": 1 }
+  expect state agentsDraft == "Plan the summary"
+  request POST "/dev/release-message-response" { }
+  clock until state agentsDraft == "" within 15000
+
+test "a new linked message does not overtake a pending Stop"
+  request POST "/dev/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  clock settle
+  tap "agent-hm://fixture/mock-agent-1"
+  clock settle
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  type "agents-composer" "Plan the summary"
+  tap "agents-send"
+  clock until state agentsThread.status == "streaming" within 15000
+  clock until state agentsDraft == "" within 15000
+  request POST "/dev/hold-next-stop" { }
+  tap "agents-stop"
+  request POST "/dev/check-stop-order" { "next": false }
+  type "agents-composer" "A new turn after stopping"
+  expect disabled "agents-send"
+  expect disabled "agents-stop"
+  expect state agentsDraft == "A new turn after stopping"
+  request POST "/dev/check-stop-order" { "next": true }
+  clock until state agentsStoppingHere == false within 15000
+  expect state agentsDraft == "A new turn after stopping"
+  tap "agents-send"
+  clock until state agentsDraft == "" within 15000
+  request POST "/dev/assert-message-count" { "count": 2 }
