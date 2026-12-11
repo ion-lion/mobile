@@ -26,6 +26,13 @@ export async function handleContactsFixture(req: Request, url: URL): Promise<Res
     return Response.json({ok: true})
   }
   if (url.hostname !== 'localhost') return null
+  // Replay hyper.media's Resource answer for this public contact. A 200 is not a document.
+  const owner = 'z6MkgisVMELvqnsCo3dYmtVpy8PiqPGMVwfAyBWFn84vebq4'
+  const tsid = 'z6BsNm8RN5wYU7'
+  const id = `hm://${owner}/${tsid}`
+  if (req.method === 'GET' && url.pathname === '/api/Resource' && url.searchParams.get('id') === id) {
+    return rpc({type: 'error', id: {id, uid: owner, path: [tsid], latest: true}, message: 'Unable to get resource with kind: contact'})
+  }
   if (req.method === 'GET' && url.pathname === '/api/AccountContacts') {
     if (url.searchParams.get('__value') !== profileAccount) return rpc([])
     const newest = {account: profileAccount, subject: ada, name: 'Workshop friend', subscribe: {profile: true}}

@@ -1,0 +1,33 @@
+diff --git a/modules/apple/DocumentExport.swift b/modules/apple/DocumentExport.swift
+index 9e20072..6e41ea4 100644
+--- a/modules/apple/DocumentExport.swift
++++ b/modules/apple/DocumentExport.swift
+@@ -63,6 +63,28 @@ final class DocumentExport: ExactModule {
+         )
+         // The caller owns the staged files and may clean up once this reply arrives.
+         sheet.completionWithItemsHandler = { _, completed, _, error in
++            // Test-only overlay: hold an actual successful UIKit reply, not the picker.
++            let gate = FileManager.default.temporaryDirectory.appendingPathComponent("seed-export-story-gate")
++            let arm = gate.appendingPathComponent("armed")
++            if completed, error == nil, FileManager.default.fileExists(atPath: arm.path) {
++                let held = gate.appendingPathComponent("held")
++                guard FileManager.default.createFile(atPath: held.path, contents: nil) else {
++                    reply.send(["status": "failed", "error": "Export story could not mark the held reply."])
++                    return
++                }
++                let deadline = DispatchTime.now() + 120
++                func deliver() {
++                    if !FileManager.default.fileExists(atPath: arm.path) {
++                        reply.send(["status": "shared", "error": ""])
++                    } else if DispatchTime.now() >= deadline {
++                        reply.send(["status": "failed", "error": "Export story timed out holding the reply."])
++                    } else {
++                        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(50)) { deliver() }
++                    }
++                }
++                deliver()
++                return
++            }
+             if let error = error as NSError? {
+                 if error.domain == NSCocoaErrorDomain && error.code == CocoaError.userCancelled.rawValue {
+                     reply.send(["status": "canceled", "error": ""])

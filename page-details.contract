@@ -67,13 +67,20 @@ component PageDetailsScreen
     countsLoading: bool
   inject
     readShareDoc: action
+    readExportOwner: string
+    readExportStatus: string
+    readExportTitle: string
+    readExportError: string
+    readExportMissing: number
+    readExportBusy: bool
+    readExportStart: action
     trail: TrailView
     readSavedUrls: string[]
     readShelfReady: bool
     readUtc: number
   state copied = false
   derive kind = trail.kind
-  derive page = match first(pages) { case some(d) => d, case none => DocPage(revisionRows=[], attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
+  derive page = match first(pages) { case some(d) => d, case none => DocPage(revisionRows=[], attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], contactRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
   derive url = trail.url
   derive webLoaded = kind == "web" and webState == "loaded" and webCommitted != ""
   // A web page that has not loaded is named by the address its frame tried, not the trail's last committed visit.
@@ -81,7 +88,8 @@ component PageDetailsScreen
   derive title = kind == "web" ? (webLoaded and trail.title != "" ? trail.title : trailHost(webShown)) : (page.title != "" ? page.title : "Document")
   derive host = trailHost(kind == "web" ? webShown : trail.server)
   derive version = page.version
-  derive isComment = page.commentId != ""
+  derive isContact = page.contactRows.length > 0
+  derive isRecord = page.commentId != "" or isContact
   derive uid = page.uid
   derive path = page.path
   derive shareUrl = page.shareUrl
@@ -97,7 +105,10 @@ component PageDetailsScreen
   derive https = webLoaded and webCommitted.toLowerCase().startsWith("https://")
   derive bookmarkUrl = kind == "web" ? (https ? webCommitted : "") : page.bookmarkUrl
   // Share needs a loaded page: a web page's committed URL, a Seed page's share link.
-  derive canShare = kind == "web" ? webLoaded : (not failed and (uid != "" or isComment) and shareUrl != "")
+  derive canShare = kind == "web" ? webLoaded : (not failed and (uid != "" or isRecord) and shareUrl != "")
+  derive exportStatus = readExportOwner == trail.token ? readExportStatus : ""
+  action exportPage
+    readExportStart(page)
   derive saved = bookmarkUrl != "" and readSavedUrls.includes(bookmarkUrl)
   derive canBookmark = readShelfReady and bookmarkUrl != ""
   action bookmark
@@ -139,8 +150,8 @@ component PageDetailsScreen
                 text (webLoaded ? "Web page · not signed" : (webState == "failed" ? "Web page · couldn’t load" : "Web page · loading")) font="-exact-footnote"
                   color=(webLoaded ? "web" : "-exact-secondary-label")
                   testId=pdTid(active, "details-proof")
-              else if isComment
-                text `Public comment · ${host}` font="-exact-footnote" color="-exact-secondary-label" testId=pdTid(active, "details-proof")
+              else if isRecord
+                text `${isContact ? "Contact" : "Public comment"} · ${host}` font="-exact-footnote" color="-exact-secondary-label" testId=pdTid(active, "details-proof")
               else
                 text (failed ? `Couldn’t load · ${host}` : (uid == "" ? `Loading · ${host}` : (ready and details.number > 0 ? `Signed · ${host} · v${details.number}` : `Signed · ${host}`))) font="-exact-footnote"
                   color=(failed or uid == "" ? "-exact-secondary-label" : "brand")
@@ -169,7 +180,7 @@ component PageDetailsScreen
               text "Not signed" color="web" testId=pdTid(active, "details-unsigned")
             text "Seed cannot prove who wrote a web page, so it shows no signer, versions or citations." font="-exact-footnote"
               color="-exact-secondary-label"
-        else if isComment
+        else if isRecord
           section
             column gap=2
               text "Address"
@@ -232,7 +243,7 @@ component PageDetailsScreen
                       text (h.at == 0 ? "" : formatDate(h.at, readUtc, "medium")) font="-exact-caption2"
                         color="-exact-secondary-label"
         section
-          if not isComment
+          if not isRecord
             button press=bookmark
               disabled=(not canBookmark)
               min-height=44
@@ -252,6 +263,18 @@ component PageDetailsScreen
             row align-items="center" gap=10
               image "symbol:share" aria-hidden=true
               text "Share"
+          if kind == "seed" and not failed and uid != ""
+            button press=exportPage disabled=readExportBusy min-height=44 testId=pdTid(active, "page-details-export")
+              row align-items="center" gap=10
+                if readExportBusy and exportStatus == "preparing"
+                  progress aria-label="Preparing export"
+                else
+                  image "symbol:download" aria-hidden=true
+                text (readExportBusy and exportStatus == "preparing" ? "Exporting…" : (exportStatus == "failed" ? "Try again" : "Export"))
+            if exportStatus == "shared" or exportStatus == "failed"
+              text (exportStatus == "shared" ? `Exported “${readExportTitle}”` : `Couldn’t export “${readExportTitle}”. ${readExportError}`) role="status" testId=pdTid(active, "page-details-export-result")
+            if readExportMissing > 0 and (exportStatus == "sharing" or exportStatus == "shared")
+              text `${readExportMissing} ${readExportMissing == 1 ? "file missing" : "files missing"}` role="status" testId=pdTid(active, "page-details-export-missing")
           if kind == "seed" and page.dirHref != ""
             button press=openDir(uid) min-height=44 testId=pdTid(active, "details-directory")
               row align-items="center" gap=10
@@ -271,7 +294,7 @@ component PageDetailsScreen
             row align-items="center" gap=10
               image "symbol:search" aria-hidden=true
               text "Search or enter address"
-          if not isComment
+          if not isRecord
             button press=ask min-height=44 testId=pdTid(active, "details-ask")
               row align-items="center" gap=10
                 image "symbol:sparkles" aria-hidden=true

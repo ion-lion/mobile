@@ -1,0 +1,10 @@
+shape ReadExportPackage
+  id: string
+  folder: string
+  title: string
+  missing: number
+  error: string
+
+shape ReadExportOutcome
+  status: string
+  error: string

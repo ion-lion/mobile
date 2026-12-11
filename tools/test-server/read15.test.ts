@@ -64,6 +64,23 @@ test('fixture matches actual document, embed, directory, profile and comment loa
   }
 })
 
+test('the export walkthrough fixture serves a pinned revision and both media files', async () => {
+  const fixture = createRead15Fixture()
+  const ref = `hm://${fixtureUid}/export-sample`
+  const read = (id: string) => fixture.handle(new Request(apiUrl(base, 'Resource', {id})))
+  const {json: {document}} = await (await read(ref)).json()
+  expect(document.metadata.name).toBe('Field notes')
+  expect(document.version).toMatch(/^bafy/)
+  expect(await (await read(`${ref}?v=${document.version}`)).json()).toEqual({json: {type: 'document', document}})
+  const image = await fixture.handle(new Request(document.content[1].block.link))
+  expect(image.headers.get('Content-Type')).toBe('image/png')
+  expect(new Uint8Array(await image.arrayBuffer()).slice(0, 4)).toEqual(Uint8Array.of(137, 80, 78, 71))
+  const file = await fixture.handle(new Request(document.content[2].block.link))
+  expect(await file.text()).toBe('Fixture attachment.\n')
+  expect(fixture.snapshot()).toMatchObject({writes: 0, unknown: 0, rejected: 0})
+  expect((await read(`${ref}?v=other`)).status).toBe(404)
+})
+
 test('strict allowlist meters unknown GETs, writes and attempted side effects without forwarding', async () => {
   const f = createRead15Fixture()
   expect((await f.handle(request('/api/Resource?id=hm://other/mobile'))).status).toBe(404)

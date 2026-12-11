@@ -82,6 +82,7 @@ shape DocPage
   commentTarget: string
   commentTargetHref: string
   commentRows: DiscussComment[]
+  contactRows: AttributeRow[]
   publicationKind: string
   ref: string
   server: string
@@ -459,9 +460,11 @@ component DocScreen
     eventDestination: bool
     close: action
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(revisionRows=[], attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
+  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(revisionRows=[], attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], contactRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
   derive isComment = page.commentId != ""
-  derive loaded = page.ref == ref and page.error == "" and (page.uid != "" or isComment)
+  derive isContact = page.contactRows.length > 0
+  derive isRecord = isComment or isContact
+  derive loaded = page.ref == ref and page.error == "" and (page.uid != "" or isRecord)
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
   // Reading polish: once a page has loaded, the bar is a thin site row (the site's name, inline) and the page draws its
   // own heavy title, which iOS's bar title cannot (it ignores weight). Loading, failed and app-Pages views keep the
@@ -491,7 +494,7 @@ component DocScreen
       // The thin site row (Seed Browser direction, "A Seed page"): the site's mark and name, then Directory and
       // Discussion. It has no heading, so iOS draws it as written instead of as a navigation bar; the page's title is
       // the level 1 heading in the page. Bookmark and Search live in the toolbar.
-      if not isComment or eventDestination
+      if not isRecord or eventDestination
         header display="flex" flex-direction="row" align-items="center" gap=8 padding=(eventDestination ? "0 8px 0 4px" : "0 8px 0 20px") min-height=44 testId=tid(active, "doc-site-row")
           // A published version or citation opened from Activity (scoped-activity.contract) has no toolbar: Back returns
           // to the feed.
@@ -501,13 +504,13 @@ component DocScreen
           row flex=1 min-width=0 align-items="center" gap=8
             if loaded and page.siteIcon != ""
               image page.siteIcon width=22 height=22 border-radius=6 object-fit="cover" flex-shrink=0 aria-hidden=true
-            else if loaded and not isComment
+            else if loaded and not isRecord
               row width=22 height=22 border-radius=6 align-items="center" justify-content="center" flex-shrink=0 background-color="brand.fill" aria-hidden=true
                 text siteLabel.slice(0, 1).toUpperCase() font="-exact-caption1" font-size="min(-exact-caption1, 12px)" font-weight=700 color="ink.on-brand"
-            text (loaded and not isComment ? siteLabel : "") font="-exact-subheadline" color="-exact-secondary-label" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" flex=1 min-width=0 testId=tid(active, "doc-site")
+            text (loaded and not isRecord ? siteLabel : "") font="-exact-subheadline" color="-exact-secondary-label" white-space="nowrap" overflow="hidden" text-overflow="ellipsis" flex=1 min-width=0 testId=tid(active, "doc-site")
           // With no toolbar, the destination's own Bookmark sits in the row. It saves this exact version or block on the
           // feed's gateway (readContextServer reads the entry's bookmarkServer), not the feed.
-          if eventDestination and not isComment
+          if eventDestination and not isRecord
             BookmarkStar(saved=readSavedUrls.includes(page.bookmarkUrl), enabled=(readShelfReady and loaded and not loading and page.bookmarkUrl != ""), reason="No saveable document is loaded.", toggle=toggleCurrent, testId=tid(active, "bookmark-star"))
           if page.dirHref != ""
             button press=openDir(page.uid) aria-label="Directory" min-width=44 min-height=44 testId=tid(active, "open-directory")
@@ -563,6 +566,13 @@ component DocScreen
                   text r.message testId=tid(active, `revision-message-${j}`)
                 text `Author: ${r.author}` overflow-wrap="anywhere"
                 text r.date
+        else if isContact
+          column padding="8px 20px 40px 20px" gap=12 max-width="40rem" width="100%" box-sizing="border-box" align-self="center" testId=tid(active, "direct-contact-selected")
+            text "Contact" role="heading" aria-level=1 font="-exact-large-title" font-weight=800 testId=tid(active, "doc-title")
+            for field in page.contactRows key=field.key
+              column gap=2
+                text field.key font="-exact-headline" testId=tid(active, `contact-label-${field.key}`)
+                text field.value overflow-wrap="anywhere" user-select="text" testId=tid(active, `contact-${field.key}`)
         else if page.attributeMode != ""
           column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             text title role="heading" aria-level=1 font="-exact-large-title" font-weight=800 testId=tid(active, "doc-title")
@@ -642,13 +652,13 @@ component DocScreen
           column padding="24px 20px 40px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             DocDiscussionSlot(server=page.server, eid=eid, uid=page.uid, path=page.path, active=active)
 
-      if not isComment
+      if not isRecord
         column id=`block-bookmark-${eid}` popover="auto" role="menu"
           button press=toggleBlock disabled=(not readShelfReady or bookmarkBlockUrl == "") popovertarget=`block-bookmark-${eid}` popovertargetaction="hide" testId=tid(active, "block-bookmark-toggle")
             text (readSavedUrls.includes(bookmarkBlockUrl) ? "Remove bookmark" : "Bookmark block")
 
       if not eventDestination
-        TrailBar(active=active, comment=isComment, canShare=(page.shareUrl != ""), share=shareDoc, bookmarkSaved=readSavedUrls.includes(page.bookmarkUrl), canBookmark=(readShelfReady and loaded and not loading and page.bookmarkUrl != ""), bookmarkReason="No saveable document is loaded.", bookmark=toggleCurrent, bookmarkId="bookmark-star", mark=page.siteIcon, site=siteLabel, status=(loaded ? "" : (page.error != "" and page.ref == ref ? "failed" : "loading")))
+        TrailBar(active=active, record=(isContact ? "contact" : (isComment ? "comment" : "")), canShare=(page.shareUrl != ""), share=shareDoc, bookmarkSaved=readSavedUrls.includes(page.bookmarkUrl), canBookmark=(readShelfReady and loaded and not loading and page.bookmarkUrl != ""), bookmarkReason="No saveable document is loaded.", bookmark=toggleCurrent, bookmarkId="bookmark-star", mark=page.siteIcon, site=siteLabel, status=(loaded ? "" : (page.error != "" and page.ref == ref ? "failed" : "loading")))
 
 // The space's document tree, as a sheet: search, rows indented by depth, the current doc checked.
 component DirectoryScreen

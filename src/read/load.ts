@@ -9,10 +9,11 @@ import {
   type BookmarkCheck,
   type BookmarkSnapshot,
 } from './bookmarks'
-import {CID} from 'multiformats/cid'
 import {hmAddressOf, parseSeedAddress, planSeedRead, type Fragment, type ReadPlan, type Version} from './address'
 import {api, queryDocuments, siteConfig} from './client'
 import {loadRevisionHistory, type RevisionRow} from './revision-history'
+import {selectedContact} from './contact-resource'
+import {parseRevisionCid} from './revision-cid'
 import {
   addressRouteOfRef,
   authorHref,
@@ -46,7 +47,8 @@ type PublicationKind = 'App' | 'Agent'
 const noHistory = {revisionRows: [] as RevisionRow[]}
 const noAttributes = {attributeMode: '', attributeRows: [] as {key: string; value: string}[]}
 const noComment = {commentId: '', commentTarget: '', commentTargetHref: '', commentRows: [] as CommentRow[]}
-export type DocPage = typeof noComment & typeof noAttributes & typeof noHistory & {
+const noContact = {contactRows: [] as {key: string; value: string}[]}
+export type DocPage = typeof noComment & typeof noAttributes & typeof noContact & typeof noHistory & {
   publicationKind: PublicationKind | ''
   ref: string
   server: string
@@ -315,7 +317,7 @@ function sameVersion(requested: string, returned: unknown): boolean {
   const canonical = (v: string) =>
     v
       .split('.')
-      .map((h) => CID.parse(h).toString())
+      .map((h) => parseRevisionCid(h).toString())
       .sort()
       .join('.')
   try {
@@ -329,7 +331,7 @@ function fetchResource(server: string, id: string, version?: string) {
   return api(server, 'Resource', {id: hmUrl(id) + (version ? `?v=${encodeURIComponent(version)}` : '')})
 }
 
-async function fetchDocument(
+export async function fetchDocument(
   server: string,
   ref: string,
   version?: string,
@@ -540,7 +542,7 @@ async function buildCommentPage(
   if (rootId && rootId !== id && isCommentId(rootId)) {
     try {
       const pin = comment.threadRootVersion || undefined
-      if (pin) CID.parse(pin)
+      if (pin) parseRevisionCid(pin)
       const root = checkedComment(await fetchResource(server, rootId, pin), rootId, pin)
       if (root.target === target && !root.comment.threadRoot && !root.comment.replyParent) {
         rows.unshift(rowOf(root.comment, {}, server))
@@ -551,7 +553,7 @@ async function buildCommentPage(
     }
   }
   return {
-    ...noAttributes, ...noComment, ...noHistory, ...verbatimShareFields(link),
+    ...noAttributes, ...noComment, ...noContact, ...noHistory, ...shareFields(link),
     commentId: id, commentTarget: hmUrl(target), commentTargetHref: docHref(`@read:${server}|${hmUrl(target)}`),
     commentRows: rows, ref: requested, server, uid: '', path: '',
     title: comment.replyParent || comment.threadRoot ? 'Reply' : 'Comment', summary: plainText(comment.content), icon: '', error: '',
@@ -591,9 +593,9 @@ async function buildPage(server: string, requested: string, link: string | undef
       const pin = target.version.value
       const revisionRows = await loadRevisionHistory(server, plan.uid, target.path, pin)
       return {
-        ...noAttributes, ...noComment, ref: requested, server, uid: plan.uid, path: target.path.join('/'),
+        ...noAttributes, ...noComment, ...noContact, ref: requested, server, uid: plan.uid, path: target.path.join('/'),
         title: 'Revision history', summary: '', icon: '', error: '', authors: [], date: '', at: 0, blocks: [], children: [],
-        dirHref: '', bookmarkUrl: '', version: pin, revisionRows, ...verbatimShareFields(link),
+        dirHref: '', bookmarkUrl: '', version: pin, revisionRows, ...shareFields(link),
         publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: link,
       }
     }
@@ -612,6 +614,23 @@ async function buildPage(server: string, requested: string, link: string | undef
       const resource = await fetchResource(server, requestedRef, version)
       if (resource?.type === 'comment')
         return buildCommentPage(server, requested, link, resource, requestedRef, target.version, fragment)
+      if (resource?.type === 'contact') {
+        if (fragment) throw new Error('This reader cannot display a contact fragment.')
+        if (target.version.kind === 'pinned' && target.version.heads.length !== 1)
+          throw new Error('This reader cannot display that contact version selector.')
+        const contact = selectedContact(resource, plan.uid, target.path[0]!, version)
+        // A contact is not a document: no uid/path for document-only loaders and no list or metadata lookups.
+        return {
+          ...noAttributes, ...noComment, ...noHistory, ...contact, ...shareFields(link), ref: requested, server, uid: '', path: '',
+          summary: '', icon: '', error: '', authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '',
+          publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: hmAddressOf(plan.uid, plan.address),
+        }
+      }
+      // Older gateways know the daemon returned a contact but cannot serialize it as a Resource.
+      // This is a refusal, not a contact body. Do not substitute an account's current contacts for this read.
+      if (resource?.type === 'error' && resource.message === 'Unable to get resource with kind: contact' &&
+          resource.id?.uid === plan.uid && resource.id?.path?.length === 1 && resource.id.path[0] === target.path[0])
+        throw new Error('This server cannot display the requested contact record.')
       answer = {resource} // A TSID-shaped path may instead be a document. Reuse its Resource answer.
     }
     exactUrl = hmAddressOf(plan.uid, plan.address)
@@ -635,7 +654,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       key, value: typeof value === 'string' ? value : JSON.stringify(value),
     }))
     return {
-      ...noComment, ...noHistory, siteName: '', siteIcon: '', exactUrl, ref: requested, server, uid, path: path.join('/'), title: 'Attributes', summary: '', icon: '', error: '',
+      ...noComment, ...noContact, ...noHistory, siteName: '', siteIcon: '', exactUrl, ref: requested, server, uid, path: path.join('/'), title: 'Attributes', summary: '', icon: '', error: '',
       authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '', attributeMode, attributeRows,
       version: typeof doc.version === 'string' ? doc.version : '', shareUrl: link!, shareAsUrl: false,
       publicationKind: '', appPages: false, unlistedPages: [],
@@ -646,7 +665,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     const {listed, unlisted} = await loadAppPages(server, uid, path, allContent)
     const name = titleOf(doc.metadata, path, uid)
     return {
-      ...noAttributes, ...noComment, ...noHistory, ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
+      ...noAttributes, ...noComment, ...noContact, ...noHistory, ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', ...shareFields(link!),
@@ -725,7 +744,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
     : canonicalBookmarkUrl(hmUrl(requestedRef))
   return {
-    ...noAttributes, ...noComment, ...noHistory,
+    ...noAttributes, ...noComment, ...noContact, ...noHistory,
     publicationKind: publicationKind(doc.metadata?.type),
     ref: requested,
     server,
@@ -817,14 +836,16 @@ const encodedHttp = new RegExp(
 )
 
 function shareFields(shareUrl: string) {
-  return {shareUrl, shareAsUrl: encodedHttp.test(shareUrl)}
+  // Even a URI can change spelling in URL mode (an uppercase scheme, a default port, etc.).
+  let shareAsUrl = false
+  try {
+    shareAsUrl = encodedHttp.test(shareUrl) && new URL(shareUrl).href === shareUrl
+  } catch {
+    // Share the original as text when this host cannot represent it as a URL.
+  }
+  return {shareUrl, shareAsUrl}
 }
 
-// A URL share item may normalize the submitted spelling (such as an explicit default port).
-// Direct records and history views can use a URL item only when it round-trips unchanged.
-function verbatimShareFields(shareUrl: string) {
-  return {shareUrl, shareAsUrl: encodedHttp.test(shareUrl) && new URL(shareUrl).href === shareUrl}
-}
 
 function failedPage(server: string, ref: string, link: string | undefined, e: unknown): DocPage {
   const address = link === undefined ? null : parseSeedAddress(link)
@@ -834,7 +855,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
   }
   const {uid, path} = link === undefined ? parseRef(ref) : {uid: '', path: [] as string[]}
   return {
-    ...noAttributes, ...noComment, ...noHistory,
+    ...noAttributes, ...noComment, ...noContact, ...noHistory,
     publicationKind: '',
     ref,
     server,
