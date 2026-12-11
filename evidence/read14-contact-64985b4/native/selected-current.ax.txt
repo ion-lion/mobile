@@ -1,0 +1,38 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 32 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "Toolbar"
+@e4 [other] "Browser navigation"
+@e5 [scroll-area] "Contact" [scrollable]
+  [content below scroll-area hidden]
+@e6 [other] "Contact"
+@e7 [other] "name"
+@e8 [text] "Read14 current contact"
+@e9 [cell] "id"
+@e10 [text] "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw"
+@e11 [cell] "account"
+@e12 [text] "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj"
+@e13 [cell] "subject"
+@e14 [text] "z6MkinDD3TSLdyjmPK4Pg11sCePbbjtTQorXQfNzRYjiV2Qe"
+@e15 [cell] "signer"
+@e16 [text] "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj"
+@e17 [cell] "version"
+@e18 [text] "bafy2bzacec2mnkmrmxnxn5l6emiqvcc4xor6violqupowgaodkkkvl3aqcsa6"
+@e19 [other] "createTime"
+@e20 [text] "2023-11-14T22:13:20.123Z"
+@e21 [other] "updateTime"
+@e22 [text] "2023-11-14T22:13:22.123Z"
+@e23 [other] "subscribe.profile"
+@e24 [text] "true"
+@e25 [other] "Identity: none, read only"
+@e26 [button] "trail-identity"
+@e27 [button] "Address: Read14 current contact, Contact · localhost:4790"
+@e28 [button] "Tabs, 1 open"
+@e29 [button] "Back"
+@e30 [button] "Forward" [disabled]
+@e31 [button] "Share"
+@e32 [toolbar] "Toolbar"
+
+Warning: Simulator AX snapshot unavailable (circuit-disabled); used XCTest for this app generation.

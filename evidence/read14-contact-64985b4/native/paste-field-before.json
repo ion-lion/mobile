@@ -1,0 +1,29 @@
+{
+  "success": true,
+  "data": {
+    "selector": "role=text-field",
+    "text": "Search or enter address",
+    "node": {
+      "type": "TextField",
+      "hittable": true,
+      "depth": 6,
+      "rect": {
+        "x": 16,
+        "y": 167,
+        "height": 52,
+        "width": 370
+      },
+      "label": "Search or enter address",
+      "enabled": true,
+      "index": 9,
+      "identifier": "site-url",
+      "focused": true,
+      "parentIndex": 8,
+      "placeholder": "Search or enter address",
+      "password": false,
+      "editable": true,
+      "ref": "e10",
+      "kind": "text-field"
+    }
+  }
+}

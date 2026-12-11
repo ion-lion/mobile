@@ -1,0 +1,38 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 34 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "app"
+@e4 [other] "exact-navigation-E810D322-E5ED-491F-A781-4D3209F0144D"
+@e5 [other] "doc-content"
+@e6 [scroll-area] [scrollable]
+  [content below scroll-area hidden]
+@e7 [other] "direct-contact-selected"
+@e8 [text] "Contact"
+@e9 [text] "name"
+@e10 [text] "Read14 historical contact"
+@e11 [text] "id"
+@e12 [text] "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw"
+@e13 [text] "account"
+@e14 [text] "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj"
+@e15 [text] "subject"
+@e16 [text] "z6MkinDD3TSLdyjmPK4Pg11sCePbbjtTQorXQfNzRYjiV2Qe"
+@e17 [text] "signer"
+@e18 [text] "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj"
+@e19 [text] "version"
+@e20 [text] "bafy2bzacebwifnbf3trq65u7rayrrfhwel5hcqqwoeva3bwy47j4s7i5tfrgs"
+@e21 [text] "createTime"
+@e22 [text] "2023-11-14T22:13:20.123Z"
+@e23 [text] "updateTime"
+@e24 [text] "2023-11-14T22:13:20.123Z"
+@e25 [text] "subscribe.site"
+@e26 [text] "true"
+@e27 [button] "Identity: none, read only"
+@e28 [button] "Address: Read14 historical contact, Contact · localhost:4790"
+@e29 [button] "Tabs, 1 open"
+@e30 [other] "Browser navigation"
+@e31 [button] "Back"
+@e32 [button] "Forward" [disabled]
+@e33 [button] "Share"
+@e34 [toolbar] "Toolbar"

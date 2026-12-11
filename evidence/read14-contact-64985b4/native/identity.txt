@@ -1,0 +1,5 @@
+Product commit: 64985b4f148d451ead7ff8e2b2ea47eb0341c9aa
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed app executable SHA-256: edf57785c16638f8c0e225a4ca267c093bbbf55457e9e0920fccd2e4d4eec69c
+Simulator: [slot 1 simulator]
+Contract SHA-256: 06aa3b6a91e48eef55dcaf0717c09525b5070a6a97c3ccf5527743e255df0073
