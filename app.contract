@@ -143,7 +143,8 @@ component App
   state readExportError = ""
   state readExportMissing = 0
   derive readExportBusy = pending(readExportPrepared) or pending(readExportShared)
-  derive readExportCurrent = readExportOwner != "" and readExportOwner == readExportOpen and top(nav).name == "read" and readExportOwner == trail.token
+  derive readExportOnReader = readExportOwner != "" and top(nav).name == "read" and readExportOwner == trail.token
+  derive readExportCurrent = readExportOnReader and readExportOwner == readExportOpen
   mutation readExportPrepared as shape ReadExportPackage then readExportAfterPrepare
   mutation readExportShared as shape ReadExportOutcome then readExportAfterShare
   state trail = TrailView(frameId="", frameSrc="", liveBack="", liveForward="", token="", kind="", url="", server="", lookup="", title="", y=-1, tabs=[], selected=0, canBack=false, canForward=false, canUndo=false, error="")
@@ -526,7 +527,8 @@ component App
           readExportStatus = "failed"
           readExportError = "The export could not be prepared."
   action readExportAfterShare
-    if readExportCurrent
+    // The native picker can outlive Page details. Keep its result for the same reader.
+    if readExportOnReader
       match readExportShared
         case some(r)
           readExportStatus = r.status
