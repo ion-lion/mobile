@@ -1,0 +1,734 @@
+$ bun test src tools/test-server
+bun test v1.4.2 (744846f84)
+
+src/contacts/contacts.test.ts:
+(pass) Saved joins named and followed accounts once, independent of directory and bookmarks [3.51ms]
+(pass) All traverses the directory with an opaque cursor, displays public names and keeps aliases available for local filtering [2.35ms]
+(pass) an anonymous identity makes no Saved requests and can load an empty All directory [0.15ms]
+(pass) separate owner/server/visit keys survive overlapping source calls with no alias cache [0.33ms]
+(pass) a later-page network failure returns an error and no partial rows; retry starts at page one [0.52ms]
+(pass) invalid directory bodies and looping continuation tokens cannot masquerade as emptiness [0.14ms]
+(pass) failed identity and profile reads do not report success [0.12ms]
+(pass) a full AccountContacts page lists its contacts as partial in Saved and still loads All [1.20ms]
+(pass) a Saved list shorter than a page is complete [0.55ms]
+
+src/read/address.test.ts:
+(pass) A1 round trip: latest [1.38ms]
+(pass) A1 round trip: #Qrxw_QGI [0.14ms]
+(pass) A1 round trip: ?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#Qrxw_QGI[0:6] [1.50ms]
+(pass) A1 round trip: ?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su&l#Qrxw_QGI+ [0.16ms]
+(pass) content routes preserve origin and every encoded path, query and fragment byte [0.99ms]
+(pass) ordinary web links enter the web trail without reserializing the address [0.17ms]
+(pass) external actions and local references keep their scheme policy [0.09ms]
+(pass) unqualified native views keep the entire requested address; other selectors are not dropped [0.32ms]
+
+src/read/address-grammar.test.ts:
+(pass) A1/A2 exact request, lookup version and focus: latest [0.15ms]
+(pass) A1/A2 exact request, lookup version and focus: #Qrxw_QGI [0.03ms]
+(pass) A1/A2 exact request, lookup version and focus: ?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#Qrxw_QGI[0:6] [0.09ms]
+(pass) A1/A2 exact request, lookup version and focus: ?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su&l#Qrxw_QGI+ [0.04ms]
+(pass) A1 preserve multipart heads, query order, repeats, spelling and flag versus empty [0.10ms]
+(pass) A1 range indices count code points (synthetic passage) [0.05ms]
+(pass) A2 only matching registered origins interpret site paths as Seed; aliases never become UIDs [0.22ms]
+(pass) A3 a bare author/TSID can be a document, comment or contact; keep the lookup path [0.07ms]
+(pass) A3 a TSID-shaped publication path can carry a named view [0.03ms]
+(pass) A3 a TSID-shaped path retains document version selectors for resource resolution [0.17ms]
+(pass) A3 /:comments permalink pins the comment edit, not the document [0.18ms]
+(pass) A3 /:comment permalink pins the comment edit, not the document [0.04ms]
+(pass) A3 /:discussions permalink pins the comment edit, not the document [0.04ms]
+(pass) A3 ?panel=comments/z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3/z6KmsxQDfzDCeW retains a 1-head document pin, not a comment edit [0.20ms]
+(pass) A3 ?panel=comments/z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3/z6KmsxQDfzDCeW retains a 2-head document pin, not a comment edit [0.15ms]
+(pass) A3 ?panel=comment%2Fz6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3%2Fz6KmsxQDfzDCeW retains a 1-head document pin, not a comment edit [0.13ms]
+(pass) A3 ?panel=comment%2Fz6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3%2Fz6KmsxQDfzDCeW retains a 2-head document pin, not a comment edit [0.08ms]
+(pass) A3 legacy discussion block panel retains its focus [0.09ms]
+(pass) A4 named read view: directory [0.07ms]
+(pass) A4 named read view: comments [0.02ms]
+(pass) A4 named read view: discussions [0.02ms]
+(pass) A4 named read view: comment [0.01ms]
+(pass) A4 named read view: attributes [0.02ms]
+(pass) A4 named read view: metadata [0.01ms]
+(pass) A4 named read view: schema [0.02ms]
+(pass) A4 named read view: profile [0.02ms]
+(pass) A4 named read view: collaborators [0.01ms]
+(pass) A4 named read view: activity [0.02ms]
+(pass) A4 named read view: activity/comments [0.01ms]
+(pass) A4 named read view: activity/versions [0.01ms]
+(pass) A4 named read view: activity/citations [0.02ms]
+(pass) A4 named read view: membership [0.02ms]
+(pass) A4 named read view: followers [0.02ms]
+(pass) A4 named read view: followers/z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3 [0.02ms]
+(pass) A4 named read view: following [0.01ms]
+(pass) A4 named read view: feed [0.01ms]
+(pass) A4 named read view: all-documents [0.01ms]
+(pass) A4 named read view: explore
+(pass) A4 named read view: settings [0.02ms]
+(pass) A5 publication kind is content metadata, never inferred from paths or routed to execution [0.16ms]
+(pass) A4/A5 exact fallback rather than publication: hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address/:future/x [0.05ms]
+(pass) A4/A5 exact fallback rather than publication: hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address/:activity/future [0.01ms]
+(pass) A4/A5 exact fallback rather than publication: hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address/:directory/unexpected
+(pass) A4/A5 exact fallback rather than publication: hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address/:capability
+(pass) A4/A5 exact fallback rather than publication: hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address?panel=future [0.02ms]
+(pass) A4/A5 exact fallback rather than publication: hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address/:profile?panel=comments
+(pass) A4/A5 exact fallback rather than publication: hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/**
+(pass) A4/A5 exact fallback rather than publication: hm://connect/invite
+(pass) A4/A5 exact fallback rather than publication: hm://inspect/z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/ion
+(pass) A4/A5 exact fallback rather than publication: hm://c/bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su
+(pass) A4/A5 exact fallback rather than publication: ipfs://bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su
+(pass) A4/A5 exact fallback rather than publication: https://hyper.media/ipfs/bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su [0.02ms]
+(pass) A4/A5 exact fallback rather than publication: https://hyper.media/api/Resource
+(pass) A4/A5 exact fallback rather than publication: https://hyper.media/assets/
+(pass) A4/A5 exact fallback rather than publication: https://hyper.media/hm/download/
+(pass) A4/A5 exact fallback rather than publication: https://hyper.media/hm/api/config
+(pass) A4/A5 exact fallback rather than publication: https://hyper.media/hm/connect/payload
+(pass) A4/A5 exact fallback rather than publication: https://hyper.media/hm/unlisted
+(pass) A4/A5 exact fallback rather than publication: https://hyper.media/hm/z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address.md [0.01ms]
+(pass) A4/A5 exact fallback rather than publication: https://hyper.media/i/example.json/:directory [0.02ms]
+(pass) A2 normalize one trailing slash for lookup, not for Copy [0.12ms]
+(pass) A5 web service names do not reserve document paths beneath an explicit UID [0.12ms]
+(pass) A1 read a reordered bare citation flag without rewriting the raw query [0.05ms]
+(pass) A1 dotted block ID keeps its focus and raw fragment: Intro.part_1 [0.02ms]
+(pass) A1 dotted block ID keeps its focus and raw fragment: Intro.part_1+
+(pass) A1 dotted block ID keeps its focus and raw fragment: Intro%2Epart_1%5B0%3A5%5D [0.01ms]
+(pass) A3 legacy discussion block panel also accepts dotted block IDs [0.03ms]
+(pass) A6 malformed remains editable verbatim: "" [0.01ms]
+(pass) A6 malformed remains editable verbatim: "   "
+(pass) A6 malformed remains editable verbatim: " hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address"
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address\n"
+(pass) A6 malformed remains editable verbatim: "hm://"
+(pass) A6 malformed remains editable verbatim: "hm://not-a-uid"
+(pass) A6 malformed remains editable verbatim: "file:///tmp/a"
+(pass) A6 malformed remains editable verbatim: "javascript:alert(1)"
+(pass) A6 malformed remains editable verbatim: "https://user@hyper.media/a"
+(pass) A6 malformed remains editable verbatim: "hm://a.example@b.example/x"
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address//child"
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address//"
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address/%2e%2e"
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address/a%2Fb"
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address?q=%zz" [0.06ms]
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address?v=" [0.01ms]
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address?v=bad" [0.03ms]
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su." [0.02ms]
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su&v=bafyreidvpdmrexn2bhhuyys2ha4qtmfmvk75dqyw3r2mzvevnealg44vre"
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address?l"
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su&l=false"
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address/:comments/z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3/z6KmsxQDfzDCeW?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su&l" [0.02ms]
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address/:comments/z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3/z6KmsxQDfzDCeW?v=bafyreidvpdmrexn2bhhuyys2ha4qtmfmvk75dqyw3r2mzvevnealg44vre.bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su" [0.02ms]
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address#Qrxw_QGI[3:2]" [0.01ms]
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address#Qrxw_QGI[0:9007199254740992]"
+(pass) A6 malformed remains editable verbatim: "hm://z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/i/mobile-every-seed-address#Qrxw_QGI[1:]" [0.04ms]
+(pass) A6 missing-resource/version/block candidate retries identically, not as home/latest [0.17ms]
+(pass) every source resolves to the same hm:// address with its path, query and fragment as written [0.31ms]
+
+src/read/web-url.test.ts:
+(pass) the launch projection preserves explicit default ports and leaves ASCII authorities alone [0.22ms]
+(pass) IDN conversion does not launder invalid URLs, userinfo or escaped authorities into launch hosts [0.36ms]
+
+tools/test-server/routes.test.ts:
+(pass) combined test server browser boundary > read-only proxy uses the upstream Host rather than the local browser Host [366.26ms]
+(pass) combined test server browser boundary > selected server config is readable cross-origin and resolves the local notify service [4.75ms]
+(pass) combined test server browser boundary > CBOR POST preflight permits the browser request [0.09ms]
+(pass) combined test server browser boundary > localhost reader serves a QueryDocuments cursor and preserves the requested space [1.34ms]
+(pass) combined test server browser boundary > errors also carry CORS, so the browser can show the actual failure [0.56ms]
+(pass) combined test server browser boundary > the read proxy refuses hosted notify paths for every method [0.28ms]
+
+tools/test-server/large-directory.test.ts:
+(pass) a large directory delivers its first level without transferring the entire tree [5.71ms]
+(pass) paging appends rows and searching finds a document outside the first page [6.49ms]
+(pass) a wide flat space stays paged without a full Children read [2.50ms]
+
+tools/test-server/ports.test.ts:
+(pass) loopback URLs on fixture ports move to the run's block, in order, and nothing else moves [0.12ms]
+(pass) runs started at once in separate processes claim different blocks, and a block frees when its run exits [1525.01ms]
+(pass) a block this process holds is not claimed again until it is given back [0.69ms]
+(pass) a base off the grid of ten is refused, so overlapping blocks cannot both be claimed [17.14ms]
+(pass) with no selector, the app test file first and then every other test file, as Exact discovers them [0.86ms]
+(pass) named files, --test and globs select those files, sorted per glob, and other arguments pass through [1.84ms]
+
+tools/test-server/read15.test.ts:
+(pass) a fresh shelf's site marks are read from the fixture without a rejected request [2.61ms]
+(pass) fixture matches actual document, embed, directory, profile and comment loaders [8.65ms]
+(pass) strict allowlist meters unknown GETs, writes and attempted side effects without forwarding [0.60ms]
+(pass) query is scoped by UID, parent and traversal mode; counters are independent [0.37ms]
+(pass) injected outage fails only the next directory read and is counted separately [0.14ms]
+
+tools/test-server/profile-fixture.test.ts:
+(pass) Contract fixture reads the published home and extends its actual head [28.65ms]
+(pass) Contract fixture refuses to create a second home and retains the first publish [8.03ms]
+
+src/crypto/__tests__/vendor.test.ts:
+(pass) vendored codecs.js regenerates byte-identically from the lockfile [30.03ms]
+
+src/crypto/__tests__/review.test.ts:
+(pass) explicit clocks accept Exact time values > change timestamps truncate fractional milliseconds instead of throwing [0.13ms]
+(pass) explicit clocks accept Exact time values > agents envelopes carry an integer ts, as RN Date.now() does [0.76ms]
+(pass) explicit clocks accept Exact time values > non-finite clocks are refused [0.06ms]
+
+src/crypto/__tests__/crypto.test.ts:
+(pass) RN BIP39 / SLIP-10 / Go account parity > zero entropy produces the RN English phrase and validates its checksum [0.88ms]
+(pass) RN BIP39 / SLIP-10 / Go account parity > RN mnemonic 0, passphrase "" [16.62ms]
+(pass) RN BIP39 / SLIP-10 / Go account parity > RN mnemonic 1, passphrase "" [14.20ms]
+(pass) RN BIP39 / SLIP-10 / Go account parity > RN mnemonic 2, passphrase "password123" [14.59ms]
+(pass) RN BIP39 / SLIP-10 / Go account parity > RN mnemonic 3, passphrase "é" [13.10ms]
+(pass) RN BIP39 / SLIP-10 / Go account parity > literal Go parity account is unchanged [0.15ms]
+(pass) RN BIP39 / SLIP-10 / Go account parity > client seed/principal/signature and genesis 0 [1.31ms]
+(pass) RN BIP39 / SLIP-10 / Go account parity > client seed/principal/signature and genesis 1 [1.04ms]
+(pass) RN BIP39 / SLIP-10 / Go account parity > client seed/principal/signature and genesis 2 [2.94ms]
+(pass) RN BIP39 / SLIP-10 / Go account parity > client seed/principal/signature and genesis 3 [1.02ms]
+(pass) RN BIP39 / SLIP-10 / Go account parity > client seed/principal/signature and genesis 4 [1.12ms]
+(pass) RN BIP39 / SLIP-10 / Go account parity > client seed/principal/signature and genesis 5 [1.17ms]
+(pass) RN BIP39 / SLIP-10 / Go account parity > rejects malformed seeds, public keys and principals [0.12ms]
+(pass) signed CBOR and CID vectors from the real client > Change unsigned null fields, signed bytes, CID and signature [0.89ms]
+(pass) signed CBOR and CID vectors from the real client > home Ref omits space/path and preserves generation 1 [0.93ms]
+(pass) signed CBOR and CID vectors from the real client > fresh profile produces all three client publish blobs [3.08ms]
+(pass) signed CBOR and CID vectors from the real client > existing profile keeps genesis/generation and increments depth [1.11ms]
+(pass) signed CBOR and CID vectors from the real client > comment 0: exact body, signature, CID and timestamp record ID [1.41ms]
+(pass) signed CBOR and CID vectors from the real client > comment 1: exact body, signature, CID and timestamp record ID [0.73ms]
+(pass) signed CBOR and CID vectors from the real client > comment 2: exact body, signature, CID and timestamp record ID [1.69ms]
+(pass) signed CBOR and CID vectors from the real client > comment 3: exact body, signature, CID and timestamp record ID [0.84ms]
+(pass) signed CBOR and CID vectors from the real client > comment 4: exact body, signature, CID and timestamp record ID [0.56ms]
+(pass) signed CBOR and CID vectors from the real client > comment 5: exact body, signature, CID and timestamp record ID [1.09ms]
+(pass) signed CBOR and CID vectors from the real client > rejects overlapping exclusive annotations and unsupported blocks [0.23ms]
+(pass) signed CBOR and CID vectors from the real client > attaches binary blobs and verifies tampering fails [0.67ms]
+(pass) distinct agents and notify signing conventions > original agents v3 envelope 0 [0.83ms]
+(pass) distinct agents and notify signing conventions > original agents v3 envelope 1 [0.77ms]
+(pass) distinct agents and notify signing conventions > delegated agents request requires proof [0.09ms]
+(pass) distinct agents and notify signing conventions > notify state and actions match original fetch bodies [3.72ms]
+(pass) seedkey desktop JSON > export byte-for-byte matches RN; import derives and validates principal [0.41ms]
+(pass) seedkey desktop JSON > rejects malformed, encrypted, wrong-size and mismatched files [0.16ms]
+(pass) vault crypto and Go envelope/state parity > base64 alphabets, SHA-256, HKDF and connect ID literals [0.28ms]
+(pass) vault crypto and Go envelope/state parity > HKDF independently matches WebCrypto [1.34ms]
+(pass) vault crypto and Go envelope/state parity > AEAD ciphertext is exact; 64-byte DEKs use the first 32 bytes [1.42ms]
+(pass) vault crypto and Go envelope/state parity > local and remote envelope JSON are exact and preserve Unix seconds [0.22ms]
+(pass) vault crypto and Go envelope/state parity > Go fixture and invalid envelope cases [0.10ms]
+(pass) vault crypto and Go envelope/state parity > original gzipped CBOR state 0 preserves all fields and identities [1.35ms]
+(pass) vault crypto and Go envelope/state parity > original gzipped CBOR state 1 preserves all fields and identities [0.94ms]
+(pass) vault crypto and Go envelope/state parity > state schema mismatch rejects and empty names derive principal [1.07ms]
+(pass) vault crypto and Go envelope/state parity > full DEK/KEK seal and open; rewrapping preserves state [1.40ms]
+(pass) browser-only codec keeps strict DAG-CBOR semantics and client null encoding [1.01ms]
+(pass) Exact debug source matches independently generated RN vectors [11.53ms]
+(pass) RFC 4122 UUID vectors and secure random generation [1.19ms]
+(pass) cooperative mnemonic derivation 0 matches RN [8.68ms]
+(pass) cooperative mnemonic derivation 1 matches RN [12.08ms]
+(pass) cooperative mnemonic derivation 2 matches RN [7.38ms]
+(pass) cooperative mnemonic derivation 3 matches RN [7.64ms]
+
+src/identity/__tests__/identity.test.ts:
+(pass) derivation (INVENTORY §4.1 vectors) > Go parity vector [7.06ms]
+(pass) derivation (INVENTORY §4.1 vectors) > abandon…about [12.51ms]
+(pass) derivation (INVENTORY §4.1 vectors) > seed vectors [0.25ms]
+(pass) derivation (INVENTORY §4.1 vectors) > mnemonic generation and validation [0.71ms]
+(pass) seed-keys store > save, list, sign, remove [6.35ms]
+(pass) seed-keys store > corrupt secret fails safely instead of appearing empty [0.15ms]
+(pass) seed-keys store > name rules [12.61ms]
+(pass) seed-keys store > shortId [0.02ms]
+(pass) .seedkey (INVENTORY §4.2) > export format [0.48ms]
+(pass) .seedkey (INVENTORY §4.2) > import round trip and errors [1.18ms]
+(pass) .seedkey (INVENTORY §4.2) > exportSeedKey from the store [0.50ms]
+(pass) async derivation > matches the sync one and yields [21.34ms]
+
+src/identity/__tests__/storage.test.ts:
+(pass) saving never silently overwrites an unreadable secret bundle [0.17ms]
+(pass) malformed stored seeds are refused without echoing key material [0.07ms]
+(pass) export never returns another account key from a mismatched record [0.37ms]
+(pass) a normal name starting with z6Mk is not mistaken for a principal [0.01ms]
+
+src/activity/__tests__/scoped.test.ts:
+(pass) the two root scopes and encoded document paths survive bookmarking and routing [0.29ms]
+(pass) project exact versions, citing blocks, nested comment identity and local day [0.44ms]
+(pass) the unsigned API gets scope, filter and opaque cursor; empty intermediate pages keep their cursor [0.91ms]
+
+src/activity/__tests__/activity.test.ts:
+(pass) notify protocol and identity adapter > normal server discovery keeps hosted fallback and explicit hosted configuration [2.65ms]
+(pass) notify protocol and identity adapter > signed requests refuse redirects before contacting the destination [2.43ms]
+(pass) notify protocol and identity adapter > missing local identity returns the Me empty state without fetching [0.34ms]
+(pass) notify protocol and identity adapter > another identity’s response is refused [1.48ms]
+(pass) notify protocol and identity adapter > resolves hosted, legacy, standalone, and path-mounted services [0.26ms]
+(pass) notify protocol and identity adapter > real identity signer uses principal bytes and matches the no-sig signed map [1.84ms]
+(pass) notify protocol and identity adapter > mock rejects stale, tampered, and agents-style zero-sig bytes [3.89ms]
+(pass) notify protocol and identity adapter > malformed snapshots are failures, not empty inboxes [0.19ms]
+(pass) notify protocol and identity adapter > service errors preserve their actionable message [1.16ms]
+(pass) inbox presentation and read states > groups newest-first by the local calendar day, with author and unread dots [1.74ms]
+(pass) inbox presentation and read states > mark-event-read and mark-all-read return canonical snapshots [2.37ms]
+(pass) inbox presentation and read states > doc rows use Read routes and replies use the thread root [1.74ms]
+(pass) inbox presentation and read states > empty inbox is successful and missing names get readable labels [2.60ms]
+(pass) email verification > a successful mutation becomes visible from its snapshot even if the next network read fails [4.97ms]
+(pass) email verification > normalizes input only at the input boundary [0.30ms]
+(pass) email verification > off → pending → verified → off and changing address resets verification [7.78ms]
+(pass) email verification > expired links can be resent, pending links are unchanged [3.93ms]
+
+src/read/__tests__/content-origin.test.ts:
+(pass) content tap and Retry keep the visible origin, historical Resource ID and original Share bytes [2.09ms]
+(pass) content markdown and card taps are isolated by origin; OS and Open site use the configured origin [1.32ms]
+(pass) gateway and alias content URLs use their own origins, not the containing page [0.52ms]
+
+src/read/__tests__/markdown.test.ts:
+(pass) ids > hm and gateway URLs become refs; others are not documents [0.04ms]
+(pass) ids > refs round-trip through the doc route [0.03ms]
+(pass) ids > media and short ids [0.03ms]
+(pass) inline Markdown > bold, italic, strike, code, links [0.30ms]
+(pass) inline Markdown > offsets are code points: an emoji before a link does not shift it [0.04ms]
+(pass) inline Markdown > overlapping marks stay well-formed, a link keeps one label [0.04ms]
+(pass) inline Markdown > Markdown syntax in plain text is escaped; underline has no Markdown and is dropped [0.03ms]
+(pass) inline Markdown > marks skip edge spaces (CommonMark flanking) [0.01ms]
+(pass) inline Markdown > code containing backticks gets a longer fence [0.02ms]
+(pass) inline Markdown > an inline mention (Embed annotation) reads its target name [0.04ms]
+(pass) blocks → rows (real documents) > hyper.media home: paragraphs with in-app links, headings, list markers, a table [2.56ms]
+(pass) blocks → rows (real documents) > embeds and queries are recorded for the loader [0.86ms]
+(pass) blocks → rows (real documents) > web buttons enter the trail while IPFS media keep their file URL [0.92ms]
+(pass) blocks → rows (real documents) > images resolve through the server [1.67ms]
+(pass) blocks → rows (real documents) > ordered lists number, blockquotes quote, code keeps its text [3.70ms]
+(pass) blocks → rows (real documents) > a Slot is invisible and its list shows, at the root and under a heading [0.20ms]
+(pass) blocks → rows (real documents) > content refs and self-targeting queries [0.46ms]
+(pass) blocks → rows (real documents) > plain text summary is bounded [0.07ms]
+(pass) lists > query results become rows [0.43ms]
+(pass) lists > directory is a tree: children follow their parent, deeper [0.66ms]
+(pass) lists > dates [0.04ms]
+(pass) inline links, mentions, embeds and buttons route the original address, not its lookup ref [0.27ms]
+
+src/read/__tests__/directory.test.ts:
+(pass) same-title resources retain independent identities, indexed kinds and tree depth [0.10ms]
+
+src/read/__tests__/load.test.ts:
+(pass) refresh starts a new document request and late old responses cannot replace it [0.35ms]
+(pass) refresh prevents late site config and directory responses from repopulating caches [0.30ms]
+(pass) refresh epochs are tracked independently for each server [0.35ms]
+(pass) redirected documents use the destination for children, discussion and sharing [0.19ms]
+(pass) redirect cycles terminate with an actionable document error [0.15ms]
+(pass) a failed child listing is a retryable error rather than a cached empty document [0.16ms]
+(pass) a failed author listing can recover on retry without a forced epoch change [0.29ms]
+(pass) a reader request cannot adopt another visit or server’s settled page [0.31ms]
+(pass) reader identifies hm://hyper.media/app from its metadata on the opened site [0.24ms]
+(pass) reader identifies hm://hyper.media/agent from its metadata on the opened site [0.07ms]
+(pass) reader identifies hm://other.example/app from its metadata on the opened site [0.05ms]
+(pass) reader identifies untyped document from its metadata on the opened site [0.05ms]
+(pass) a document is readable while its interaction summary is still pending [0.39ms]
+
+src/read/__tests__/search-go.test.ts:
+(pass) only typed words are searched: links with a scheme and single letters are not [0.26ms]
+(pass) a schemeless address, single-label hosts included, is searched only as a bare dotted hostname [0.28ms]
+(pass) results read as Document, Profile or Comment with their place, whole titles, no duplicates [0.12ms]
+(pass) typed words ask the Search API once and keep the query and server in the answer [0.13ms]
+(pass) a link never reaches the network, and a failed search says so without results [0.10ms]
+(pass) "seed browser": address false, searched true, and no request unless searched [0.17ms]
+(pass) "protocol": address false, searched true, and no request unless searched [0.02ms]
+(pass) "what?": address false, searched true, and no request unless searched [0.02ms]
+(pass) "c#": address false, searched true, and no request unless searched [0.01ms]
+(pass) "hyper.media": address true, searched true, and no request unless searched [0.06ms]
+(pass) "hyper.media/protocol": address true, searched false, and no request unless searched [0.02ms]
+(pass) "example.com?q=secret": address true, searched false, and no request unless searched [0.01ms]
+(pass) "a.b#frag": address true, searched false, and no request unless searched [0.01ms]
+(pass) "hyper.media:443": address true, searched false, and no request unless searched [0.01ms]
+(pass) "localhost:4790": address true, searched false, and no request unless searched [0.02ms]
+(pass) "localhost:4790/page?q=1": address true, searched false, and no request unless searched [0.01ms]
+(pass) "intranet/notes#x": address true, searched false, and no request unless searched [0.01ms]
+(pass) "intranet?q=1": address true, searched false, and no request unless searched [0.01ms]
+(pass) "wiki#intro": address true, searched false, and no request unless searched [0.01ms]
+(pass) "wiki?q=1#intro": address true, searched false, and no request unless searched
+(pass) "https://hyper.media/x": address true, searched false, and no request unless searched
+(pass) "hm://z6Mk/doc": address true, searched false, and no request unless searched
+(pass) "https://not a url": address true, searched false, and no request unless searched
+(pass) "example.com/a b?x#y": address true, searched false, and no request unless searched [0.01ms]
+(pass) "intranet/a b c": address true, searched false, and no request unless searched
+(pass) "what is c#?": address false, searched true, and no request unless searched [0.01ms]
+(pass) "intranet/": address true, searched false, and no request unless searched
+(pass) "bücher/katalog?q=1": address true, searched false, and no request unless searched [0.04ms]
+(pass) "bücher#teil": address true, searched false, and no request unless searched [0.02ms]
+(pass) "bücher": address false, searched true, and no request unless searched [0.02ms]
+(pass) "localhost:99999/x": address false, searched false, and no request unless searched [0.06ms]
+(pass) "exa%mple.com/x?q=1": address false, searched false, and no request unless searched [0.03ms]
+(pass) "[::1/path": address false, searched false, and no request unless searched [0.02ms]
+(pass) "//host/path?q=1": address false, searched false, and no request unless searched [0.01ms]
+(pass) "//hyper.media/doc#blk": address false, searched false, and no request unless searched [0.02ms]
+(pass) "example.com /path?q=1": address false, searched false, and no request unless searched [0.01ms]
+(pass) "example.com ?q=1": address false, searched false, and no request unless searched [0.01ms]
+(pass) "intranet /notes#x": address false, searched false, and no request unless searched [0.07ms]
+(pass) "hyper.media is great": address false, searched false, and no request unless searched [0.01ms]
+(pass) "localhost:4790 /x": address false, searched false, and no request unless searched [0.01ms]
+(pass) "intranet? q=1": address true, searched false, and no request unless searched [0.01ms]
+(pass) "intranet?\tq=secret&x=1": address false, searched false, and no request unless searched [0.02ms]
+(pass) "wiki# intro": address true, searched false, and no request unless searched [0.01ms]
+(pass) "bücher?  q=1#teil": address true, searched false, and no request unless searched [0.02ms]
+(pass) "localhost:4790? q=1": address true, searched false, and no request unless searched [0.01ms]
+(pass) "why?": address false, searched true, and no request unless searched [0.02ms]
+(pass) "why? ": address false, searched true, and no request unless searched [0.01ms]
+(pass) "mr. smith": address false, searched true, and no request unless searched [0.01ms]
+(pass) "note: buy milk": address false, searched true, and no request unless searched [0.01ms]
+(pass) "how to use a/b tests": address false, searched true, and no request unless searched [0.01ms]
+(pass) "how to use a/b tests": address false, searched true, and no request unless searched
+(pass) "intranet/": Browse as on main, never searched unless it is plain text [0.13ms]
+(pass) "intranet/notes": Browse as on main, never searched unless it is plain text [0.02ms]
+(pass) "intranet/a b c": Browse as on main, never searched unless it is plain text [0.01ms]
+(pass) "intranet?q=1": Browse as on main, never searched unless it is plain text [0.01ms]
+(pass) "intranet#top": Browse as on main, never searched unless it is plain text
+(pass) "intranet/x?y#z": Browse as on main, never searched unless it is plain text
+(pass) "bücher/": Browse as on main, never searched unless it is plain text [0.02ms]
+(pass) "bücher/katalog": Browse as on main, never searched unless it is plain text [0.01ms]
+(pass) "bücher/katalog?q=1": Browse as on main, never searched unless it is plain text [0.01ms]
+(pass) "bücher#teil": Browse as on main, never searched unless it is plain text [0.02ms]
+(pass) "bücher?q=1": Browse as on main, never searched unless it is plain text [0.02ms]
+(pass) "café/menu du jour": Browse as on main, never searched unless it is plain text [0.02ms]
+(pass) "hyper.media": Browse as on main, never searched unless it is plain text [0.03ms]
+(pass) "hyper.media/": Browse as on main, never searched unless it is plain text
+(pass) "hyper.media/a b?x#y": Browse as on main, never searched unless it is plain text [0.01ms]
+(pass) "example.com?q=secret": Browse as on main, never searched unless it is plain text [0.01ms]
+(pass) "a.b#frag": Browse as on main, never searched unless it is plain text [0.01ms]
+(pass) "xn--bcher-kva.example/x": Browse as on main, never searched unless it is plain text [0.01ms]
+(pass) "localhost:4790": Browse as on main, never searched unless it is plain text
+(pass) "localhost:4790/": Browse as on main, never searched unless it is plain text [0.01ms]
+(pass) "localhost:4790/page?q=1": Browse as on main, never searched unless it is plain text
+(pass) "example.com:8080/x": Browse as on main, never searched unless it is plain text
+(pass) "bücher.example/katalog": Browse as on main, never searched unless it is plain text [0.02ms]
+(pass) "bücher。example/katalog?q=1": Browse as on main, never searched unless it is plain text [0.49ms]
+(pass) "bücher．example#teil": Browse as on main, never searched unless it is plain text [0.03ms]
+(pass) "bücher｡example/x": Browse as on main, never searched unless it is plain text [0.02ms]
+(pass) "café/menu": Browse as on main, never searched unless it is plain text [0.03ms]
+(pass) "café.example/menu?q=1": Browse as on main, never searched unless it is plain text [0.02ms]
+(pass) "café#carte": Browse as on main, never searched unless it is plain text [0.02ms]
+(pass) "intranet? q=1": Browse as on main, never searched unless it is plain text [0.03ms]
+(pass) "wiki# intro": Browse as on main, never searched unless it is plain text [0.01ms]
+(pass) "bücher?  q=1#teil": Browse as on main, never searched unless it is plain text [0.04ms]
+(pass) "protocol": Browse as on main, never searched unless it is plain text [0.03ms]
+(pass) "bücher": Browse as on main, never searched unless it is plain text [0.02ms]
+(pass) "what?": Browse as on main, never searched unless it is plain text
+(pass) "c#": Browse as on main, never searched unless it is plain text
+(pass) "intranet?": Browse as on main, never searched unless it is plain text
+(pass) "intranet#": Browse as on main, never searched unless it is plain text
+
+src/read/__tests__/page-details.test.ts:
+(pass) versions are numbered from the first change by their dependencies, then time [0.14ms]
+(pass) a pinned version gets its own number and signer; the history strip is newest first [0.95ms]
+(pass) a compound version counts its newest head and names every distinct head signer [0.13ms]
+(pass) a view the reader decodes (an encoded App Pages view) gets no pin link [0.06ms]
+(pass) Page details never requests the interaction summary: the shared reader answer supplies its counts [0.11ms]
+(pass) the shared interactions answer: counts and per-block citations, unknown (-1) when the summary fails [0.15ms]
+(pass) pinning keeps the block or text range and other qualifiers, and sets only the version [0.08ms]
+(pass) pinning matches v and l by their decoded keys and keeps every other field as written [0.04ms]
+(pass) a view has no pinned form, so it gets no pin link [0.10ms]
+(pass) the pin link is derived from the exact address the reader opened [0.20ms]
+(pass) the Address row: a pinned address as written; one that follows latest shows the loaded version [0.07ms]
+(pass) compound "Signed by" says when the loaded history is partial [0.14ms]
+
+src/read/__tests__/bookmark-changes.test.ts:
+(pass) only checks document metadata; selectors share a latest lookup but keep their exact URL [0.50ms]
+(pass) missing, malformed, wrong-key, moved and offline answers fail independently [0.28ms]
+(pass) superseding a batch drains at most four GETs, drops stale rows and skips superseded queued jobs [0.21ms]
+
+src/read/__tests__/recents-store.test.ts:
+(pass) a recent survives a fresh read from the same secret store [0.16ms]
+(pass) the index is capped at 32 newest addresses in storage and on read [1.18ms]
+(pass) revisit moves an address to front without duplicates, replacing its title [0.10ms]
+(pass) clear deletes just the recents secret and leaves no previously visited entries [0.05ms]
+(pass) renderer identity separates Seed and web visits at the same HTTPS URL [0.03ms]
+(pass) an hm address keeps its service identity; a revisit only replaces that service entry [0.03ms]
+(pass) query and fragment suffixes are preserved and identify distinct visits [0.03ms]
+(pass) web guest titles cannot spoof the displayed origin; empty Seed titles fall back to URL [0.02ms]
+(pass) invalid kinds, URLs, credentials and web hm links are rejected without writing [0.08ms]
+(pass) malformed stored JSON and non-array payload fail visibly rather than silently erasing visits [0.07ms]
+(pass) malformed rows are skipped while valid rows remain in their original order [0.06ms]
+(pass) storage get/set/forget failures propagate and do not falsely report saved or cleared visits [0.07ms]
+
+src/read/__tests__/bookmark-reader.test.ts:
+(pass) same URL is independent for two identities and No identity; examples are not saved records [1.21ms]
+(pass) file retains selectors and all comment fields, checks only doc refs, and uses existing exact native detail routes [3.63ms]
+(pass) bookmarks that open a native discussion or directory screen are not checked for changes [0.42ms]
+(pass) check is scoped; one new comment clears after successful acknowledgement without rewriting the record [0.96ms]
+(pass) unsupported exact targets fail locally; a moved supported doc is not followed, even on retry [0.36ms]
+(pass) a saved fixed block reads the exact revision and returns only the requested block [0.24ms]
+(pass) acknowledging a fixed block checkpoints the latest summary without changing the saved address [1.38ms]
+(pass) a saved range shows only the selected code points with clipped marks at its fixed revision [0.66ms]
+(pass) a committed web address with a gateway-like path stays HTTPS on save, reload and remove [0.48ms]
+(pass) retry after a failed atomic write saves exactly one bookmark [0.31ms]
+(pass) a partial check reports fewer checked bookmarks than eligible ones, so Start does not claim nothing changed [0.41ms]
+(pass) a Seed bookmark shows its site name and icon once its mark is looked up, and its short id before [0.21ms]
+(pass) a finished count shows while a site mark lookup is still pending, and concurrent shelves share one lookup [14.56ms]
+(pass) the detail scope follows the parsed address, web links are never scoped, and saving keeps the address [1.19ms]
+(pass) a bookmark saved offline has no baseline, so a later successful check is not a comparison [0.38ms]
+(pass) save and reopen a bare gateway with an encoded marker [0.63ms]
+(pass) save and reopen a bare gateway with an encoded account [0.23ms]
+(pass) save and reopen a https:// gateway with an encoded marker [0.20ms]
+(pass) save and reopen a https:// gateway with an encoded account [0.19ms]
+
+src/read/__tests__/cards.test.ts:
+(pass) a row keeps three distinct authors, counts the rest and names them from the listing [0.10ms]
+(pass) comment count: the explicit (QueryBlock) count wins, else activitySummary, else 0 [0.03ms]
+(pass) a Query block records its style, column count and banner [0.06ms]
+(pass) a query block result carries accountsMetadata names and interactionSummaries counts, with no extra requests [0.40ms]
+(pass) citationCounts (inline citation counts) > keeps positive whole counts per block and drops the rest [0.02ms]
+(pass) citationCounts (inline citation counts) > a missing or malformed record means no counts [0.01ms]
+
+src/read/__tests__/trails.test.ts:
+(pass) persistent independent browser trails (data model, not UI tests) > Seed A → web → Seed B, independent tab, restart, Back and Forward keep exact targets/positions [8.38ms]
+(pass) persistent independent browser trails (data model, not UI tests) > Back, reload, stop, failed reload and position do not truncate; navigation after Back does [0.60ms]
+(pass) persistent independent browser trails (data model, not UI tests) > redirect commits replace the provisional entry, reload targets committed exact URL [0.11ms]
+(pass) persistent independent browser trails (data model, not UI tests) > closed, switched, stopped, failed, duplicate and superseded same-URL callbacks are rejected [0.48ms]
+(pass) persistent independent browser trails (data model, not UI tests) > position requires the current ready entry intent, never just a matching URL [0.14ms]
+(pass) persistent independent browser trails (data model, not UI tests) > close unselected preserves selection/intent, selected chooses previous, final close makes New tab, undo works [0.23ms]
+(pass) persistent independent browser trails (data model, not UI tests) > tab/entry limits are bounded and do not silently evict open tabs [4.71ms]
+(pass) persistent independent browser trails (data model, not UI tests) > ordinary web never gets promoted by commit; invalid schemes/userinfo/server/position are refused [0.32ms]
+(pass) persistent independent browser trails (data model, not UI tests) > caller mutations cannot alter live state or queued commands [0.10ms]
+(pass) persistent independent browser trails (data model, not UI tests) > atomic write failure keeps memory state, reports not durable, serial retry saves the latest state [0.31ms]
+(pass) persistent independent browser trails (data model, not UI tests) > an unreadable file allows temporary browsing without replacing saved trails [0.21ms]
+(pass) persistent independent browser trails (data model, not UI tests) > corrupt snapshot salvages valid tabs/entries/cursor and drops unknown fields with a notice [0.28ms]
+(pass) persistent independent browser trails (data model, not UI tests) > duplicate identities and invalid selection/cursor recover without reusing allocated identities [0.12ms]
+(pass) persistent independent browser trails (data model, not UI tests) > malformed JSON permits an explicit fresh session save but never silently erases on read [0.10ms]
+(pass) persistent independent browser trails (data model, not UI tests) > unsupported version, oversized files and non-ENOENT I/O failures cannot overwrite the file [0.14ms]
+(pass) failed persistence cannot reuse a callback intent after reopening in the same runtime [0.15ms]
+(pass) reload retains position only for the same exact target and bounds long committed titles [0.15ms]
+(pass) a Seed commit cannot substitute the default lookup service, including on recovery [0.09ms]
+(pass) Exact readFile ArrayBuffer replies decode and reopen [0.12ms]
+(pass) byte budget refuses an oversized candidate without changing state, intent or saved file [375.71ms]
+
+src/read/__tests__/trail-source.test.ts:
+(pass) flat view restores exact committed context, independent cursors and outgoing Seed offset [1.69ms]
+(pass) reader web navigation mounts the exact requested spelling and rejects a late tap from the old reader [0.26ms]
+(pass) only the IDN launch authority changes; the requested and native committed visits stay distinct [0.51ms]
+(pass) an escaped hostname changes only the frame launch, not the saved reader request [0.15ms]
+(pass) queued web links push + commit once, never promote to Seed or accept a switched frame [0.35ms]
+(pass) explicit position checkpoints: unknown or unchanged offsets do not write; stale events cannot clobber [0.37ms]
+(pass) unsaved state is visible across fresh storage wrappers and later writes persist it [0.17ms]
+(pass) redirect and rapid same-frame pushes rotate intents but never replace the mount or its src [0.52ms]
+(pass) reload, tab switch and same-URL reentry revoke the lease even for a high late navigationId [0.47ms]
+(pass) exact URLs, service and lookup modes survive a reload and Back to Start [0.36ms]
+(pass) background at the same offset retries a failed position write before cold reopen [0.25ms]
+(pass) explicit gateway origin belongs to its visit, including bookmark and restored visits [0.25ms]
+(pass) Submit keeps bare spelling through Seed lookup, Share, and cold restore [1.08ms]
+(pass) legacy @site: keeps bare spelling through Seed lookup, Share, and cold restore [0.29ms]
+(pass) Browse still sends a canonical web URL; invalid bare targets never enter a trail [0.19ms]
+
+src/read/__tests__/address-consumer.test.ts:
+(pass) a pin loads the packed heads; latest-with-citation loads latest. Share takes the requested URL, not the lookup ID [0.65ms]
+(pass) Retry compares CID identity across heads and encodings without changing the address for Share [0.47ms]
+(pass) failed pins retry the same requested address, never a redirect, home or latest body [0.28ms]
+(pass) a TSID-shaped slug is resolved by resource type, not spelling [0.82ms]
+(pass) a pin follows a republish chain, verifies the final version and stays at the mirror [0.41ms]
+(pass) unsupported focus and views remain exact shareable addresses, never a substituted document [0.69ms]
+(pass) a scoped record must be a public comment on this document at the selected comment revision [0.57ms]
+(pass) bare host submissions retain spelling; legacy plain refs still share gateway URLs [0.32ms]
+(pass) Share keeps literal spelling when the native URL item would need to encode an address component [0.60ms]
+
+src/read/__tests__/client.test.ts:
+(pass) the API decodes SuperJSON dates, bigint, undefined and binary without dropping plain JSON support [1.04ms]
+(pass) an invalid SuperJSON annotation is an unreadable response, not silently accepted data [0.15ms]
+(pass) SuperJSON root values, escaped property names and shared references follow the wire format [0.21ms]
+(pass) SuperJSON metadata cannot traverse inherited properties or modify a prototype [0.07ms]
+
+src/read/__tests__/edge-cases.test.ts:
+(pass) nested marks stay open across inner annotation boundaries [0.57ms]
+(pass) an intraword italic annotation is emphasis rather than visible underscores [0.02ms]
+(pass) crossing intraword bold and italic preserve every visible character [0.07ms]
+(pass) plain block text cannot inject headings, lists, entities or images on later lines [0.02ms]
+(pass) web link routes survive Markdown parentheses and an already escaped backslash [0.05ms]
+(pass) spaces and backslashes in an inline URL suffix survive Markdown and one trail-route decode [0.24ms]
+(pass) path escaping does not repair a malformed authority, userinfo or a control character [0.06ms]
+(pass) document links cannot execute active URL schemes [0.02ms]
+(pass) a decoded ref preserves literal percent escapes and URL-reserved path characters [0.03ms]
+(pass) gateway contact pages are not mistaken for document account IDs [0.01ms]
+(pass) comment code fences cannot be closed by the literal code body [0.05ms]
+(pass) crossing intraword italic then bold preserve every visible character [0.04ms]
+(pass) crossing marks with spaces at the edge keep both emphases [0.09ms]
+
+src/read/__tests__/deep-links.test.ts:
+(pass) a doc route parameter that is a whole URL is a link, decoded once when encoded [0.04ms]
+(pass) site URLs split into origin and path; gateway, API and file paths are not site pages [0.09ms]
+(pass) site and gateway links stay native; an unrecognized site enters the web trail [0.13ms]
+(pass) ordinary reader links that exceed trail capacity retain their original external href [0.20ms]
+(pass) valid reader URLs outside the frame display guard keep the exact external href [0.10ms]
+(pass) direct addresses bypass registration; site and alias registration is scoped to the requested origin [0.57ms]
+(pass) a deep-linked document page keeps the URL as its ref and shows the resolved document [0.16ms]
+(pass) a typed site and gateway URL read from their own server, not the configured default [0.22ms]
+(pass) an unreachable typed site reports failure on that server, never a default home [0.07ms]
+
+src/read/__tests__/open-site.test.ts:
+(pass) site submission trims input, marks bare hosts and preserves the exact target [0.12ms]
+(pass) invalid addresses, credentials, files and non-document routes stay in the form [0.06ms]
+(pass) Browse accepts ordinary web targets without resolving them as Seed documents [0.05ms]
+(pass) Browse rejects credentials and empty userinfo, malformed authorities and non-web schemes [0.04ms]
+(pass) Browse directs hm links to native Open without changing the native target [0.02ms]
+(pass) bare-host transport is disjoint from refs and resolves without changing requested spelling [0.09ms]
+(pass) submission preserves spelling instead of serializing a URL object [0.02ms]
+
+src/read/__tests__/bookmarks.test.ts:
+(pass) equivalent Seed spellings share a key without collapsing distinct exact targets [1.05ms]
+(pass) only resolved site URLs become Seed keys; web paths, query and hash survive [0.04ms]
+(pass) encoded gateway service names stay web URLs; invalid accounts never become Seed authorities [0.07ms]
+(pass) reject invalid schemes, credentials, malformed Seed accounts and malformed paths [0.04ms]
+(pass) desktop Bookmarks-v001 records round-trip and only desktop fields are stored [0.13ms]
+(pass) only Doc rows yield latest lookup refs, independent of exact saved target [0.10ms]
+(pass) counts require a successful matching answer and a baseline; deletions never subtract [0.05ms]
+(pass) acknowledge loaded latest or last checked latest for fixed versions; failure writes nothing [0.05ms]
+
+src/agents/__tests__/agents.test.ts:
+(pass) agents protocol > matches the RN signed envelope byte for byte [1.81ms]
+(pass) agents protocol > accepts identity public keys in raw or principal form and refuses delegation without a capability [0.59ms]
+(pass) agents protocol > strips optional undefined fields and preserves binary fields [0.41ms]
+(pass) agents protocol > normalizes user URLs and resolves both endpoint layouts [0.27ms]
+(pass) agents protocol > keeps provider secrets off remote plain HTTP [0.03ms]
+(pass) transcript and run presentation > replays without duplicate messages and joins tools to results [0.69ms]
+(pass) transcript and run presentation > tools show pending and error, and hidden planning tools stay out of chat [0.54ms]
+(pass) transcript and run presentation > frozen plans settle unfinished steps and respect the owning run [0.28ms]
+(pass) transcript and run presentation > continuations show the handoff and earlier conversation instead of protocol framing [0.10ms]
+(pass) transcript and run presentation > settled plans freeze at the server stamp, while waiting runs remain pinned [0.06ms]
+(pass) transcript and run presentation > token thresholds match the mobile formatter [0.02ms]
+(pass) model choices retain chat aliases and the RN preferred defaults [0.24ms]
+
+src/agents/__tests__/parity.test.ts:
+(pass) child runs attach by stable step id, then legacy label, and unassigned descendants remain visible [0.18ms]
+(pass) tool spawns attach to their call, survive orphaned replay, and join a result only once [0.12ms]
+(pass) source chips cover the complete RN address registry and legacy writes [0.23ms]
+(pass) trigger context is extracted once, model framing hidden, and trigger actors are not user bubbles [0.13ms]
+(pass) structured parts retain interleaved text and tools, unknown parts, message context and attachments [0.11ms]
+(pass) legacy embedded tools and system actors preserve their order and attribution [0.07ms]
+(pass) provider submissions use metadata defaults and validate custom endpoints [4.91ms]
+(pass) idle reads use the fresh caller clock even when no live frame has arrived [1.08ms]
+(pass) the merged identity store signs agent commands through the production signer path [1.26ms]
+(pass) structured content and inline errors are inspectable rather than silently discarded [0.16ms]
+(pass) a delayed HTTP tree cannot overwrite a newer completed run from the stream [2.06ms]
+
+src/agents/__tests__/page-context.test.ts:
+(pass) Ask page context (ask-about-this-page, Disclosure) > a loaded web page shares only its committed HTTP(S) origin and path [0.12ms]
+(pass) Ask page context (ask-about-this-page, Disclosure) > a web frame that is loading or failed, or has no committed URL, attaches nothing [0.03ms]
+(pass) Ask page context (ask-about-this-page, Disclosure) > a web address that cannot be represented safely attaches nothing [0.05ms]
+(pass) Ask page context (ask-about-this-page, Disclosure) > a Seed page keeps an encoded range exactly [0.15ms]
+(pass) Ask page context (ask-about-this-page, Disclosure) > a Seed page keeps a subtree exactly [0.04ms]
+(pass) Ask page context (ask-about-this-page, Disclosure) > a Seed page keeps an escaped path exactly [0.07ms]
+(pass) Ask page context (ask-about-this-page, Disclosure) > a Seed page keeps a multi-head version exactly [0.08ms]
+(pass) Ask page context (ask-about-this-page, Disclosure) > a Seed page keeps a stale version replaced by the rendered one exactly [0.06ms]
+(pass) Ask page context (ask-about-this-page, Disclosure) > query fields that are not part of the publication reference are dropped [0.05ms]
+(pass) Ask page context (ask-about-this-page, Disclosure) > a Seed page with no rendered version, no hm address, or a target that is not a publication attaches nothing [0.05ms]
+
+src/agents/__tests__/review.test.ts:
+(pass) agent request timestamps > commands sign with the caller clock, never a server-reported time [1.15ms]
+(pass) agent request timestamps > resource reads adopt server time only forward, so a long-open screen keeps working [0.94ms]
+(pass) agent transport > a non-CBOR error response reports its HTTP status [0.61ms]
+(pass) agent transport > a non-JSON WebSocket frame does not throw out of the stream mapper [0.36ms]
+(pass) agent transport > agents runtime code uses the vendored crypto codec, not a patched cborg [0.50ms]
+(pass) transcript rows > joining tool results stays linear for long sessions (Hermes 100 ms turn budget) [33.15ms]
+
+src/profile/__tests__/profile.test.ts:
+(pass) profile history > uses all heads, maximum DAG depth, and the existing generation [0.05ms]
+(pass) profile history > handles a long newest-first history without recursion [2.25ms]
+(pass) profile history > refuses concurrent generation/version changes and missing/cyclic dependencies [0.18ms]
+(pass) Account prefills server metadata; only an explicit missing account uses the local name [0.67ms]
+(pass) empty name and missing private key refuse before any request [0.31ms]
+(pass) a profile is signed only by its own chosen identity: No identity or another identity sends nothing [0.07ms]
+(pass) publishes signed fresh genesis/Change/Ref and confirms Account [4.26ms]
+(pass) publishes signed existing Change/Ref and confirms Account [2.23ms]
+(pass) network failure and redirects never bootstrap a new home [0.80ms]
+(pass) a successful upload without the new Account metadata is not reported as confirmed [1.11ms]
+(pass) the server can refuse a publish, and clearing a summary sends an empty metadata value [0.99ms]
+
+src/me/__tests__/sources.test.ts:
+(pass) import normalizes key names before storing and checking uniqueness [20.35ms]
+(pass) reimporting the same identity and name is idempotent [22.78ms]
+(pass) concurrent mnemonic imports cannot reserve the same key name twice [16.27ms]
+(pass) create rejects key-file input as an invalid recovery phrase with a normal reply [0.16ms]
+(pass) removal keeps a valid current identity or selects the oldest remaining identity [7.07ms]
+(pass) removing an identity while No identity is chosen keeps No identity [5.46ms]
+(pass) Me server and profile reads give Exact native transport their requested deadlines [0.39ms]
+(pass) overlapping create and import replies carry their own visit and signer [17.60ms]
+
+src/me/__tests__/logic.test.ts:
+(pass) checkImport > empty [0.03ms]
+(pass) checkImport > valid phrase, messy input [1.40ms]
+(pass) checkImport > bad words [0.08ms]
+(pass) checkImport > partial [0.02ms]
+(pass) checkImport > checksum [0.38ms]
+(pass) checkImport > key file [0.02ms]
+(pass) parseServerUrl > adds https and keeps the origin [0.04ms]
+(pass) parseServerUrl > invalid [0.04ms]
+(pass) parseServerUrl > credentials and nonhierarchical schemes cannot silently select another host [0.02ms]
+(pass) readAccount > superjson envelope with ipfs icon [0.03ms]
+(pass) readAccount > not found
+
+src/discuss/__tests__/sources.test.ts:
+(pass) a new visit to the same ref and gateway does not join an older pending listing [0.65ms]
+(pass) covered panes retain their own view while a late refresh cannot replace it [0.22ms]
+(pass) a read-only context refuses a post before looking up a key or making requests [0.07ms]
+
+src/discuss/__tests__/load.test.ts:
+(pass) the same discussion ref and thread id retain their server on success and error [0.99ms]
+(pass) discussion refresh discards in-flight listings and late old results [0.16ms]
+(pass) thread refresh invalidates removed comments and changed document titles [0.16ms]
+(pass) posting refuses a reply parent from another document before signing or publishing [0.82ms]
+(pass) reply to a nested parent without a root version is refused, not signed into a new thread [0.42ms]
+(pass) a corrupt signing key returns a safe mutation refusal rather than throwing its secret [0.22ms]
+(pass) posting a valid nested reply sends current document, parent and root versions [1.71ms]
+
+src/discuss/__tests__/logic.test.ts:
+(pass) summary > the live hyper.media home: count, threads, reply counts [0.57ms]
+(pass) summary > threads order by latest activity, private comments drop [0.24ms]
+(pass) thread > replies nest under the comment they answer, oldest first [0.15ms]
+(pass) thread > a reply targets the tapped comment, the root stays the thread root (RN bug fix) [0.02ms]
+(pass) thread > a reply to a reply signs replyParent = that reply, threadRoot = the root [7.53ms]
+(pass) ids and markdown [0.15ms]
+(pass) quotedBlock (margin notes) > a comment that embeds a block of this document quotes that block, with or without a version or range [0.13ms]
+(pass) quotedBlock (margin notes) > a dotted block id and an encoded path are read as the reader reads them [0.04ms]
+(pass) quotedBlock (margin notes) > a quote of another document, a parent path or no block at all quotes nothing here [0.04ms]
+(pass) quotedBlock (margin notes) > summarize marks each top-level thread with the block it quotes [0.19ms]
+
+src/discuss/__tests__/listed-offline.test.ts:
+(pass) disconnect opens only the listed public thread; a connected retry replaces it with live rows [0.81ms]
+(pass) denied resource wins over disconnection on retry and revokes the old display [0.30ms]
+(pass) server error wins over disconnection on retry and revokes the old display [0.18ms]
+(pass) unreadable resource wins over disconnection on retry and revokes the old display [0.17ms]
+(pass) missing resource wins over disconnection on retry and revokes the old display [0.17ms]
+(pass) private resource wins over disconnection on retry and revokes the old display [0.17ms]
+(pass) moved resource wins over disconnection on retry and revokes the old display [0.15ms]
+(pass) different comment wins over disconnection on retry and revokes the old display [0.12ms]
+(pass) denied list wins over disconnection on retry and revokes the old display [0.12ms]
+(pass) application-level refusal wins over disconnection on retry and revokes the old display [0.12ms]
+(pass) fresh list without the root wins over disconnection on retry and revokes the old display [0.12ms]
+(pass) fresh private root wins over disconnection on retry and revokes the old display [0.12ms]
+(pass) unavailable metadata envelope wins over disconnection on retry and revokes the old display [0.12ms]
+(pass) denied metadata wins over disconnection on retry and revokes the old display [0.12ms]
+(pass) partial reads use the latest listing and do not restore removed replies [0.19ms]
+(pass) a reachable resource updates the displayed root even if the list is disconnected [0.16ms]
+(pass) no fallback for another origin [0.08ms]
+(pass) no fallback for another target [0.05ms]
+(pass) no fallback for unlisted thread [0.05ms]
+(pass) no fallback for nested reply [0.36ms]
+(pass) no fallback for another parent visit [0.10ms]
+(pass) no fallback for direct route [0.09ms]
+(pass) an unfinished list is neither joined nor used after the thread opens [0.21ms]
+
+src/vault/__tests__/vault.test.ts:
+(pass) vault errors work with the native runtime’s read-only Error name [0.61ms]
+(pass) local ciphertext uses a Keychain KEK, survives reopen, and never contains a private seed [3.02ms]
+(pass) wrong Keychain key fails closed without overwriting ciphertext [0.50ms]
+(pass) token → encrypted mailbox → adopted remote DEK → identities in Me [8.54ms]
+(pass) wrong mailbox key is a one-time refusal and keeps local identities [1.80ms]
+(pass) URL mismatch is rejected even when mailbox decryption succeeds [0.68ms]
+(pass) an Exact-aborted snapshot retries the consumed approval without another browser ceremony [2.15ms]
+(pass) a cached approval expires instead of retrying indefinitely [0.62ms]
+(pass) a lost upload reply refetches the remote version instead of uploading the merge twice [3.31ms]
+(pass) an authentication refusal after approval stops instead of retrying [0.68ms]
+(pass) cancelling an approved connection suppresses a late aborted reply and never retries it [0.55ms]
+(pass) sync downloads remote changes, uploads Me edits, retries 409 and persists counters [5.98ms]
+(pass) three conflicts stop with an error; retry recovers without losing local keys [6.98ms]
+(pass) wrong wrapped remote key shows error and preserves the local encrypted vault [1.81ms]
+(pass) rename and deletion in Me synchronize with a tombstone [2.52ms]
+(pass) lock hides signers, unlock restores, switch to local keeps keys, logout clears [2.50ms]
+(pass) pending token expires and cancellation does not create a remote credential [0.38ms]
+(pass) merge preserves unknown CBOR fields, notifications and deletion/resurrection ordering [0.24ms]
+(pass) vault URL boundary rejects credentials, fragments, queries and non-http protocols [0.10ms]
+(pass) Me edits made during remote fetch survive publication of the remote snapshot [2.84ms]
+(pass) a failed remote upload does not turn newly downloaded identities into local deletions [10.47ms]
+(pass) cancelling while the mailbox request is in flight prevents late connection [0.65ms]
+(pass) a connection cut short before identities reach the Keychain never deletes them from the remote vault [2.38ms]
+(pass) a Keychain map that lost its entries is refilled from the vault, not treated as deletions [2.68ms]
+(pass) only a removal made in Me leaves a marker, and the marker is spent once the vault records it [2.22ms]
+(pass) a key name is a per-device label: two labels never rewrite the vault, a label fills in where there is none [0.54ms]
+(pass) a label taken from the remote never duplicates a name another local key holds [0.37ms]
+(pass) sync confirmation is per key: a synced key stays synced while another key upload fails [3.84ms]
+(pass) removing a key while connected removes it from the vault for every device, and from the confirmed set [3.46ms]
+(pass) per-key sync confirmation survives a relaunch that reads only granted files [2.02ms]
+(pass) a confirmation from an older sync revision reads as unconfirmed, even when intact [2.63ms]
+(pass) the confirmation is stored only encrypted, never uploaded, and the old plaintext sidecar is deleted [0.94ms]
+(pass) log out and clear this device, then a cold start, finds no vault URL, user or Seed ID linkage [2.27ms]
+(pass) a failed envelope write after a successful remote delete never leaves the reimported key confirmed [5.28ms]
+(pass) a deletion the disk could not record is never sent, retries included, until a local write records it [6.54ms]
+
+ 635 pass
+ 0 fail
+ 3786 expect() calls
+Ran 635 tests across 46 files. [3.25s]

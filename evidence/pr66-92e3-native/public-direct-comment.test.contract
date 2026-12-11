@@ -1,0 +1,11 @@
+// Real public fixture from PR #66, read-only. This is supplemental evidence, not app source.
+test "the public direct comment opens read-only at its original address"
+  at "/d/https%3A%2F%2Fhyper.media%2Fhm%2Fz6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3%2Fz6KmsxQDfzDCeW"
+  clock settle
+  clock data
+  expect text "doc-title" == "Comment"
+  expect text "direct-comment-selected" == "Starting [US-READ-14](/d/%40read%3Ahttps%3A%2F%2Fhyper.media%7Chm%3A%2F%2Fz6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno%2Fmobile%2Fuser-workflows%2Freading%2Fevery-seed-address): first build a typed URL fixture matrix and preserve version, fragment, comment and view through parsing and navigation; then fill resource and rich-read gaps in reviewable slices. Existing [US-READ-12 draft #1533](/web/https%3A%2F%2Fgithub.com%2Fseed-hypermedia%2Fseed%2Fpull%2F1533) owns the four-kind directory—no duplicate checkout. I will report tests, PR and gaps on this task. [Target design](/d/%40read%3Ahttps%3A%2F%2Fhyper.media%7Chm%3A%2F%2Fz6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno%2Fmobile%2Fdesign%2Fworkflows%2Fseed-trails-browser)."
+  expect tree missing "direct-comment-root"
+  expect tree has "direct-comment-target"
+  expect tree missing "doc-error"
+  expect enabled "trail-share"

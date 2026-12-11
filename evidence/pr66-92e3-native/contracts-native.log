@@ -1,0 +1,128 @@
+[0mdirenv: loading ~/.config/seed-exact/.envrc
+# direct-comment.test.contract
+test: bun tools/test-server/index.ts at http://127.0.0.1:4790, without a database
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "direct comment: an encoded root pin selects the historical body and opens its target on the supplied site": ok
+test "direct comment: an encoded reply pin selects the reply and its cited root, not their latest bodies": ok
+2 passed, 0 failed
+# read.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "the site home loads with its title and blocks": ok
+test "a child document pushes and Back returns home": ok
+test "the directory opens, search filters, and a row opens its document": ok
+test "an author chip opens the author's profile": ok
+test "an embed renders as a card and a query lists documents": ok
+test "a Card query renders a card grid with face piles": ok
+test "document rows name their authors": ok
+test "a failed load shows Retry and recovers": ok
+test "a plain hm deep link opens its document in Read, and Back returns to Start": ok
+test "a pinned range deep link retains its exact address on Retry instead of opening latest": ok
+test "a site URL deep link resolves through the site's home account": ok
+test "a deep link that is not a document says so": ok
+test "a document's date shows (absolute when it is newer than the test clock)": ok
+test "a profile row opens its document as a Seed page": ok
+14 passed, 0 failed
+  note: line 6: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 42: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 70: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 118: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 176: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 194: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 240: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 278: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+# open-site.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "open a typed Seed site URL in the native reader and return": ok
+test "invalid URL stays editable; cancel returns to Start": ok
+test "failed site loading exposes retry and never substitutes the default home": ok
+test "a submitted revision cannot apply to an edited or reopened form with identical text": ok
+4 passed, 0 failed
+# open-site-activity.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "Activity thread fetch and reply use the configured server, not the covered document origin": ok
+1 passed, 0 failed
+# page-details.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "details: a pinned Seed page says Signed, its host and its version in the pill": ok
+test "details: the pill opens Page details with signer, exact address, version and actions": ok
+test "details: a version in the history strip opens that exact version": ok
+test "details: Bookmark in Page details saves the exact version's address": ok
+test "details: with no identity, Ask closes Page details and opens Agents": ok
+test "details: a web page shows its origin, connection and not signed, and nothing it cannot prove": ok
+test "details: Start's pill still opens Search, not Page details": ok
+test "details: a pinned text range keeps its selector in the address and in the pinned link": ok
+test "details: a latest block link shows its version and block, and Pin keeps them": ok
+test "details: Pin version replaces an encoded version key and the copied link reopens the passage": ok
+test "details: an HTTP gateway link keeps its range in the address and the pinned link reopens it": ok
+test "details: App Pages shows its view address and offers no Pin version": ok
+test "details: a page that failed to load says Couldn't load, not Signed": ok
+test "details: an encoded App Pages view offers no Pin version either": ok
+test "details: a v-and-l address shows the latest version it loaded": ok
+test "details: a web page that failed to load shows its requested address as not loaded and offers no Share": ok
+test "details: a web page whose frame has reported nothing is not described as loaded": skipped on ios (on web)
+test "details: a followed link that fails is shown as the not-loaded request, not the previous page": ok
+test "details: a moved range pins the destination with its range, and the copied address reopens the passage": ok
+18 passed, 0 failed, 1 skipped
+# browser-trails.test.contract
+  note: line 158: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 187: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 216: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 250: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 285: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 313: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 343: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 370: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 462: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "Search and go never offers a Seed document link as a web page; Open reads it": ok
+test "Browse opens ordinary web content; Back restores the originating reader entry": ok
+test "Browse accepts an ordinary .html path without requiring a Seed document": ok
+3 passed, 0 failed
+# discussion-visits.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "discussion: a different read gateway cannot post or silently use the configured server": ok
+test "discussion: a fresh nested bookmark ignores past empty selections but restores an unsent draft": ok
+test "discussion: a listed thread stays readable if the gateway disconnects before opening it": ok
+3 passed, 0 failed
+  note: line 5: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: unarranged: resource activityData was refused once
+  note: line 47: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 113: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+# bookmark-route-parity.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "Directory opened from a document has the same bookmark star as a pasted address": ok
+test "Discussion opened from a document with an encoded path is saved, reopened and removed": ok
+2 passed, 0 failed
+  note: line 3: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 26: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+# bookmark-encoded-gateway.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "the reader star saves a bare encoded gateway and All bookmarks reopens its pinned passage": ok
+1 passed, 0 failed
+# reader-web-link.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "a reader button opens its exact web address in the selected trail; Back returns to the document": ok
+test "an internationalized reader link mounts the web frame without requiring a successful load": ok
+test "a reader tap on an escaped ASCII host mounts the parsed host and Back returns to Glossary": ok
+3 passed, 0 failed
+  note: line 3: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 21: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 39: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+# reading-polish.test.contract
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "reading: the bar names the site, the page draws its own title, and the byline is one line": ok
+test "reading: a paragraph other documents cite shows a small count": ok
+test "reading: a paragraph with comments shows a margin note, and Reply opens that thread": ok
+3 passed, 0 failed
+# scoped-activity.test.contract
+warning: fetch fault prefix "http://localhost:4790/api/ListEvents" matches no granted origin (https://hyper.media, https://dev.hyper.media, http://127.0.0.1:4790, http://127.0.0.1:3068); it will not intercept the backend
+warning: fetch fault prefix "http://localhost:4790/api/ListEvents" matches no granted origin (https://hyper.media, https://dev.hyper.media, http://127.0.0.1:4790, http://127.0.0.1:3068); it will not intercept the backend
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "signed-out activity separates the space and its exact home and reopens both bookmarks": ok
+test "retry the public document feed, then open the thread and exact citing block": ok
+test "a citation opened from Activity bookmarks its exact block and reopens it": ok
+3 passed, 0 failed
+  note: line 3: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 67: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  note: line 124: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+exact: if anything in this task was confusing or needed a workaround: bun exact.mjs feedback note "<what happened>"
