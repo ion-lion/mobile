@@ -6,6 +6,28 @@ import {READ15_PORTS} from './ports'
 import {bookmarkExamples} from '../../src/read/bookmarks'
 
 type Spec = {metadata: {name: string; type?: string}; text: string; embed?: string; isCollection?: boolean}
+// An addressable fixture kept out of the directory inventory used by the READ15 suite.
+const exportPath = 'export-sample'
+const exportRevision = 'bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su'
+const exportMetadata = {name: 'Field notes', summary: 'A synthetic document for the export walkthrough.'}
+const exportImage = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAEAAAAAoCAIAAADBrGu+AAAAW0lEQVR4nO3PQQ2AMBAAwTrBHq/qqg/coAIRPCaXbLICdta1z+gWPwigDwLogwD6IIA+CKAPAuiDAPoggD4IoA/+At7nHl0AXQBdAF0AXQBdAF0AXQBdAN14wAe8kXLxZiISPQAAAABJRU5ErkJggg==',
+  'base64',
+)
+const exportFile = 'Fixture attachment.\n'
+const exportImagePath = '/export-media/field-photo.png'
+const exportFilePath = '/export-media/field-checklist.txt'
+
+function exportDocument(origin: string) {
+  return {
+    account: data.uid, path: `/${exportPath}`, version: exportRevision, metadata: exportMetadata, authors: [],
+    content: [
+      {block: {id: 'exporttext', type: 'Paragraph', text: 'Field notes body.'}},
+      {block: {id: 'exportimage', type: 'Image', text: 'Field photo', link: origin + exportImagePath, attributes: {name: 'Field photo.png'}}},
+      {block: {id: 'exportfile', type: 'File', link: origin + exportFilePath, attributes: {name: 'Field checklist.txt'}}},
+    ],
+  }
+}
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Content-Type, Accept',
@@ -20,6 +42,8 @@ const routes = new Set([
   '/api/Query',
   '/api/QueryDocuments',
   '/api/ListComments',
+  exportImagePath,
+  exportFilePath,
   // The redesigned reader reads each page's citation and comment counts (margin notes, Page details).
   '/api/InteractionSummary',
   '/api/ListChanges',
@@ -91,7 +115,7 @@ export function createRead15Fixture(label = 'primary', large = false) {
       const u = new URL(id)
       if (u.protocol !== 'hm:' || u.host !== data.uid) return undefined
       const path = decodeURIComponent(u.pathname).replace(/^\/+|\/+$/g, '')
-      return Object.hasOwn(specs, path) ? path : undefined
+      return path === exportPath || Object.hasOwn(specs, path) ? path : undefined
     } catch {
       return undefined
     }
@@ -134,6 +158,10 @@ export function createRead15Fixture(label = 'primary', large = false) {
   function route(url: URL): Response {
     const q = url.searchParams
     switch (url.pathname) {
+      case exportImagePath:
+        return new Response(exportImage, {headers: {...CORS, 'Content-Type': 'image/png'}})
+      case exportFilePath:
+        return new Response(exportFile, {headers: {...CORS, 'Content-Type': 'text/plain'}})
       case '/hm/api/config':
         return json({registeredAccountUid: data.uid})
       case '/api/Account': {
@@ -145,11 +173,11 @@ export function createRead15Fixture(label = 'primary', large = false) {
       }
       case '/api/Resource':
       case '/api/ResourceMetadata': {
+        const id = q.get('id')
         const home = url.pathname === '/api/ResourceMetadata' ? q.get('id')?.replace(/^hm:\/\//, '') : undefined
         const example = home && exampleSites.get(home)
         if (example) return envelope({metadata: example})
         if (url.pathname === '/api/Resource') {
-          const id = q.get('id')
           const [ref, search] = (id ?? '').split('?', 2)
           const version = new URLSearchParams(search).get('v')
           // The configured (primary) site does not have these comments; the supplied gateway does.
@@ -159,8 +187,13 @@ export function createRead15Fixture(label = 'primary', large = false) {
           const comment = direct ?? comments.find((c) => `hm://${c.id}` === id)
           if (comment) return envelope({type: 'comment', id: comment.id, comment})
         }
-        const path = pathOf(q.get('id'))
-        if (path === undefined) return json({error: 'Unknown fixture document'}, 404)
+        if (id === `hm://${data.uid}/${exportPath}` || id === `hm://${data.uid}/${exportPath}?v=${exportRevision}`) {
+          return envelope(url.pathname === '/api/Resource'
+            ? {type: 'document', document: exportDocument(url.origin)}
+            : {metadata: exportMetadata})
+        }
+        const path = pathOf(id)
+        if (path === undefined || path === exportPath) return json({error: 'Unknown fixture document or revision'}, 404)
         return envelope(
           url.pathname === '/api/Resource'
             ? {type: 'document', document: document(path)}

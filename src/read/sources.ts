@@ -3,6 +3,7 @@ import {recentVisits, saveRecent} from './recents'
 // the module caches for that server, so the next answer is fresh (the old one stays on screen while it loads).
 import type {Bookmark, BookmarkCheck} from './bookmarks'
 import {parseSeedAddress} from './address'
+import {exportSources} from './export-source'
 import {openSite} from './open-site'
 import type {Sources} from '../../app.contract.d.ts'
 import {nativeViewHref} from './ids'
@@ -38,6 +39,7 @@ export function readBookmarkChanges([server, refs, _epoch]: [string, Bookmark[],
 let currentDoc: {token: string; server: string; ref: string; epoch: number; page: Promise<DocPage>} | undefined
 
 const readSources: Partial<Sources> = {
+  ...exportSources,
   readRecentVisits: (_args, store) => recentVisits(store),
   readSaveRecent: ([kind, url, server, title], store) => saveRecent(store, kind, url, server, title),
   readOpenSite: async ([input, asWeb]) => {

@@ -67,6 +67,13 @@ component PageDetailsScreen
     countsLoading: bool
   inject
     readShareDoc: action
+    readExportOwner: string
+    readExportStatus: string
+    readExportTitle: string
+    readExportError: string
+    readExportMissing: number
+    readExportBusy: bool
+    readExportStart: action
     trail: TrailView
     readSavedUrls: string[]
     readShelfReady: bool
@@ -98,6 +105,9 @@ component PageDetailsScreen
   derive bookmarkUrl = kind == "web" ? (https ? webCommitted : "") : page.bookmarkUrl
   // Share needs a loaded page: a web page's committed URL, a Seed page's share link.
   derive canShare = kind == "web" ? webLoaded : (not failed and (uid != "" or isComment) and shareUrl != "")
+  derive exportStatus = readExportOwner == trail.token ? readExportStatus : ""
+  action exportPage
+    readExportStart(page)
   derive saved = bookmarkUrl != "" and readSavedUrls.includes(bookmarkUrl)
   derive canBookmark = readShelfReady and bookmarkUrl != ""
   action bookmark
@@ -252,6 +262,18 @@ component PageDetailsScreen
             row align-items="center" gap=10
               image "symbol:share" aria-hidden=true
               text "Share"
+          if kind == "seed" and not failed and uid != ""
+            button press=exportPage disabled=readExportBusy min-height=44 testId=pdTid(active, "page-details-export")
+              row align-items="center" gap=10
+                if readExportBusy and exportStatus == "preparing"
+                  progress aria-label="Preparing export"
+                else
+                  image "symbol:download" aria-hidden=true
+                text (readExportBusy and exportStatus == "preparing" ? "Exporting…" : (exportStatus == "failed" ? "Try again" : "Export"))
+            if exportStatus == "shared" or exportStatus == "failed"
+              text (exportStatus == "shared" ? `Exported “${readExportTitle}”` : `Couldn’t export “${readExportTitle}”. ${readExportError}`) role="status" testId=pdTid(active, "page-details-export-result")
+            if readExportMissing > 0 and (exportStatus == "sharing" or exportStatus == "shared")
+              text `${readExportMissing} ${readExportMissing == 1 ? "file missing" : "files missing"}` role="status" testId=pdTid(active, "page-details-export-missing")
           if kind == "seed" and page.dirHref != ""
             button press=openDir(uid) min-height=44 testId=pdTid(active, "details-directory")
               row align-items="center" gap=10

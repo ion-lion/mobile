@@ -327,7 +327,7 @@ function fetchResource(server: string, id: string, version?: string) {
   return api(server, 'Resource', {id: hmUrl(id) + (version ? `?v=${encodeURIComponent(version)}` : '')})
 }
 
-async function fetchDocument(
+export async function fetchDocument(
   server: string,
   ref: string,
   version?: string,
