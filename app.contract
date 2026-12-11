@@ -456,6 +456,7 @@ component App
   derive agentsHere = `${top(nav).name == "session" ? `s:${agentsSessionId}` : `${top(nav).id}`}|${agentsAccount}|${agentServer}`
   state agentsSentFrom = ""
   state agentsControlFrom = ""
+  state agentsStopFrom = ""
   state agentsSentText = ""
   state agentsProviderFrom = ""
   state agentsSettingFrom = ""
@@ -497,13 +498,18 @@ component App
   // A reply's error is shown only where its command was sent from, as its success effects are (agentsSentFrom).
   derive agentsError = pending(agentsChanged) or agentsSentFrom != agentsHere ? "" : match agentsChanged { case some(r) => r.error, case none => "" }
   derive agentsControlError = pending(agentsControlled) or agentsControlFrom != agentsHere ? "" : match agentsControlled { case some(r) => r.error, case none => "" }
-  derive agentsSessionError = agentsError != "" ? agentsError : agentsControlError != "" ? agentsControlError : agentsRunError
+  // Stop is session-wide: fence new work only in the conversation it targets, including after a visit away.
+  derive agentsStoppingHere = pending(agentsStopped) and agentsStopFrom == agentsHere
+  derive agentsTurnBlocked = pending(agentsChanged) or agentsStoppingHere
+  derive agentsStopError = pending(agentsStopped) or agentsStopFrom != agentsHere ? "" : match agentsStopped { case some(r) => r.error, case none => "" }
+  derive agentsSessionError = agentsError != "" ? agentsError : agentsStopError != "" ? agentsStopError : agentsControlError != "" ? agentsControlError : agentsRunError
   derive agentsRunError = agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.error != "" ? agentsLiveRuns.error : agentsRunData.owner == agentsOwner ? agentsRunData.error : ""
   derive agentsSettingError = agentsSettingFrom != `${top(nav).id}` ? "" : match agentsSetting { case some(r) => r.error, case none => "" }
   derive agentsProviderError = agentsProviderFrom != agentsHere ? "" : match agentsProviderSaved { case some(r) => r.error, case none => "" }
   mutation agentsChanged as shape AgentReply refreshes agentsData, agentsRunData then agentsAfterChange
   // Run controls must reach the server even while MessageSession is waiting for its reply.
   mutation agentsControlled as shape AgentReply refreshes agentsData, agentsRunData
+  mutation agentsStopped as shape AgentReply refreshes agentsData, agentsRunData
   mutation agentsSetting as shape AgentSettingReply then agentsAfterSetting
   mutation agentsTestKey as shape AgentSettingReply then agentsAfterTestKey
   mutation agentsProviderSaved as shape AgentReply refreshes agentsData then agentsAfterProvider
@@ -1287,7 +1293,7 @@ component App
     agentsDraft = v
     agentsDraftOwner = agentsAccount
   action agentsSend
-    if top(nav).name == "session" and (agentsDrafting or agentsSessionCanChat) and agentsDraftMine and agentsDraft.trim() != "" and not pending(agentsChanged) and not (agentsDrafting and agentsDestination == "")
+    if top(nav).name == "session" and (agentsDrafting or agentsSessionCanChat) and agentsDraftMine and agentsDraft.trim() != "" and not agentsTurnBlocked and not (agentsDrafting and agentsDestination == "")
       agentsAsk = ""
       agentsSentFrom = agentsHere
       agentsSentText = agentsDraft.trim()
@@ -1307,11 +1313,12 @@ component App
         send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow())
     focus("agents-composer")
   action agentsStop
-    if agentsSessionCanChat and top(nav).name == "session"
-      agentsControlFrom = agentsHere
-      send agentsControlled = agentsCommand(agentServer, agentsAccount, "stop", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
+    // Keep one outstanding Stop so another route cannot overwrite its pending fence.
+    if agentsSessionCanChat and top(nav).name == "session" and not pending(agentsStopped)
+      agentsStopFrom = agentsHere
+      send agentsStopped = agentsCommand(agentServer, agentsAccount, "stop", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsRetryTurn
-    if agentsSessionCanChat and top(nav).name == "session" and not pending(agentsChanged)
+    if agentsSessionCanChat and top(nav).name == "session" and not agentsTurnBlocked
       agentsSentFrom = agentsHere
       send agentsChanged = agentsCommand(agentServer, agentsAccount, "retry", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsCancel(id: string)
@@ -1690,7 +1697,8 @@ component App
                   error=agentsSessionError,
                   draft=(agentsDraftMine ? agentsDraft : ""),
                   optimistic=(agentsSentFrom == agentsHere ? agentsVisibleOptimistic : ""),
-                  sending=pending(agentsChanged),
+                  turnBlocked=agentsTurnBlocked,
+                  stopping=pending(agentsStopped),
                   edit=agentsEdit,
                   send=agentsSend,
                   stop=agentsStop,

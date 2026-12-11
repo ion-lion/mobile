@@ -526,7 +526,8 @@ component AgentSessionScreen
     error: string
     draft: string
     optimistic: string
-    sending: bool
+    turnBlocked: bool
+    stopping: bool
     edit: action
     send: action
     stop: action
@@ -644,7 +645,7 @@ component AgentSessionScreen
                             flex=1
                             testId="agents-activity"
                           if canChat
-                            button press=stop testId="agents-stop"
+                            button press=stop disabled=stopping testId="agents-stop"
                               text "Stop"
                       else if m.kind == "tool"
                         AgentToolRow(item=m, follow=follow)
@@ -671,7 +672,7 @@ component AgentSessionScreen
                         column padding=16 gap=8
                           text m.text color="-exact-system-red"
                           if canChat and m.kind == "error" and m.id == retryableId and thread.status != "streaming"
-                            button press=retryTurn disabled=sending testId="agents-retry-turn"
+                            button press=retryTurn disabled=turnBlocked testId="agents-retry-turn"
                               text "Retry reply"
                       else
                         row justify-content=(m.mine ? "flex-end" : "flex-start") padding="4px 16px"
@@ -739,7 +740,7 @@ component AgentSessionScreen
                 outline="none"
                 background-color="transparent"
               button press=send
-                disabled=(draft.trim() == "" or sending or (drafting and destination == ""))
+                disabled=(draft.trim() == "" or turnBlocked or (drafting and destination == ""))
                 buttonStyle="filled"
                 margin="4px 0"
                 retainFocus=true

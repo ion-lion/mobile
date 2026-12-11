@@ -308,6 +308,9 @@ async function resumeParkedRun(run: RunInfo): Promise<void> {
 
 // ─── Action handling ─────────────────────────────────────────────────────────
 
+let releaseStop: (() => void) | undefined
+let stopEntered = false
+let holdStop: Promise<void> | undefined
 let rejectNextMessage = false
 let heldMessage: {mode: 'streaming' | 'waiting'; promise: Promise<void>} | undefined
 let releaseHeldMessage: (() => void) | undefined
@@ -730,6 +733,10 @@ function seedParity() {
 }
 
 function reset() {
+  releaseStop?.()
+  holdStop = undefined
+  releaseStop = undefined
+  stopEntered = false
   releaseHeldMessage?.()
   releaseHeldMessage = undefined
   heldMessage = undefined
@@ -840,6 +847,21 @@ const server = Bun.serve({
       const ok = wanted.count === messagesReceived
       return Response.json({ok, messagesReceived}, {status: ok ? 200 : 409, headers: CORS_HEADERS})
     }
+    if (url.pathname === '/dev/hold-next-stop' && request.method === 'POST') {
+      const gate = Promise.withResolvers<void>()
+      holdStop = gate.promise
+      releaseStop = gate.resolve
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/check-stop-order' && request.method === 'POST') {
+      const {next} = (await request.json()) as {next: boolean}
+      const deadline = Date.now() + (next ? 800 : 2500)
+      while (!stopEntered && Date.now() < deadline) await sleep(25)
+      if (next) await sleep(800)
+      const ok = stopEntered && messagesReceived === 1
+      if (next) releaseStop?.()
+      return Response.json({ok, stopEntered, messagesReceived}, {status: ok ? 200 : 409, headers: CORS_HEADERS})
+    }
     if (url.pathname === '/dev/hold-message-response' && request.method === 'POST') {
       const {mode} = (await request.json()) as {mode: 'streaming' | 'waiting'}
       if (releaseHeldMessage) return Response.json({ok: false}, {status: 409, headers: CORS_HEADERS})
@@ -938,6 +960,12 @@ const server = Bun.serve({
         const hold = envelope.action?._ === 'MessageSession' ? heldMessage : undefined
         if (hold) heldMessage = undefined
         const action = envelope.action
+        if (action?._ === 'StopSession' && holdStop) {
+          const gate = holdStop
+          holdStop = undefined
+          stopEntered = true
+          await gate
+        }
         if (releaseHeldMessage && !heldMessage && (action?._ === 'CancelRun' || action?._ === 'StopSession')) {
           heldControls.push({action: action._, target: action.runId ?? action.sessionId})
         }
