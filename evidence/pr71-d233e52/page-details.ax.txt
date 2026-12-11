@@ -1,0 +1,37 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 33 visible nodes
+@e1 [application] "Seed"
+@e2 [other] "exact-navigation-DC79931D-57E8-4CF7-8EFE-272FF098FFD2"
+@e3 [navigation-bar] "Page details"
+@e4 [button] "Done"
+@e5 [text] "Page details"
+@e6 [collection]
+  [content below collection hidden]
+@e7 [cell] "Revision history, Signed · localhost:4790"
+@e8 [text] "Revision history"
+@e9 [text] "Signed · localhost:4790"
+@e10 [cell] "Signed by, Unknown"
+@e11 [text] "Signed by"
+@e12 [text] "Unknown"
+@e13 [cell] "Address, HTTP://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e14 [text] "Address"
+@e15 [text] "HTTP://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e16 [cell] "Version, Unknown"
+@e17 [text] "Version"
+@e18 [text] "Unknown"
+@e19 [cell] "Cited by, Unknown"
+@e20 [text] "Cited by"
+@e21 [text] "Unknown"
+@e22 [cell] "Comments, Unknown"
+@e23 [text] "Comments"
+@e24 [text] "Unknown"
+@e25 [cell] "details-bookmark" [disabled]
+@e26 [button] "Bookmark" [disabled]
+@e27 [cell] "details-pin" [disabled]
+@e28 [button] "Pin version" [disabled]
+@e29 [cell] "details-share"
+@e30 [button] "Share"
+@e31 [cell] "document-activity"
+@e32 [button] "Activity"
+@e33 [toolbar] "Toolbar"

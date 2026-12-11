@@ -1,0 +1,6 @@
+Product commit: d233e52fbe78c418d6454bff6dbb0e2c6b51cd9a
+Exact checkout: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed app executable 63004bc41cb8d53c8c097e02844c940446f17a7f1f874f57317570bdb5190005
+Simulator: 032E400E-A0D2-479F-9D3F-A3ABB3B5991F
+Contract SHA-256: 7309ba84b1a8cf77765bf76df0fe0143648d333dc7c7ebfc8be0b7062e68e5b2
