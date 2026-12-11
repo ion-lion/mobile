@@ -67,7 +67,15 @@ shape AttributeRow
   key: string
   value: string
 
+shape RevisionRow
+  id: string
+  head: bool
+  author: string
+  date: string
+  message: string
+
 shape DocPage
+  revisionRows: RevisionRow[]
   attributeMode: string
   attributeRows: AttributeRow[]
   commentId: string
@@ -451,7 +459,7 @@ component DocScreen
     eventDestination: bool
     close: action
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
+  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(revisionRows=[], attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
   derive isComment = page.commentId != ""
   derive loaded = page.ref == ref and page.error == "" and (page.uid != "" or isComment)
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
@@ -504,7 +512,7 @@ component DocScreen
           if page.dirHref != ""
             button press=openDir(page.uid) aria-label="Directory" min-width=44 min-height=44 testId=tid(active, "open-directory")
               image "symbol:list" color="-exact-label"
-          if page.uid != "" and not page.appPages and page.attributeMode == ""
+          if page.uid != "" and not page.appPages and page.attributeMode == "" and page.revisionRows.length == 0
             button press=follow(`/comments/${encodeURIComponent(docRef(page))}`) min-width=44 min-height=44 display="flex" flex-direction="row" align-items="center" justify-content="center" gap=4 aria-label=(commentCount == 0 ? "Discussion" : `Discussion, ${commentCount} ${commentCount == 1 ? "comment" : "comments"}`) testId=tid(active, "open-discussion")
               image "symbol:messages" color="-exact-label"
               if commentCount > 0
@@ -541,6 +549,20 @@ component DocScreen
                 DiscussBubble(c=c, now=readNow, utc=readUtc, big=false, testId=tid(active, "direct-comment-root"))
             else if title == "Reply"
               text "The thread root isn’t available here." font="-exact-footnote" color="-exact-secondary-label"
+        else if page.revisionRows.length > 0
+          column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+            text title role="heading" aria-level=1 font="-exact-large-title" font-weight=800 testId=tid(active, "doc-title")
+            text `Read from ${page.server}` overflow-wrap="anywhere" testId=tid(active, "history-site")
+            text `Pinned version: ${page.version}` overflow-wrap="anywhere" user-select="text" testId=tid(active, "history-version")
+            text page.shareUrl overflow-wrap="anywhere" user-select="text" testId=tid(active, "history-address")
+            for r, j in page.revisionRows key=r.id
+              column gap=2
+                text (r.head ? "Selected revision" : "Earlier revision") font="-exact-headline" testId=tid(active, `revision-label-${j}`)
+                text r.id overflow-wrap="anywhere" user-select="text" testId=tid(active, `revision-id-${j}`)
+                if r.message != ""
+                  text r.message testId=tid(active, `revision-message-${j}`)
+                text `Author: ${r.author}` overflow-wrap="anywhere"
+                text r.date
         else if page.attributeMode != ""
           column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             text title role="heading" aria-level=1 font="-exact-large-title" font-weight=800 testId=tid(active, "doc-title")

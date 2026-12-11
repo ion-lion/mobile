@@ -12,6 +12,7 @@ import {
 import {CID} from 'multiformats/cid'
 import {hmAddressOf, parseSeedAddress, planSeedRead, type Fragment, type ReadPlan, type Version} from './address'
 import {api, queryDocuments, siteConfig} from './client'
+import {loadRevisionHistory, type RevisionRow} from './revision-history'
 import {
   addressRouteOfRef,
   authorHref,
@@ -42,9 +43,10 @@ import {
 
 export type {Person} from './markdown'
 type PublicationKind = 'App' | 'Agent'
+const noHistory = {revisionRows: [] as RevisionRow[]}
 const noAttributes = {attributeMode: '', attributeRows: [] as {key: string; value: string}[]}
 const noComment = {commentId: '', commentTarget: '', commentTargetHref: '', commentRows: [] as CommentRow[]}
-export type DocPage = typeof noComment & typeof noAttributes & {
+export type DocPage = typeof noComment & typeof noAttributes & typeof noHistory & {
   publicationKind: PublicationKind | ''
   ref: string
   server: string
@@ -551,7 +553,7 @@ async function buildCommentPage(
   const {shareUrl, shareAsUrl} = shareFields(link)
   // The URL share mode can canonicalize the address (for example an uppercase scheme or a default port).
   return {
-    ...noAttributes, ...noComment, shareUrl, shareAsUrl: shareAsUrl && new URL(shareUrl).href === shareUrl,
+    ...noAttributes, ...noComment, ...noHistory, shareUrl, shareAsUrl: shareAsUrl && new URL(shareUrl).href === shareUrl,
     commentId: id, commentTarget: hmUrl(target), commentTargetHref: docHref(`@read:${server}|${hmUrl(target)}`),
     commentRows: rows, ref: requested, server, uid: '', path: '',
     title: comment.replyParent || comment.threadRoot ? 'Reply' : 'Comment', summary: plainText(comment.content), icon: '', error: '',
@@ -584,6 +586,18 @@ async function buildPage(server: string, requested: string, link: string | undef
       const pin = target.version.kind === 'pinned' ? target.version.value : undefined
       return buildCommentPage(server, requested, link, await fetchResource(server, id, pin), id, target.version,
         fragment, refOf(plan.uid, target.path))
+    }
+    if (target.kind === 'view' && target.view.name === 'activity' && target.view.placement === 'path' &&
+        target.view.args[0] === 'versions' && target.version.kind === 'pinned' && plan.address.rawFragment === null &&
+        plan.address.query.every(({key}) => key === 'v')) {
+      const pin = target.version.value
+      const revisionRows = await loadRevisionHistory(server, plan.uid, target.path, pin)
+      return {
+        ...noAttributes, ...noComment, ref: requested, server, uid: plan.uid, path: target.path.join('/'),
+        title: 'Revision history', summary: '', icon: '', error: '', authors: [], date: '', at: 0, blocks: [], children: [],
+        dirHref: '', bookmarkUrl: '', version: pin, revisionRows, ...shareFields(link),
+        publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: hmAddressOf(plan.uid, plan.address),
+      }
     }
     appPages = target.kind === 'view' && target.view.name === 'app' && target.view.args[0] === 'pages' &&
       target.version.kind === 'latest' && !fragment
@@ -623,7 +637,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       key, value: typeof value === 'string' ? value : JSON.stringify(value),
     }))
     return {
-      ...noComment, siteName: '', siteIcon: '', exactUrl, ref: requested, server, uid, path: path.join('/'), title: 'Attributes', summary: '', icon: '', error: '',
+      ...noComment, ...noHistory, siteName: '', siteIcon: '', exactUrl, ref: requested, server, uid, path: path.join('/'), title: 'Attributes', summary: '', icon: '', error: '',
       authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '', attributeMode, attributeRows,
       version: typeof doc.version === 'string' ? doc.version : '', shareUrl: link!, shareAsUrl: false,
       publicationKind: '', appPages: false, unlistedPages: [],
@@ -634,7 +648,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     const {listed, unlisted} = await loadAppPages(server, uid, path, allContent)
     const name = titleOf(doc.metadata, path, uid)
     return {
-      ...noAttributes, ...noComment, ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
+      ...noAttributes, ...noComment, ...noHistory, ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', ...shareFields(link!),
@@ -713,7 +727,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
     : canonicalBookmarkUrl(hmUrl(requestedRef))
   return {
-    ...noAttributes, ...noComment,
+    ...noAttributes, ...noComment, ...noHistory,
     publicationKind: publicationKind(doc.metadata?.type),
     ref: requested,
     server,
@@ -816,7 +830,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
   }
   const {uid, path} = link === undefined ? parseRef(ref) : {uid: '', path: [] as string[]}
   return {
-    ...noAttributes, ...noComment,
+    ...noAttributes, ...noComment, ...noHistory,
     publicationKind: '',
     ref,
     server,

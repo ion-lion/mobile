@@ -293,8 +293,8 @@ component App
   derive readShownResources = trail.kind == "seed" ? readDisplayDocs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error == "" and (d.uid != "" or d.commentId != "")) : []
   derive readShownPages = readShownResources.filter(d => d.uid != "")
   derive readShownFailed = trail.kind == "seed" and not pending(docLoad) and readDisplayDocs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error != "").length > 0
-  // Attribute aliases already have the requested revision. Do not enrich them with document counts or history.
-  derive readDetailsRef = match first(readShownPages.filter(d => d.attributeMode == "")) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
+  // Direct attributes and history already have the requested revision. Do not enrich them with document counts or history.
+  derive readDetailsRef = match first(readShownPages.filter(d => d.attributeMode == "" and d.revisionRows.length == 0)) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
   derive readDetailsVersion = match first(readShownPages) { case some(d) => d.version, case none => "" }
   // The exact address the reader opened (with its block or text range, also from an HTTP gateway), which the pin link keeps.
   derive readDetailsAddress = match first(readShownPages) { case some(d) => d.exactUrl, case none => "" }
@@ -312,7 +312,7 @@ component App
   derive discussDocVisit = `doc:${trail.token}`
   derive discussVisit = trailVisible ? discussDocVisit : (match first(readVisible.filter(e => e.name == "comments" or e.name == "thread")) { case some(e) => `${e.id}`, case none => "" })
   derive discussMounted = readStack.filter(e => e.name == "read" or e.name == "comments" or e.name == "thread").map(e => e.name == "read" ? discussDocVisit : `${e.id}`)
-  derive discussTargets = docs.filter(d => d.attributeMode == "" and d.uid != "" and d.error == "" and d.server == readContextServer).map(d => d.path == "" ? d.uid : `${d.uid}/${d.path}`).concat(readVisible.filter(e => e.name == "comments").map(e => e.params.ref))
+  derive discussTargets = docs.filter(d => d.attributeMode == "" and d.revisionRows.length == 0 and d.uid != "" and d.error == "" and d.server == readContextServer).map(d => d.path == "" ? d.uid : `${d.uid}/${d.path}`).concat(readVisible.filter(e => e.name == "comments").map(e => e.params.ref))
   // Only a row link from the immediately covered list may supply offline display data.
   derive discussListVisit = match first(readStack.slice(-2, -1).filter(e => e.name == "read" or e.name == "comments")) { case some(e) => (e.name == "read" ? discussDocVisit : `${e.id}`), case none => "" }
   derive discussListedRef = match first(readVisible.filter(e => e.name == "thread")) { case some(e) => searchParam(e, "listed"), case none => "" }
