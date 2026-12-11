@@ -1,9 +1,16 @@
-// US-DOC-07. Build this checkout for the assigned iOS simulator, then run:
+// US-DOC-07. In a dedicated clean checkout (directory named mobile), apply the
+// test-only native overlay before building for the assigned iOS simulator:
+//   git apply stories/documents/export-completion-gate.patch
+// Build/install with seed-exact build for your slot, then reverse the overlay in
+// the source tree with git apply -R stories/documents/export-completion-gate.patch AFTER the run.
+// The test build holds the actual completion only when this script arms it.
+
+// Then run:
 // EXACT2=/path/to/exact EXACT_SIM=<simulator-udid> bun stories/documents/export-a-document.story.mjs
 // Run interactively. Use the simulator or physical Exact touches for the native controls.
 // Save into a NEW empty local Files directory; the last prompt takes its absolute host path.
 import assert from 'node:assert/strict'
-import {readFile, readdir, unlink} from 'node:fs/promises'
+import {mkdir, readFile, readdir, rm, unlink, writeFile} from 'node:fs/promises'
 import {isAbsolute, join, resolve} from 'node:path'
 import {createInterface} from 'node:readline'
 import {read15, fixtureUid} from '../../tools/test-server/read15.ts'
@@ -20,6 +27,8 @@ const command = process.env.EXPORT_STORY_REPLY_FILE
 const input = command ? undefined : createInterface({input: process.stdin, crlfDelay: Infinity})
 const lines = input?.[Symbol.asyncIterator]()
 let session
+let gate
+const noResult = async () => assert.equal(await text('page-details-export-result'), undefined)
 const settle = async () => {
   await session.clock('settle')
   await session.clock('data')
@@ -99,27 +108,34 @@ try {
   console.log('PASS: share-sheet dismissal has no success line')
 
   await start()
-  await prompt('2. Choose Save to Files, cancel the Files picker, then press Enter.')
+  await prompt('2. Choose Save to Files. Go back to Browse, close Files, then dismiss the parent iOS share sheet and press Enter.')
   await outcome('canceled')
-  assert.equal(await text('page-details-export-result'), undefined)
+  await noResult()
   console.log('PASS: Files picker cancellation has no success line')
 
+  const container = Bun.spawnSync(['xcrun', 'simctl', 'get_app_container', process.env.EXACT_SIM, 'media.hyper.seed', 'data'])
+  assert.equal(container.exitCode, 0, container.stderr.toString())
+  const gatePath = join(container.stdout.toString().trim(), 'tmp', 'seed-export-story-gate')
+  await mkdir(gatePath) // Fail rather than reusing a gate from another test run.
+  gate = gatePath
+  const arm = join(gate, 'armed')
+  await writeFile(arm, '', {flag: 'wx'})
   await start()
-  await prompt('3. Choose Save to Files and select an empty local destination. Do NOT tap Save yet. Press Enter.')
+  await prompt('3. Choose Save to Files, save into a NEW empty local directory, then press Enter after the picker disappears.')
+  await waitFor('real UIKit Save reply held at the native boundary', async () => await Bun.file(join(gate, 'held')).exists())
   assert.equal(await state('readExportStatus'), 'sharing')
-  // Deliberately move Seed's navigation behind the still-open native picker, before UIKit completes.
-  // This is a timing regression check, not a claim that the picker exposes Seed navigation.
-  await session.back()
+  await noResult()
+  await prompt('The successful native reply is held. Dismiss Seed Page details and press Enter.')
   await waitFor('closed Page details', async () => {
-    await settle()
+    await session.clock('settle')
     return await text('details-title') === undefined
   })
   assert.equal(await state('readExportStatus'), 'sharing')
-  await prompt('Page details is closed. Tap Save in Files now, then press Enter.')
+  await unlink(arm)
   await outcome('shared')
   await details()
   assert.equal(await text('page-details-export-result'), 'Exported “Field notes”')
-  console.log('PASS: save completion survives closing and reopening Page details')
+  console.log('PASS: real Save reply delivered while Page details was closed; success is shown on reopen')
 
   const destination = await prompt('Enter the absolute host path of the empty local destination you selected in Files:')
   assert.ok(isAbsolute(destination), 'The destination must be an absolute host path')
@@ -134,5 +150,9 @@ try {
   console.log('PASS: saved folder contains portable Markdown, image and attachment')
 } finally {
   input?.close()
-  try { await session?.close() } finally { server.stop(true) }
+  try {
+    if (gate) await rm(gate, {recursive: true, force: true})
+  } finally {
+    try { await session?.close() } finally { server.stop(true) }
+  }
 }
