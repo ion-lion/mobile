@@ -600,6 +600,11 @@ async function buildPage(server: string, requested: string, link: string | undef
       const resource = await fetchResource(server, requestedRef, version)
       if (resource?.type === 'comment')
         return buildCommentPage(server, requested, link, resource, requestedRef, target.version, fragment)
+      // Older gateways know the daemon returned a contact but cannot serialize it as a Resource.
+      // This is a refusal, not a contact body. Do not substitute an account's current contacts for this read.
+      if (resource?.type === 'error' && resource.message === 'Unable to get resource with kind: contact' &&
+          resource.id?.uid === plan.uid && resource.id?.path?.length === 1 && resource.id.path[0] === target.path[0])
+        throw new Error('This server cannot display the requested contact record.')
       answer = {resource} // A TSID-shaped path may instead be a document. Reuse its Resource answer.
     }
     exactUrl = hmAddressOf(plan.uid, plan.address)
