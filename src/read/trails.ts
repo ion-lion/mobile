@@ -86,7 +86,7 @@ function target(value: unknown): TrailTarget | null {
     return {kind, url, server: bareOrigin, lookup: 'site'}
   }
   // Address resolution/read coverage belongs to READ-14. Never reinterpret an unknown view here.
-  if (!isTrailWebUrl(url) && !/^hm:\/\/[^/?#\s\\@]+(?:[/?#][^\s\\\u0000-\u001f\u007f]*)?$/.test(url)) return null
+  if (!isTrailWebUrl(url) && !/^hm:\/\/[^/?#\s\\@]+(?:[/?#][^\s\\\u0000-\u001f\u007f]*)?$/i.test(url)) return null
   // Freeze the actual lookup origin when the visit is created (also normalize old
   // saved entries). An explicit alias/site/gateway wins over a caller's fallback.
   const address = parseSeedAddress(url)
