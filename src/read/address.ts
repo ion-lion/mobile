@@ -1,5 +1,5 @@
 import {base58btc} from 'multiformats/bases/base58'
-import {CID} from 'multiformats/cid'
+import {parseRevisionCid} from './revision-cid'
 
 /** requested is the serialization for history, Retry and Copy. Never rebuild it from lookup fields. */
 type Request = {requested: string}
@@ -121,7 +121,7 @@ function parseVersion(query: QueryField[]): Version | null {
   if (!v || versions.length !== 1 || flags.length > 1 || (flags[0] && flags[0].value !== null)) return null
   const heads = v.split('.')
   try {
-    heads.forEach((h) => CID.parse(h))
+    heads.forEach(parseRevisionCid)
   } catch {
     return null
   }
