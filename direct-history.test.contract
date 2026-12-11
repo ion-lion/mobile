@@ -3,12 +3,12 @@ test "direct pinned history shows only changes that led to the selected revision
   clock settle
   tap "open-site"
   clock settle
-  type "site-url" "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+  type "site-url" "HTTP://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
   tap "site-url-open"
   clock settle
   clock data
   expect text "doc-title" == "Revision history"
-  expect text "history-address" == "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+  expect text "history-address" == "HTTP://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
   expect text "history-site" == "Read from http://localhost:4790"
   expect text "history-version" == "Pinned version: bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
   expect text "revision-label-0" == "Selected revision"
@@ -20,6 +20,10 @@ test "direct pinned history shows only changes that led to the selected revision
   expect tree missing "block-0"
   expect tree missing "open-discussion"
   expect enabled "trail-share"
+  expect state readDisplayDocs.0.shareAsUrl == false
+  tap "trail-address"
+  clock settle
+  expect text "details-address" == "HTTP://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
 
 
 test "a missing history parent leaves a retryable error at the exact address"

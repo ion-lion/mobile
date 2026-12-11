@@ -550,10 +550,8 @@ async function buildCommentPage(
       // The optional context may be missing or private on this gateway.
     }
   }
-  const {shareUrl, shareAsUrl} = shareFields(link)
-  // The URL share mode can canonicalize the address (for example an uppercase scheme or a default port).
   return {
-    ...noAttributes, ...noComment, ...noHistory, shareUrl, shareAsUrl: shareAsUrl && new URL(shareUrl).href === shareUrl,
+    ...noAttributes, ...noComment, ...noHistory, ...verbatimShareFields(link),
     commentId: id, commentTarget: hmUrl(target), commentTargetHref: docHref(`@read:${server}|${hmUrl(target)}`),
     commentRows: rows, ref: requested, server, uid: '', path: '',
     title: comment.replyParent || comment.threadRoot ? 'Reply' : 'Comment', summary: plainText(comment.content), icon: '', error: '',
@@ -595,8 +593,8 @@ async function buildPage(server: string, requested: string, link: string | undef
       return {
         ...noAttributes, ...noComment, ref: requested, server, uid: plan.uid, path: target.path.join('/'),
         title: 'Revision history', summary: '', icon: '', error: '', authors: [], date: '', at: 0, blocks: [], children: [],
-        dirHref: '', bookmarkUrl: '', version: pin, revisionRows, ...shareFields(link),
-        publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: hmAddressOf(plan.uid, plan.address),
+        dirHref: '', bookmarkUrl: '', version: pin, revisionRows, ...verbatimShareFields(link),
+        publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: link,
       }
     }
     appPages = target.kind === 'view' && target.view.name === 'app' && target.view.args[0] === 'pages' &&
@@ -820,6 +818,12 @@ const encodedHttp = new RegExp(
 
 function shareFields(shareUrl: string) {
   return {shareUrl, shareAsUrl: encodedHttp.test(shareUrl)}
+}
+
+// A URL share item may normalize the submitted spelling (such as an explicit default port).
+// Direct records and history views can use a URL item only when it round-trips unchanged.
+function verbatimShareFields(shareUrl: string) {
+  return {shareUrl, shareAsUrl: encodedHttp.test(shareUrl) && new URL(shareUrl).href === shareUrl}
 }
 
 function failedPage(server: string, ref: string, link: string | undefined, e: unknown): DocPage {

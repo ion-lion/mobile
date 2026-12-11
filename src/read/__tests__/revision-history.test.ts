@@ -8,12 +8,12 @@ const configured = 'https://configured.invalid'
 let restore: (() => void) | undefined
 afterEach(() => {restore?.(); restore = undefined})
 
-function serve(edit?: (name: string, r: any) => Response | void, pin = pinned) {
+function serve(edit?: (name: string, r: any) => Response | void, pin = pinned, origin = site) {
   const reads: URL[] = []
   const spy = spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const u = new URL(String(input))
     reads.push(u)
-    expect(u.origin).toBe(site)
+    expect(u.origin).toBe(origin)
     expect(init).toMatchObject({method: 'GET', credentials: 'omit', redirect: 'manual'})
     expect(u.searchParams.get(u.pathname === '/api/Resource' ? 'id' : 'targetId')).toBe(`${id}?v=${pin}`)
     const fixtureUrl = new URL(u)
@@ -31,13 +31,20 @@ test('direct pinned history uses only the named gateway and shows the selected a
   const reads = serve()
   const address = `${view}?%76=${pinned}`
   const page = await fetchDocPage(configured, address)
-  expect(page).toMatchObject({error: '', title: 'Revision history', version: pinned, shareUrl: address, shareAsUrl: true,
+  expect(page).toMatchObject({error: '', title: 'Revision history', version: pinned, exactUrl: address, shareUrl: address, shareAsUrl: true,
     server: site, blocks: [], children: [], commentRows: [], attributeRows: [], bookmarkUrl: '', dirHref: ''})
   expect(page.revisionRows.map(({id, head, message}) => ({id, head, message}))).toEqual([
     {id: pinned, head: true, message: 'Archived observation'},
     {id: genesis, head: false, message: 'First observation'},
   ])
   expect(reads.map(u => u.pathname)).toEqual(['/api/Resource', '/api/ListChanges'])
+})
+
+test('history shares verbatim text when URL serialization would change the submitted address', async () => {
+  serve(undefined, pinned, 'https://chosen.example')
+  const address = `HTTPS://CHOSEN.EXAMPLE:443/hm/${uid}/revision-fixture/:activity/versions?%76=${pinned}`
+  const page = await fetchDocPage(configured, address)
+  expect(page).toMatchObject({error: '', shareAsUrl: false, shareUrl: address, exactUrl: address})
 })
 
 test('a reordered multi-head response keeps both branches and their shared parent once', async () => {
