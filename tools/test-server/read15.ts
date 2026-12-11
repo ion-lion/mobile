@@ -32,26 +32,29 @@ const exampleSites = new Map(
   bookmarkExamples.map((b) => [new URL(b.url).host, {name: 'Seed Hypermedia'}] as const),
 )
 
-type CommentSpec = {tsid: string; path: string; text: string; createTime: string; threadRoot?: string; replyParent?: string}
+type CommentSpec = {tsid: string; path: string; text: string; createTime: string; version?: string; threadRoot?: string; threadRootVersion?: string; replyParent?: string}
 // Every fixture comment is public and signed by the fixture account; ids are `<uid>/<tsid>` as Seed's are.
-const comments = (data.comments.items as CommentSpec[]).map((c) => ({
+const commentOf = (c: CommentSpec) => ({
   id: `${data.uid}/${c.tsid}`,
-  version: `bafyread15${c.tsid.toLowerCase()}`,
+  version: c.version ?? `bafyread15${c.tsid.toLowerCase()}`,
   author: data.uid,
   targetAccount: data.uid,
   targetPath: `/${c.path}`,
   ...(c.threadRoot
     ? {
         threadRoot: `${data.uid}/${c.threadRoot}`,
-        threadRootVersion: `bafyread15${c.threadRoot.toLowerCase()}`,
+        threadRootVersion: c.threadRootVersion ?? `bafyread15${c.threadRoot.toLowerCase()}`,
         replyParent: `${data.uid}/${c.replyParent}`,
-        replyParentVersion: `bafyread15${c.replyParent!.toLowerCase()}`,
+        replyParentVersion: c.replyParent === c.threadRoot && c.threadRootVersion
+          ? c.threadRootVersion : `bafyread15${c.replyParent!.toLowerCase()}`,
       }
     : {}),
   content: [{block: {id: `b${c.tsid}`, type: 'Paragraph', text: c.text, attributes: {}, annotations: []}, children: []}],
   createTime: c.createTime,
   visibility: 'PUBLIC',
-}))
+})
+const comments = data.comments.items.map(commentOf)
+const directComments = data.directComments.items.map(commentOf)
 const commentsOn = (path: string) => comments.filter((c) => c.targetPath === `/${path}`)
 
 export function createRead15Fixture(label = 'primary', large = false) {
@@ -145,8 +148,17 @@ export function createRead15Fixture(label = 'primary', large = false) {
         const home = url.pathname === '/api/ResourceMetadata' ? q.get('id')?.replace(/^hm:\/\//, '') : undefined
         const example = home && exampleSites.get(home)
         if (example) return envelope({metadata: example})
-        const comment = comments.find((c) => `hm://${c.id}` === q.get('id'))
-        if (comment && url.pathname === '/api/Resource') return envelope({type: 'comment', id: comment.id, comment})
+        if (url.pathname === '/api/Resource') {
+          const id = q.get('id')
+          const [ref, search] = (id ?? '').split('?', 2)
+          const version = new URLSearchParams(search).get('v')
+          // The configured (primary) site does not have these comments; the supplied gateway does.
+          const direct = label === 'secondary'
+            ? directComments.find((c) => ref === `hm://${c.id}` && (version === null || c.version === version))
+            : undefined
+          const comment = direct ?? comments.find((c) => `hm://${c.id}` === id)
+          if (comment) return envelope({type: 'comment', id: comment.id, comment})
+        }
         const path = pathOf(q.get('id'))
         if (path === undefined) return json({error: 'Unknown fixture document'}, 404)
         return envelope(

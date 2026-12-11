@@ -119,13 +119,12 @@ test('a pin follows a republish chain, verifies the final version and stays at t
   expect(reads).toEqual([...pins, ...pins])
 })
 
-test('focus, records and views remain exact shareable addresses, never a substituted document', async () => {
+test('unsupported focus and views remain exact shareable addresses, never a substituted document', async () => {
   const {reads} = transport(() => doc(v))
   for (const url of [
     `${d}#Qrxw_QGI`,
     `${d}?v=${v}#Qrxw_QGI[0:6]`,
     `${d}?v=${v}&l#Qrxw_QGI+`,
-    `${d}/:comments/${uid}/z6KmsxQDfzDCeW?v=${v}`,
     `${d}?panel=discussions/Qrxw_QGI`,
     `${d}/:profile`,
     `${d}/:future`,
@@ -140,6 +139,28 @@ test('focus, records and views remain exact shareable addresses, never a substit
     expect(page!.error).toMatch(/cannot/)
   }
   expect(reads).toEqual([d, `${d}?v=${v}`, d])
+})
+
+test('a scoped record must be a public comment on this document at the selected comment revision', async () => {
+  const id = `${uid}/z6KmsxQDfzDCeW`
+  const raw = `${d}/:comments/${id}?%76=${v}&tag=a%2fb`
+  const c = {id, author: uid, version: v, targetVersion: v2, visibility: 'PUBLIC', targetAccount: uid,
+    targetPath: '/i/mobile-every-seed-address', content: [{block: {type: 'Paragraph', text: 'Selected revision'}}]}
+  const answers = [doc(v), ...[{id: 'wrong'}, {visibility: 'PRIVATE'}, {targetPath: '/other'},
+    {version: v2, targetVersion: v}, {}].map(change => ({type: 'comment', comment: {...c, ...change}}))]
+  const {reads} = transport(() => answers.shift())
+  for (const message of ['unavailable', 'unavailable', 'unavailable', 'different document', 'requested comment version', '']) {
+    const [page] = await loadDocs(server, [raw])
+    expect(page!.shareUrl).toBe(raw)
+    if (message) {
+      expect(page!.error).toContain(message)
+      expect(page!.commentRows).toEqual([])
+    } else {
+      expect(page).toMatchObject({error: '', commentId: id, commentTarget: d,
+        commentRows: [expect.objectContaining({id, md: 'Selected revision'})]})
+    }
+  }
+  expect(reads).toEqual(Array(6).fill(`hm://${id}?v=${v}`))
 })
 
 test('bare host submissions retain spelling; legacy plain refs still share gateway URLs', async () => {

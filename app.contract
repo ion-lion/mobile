@@ -253,7 +253,7 @@ component App
   task readDocSettled when docs.length > 0 key = `${trail.token}|${readLookupServer}|${readEpoch}`
     after(1, readKeepDoc)
   // Record only the visible, completed Seed load, never validation or covered responses.
-  derive readRecentPages = docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.uid != "" and d.error == "")
+  derive readRecentPages = docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and (d.uid != "" or d.commentId != "") and d.error == "")
   task readRecentLoaded when readRecentPages.length > 0 key = `${trail.token}|${readLookupServer}|${readEpoch}`
     after(1, readRememberDoc)
   // Deep links, Activity/Agents document opens and scoped in-app links are ingress, not history entries in nav.
@@ -290,7 +290,8 @@ component App
   derive readAckPages = docs.filter(d => readBookmarkAckEntry == trail.token and readBookmarkOpenedOwner == currentAccount and trail.lookup == "bookmark" and d.ref == `bookmark:${d.bookmarkUrl}` and d.error == "" and d.version != "" and readSavedUrls.includes(d.bookmarkUrl))
   // Page details (Seed Browser step 3): the facts behind the visible Seed page's pill and its details sheet.
   // From this visit's settled snapshot (#9's readDisplayDocs), so the facts stay while Page details covers the page.
-  derive readShownPages = trail.kind == "seed" ? readDisplayDocs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error == "" and d.uid != "") : []
+  derive readShownResources = trail.kind == "seed" ? readDisplayDocs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error == "" and (d.uid != "" or d.commentId != "")) : []
+  derive readShownPages = readShownResources.filter(d => d.uid != "")
   derive readShownFailed = trail.kind == "seed" and not pending(docLoad) and readDisplayDocs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error != "").length > 0
   derive readDetailsRef = match first(readShownPages) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
   derive readDetailsVersion = match first(readShownPages) { case some(d) => d.version, case none => "" }
@@ -1587,7 +1588,7 @@ component App
                     column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column"
                       StartPage(eid=`${e.id}`, active=(e.id == top(nav).id), name=discussAccountName, now=(time.epochAtZero + readTick), utc=time.utcOffset, busy=trailBusy, items=readShelfItems, changed=readChangedItems, checked=readChangesChecked, replies=startReplies, unread=(activityOnStart and activityReady ? activityData.unread : 0), openReply=activityOpenRow, tabs=trail.tabs, selected=trail.selected, openIdentity=browserOpen("me"), openInbox=browserOpen("activity"), search=readShowOpenSite, open=readOpenBookmark, remove=readRemoveBookmark, all=readAllBookmarks, step=trailStep, showTabs=trailShowTabs)
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
-                      TrailBar(active=(e.id == top(nav).id), canShare=false, share=readShowOpenSite, bookmarkSaved=false, canBookmark=false, bookmarkReason="Start has nothing to bookmark.", bookmark=readShowOpenSite, bookmarkId="trail-bookmark", mark="", site="", status="")
+                      TrailBar(active=(e.id == top(nav).id), comment=false, canShare=false, share=readShowOpenSite, bookmarkSaved=false, canBookmark=false, bookmarkReason="Start has nothing to bookmark.", bookmark=readShowOpenSite, bookmarkId="trail-bookmark", mark="", site="", status="")
                   if trail.kind == "seed"
                     DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, eventDestination=false, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
                   if trail.kind == "web"
@@ -1605,7 +1606,7 @@ component App
               if e.name == "trail-tabs"
                 TrailTabsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), close=back)
               if e.name == "page-details"
-                PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownPages, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
+                PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownResources, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"

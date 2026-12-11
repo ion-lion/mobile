@@ -45,7 +45,7 @@ const readSources: Partial<Sources> = {
     if (asWeb || reply.error) return {...reply, nativeHref: '', origin: ''}
     const url = reply.url.startsWith('@site:')
       ? reply.url.slice(6)
-      : reply.url.replace(/^[a-z]+:/i, (scheme) => scheme.toLowerCase())
+      : reply.url
     const parsed = parseSeedAddress(url)
     const origin = parsed.kind === 'seed' ? parsed.source.origin : parsed.kind === 'invalid' ? null : parsed.origin
     return {url, error: '', origin: origin ?? '', nativeHref: nativeViewHref(url) ?? ''}
