@@ -1,0 +1,31 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 25 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "Toolbar"
+@e4 [other] "Browser navigation"
+@e5 [scroll-area] "Identity: none, read only" [scrollable]
+  [content below scroll-area hidden]
+@e6 [other] [same label as parent]
+@e7 [button] "start-identity"
+@e8 [button] "Inbox"
+@e9 [button] "Search, paste a link, or ask"
+@e10 [cell] "See all"
+@e11 [button] "See all"
+@e12 [text] "BOOKMARKS"
+@e13 [cell] "Seed documentation, Hypermedia, Example"
+@e14 [button] "bookmark-tile-0"
+@e15 [button] "Agent guide, Hypermedia, Example"
+@e16 [other] "Identity: none, read only"
+@e17 [button] "trail-identity"
+@e18 [button] "Search or enter address"
+@e19 [button] "Tabs, 1 open"
+@e20 [button] "Back" [disabled]
+@e21 [button] "Forward"
+@e22 [switch] "Bookmark" [disabled] [unchecked]
+@e23 [button] "Share" [disabled]
+@e24 [button] "Ask an agent"
+@e25 [toolbar] "Toolbar"
+
+Warning: Simulator AX snapshot unavailable (circuit-disabled); used XCTest for this app generation.

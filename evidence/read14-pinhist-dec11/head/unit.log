@@ -1,0 +1,23 @@
+bun test v1.4.2 (744846f84)
+
+src/read/__tests__/revision-history.test.ts:
+(pass) direct pinned history uses only the named gateway and shows the selected ancestry [2.18ms]
+(pass) a reordered multi-head response keeps both branches and their shared parent once [0.27ms]
+(pass) missing parent fails truthfully without substituting document or partial rows [0.24ms]
+(pass) cycle fails truthfully without substituting document or partial rows [0.17ms]
+(pass) duplicate index row fails truthfully without substituting document or partial rows [0.23ms]
+(pass) wrong document fails truthfully without substituting document or partial rows [0.06ms]
+(pass) wrong revision fails truthfully without substituting document or partial rows [0.07ms]
+(pass) missing response pin fails truthfully without substituting document or partial rows [0.07ms]
+(pass) unavailable fails truthfully without substituting document or partial rows [0.07ms]
+(pass) resource redirect fails truthfully without substituting document or partial rows [0.06ms]
+(pass) HTTP error fails truthfully without substituting document or partial rows [0.07ms]
+(pass) HTTP redirect fails truthfully without substituting document or partial rows [0.07ms]
+(pass) unreadable fails truthfully without substituting document or partial rows [0.09ms]
+(pass) offline fails truthfully without substituting document or partial rows [0.09ms]
+(pass) unsupported history qualifiers keep the exact address and never fetch a different view [0.22ms]
+
+ 15 pass
+ 0 fail
+ 108 expect() calls
+Ran 15 tests across 1 file. [47.00ms]

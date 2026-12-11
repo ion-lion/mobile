@@ -1,0 +1,27 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 21 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "Toolbar"
+@e4 [other] "Browser navigation"
+@e5 [other] "doc-site-row"
+@e6 [text] "doc-site" [unmeasured]
+@e7 [scroll-area] "Document" [scrollable]
+  [content below scroll-area hidden]
+@e8 [other] "Document"
+@e9 [cell] "The server did not return a complete history for this version."
+@e10 [button] "Retry"
+@e11 [text] "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-incomplete/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e12 [other] "Identity: none, read only"
+@e13 [button] "trail-identity"
+@e14 [button] "Address: localhost:4790, Couldn’t load · localhost:4790"
+@e15 [button] "Tabs, 1 open"
+@e16 [button] "Back"
+@e17 [button] "Forward" [disabled]
+@e18 [switch] "Bookmark" [disabled] [unchecked]
+@e19 [button] "Share"
+@e20 [button] "Ask an agent"
+@e21 [toolbar] "Toolbar"
+
+Warning: Simulator AX snapshot unavailable (circuit-disabled); used XCTest for this app generation.

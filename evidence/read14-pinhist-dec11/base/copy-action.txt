@@ -1,0 +1,32 @@
+Tapped (69, 722)
+settled after 3339ms: +21 -37 (~2 unchanged)
+- @e2 [window] "dismiss popup"
+- @e3 [other] "dismiss popup"
+- @e4 [other] "ActivityListView"
+- @e5 [other] "ShareSheet.RemoteContainerView"
+- @e6 [other] "Toolbar"
+- @e7 [other] "safari"
+- @e8 [navigation-bar] "safari"
+- @e9 [image] "safari"
++ @e2-s545500 [scroll-area]
++ @e3-s545500 [other] "app"
++ @e4-s545500 [other] "exact-navigation-EEE459C3-6F91-434D-89C1-8E5FEC088D4D"
++ @e5-s545500 [other] "doc-site-row"
++ @e6-s545500 [text] "doc-site" [unmeasured]
++ @e7-s545500 [other] "doc-content"
++ @e8-s545500 [scroll-area]
++ @e9-s545500 [text] "Document"
++ @e10-s545500 [text] "This reader cannot display the requested view."
++ @e11-s545500 [other] "retry"
++ @e12-s545500 [button] "Retry"
++ @e13-s545500 [text] "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
++ @e14-s545500 [button] "Identity: none, read only"
++ @e15-s545500 [button] "Address: localhost:4790, Couldn’t load · localhost:4790"
++ @e16-s545500 [button] "Tabs, 1 open"
++ @e17-s545500 [other] "Browser navigation"
++ @e18-s545500 [button] "Back"
++ @e19-s545500 [button] "Forward" [disabled]
++ @e20-s545500 [switch] "Bookmark" [disabled] [unchecked]
++ @e21-s545500 [button] "Share"
++ @e22-s545500 [button] "Ask an agent"
+… changed lines truncated

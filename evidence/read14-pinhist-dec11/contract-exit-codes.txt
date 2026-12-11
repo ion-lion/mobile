@@ -1,0 +1,2 @@
+base contract exit=1
+head contract exit=0

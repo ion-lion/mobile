@@ -1,0 +1,9 @@
+Mock agents server on http://localhost:3068
+  Development fixture; signatures verified; binds to loopback only.
+  Point the mobile app at this URL, then try:
+    "what are the three nouns?"  → a streamed markdown reply
+    "read that document"         → a tool call that renders pending, then resolves
+    "plan the summary"           → a live checklist, including a runtime-settled step
+    "ask me before continuing"   → a parked run with an Answer button
+READ15 read-only fixtures: http://127.0.0.1:4791 + http://127.0.0.1:4792; GET /_counts
+Combined test server on http://127.0.0.1:4790 (+ agents mock on http://127.0.0.1:3068)

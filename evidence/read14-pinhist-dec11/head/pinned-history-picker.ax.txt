@@ -1,0 +1,26 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 21 visible nodes (27 total)
+@e1 [application] "Seed"
+@e2 [other] "exact-navigation-E7206521-B78F-4397-95F6-0C7C3C7AD54D"
+@e3 [navigation-bar] "Search and go"
+@e4 [button] "Cancel"
+@e5 [text] "Search and go"
+@e6 [other] "search-list"
+@e7 [collection] "search-list"
+  [content below collection hidden]
+@e8 [cell] "site-url"
+@e9 [text-field] "Search or enter address" [focused] [editable] [preview:"http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMC..."] [truncated]
+@e10 [button] "Clear text"
+@e11 [cell] "Go to"
+@e12 [text] "Go to"
+@e13 [cell] "Open http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e14 [image] "link"
+@e15 [text] "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e16 [text] "Seed site or document · opens in the reader"
+@e17 [cell] "Open http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku as a web page"
+@e18 [image] "link"
+@e19 [text] "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e20 [text] "Web page · not signed"
+@e21 [toolbar] "Toolbar"
+[off-screen below] 6 interactive items: "Padding-Left", "Padding-Right"

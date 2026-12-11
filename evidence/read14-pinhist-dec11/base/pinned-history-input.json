@@ -1,0 +1,33 @@
+{
+  "success": true,
+  "data": {
+    "selector": "role=text-field",
+    "text": "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku",
+    "node": {
+      "index": 9,
+      "parentIndex": 8,
+      "type": "TextField",
+      "role": "ExactKit.TextField",
+      "subrole": "UITextField",
+      "label": "Search or enter address",
+      "value": "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku",
+      "placeholder": "Search or enter address",
+      "identifier": "site-url",
+      "rect": {
+        "x": 16,
+        "y": 167,
+        "width": 370,
+        "height": 52
+      },
+      "enabled": true,
+      "focused": true,
+      "depth": 6,
+      "password": false,
+      "editable": true,
+      "pid": 59492,
+      "hittable": true,
+      "ref": "e10",
+      "kind": "text-field"
+    }
+  }
+}

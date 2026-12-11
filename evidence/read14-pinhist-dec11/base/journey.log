@@ -1,0 +1,115 @@
+Product commit: b334470c9d574882dd78335c2385e558962df958
+Exact checkout: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed app executable 6b72b131ed051231776f48e36962836add7ade18c63effc00f496767e5d671a2
+Simulator: 032E400E-A0D2-479F-9D3F-A3ABB3B5991F
+Contract SHA-256: 94c58de9842bb68ac2349e8c2e5584a65ad3bdd8906d88a232c445e914c8e2fe
+
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/Code/ion-read14-dec11-slot1/output/base/pinned-history.png
+pinned-history accessibility:
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 23 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "app"
+@e4 [other] "exact-navigation-EEE459C3-6F91-434D-89C1-8E5FEC088D4D"
+@e5 [other] "doc-site-row"
+@e6 [text] "doc-site" [unmeasured]
+@e7 [other] "doc-content"
+@e8 [scroll-area] [scrollable]
+  [content below scroll-area hidden]
+@e9 [text] "Document"
+@e10 [text] "This reader cannot display the requested view."
+@e11 [other] "retry"
+@e12 [button] "Retry"
+@e13 [text] "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e14 [button] "Identity: none, read only"
+@e15 [button] "Address: localhost:4790, Couldn’t load · localhost:4790"
+@e16 [button] "Tabs, 1 open"
+@e17 [other] "Browser navigation"
+@e18 [button] "Back"
+@e19 [button] "Forward" [disabled]
+@e20 [button] "Bookmark" [disabled]
+@e21 [button] "Share"
+@e22 [button] "Ask an agent"
+@e23 [toolbar] "Toolbar"
+
+Expected history and only pinned ancestors visible: False
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/Code/ion-read14-dec11-slot1/output/base/share.png
+Estimating resolution as 353
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/Code/ion-read14-dec11-slot1/output/base/paste-field-after.png
+Native Paste: 173 UTF-8 bytes sha256=3ca343326c1d4a8dcd31312d77e9a703602c11439a5b6cf45338d3095d58faa0 exact_match=True
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/Code/ion-read14-dec11-slot1/output/base/missing-parent.png
+missing-parent accessibility:
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 21 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "Toolbar"
+@e4 [other] "Browser navigation"
+@e5 [other] "doc-site-row"
+@e6 [text] "doc-site" [unmeasured]
+@e7 [scroll-area] "Document" [scrollable]
+  [content below scroll-area hidden]
+@e8 [other] "Document"
+@e9 [cell] "This reader cannot display the requested view."
+@e10 [button] "Retry"
+@e11 [text] "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-incomplete/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e12 [other] "Identity: none, read only"
+@e13 [button] "trail-identity"
+@e14 [button] "Address: localhost:4790, Couldn’t load · localhost:4790"
+@e15 [button] "Tabs, 1 open"
+@e16 [button] "Back"
+@e17 [button] "Forward" [disabled]
+@e18 [switch] "Bookmark" [disabled] [unchecked]
+@e19 [button] "Share"
+@e20 [button] "Ask an agent"
+@e21 [toolbar] "Toolbar"
+
+Warning: Simulator AX snapshot unavailable (circuit-disabled); used XCTest for this app generation.
+
+Expected missing parent error at exact address: False
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/Code/ion-read14-dec11-slot1/output/base/after-retry.png
+after-retry accessibility:
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 21 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "Toolbar"
+@e4 [other] "Browser navigation"
+@e5 [other] "doc-site-row"
+@e6 [text] "doc-site" [unmeasured]
+@e7 [scroll-area] "Document" [scrollable]
+  [content below scroll-area hidden]
+@e8 [other] "Document"
+@e9 [cell] "This reader cannot display the requested view."
+@e10 [button] "Retry"
+@e11 [text] "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-incomplete/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e12 [other] "Identity: none, read only"
+@e13 [button] "trail-identity"
+@e14 [button] "Address: localhost:4790, Couldn’t load · localhost:4790"
+@e15 [button] "Tabs, 1 open"
+@e16 [button] "Back"
+@e17 [button] "Forward" [disabled]
+@e18 [switch] "Bookmark" [disabled] [unchecked]
+@e19 [button] "Share"
+@e20 [button] "Ask an agent"
+@e21 [toolbar] "Toolbar"
+
+Warning: Simulator AX snapshot unavailable (circuit-disabled); used XCTest for this app generation.
+
+Expected same missing parent error after Retry: False
+Native sequence complete: base

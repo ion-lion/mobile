@@ -1,0 +1,30 @@
+{
+  "success": true,
+  "data": {
+    "selector": "role=text-field",
+    "text": "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-incomplete/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku",
+    "node": {
+      "label": "Search or enter address",
+      "parentIndex": 14,
+      "hittable": true,
+      "rect": {
+        "x": 16,
+        "y": 167,
+        "width": 370,
+        "height": 52
+      },
+      "depth": 10,
+      "index": 15,
+      "identifier": "site-url",
+      "placeholder": "Search or enter address",
+      "value": "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-incomplete/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku",
+      "type": "TextField",
+      "enabled": true,
+      "focused": true,
+      "password": false,
+      "editable": true,
+      "ref": "e16",
+      "kind": "text-field"
+    }
+  }
+}

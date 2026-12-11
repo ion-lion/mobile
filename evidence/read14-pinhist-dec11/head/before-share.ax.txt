@@ -1,0 +1,36 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 32 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "app"
+@e4 [other] "exact-navigation-B3FBF7B5-EA0C-4B34-B88D-C229489D2DA8"
+@e5 [other] "doc-site-row"
+@e6 [text] "localhost:4790"
+@e7 [other] "doc-content"
+@e8 [scroll-area] [scrollable]
+  [content below scroll-area hidden]
+@e9 [text] "Revision history"
+@e10 [text] "Read from http://localhost:4790"
+@e11 [text] "Pinned version: bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e12 [text] "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e13 [text] "Selected revision"
+@e14 [text] "bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e15 [text] "Archived observation"
+@e16 [text] "Author: z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
+@e17 [text] "2026-01-01T00:00:00Z"
+@e18 [text] "Earlier revision"
+@e19 [text] "bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+@e20 [text] "First observation"
+@e21 [text] "Author: z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
+@e22 [text] "2026-01-01T00:00:00Z"
+@e23 [button] "Identity: none, read only"
+@e24 [button] "Address: Revision history, Signed · localhost:4790"
+@e25 [button] "Tabs, 1 open"
+@e26 [other] "Browser navigation"
+@e27 [button] "Back"
+@e28 [button] "Forward" [disabled]
+@e29 [button] "Bookmark" [disabled]
+@e30 [button] "Share"
+@e31 [button] "Ask an agent"
+@e32 [toolbar] "Toolbar"

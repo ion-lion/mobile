@@ -1,0 +1,124 @@
+Product commit: 59e9646ae6eb20510726110c61bb80396ecbbb82
+Exact checkout: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed app executable 690ce81102eaf208c7b0292a889fb16240d2da2cb05f8a4f1df1e7df46e17dcf
+Simulator: 032E400E-A0D2-479F-9D3F-A3ABB3B5991F
+Contract SHA-256: 94c58de9842bb68ac2349e8c2e5584a65ad3bdd8906d88a232c445e914c8e2fe
+
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/Code/ion-read14-dec11-slot1/output/head/pinned-history.png
+pinned-history accessibility:
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 32 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "app"
+@e4 [other] "exact-navigation-B3FBF7B5-EA0C-4B34-B88D-C229489D2DA8"
+@e5 [other] "doc-site-row"
+@e6 [text] "localhost:4790"
+@e7 [other] "doc-content"
+@e8 [scroll-area] [scrollable]
+  [content below scroll-area hidden]
+@e9 [text] "Revision history"
+@e10 [text] "Read from http://localhost:4790"
+@e11 [text] "Pinned version: bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e12 [text] "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e13 [text] "Selected revision"
+@e14 [text] "bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e15 [text] "Archived observation"
+@e16 [text] "Author: z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
+@e17 [text] "2026-01-01T00:00:00Z"
+@e18 [text] "Earlier revision"
+@e19 [text] "bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+@e20 [text] "First observation"
+@e21 [text] "Author: z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
+@e22 [text] "2026-01-01T00:00:00Z"
+@e23 [button] "Identity: none, read only"
+@e24 [button] "Address: Revision history, Signed · localhost:4790"
+@e25 [button] "Tabs, 1 open"
+@e26 [other] "Browser navigation"
+@e27 [button] "Back"
+@e28 [button] "Forward" [disabled]
+@e29 [button] "Bookmark" [disabled]
+@e30 [button] "Share"
+@e31 [button] "Ask an agent"
+@e32 [toolbar] "Toolbar"
+
+Expected history and only pinned ancestors visible: True
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/Code/ion-read14-dec11-slot1/output/head/share.png
+Estimating resolution as 477
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/Code/ion-read14-dec11-slot1/output/head/paste-field-after.png
+Native Paste: 173 UTF-8 bytes sha256=3ca343326c1d4a8dcd31312d77e9a703602c11439a5b6cf45338d3095d58faa0 exact_match=True
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/Code/ion-read14-dec11-slot1/output/head/missing-parent.png
+missing-parent accessibility:
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 21 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "Toolbar"
+@e4 [other] "Browser navigation"
+@e5 [other] "doc-site-row"
+@e6 [text] "doc-site" [unmeasured]
+@e7 [scroll-area] "Document" [scrollable]
+  [content below scroll-area hidden]
+@e8 [other] "Document"
+@e9 [cell] "The server did not return a complete history for this version."
+@e10 [button] "Retry"
+@e11 [text] "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-incomplete/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e12 [other] "Identity: none, read only"
+@e13 [button] "trail-identity"
+@e14 [button] "Address: localhost:4790, Couldn’t load · localhost:4790"
+@e15 [button] "Tabs, 1 open"
+@e16 [button] "Back"
+@e17 [button] "Forward" [disabled]
+@e18 [switch] "Bookmark" [disabled] [unchecked]
+@e19 [button] "Share"
+@e20 [button] "Ask an agent"
+@e21 [toolbar] "Toolbar"
+
+Warning: Simulator AX snapshot unavailable (circuit-disabled); used XCTest for this app generation.
+
+Expected missing parent error at exact address: True
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/Code/ion-read14-dec11-slot1/output/head/after-retry.png
+after-retry accessibility:
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 21 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "Toolbar"
+@e4 [other] "Browser navigation"
+@e5 [other] "doc-site-row"
+@e6 [text] "doc-site" [unmeasured]
+@e7 [scroll-area] "Document" [scrollable]
+  [content below scroll-area hidden]
+@e8 [other] "Document"
+@e9 [cell] "The server did not return a complete history for this version."
+@e10 [button] "Retry"
+@e11 [text] "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-incomplete/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+@e12 [other] "Identity: none, read only"
+@e13 [button] "trail-identity"
+@e14 [button] "Address: localhost:4790, Couldn’t load · localhost:4790"
+@e15 [button] "Tabs, 1 open"
+@e16 [button] "Back"
+@e17 [button] "Forward" [disabled]
+@e18 [switch] "Bookmark" [disabled] [unchecked]
+@e19 [button] "Share"
+@e20 [button] "Ask an agent"
+@e21 [toolbar] "Toolbar"
+
+Warning: Simulator AX snapshot unavailable (circuit-disabled); used XCTest for this app generation.
+
+Expected same missing parent error after Retry: True
+Native sequence complete: head

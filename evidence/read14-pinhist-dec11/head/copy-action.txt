@@ -1,0 +1,41 @@
+Tapped (69, 722)
+settled after 3282ms: +30 -37 (~2 unchanged)
+- @e2 [window] "dismiss popup"
+- @e3 [other] "dismiss popup"
+- @e4 [other] "ActivityListView"
+- @e5 [other] "ShareSheet.RemoteContainerView"
+- @e6 [other] "Toolbar"
+- @e7 [other] "safari"
+- @e8 [navigation-bar] "safari"
+- @e9 [image] "safari"
++ @e2-s800866 [scroll-area]
++ @e3-s800866 [other] "app"
++ @e4-s800866 [other] "exact-navigation-B3FBF7B5-EA0C-4B34-B88D-C229489D2DA8"
++ @e5-s800866 [other] "doc-site-row"
++ @e6-s800866 [text] "localhost:4790"
++ @e7-s800866 [other] "doc-content"
++ @e8-s800866 [scroll-area]
++ @e9-s800866 [text] "Revision history"
++ @e10-s800866 [text] "Read from http://localhost:4790"
++ @e11-s800866 [text] "Pinned version: bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
++ @e12-s800866 [text] "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
++ @e13-s800866 [text] "Selected revision"
++ @e14-s800866 [text] "bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
++ @e15-s800866 [text] "Archived observation"
++ @e16-s800866 [text] "Author: z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
++ @e17-s800866 [text] "2026-01-01T00:00:00Z"
++ @e18-s800866 [text] "Earlier revision"
++ @e19-s800866 [text] "bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
++ @e20-s800866 [text] "First observation"
++ @e21-s800866 [text] "Author: z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
++ @e22-s800866 [text] "2026-01-01T00:00:00Z"
++ @e23-s800866 [button] "Identity: none, read only"
++ @e24-s800866 [button] "Address: Revision history, Signed · localhost:4790"
++ @e25-s800866 [button] "Tabs, 1 open"
++ @e26-s800866 [other] "Browser navigation"
++ @e27-s800866 [button] "Back"
++ @e28-s800866 [button] "Forward" [disabled]
++ @e29-s800866 [switch] "Bookmark" [disabled] [unchecked]
++ @e30-s800866 [button] "Share"
++ @e31-s800866 [button] "Ask an agent"
+… changed lines truncated

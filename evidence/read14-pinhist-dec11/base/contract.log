@@ -1,0 +1,19 @@
+[0mdirenv: loading ~/.config/seed-exact/.envrc
+test: bun tools/test-server/index.ts at http://127.0.0.1:4790, without a database
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "direct pinned history shows only changes that led to the selected revision": FAIL
+test "a missing history parent leaves a retryable error at the exact address": FAIL
+0 passed, 2 failed
+  direct pinned history shows only changes that led to the selected revision: line 10: text of "doc-title" is "Document", expected "Revision history"
+  direct pinned history shows only changes that led to the selected revision: line 11: text of "history-address" is absent (no view carries that testId), expected "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/revision-fixture/:activity/versions?%76=bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+  direct pinned history shows only changes that led to the selected revision: line 12: text of "history-site" is absent (no view carries that testId), expected "Read from http://localhost:4790"
+  direct pinned history shows only changes that led to the selected revision: line 13: text of "history-version" is absent (no view carries that testId), expected "Pinned version: bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+  direct pinned history shows only changes that led to the selected revision: line 14: text of "revision-label-0" is absent (no view carries that testId), expected "Selected revision"
+  direct pinned history shows only changes that led to the selected revision: line 15: text of "revision-id-0" is absent (no view carries that testId), expected "bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+  direct pinned history shows only changes that led to the selected revision: line 16: text of "revision-message-0" is absent (no view carries that testId), expected "Archived observation"
+  direct pinned history shows only changes that led to the selected revision: line 17: text of "revision-label-1" is absent (no view carries that testId), expected "Earlier revision"
+  direct pinned history shows only changes that led to the selected revision: line 18: text of "revision-message-1" is absent (no view carries that testId), expected "First observation"
+  note: line 2: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+  a missing history parent leaves a retryable error at the exact address: line 34: readDisplayDocs.0.error is "This reader cannot display the requested view.", expected "The server did not return a complete history for this version."
+  a missing history parent leaves a retryable error at the exact address: line 41: readDisplayDocs.0.error is "This reader cannot display the requested view.", expected "The server did not return a complete history for this version."
+  note: line 26: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written

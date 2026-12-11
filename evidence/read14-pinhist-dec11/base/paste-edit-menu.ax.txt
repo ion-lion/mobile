@@ -1,0 +1,31 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 24 visible nodes (30 total)
+@e1 [application] "Seed"
+@e2 [other] "exact-navigation-B4FC2330-5C42-4FBA-BBBA-EE4835D54601"
+@e3 [navigation-bar] "Search and go"
+@e4 [button] "Cancel"
+@e5 [text] "Search and go"
+@e6 [other] "search-list"
+@e7 [collection] "search-list"
+  [content below collection hidden]
+@e8 [cell] "site-url"
+@e9 [text-field] "Search or enter address" [focused] [editable]
+@e10 [cell] "Paste a Seed or web link to open it exactly, or type to search your bookmarks and the Seed network, or to ask an agent."
+@e11 [text] [same label as parent]
+@e12 [cell] "People"
+@e13 [image] "account"
+@e14 [text] "People"
+@e15 [toolbar] "Toolbar"
+@e16 [collection]
+@e17 [menu-item] "Paste"
+@e18 [image] "Document on a clipboard" [unmeasured]
+@e19 [text] "Paste"
+@e20 [menu-item] "AutoFill"
+@e21 [text] "AutoFill"
+@e22 [button] "Previous Page"
+@e23 [button] "Next Page"
+@e24 [other] "Typing Predictions"
+[off-screen below] 6 interactive items: "Padding-Left", "Padding-Right"
+
+Warning: Simulator AX snapshot unavailable (circuit-disabled); used XCTest for this app generation.

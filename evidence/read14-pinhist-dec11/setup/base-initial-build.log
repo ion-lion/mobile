@@ -1,0 +1,32 @@
+[0mdirenv: loading ~/.config/seed-exact/.envrc
+/Users/ionexact/Code/ion-read14-dec11-slot1/base/mobile/.exact/shells: the native workspace (web, apple), generated from app.json
+host/apple: no Metal toolchain, so no ExactSvgFilter.metallib: SVG filter pictures draw with Core Image. Install it with `xcodebuild -downloadComponent MetalToolchain`.
+host/apple: no Metal toolchain, so no Canvas 2D GPU module: canvases draw with Core Graphics. Install it with `xcodebuild -downloadComponent MetalToolchain`.
+host/apple: /Users/ionexact/Code/ion-read14-dec11-slot1/base/mobile/target starts with the 307 registry units this machine has compiled (~/.cache/exact/apple-crates/1.97.0-host-dev/app/gen-1796036093483-21231)
+mobile: the bake failed:
+the TypeScript does not compile (tsc):
+src/crypto/blob.ts(1,19): error TS2307: Cannot find module 'multiformats/cid' or its corresponding type declarations.
+src/crypto/blob.ts(2,25): error TS2307: Cannot find module 'multiformats/hashes/digest' or its corresponding type declarations.
+src/crypto/change.ts(14,19): error TS2307: Cannot find module 'multiformats' or its corresponding type declarations.
+src/crypto/comment.ts(3,19): error TS2307: Cannot find module 'multiformats' or its corresponding type declarations.
+src/crypto/comment.ts(4,25): error TS2307: Cannot find module 'multiformats/bases/base58' or its corresponding type declarations.
+src/crypto/primitives.ts(1,23): error TS2307: Cannot find module '@noble/curves/ed25519.js' or its corresponding type declarations.
+src/crypto/primitives.ts(2,30): error TS2307: Cannot find module '@noble/hashes/sha2.js' or its corresponding type declarations.
+src/crypto/primitives.ts(3,20): error TS2307: Cannot find module '@noble/hashes/hmac.js' or its corresponding type declarations.
+src/crypto/primitives.ts(4,20): error TS2307: Cannot find module '@noble/hashes/hkdf.js' or its corresponding type declarations.
+src/crypto/primitives.ts(5,33): error TS2307: Cannot find module '@noble/ciphers/chacha.js' or its corresponding type declarations.
+src/crypto/primitives.ts(6,88): error TS2307: Cannot find module '@scure/bip39' or its corresponding type declarations.
+src/crypto/primitives.ts(7,24): error TS2307: Cannot find module '@scure/bip39/wordlists/english.js' or its corresponding type declarations.
+src/crypto/primitives.ts(8,25): error TS2307: Cannot find module 'multiformats/bases/base58' or its corresponding type declarations.
+src/crypto/primitives.ts(9,36): error TS2307: Cannot find module 'multiformats/bases/base64' or its corresponding type declarations.
+src/crypto/profile.ts(1,19): error TS2307: Cannot find module 'multiformats/cid' or its corresponding type declarations.
+src/crypto/ref.ts(9,19): error TS2307: Cannot find module 'multiformats' or its corresponding type declarations.
+src/crypto/ref.ts(10,25): error TS2307: Cannot find module 'multiformats/bases/base58' or its corresponding type declarations.
+src/crypto/state-codec.ts(3,19): error TS2307: Cannot find module 'multiformats/cid' or its corresponding type declarations.
+src/crypto/state-codec.ts(4,23): error TS2307: Cannot find module '@noble/curves/ed25519.js' or its corresponding type declarations.
+src/identity/crypto-impl.ts(2,24): error TS2307: Cannot find module '@scure/bip39/wordlists/english.js' or its corresponding type declarations.
+src/identity/index.ts(9,38): error TS2307: Cannot find module '@scure/base' or its corresponding type declarations.
+src/read/address.ts(1,25): error TS2307: Cannot find module 'multiformats/bases/base58' or its corresponding type declarations.
+src/read/address.ts(2,19): error TS2307: Cannot find module 'multiformats/cid' or its corresponding type declarations.
+src/read/load.ts(12,19): error TS2307: Cannot find module 'multiformats/cid' or its corresponding type declarations.
+exact: if this was unclear or slow, tell the exact2 team in one line: bun exact.mjs feedback note "<what happened>"

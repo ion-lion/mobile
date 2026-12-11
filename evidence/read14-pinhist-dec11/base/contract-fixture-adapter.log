@@ -1,0 +1,39 @@
+b334470c9d574882dd78335c2385e558962df958
+ M tools/test-server/index.ts
+diff --git a/tools/test-server/index.ts b/tools/test-server/index.ts
+index 6eea084..4d9710a 100644
+--- a/tools/test-server/index.ts
++++ b/tools/test-server/index.ts
+@@ -1,29 +1 @@
+-// Combined Exact test server (lead-owned). Exact runs ONE server per app (app.json commands.server) and sends a test's
+-// `request` steps to the first loopback origin in app.ts (TEST_SERVER, http://127.0.0.1:4790 by default). This process:
+-// - starts the agents mock on its own port (AGENTS_MOCK, 3068 by default) and forwards /dev/* to it;
+-// - mounts package mocks (`handle(req)` → Response | null) on 4790 by path prefix (/activity/, /vault/);
+-// - acts as a Seed "server" for tests that point the app at http://127.0.0.1:4790: /hm/api/config is the activity
+-//   mock's config, and every other /hm/* and /api/* GET is proxied read-only to https://hyper.media.
+-import {MOCK_AGENTS_URL} from '../mock-agents/settings'
+-import {PORT} from './ports'
+-import {handle, startRead15} from './routes'
+-
+-const server = Bun.serve({
+-  port: PORT,
+-  hostname: '127.0.0.1',
+-  fetch: handle,
+-})
+-// If another run holds the agents mock's port, keep serving this one (agents tests will then fail
+-// loudly against the wrong mock rather than every other package's tests failing to start).
+-try {
+-  await import('../mock-agents/server')
+-} catch (e) {
+-  console.error(`agents mock not started: ${e}`)
+-}
+-// The READ15 fixtures listen from the start, so a test may open a fixture address as its first step.
+-try {
+-  startRead15()
+-} catch (e) {
+-  console.error(`READ15 fixtures not started: ${e}`)
+-}
+-console.log(`Combined test server on http://127.0.0.1:${server.port} (+ agents mock on ${MOCK_AGENTS_URL})`)
++import '/Users/ionexact/Code/ion-read14-dec11-slot1/head/mobile/tools/test-server/index.ts'
+94c58de9842bb68ac2349e8c2e5584a65ad3bdd8906d88a232c445e914c8e2fe  /Users/ionexact/Code/ion-read14-dec11-slot1/head/mobile/direct-history.test.contract
+9016a81b55e2c808ad2e9a8082f45e6e970fa2c89cd28c4bc4613b7cecb8d799  /Users/ionexact/Code/ion-read14-dec11-slot1/head/mobile/tools/test-server/revision-fixture.ts

@@ -1,0 +1,49 @@
+Product commit: b334470c9d574882dd78335c2385e558962df958
+Exact checkout: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed app executable 6b72b131ed051231776f48e36962836add7ade18c63effc00f496767e5d671a2
+Simulator: 032E400E-A0D2-479F-9D3F-A3ABB3B5991F
+Contract SHA-256: 94c58de9842bb68ac2349e8c2e5584a65ad3bdd8906d88a232c445e914c8e2fe
+
+Error (COMMAND_FAILED): Selector did not match: role=cell label="Open". Not dispatched. Next: Selector text/label values match exactly (quote multi-word values: text="Sign in"). Run snapshot -i to see current elements and refs, or use find <text> for contains matching.
+Log: /Users/ionexact/.agent-device/sessions/seed-exact/requests/dabbdd82e226b320.ndjson
+Error (COMMAND_FAILED): Selector did not match: role=cell label="Open". Not dispatched. Next: Selector text/label values match exactly (quote multi-word values: text="Sign in"). Run snapshot -i to see current elements and refs, or use find <text> for contains matching.
+Traceback (most recent call last):
+  File "/Users/ionexact/Code/ion-read14-dec11-slot1/output/journey.py", line 90, in <module>
+    tree=open_url(raw,'pinned-history')
+  File "/Users/ionexact/Code/ion-read14-dec11-slot1/output/journey.py", line 67, in open_url
+    press('role=cell label="Open"')
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/ionexact/Code/ion-read14-dec11-slot1/output/journey.py", line 26, in press
+    def press(*sel, **kw): return dev('press', *sel, '--settle', **kw)
+                                  ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/ionexact/Code/ion-read14-dec11-slot1/output/journey.py", line 23, in dev
+    v=run('agent-device',*cmd,'--platform','ios','--udid',sim,'--session','seed-exact',check=check)
+  File "/Users/ionexact/Code/ion-read14-dec11-slot1/output/journey.py", line 20, in run
+    return s.run(cmd, stdout=s.PIPE, check=check, timeout=90).stdout.decode('utf-8')
+           ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/subprocess.py", line 692, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command ('agent-device', 'press', 'role=cell label="Open"', '--settle', '--platform', 'ios', '--udid', '032E400E-A0D2-479F-9D3F-A3ABB3B5991F', '--session', 'seed-exact') returned non-zero exit status 1.
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/ionexact/Code/ion-read14-dec11-slot1/output/base/failure.png
+Traceback (most recent call last):
+  File "/Users/ionexact/Code/ion-read14-dec11-slot1/output/journey.py", line 90, in <module>
+    tree=open_url(raw,'pinned-history')
+  File "/Users/ionexact/Code/ion-read14-dec11-slot1/output/journey.py", line 67, in open_url
+    press('role=cell label="Open"')
+    ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/ionexact/Code/ion-read14-dec11-slot1/output/journey.py", line 26, in press
+    def press(*sel, **kw): return dev('press', *sel, '--settle', **kw)
+                                  ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/ionexact/Code/ion-read14-dec11-slot1/output/journey.py", line 23, in dev
+    v=run('agent-device',*cmd,'--platform','ios','--udid',sim,'--session','seed-exact',check=check)
+  File "/Users/ionexact/Code/ion-read14-dec11-slot1/output/journey.py", line 20, in run
+    return s.run(cmd, stdout=s.PIPE, check=check, timeout=90).stdout.decode('utf-8')
+           ~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.15/3.15.2/Frameworks/Python.framework/Versions/3.15/lib/python3.15/subprocess.py", line 692, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command ('agent-device', 'press', 'role=cell label="Open"', '--settle', '--platform', 'ios', '--udid', '032E400E-A0D2-479F-9D3F-A3ABB3B5991F', '--session', 'seed-exact') returned non-zero exit status 1.
