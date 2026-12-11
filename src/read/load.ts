@@ -9,10 +9,10 @@ import {
   type BookmarkCheck,
   type BookmarkSnapshot,
 } from './bookmarks'
-import {CID} from 'multiformats/cid'
 import {hmAddressOf, parseSeedAddress, planSeedRead, type Fragment, type ReadPlan, type Version} from './address'
 import {api, queryDocuments, siteConfig} from './client'
 import {selectedContact} from './contact-resource'
+import {parseRevisionCid} from './revision-cid'
 import {
   addressRouteOfRef,
   authorHref,
@@ -315,7 +315,7 @@ function sameVersion(requested: string, returned: unknown): boolean {
   const canonical = (v: string) =>
     v
       .split('.')
-      .map((h) => CID.parse(h).toString())
+      .map((h) => parseRevisionCid(h).toString())
       .sort()
       .join('.')
   try {
@@ -540,7 +540,7 @@ async function buildCommentPage(
   if (rootId && rootId !== id && isCommentId(rootId)) {
     try {
       const pin = comment.threadRootVersion || undefined
-      if (pin) CID.parse(pin)
+      if (pin) parseRevisionCid(pin)
       const root = checkedComment(await fetchResource(server, rootId, pin), rootId, pin)
       if (root.target === target && !root.comment.threadRoot && !root.comment.replyParent) {
         rows.unshift(rowOf(root.comment, {}, server))

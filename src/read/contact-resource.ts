@@ -1,5 +1,6 @@
 // Seed's /api/Resource contact result has the selected blob CID at the top level, not in id.version.
-import {CID} from 'multiformats/cid'
+import type {CID} from 'multiformats/cid'
+import {parseRevisionCid} from './revision-cid'
 
 const unreadable = () => new Error('The server returned an unreadable contact record.')
 
@@ -16,9 +17,11 @@ function utcTime(value: unknown): string {
   return new Date(seconds * 1000).toISOString().replace('.000Z', fraction ? `.${fraction}Z` : 'Z')
 }
 
-function parseCid(version: unknown) {
+function contactRevision(value: unknown): CID | null {
+  // Seed #1610 requires a single unpadded CID for a contact revision.
+  if (typeof value !== 'string' || !value || value.includes('.') || value.includes('=')) return null
   try {
-    return typeof version === 'string' && version ? CID.parse(version) : null
+    return parseRevisionCid(value)
   } catch {
     return null
   }
@@ -33,9 +36,9 @@ export function selectedContact(resource: unknown, account: string, tsid: string
       contact.account !== account || contact.id !== `${account}/${tsid}`)
     throw new Error('The server did not return the requested contact record.')
   const {version} = result
-  const cid = parseCid(version)
+  const cid = contactRevision(version)
   if (typeof version !== 'string' || !cid) throw new Error('The server did not identify the selected contact version.')
-  if (pin && !cid.equals(parseCid(pin))) throw new Error('The server did not return the requested contact version.')
+  if (pin && !cid.equals(contactRevision(pin))) throw new Error('The server did not return the requested contact version.')
 
   const {name, subject, signer, createTime, updateTime, subscribe} = contact
   if (typeof name !== 'string' || typeof subject !== 'string' || !subject || typeof signer !== 'string' || !signer) throw unreadable()

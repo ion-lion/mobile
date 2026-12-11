@@ -128,3 +128,34 @@ test('contact fragments and multi-head pins stay shareable errors, not broadened
   ])
   expect(reads).toEqual([`${iri}?v=${historical}`, heads])
 })
+
+test.each([
+  [historical.toUpperCase(), historical, 'upper-pin'],
+  [historical, historical.toUpperCase(), 'upper-response'],
+  [historical, CID.parse(historical).toString(base58btc), 'base58-response'],
+])('forwards an equivalent pin %s unchanged and displays the selected encoding %s', async (pin, selected, fixture) => {
+  const site = `https://${fixture}.contact-spelling.test`
+  const reads = replies(() => ({...wire('old', pin), version: selected}), site)
+  const url = `${iri}?v=${pin}`
+  const [page] = await loadDocs(site, [url])
+  expect(reads).toEqual([url])
+  expect(page).toMatchObject({error: '', version: selected, shareUrl: url})
+  expect(fields(page!).version).toBe(selected)
+})
+
+test('rejects a padded selected contact CID even on a latest read', async () => {
+  const site = 'https://contact-padding.test'
+  const reads = replies(() => ({...wire('old'), version: `${historical}=`}), site)
+  const [page] = await loadDocs(site, [iri])
+  expect(reads).toEqual([iri])
+  expect(page).toMatchObject({error: 'The server did not identify the selected contact version.', shareUrl: iri, contactRows: []})
+})
+
+test('never shows a contact for a padded exact pin', async () => {
+  const site = 'https://contact-padded-pin.test'
+  replies(() => wire('old'), site)
+  const url = `${iri}?v=${historical}=`
+  const [page] = await loadDocs(site, [url])
+  expect(page!.error).not.toBe('')
+  expect(page).toMatchObject({shareUrl: url, contactRows: []})
+})
