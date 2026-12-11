@@ -1,0 +1,12 @@
+Variant: base
+Source commit: 2bcb284c7759f7565eccfd5da37eefa3f89e919d
+Source checkout: /Users/ionexact/work/pr69-slot1/base/mobile
+Exact checkout commit: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Build bundle: /Users/ionexact/work/pr69-slot1/base/mobile/target/clients/00f62cf57c50ca5a9acd56e9/media.hyper.seed/ios-simulator/aarch64-apple-ios-sim/embedded/development/standalone/Seed.app
+Build executable SHA-256: b97e7638a9c275922a470ddb125936d7215f112e028b7dd04e0859526095aa00
+Installed bundle: /Users/ionexact/Library/Developer/CoreSimulator/Devices/032E400E-A0D2-479F-9D3F-A3ABB3B5991F/data/Containers/Bundle/Application/7DEAD0A9-5296-48FF-92EC-F609EBD0101B/Seed.app
+Installed executable SHA-256: b97e7638a9c275922a470ddb125936d7215f112e028b7dd04e0859526095aa00
+Simulator: 032E400E-A0D2-479F-9D3F-A3ABB3B5991F
+Fixture: http://127.0.0.1:49369
+Driver SHA-256: 028dbd01da59601745b8f9796f428d5af6b04982f12ad2018d596c7754efb7ca

@@ -1,0 +1,27 @@
+Page: media.hyper.seed
+App: media.hyper.seed
+Snapshot: 23 visible nodes
+@e1 [application] "Seed"
+@e2 [scroll-area] [scrollable]
+@e3 [other] "app"
+@e4 [other] "exact-navigation-69F274FB-EF8F-4126-851A-19996CDDFE43"
+@e5 [navigation-bar] "Bookmarks"
+@e6 [button] "Back"
+@e7 [text] "Bookmarks"
+@e8 [other] "bookmarks-screen"
+@e9 [text] "Saved on this device"
+@e10 [other] "Filter bookmarks"
+@e11 [switch] "All" [checked]
+@e12 [switch] "Docs" [unchecked]
+@e13 [switch] "People" [unchecked]
+@e14 [switch] "Comments" [unchecked]
+@e15 [switch] "Agents" [unchecked]
+@e16 [switch] "Web" [unchecked]
+@e17 [other] "bookmarks-list"
+@e18 [collection] "bookmarks-list"
+  [content below collection hidden]
+@e19 [cell]
+@e20 [button] "Seed documentation, z6Mkfz…AsmB, Example"
+@e21 [cell]
+@e22 [button] "Agent guide, z6Mkfz…AsmB, Example"
+@e23 [toolbar] "Toolbar"
