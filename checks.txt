@@ -1,0 +1,6 @@
+test "a reader without an identity can export from Page details without changing the reader": ok
+1 passed, 0 failed
+PASS: share-sheet dismissal has no success line
+PASS: Files picker cancellation has no success line
+PASS: real Save reply delivered while Page details was closed; success is shown on reopen
+PASS: saved folder contains portable Markdown, image and attachment
