@@ -5,16 +5,21 @@ test "a reader without a local identity does not see New"
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
   clock settle
-  type "app" "/d/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
+  tap "me-done"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
+  tap "site-url-open"
   clock settle
   clock data
   expect text "doc-title" == "Hypermedia"
   expect tree missing "doc-new"
-  tap "page-details"
+  tap "trail-address"
   clock settle
-  expect tree has "page-details-bookmark"
+  expect tree has "details-bookmark"
   expect tree missing "page-details-new"
 
 // The public test-vector key owns only this loopback fixture. No hosted writes.
@@ -26,7 +31,7 @@ test "a writer publishes an empty child and cannot reuse its address"
   type "me-server-input" "http://127.0.0.1:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-me"
+  back
   clock settle
   tap "me-import"
   clock settle
@@ -34,13 +39,16 @@ test "a writer publishes an empty child and cannot reuse its address"
   clock data
   tap "me-import-save"
   clock data
-  tap "tab-read"
+  tap "me-done"
   clock settle
-  type "app" "/d/hm%3A%2F%2Fz6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW%2Fcreate-document-fixture"
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/create-document-fixture"
+  tap "site-url-open"
   clock settle
   clock data
   expect text "doc-title" == "Creation fixture"
-  tap "page-details"
+  tap "trail-address"
   clock settle
   tap "page-details-new"
   tap "new-child-document"
@@ -72,7 +80,7 @@ test "a writer publishes an empty child and cannot reuse its address"
   request POST "/creation-fixture/assert-no-uploads" { }
   expect state creationError == ""
   expect tree missing "creation-keep"
-  tap "tab-me"
+  tap "trail-identity"
   clock settle
   tap "me-current"
   clock settle
@@ -125,8 +133,11 @@ test "a writer publishes an empty child and cannot reuse its address"
   tap "creation-keep"
   clock data
   clock settle
-  tap "tab-me"
+  tap "trail-identity"
   clock settle
+  tap "me-current"
+  clock settle
+  tap "me-identity-drafts"
   clock data
   expect text "drafts-document-0-title" == "Scratch page"
   tap "drafts-document-0-discard"
