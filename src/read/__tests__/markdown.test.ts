@@ -96,6 +96,51 @@ describe('inline Markdown', () => {
   })
 })
 
+describe('authored paragraph links', () => {
+  test('one link owns all its style runs; named mentions and exact pinned addresses survive', () => {
+    const link = `hm://${HM}/a?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su&l#blk[1:5]`
+    const mention = `hm://${HM}/mentions`
+    const [paragraph, heading] = blocksToRows([
+      {block: {id: 'p', type: 'Paragraph', text: '😀 see bold italic code and ￼.', annotations: [
+        {type: 'Link', starts: [6], ends: [22], link},
+        {type: 'Bold', starts: [2], ends: [10]},
+        {type: 'Italic', starts: [11], ends: [17]},
+        {type: 'Strike', starts: [11], ends: [22]},
+        {type: 'Code', starts: [18], ends: [22]},
+        {type: 'Embed', starts: [27], ends: [28], link: mention},
+      ]}},
+      {block: {id: 'h', type: 'Heading', text: 'Heading', annotations: [
+        {type: 'Link', starts: [0], ends: [7], link},
+      ]}},
+    ], {...ctx, names: {[mention]: 'Named [mention]'}})
+    const groups = paragraph!.inlineGroups
+    expect(groups.filter((g) => g.href).map(({label, href}) => [label, decodeURIComponent(href.slice(3))])).toEqual([
+      ['bold italic code', `@read:${S}|${link}`],
+      ['Named [mention]', `@read:${S}|${mention}`],
+    ])
+    expect(groups.flatMap((g) => g.runs.map((r) => r.text)).join('')).toBe('😀 see bold italic code and Named [mention].')
+    expect(groups[0]!.runs.find((r) => r.bold)?.text).toBe('see ')
+    expect(groups[1]!.runs.filter((r) => r.text.trim())).toEqual([
+      {start: 6, text: 'bold', bold: true, italic: false, strike: false, code: false},
+      {start: 11, text: 'italic', bold: false, italic: true, strike: true, code: false},
+      {start: 18, text: 'code', bold: false, italic: false, strike: true, code: true},
+    ])
+    expect(heading).toMatchObject({kind: 'heading', level: 0, inlineGroups: []})
+    expect(heading!.md).toStartWith('[Heading](')
+  })
+
+  test('adjacent labels to the same href remain separate; unsupported links remain text', () => {
+    const [paragraph] = blocksToRows([{block: {id: 'p', type: 'Paragraph', text: 'OneTwo unsafe', annotations: [
+      {type: 'Link', starts: [0, 3], ends: [3, 6], link: 'https://example.com/'},
+      {type: 'Link', starts: [7], ends: [13], link: 'javascript:alert(1)'},
+    ]}}], ctx)
+    const groups = paragraph!.inlineGroups.filter((g) => g.href)
+    expect(groups.map((g) => g.label)).toEqual(['One', 'Two'])
+    expect(groups[0]!.href).toBe(groups[1]!.href)
+    expect(paragraph!.inlineGroups.flatMap((g) => g.runs).map((r) => r.text).join('')).toBe('OneTwo unsafe')
+  })
+})
+
 describe('blocks → rows (real documents)', () => {
   test('hyper.media home: paragraphs with in-app links, headings, list markers, a table', () => {
     const rows = blocksToRows(doc('hypermedia-home.json').content, ctx)
@@ -106,7 +151,7 @@ describe('blocks → rows (real documents)', () => {
     expect(kinds.has('table')).toBe(true)
     // every hm link points into the app
     for (const r of rows) expect(r.md).not.toContain('hm://')
-    expect(rows.some((r) => r.md.includes(`](${scopedUidHref}`))).toBe(true)
+    expect(rows.some((r) => r.inlineGroups.some((g) => g.href.startsWith(scopedUidHref)))).toBe(true)
     // the "Where to start" heading's children are an Unordered list
     expect(rows.some((r) => r.marker === '•')).toBe(true)
     // the table is a GFM pipe table with a header separator
@@ -146,7 +191,7 @@ describe('blocks → rows (real documents)', () => {
     expect(rows.some((r) => r.quote)).toBe(true)
     expect(rows.some((r) => r.kind === 'code' && r.md.length > 0)).toBe(true)
     const unification = blocksToRows(doc('agent-unification.json').content, ctx)
-    expect(unification.some((r) => r.md.includes('~~'))).toBe(true)
+    expect(unification.some((r) => r.inlineGroups.some((g) => g.runs.some((run) => run.strike)))).toBe(true)
     expect(unification.some((r) => /^\d+\.$/.test(r.marker))).toBe(true)
   })
   test('a Slot is invisible and its list shows, at the root and under a heading', () => {

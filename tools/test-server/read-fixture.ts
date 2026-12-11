@@ -160,6 +160,7 @@ export function readFixture(url: URL): Response {
     }
     case '/api/ResourceMetadata':
       if (id === root) return api({metadata: {name: 'Hypermedia'}})
+      if (id === `${root}/glossary`) return api({metadata: {name: 'Glossary'}})
       if (id === discussionRef || id === encodedDiscussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
@@ -223,6 +224,24 @@ export function readFixture(url: URL): Response {
             ],
           },
         })
+      }
+      if (id === `${root}/inline-link-fixture`) {
+        const lead = 'Two links share this paragraph, with enough words before the first link to make the text wrap. '
+        const label = 'Open the pinned price page'
+        const end = lead.length + label.length
+        return api({type: 'document', document: {
+          metadata: {name: 'Inline link fixture'},
+          authors: [site],
+          content: [
+            {block: {id: 'heading', type: 'Heading', text: 'Read these resources'}},
+            {block: {id: 'links', type: 'Paragraph', text: `${lead}${label} and the \uFFFC.`, annotations: [
+              {type: 'Link', starts: [lead.length], ends: [end], link: `${root}/prices%2525?v=${oldVersion}#section`},
+              {type: 'Bold', starts: [lead.length + 9], ends: [lead.length + 15]},
+              {type: 'Italic', starts: [lead.length + 16], ends: [end]},
+              {type: 'Embed', starts: [end + 9], ends: [end + 10], link: `${root}/glossary`},
+            ]}},
+          ],
+        }})
       }
       // Ask's gateway case: a page named "prices%25" (hm path prices%2525), pinned, with a block whose text has a range.
       if (id === `${root}/prices%2525` || id === `${root}/prices%2525?v=${oldVersion}`)

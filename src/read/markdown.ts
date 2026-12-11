@@ -16,7 +16,6 @@ export type HMBlock = {
 }
 export type HMBlockNode = {block: HMBlock; children?: HMBlockNode[]}
 
-/** One row of a document, as `read.contract`'s `DocBlock` (every field always present). */
 export type Person = {uid: string; name: string; avatar: string; href: string; shortId: string}
 export type DocItem = {
   id: string
@@ -32,6 +31,10 @@ export type DocItem = {
   moreAuthors: number
   comments: number
 }
+type InlineRun = {start: number; text: string; bold: boolean; italic: boolean; strike: boolean; code: boolean}
+type InlineGroup = {start: number; href: string; label: string; runs: InlineRun[]}
+
+/** One row of a document, as `read.contract`'s `DocBlock` (every field always present). */
 export type DocBlock = {
   id: string
   kind: string // text | heading | code | math | image | table | embed | query | button | media | empty
@@ -39,6 +42,7 @@ export type DocBlock = {
   marker: string // "•", "3.", "" ; list markers for list children
   quote: boolean
   md: string
+  inlineGroups: InlineGroup[]
   level: number // heading: 0 = top level, 1+ = nested
   src: string
   caption: string
@@ -71,6 +75,7 @@ export function emptyBlock(id: string, kind: string, depth: number): DocBlock {
     marker: '',
     quote: false,
     md: '',
+    inlineGroups: [],
     level: 0,
     src: '',
     caption: '',
@@ -120,7 +125,11 @@ function inlineTarget(link: string, server: string): string {
   return isTrailWebUrl(escaped) ? linkTarget(escaped, server) : ''
 }
 
-function spansOf(len: number, annotations: HMAnnotation[] | undefined): Span[] {
+function isInlineLink(span: {type: string}): boolean {
+  return span.type === 'Link' || span.type === 'Embed'
+}
+
+function spansOf(len: number, annotations: HMAnnotation[] | undefined, separateAdjacentLinks = false): Span[] {
   const spans: Span[] = []
   for (const a of annotations ?? []) {
     if (!INLINE.has(a.type)) continue // Underline, colours, sizes: no Markdown for them
@@ -137,7 +146,8 @@ function spansOf(len: number, annotations: HMAnnotation[] | undefined): Span[] {
   const merged: Span[] = []
   for (const s of spans) {
     const last = merged[merged.length - 1]
-    if (last && last.key === s.key && s.start <= last.end) last.end = Math.max(last.end, s.end)
+    const touches = last && s.start === last.end && !(separateAdjacentLinks && isInlineLink(s))
+    if (last && last.key === s.key && (s.start < last.end || touches)) last.end = Math.max(last.end, s.end)
     else merged.push({...s})
   }
   return merged
@@ -214,6 +224,65 @@ export function inlineMarkdown(text: string, annotations: HMAnnotation[] | undef
     return before + body + after
   }
   return escapeLineStart(render(0, cps.length, spans))
+}
+
+/** Exact's native AX tree needs authored hrefs. Split on link boundaries first,
+ * then paint style runs inside each group, so styles never split a link target. */
+function paragraphGroups(text: string, annotations: HMAnnotation[] | undefined, ctx: Ctx): InlineGroup[] {
+  if (!annotations?.some(isInlineLink)) return []
+  const cps = Array.from(text)
+  const spans = spansOf(cps.length, annotations, true)
+  const links = spans.filter(isInlineLink).sort((a, b) => a.start - b.start || b.end - a.end)
+  const chunks: {start: number; end: number; href: string; mention?: string}[] = []
+  let cursor = 0
+  for (const link of links) {
+    if (link.end <= cursor) continue // Inline links cannot nest (same precedence as Markdown).
+    const start = Math.max(cursor, link.start)
+    if (start > cursor) chunks.push({start: cursor, end: start, href: ''})
+    const mention = link.type === 'Embed' ? ctx.names?.[link.link] || mentionFallback(link.link) : undefined
+    const label = mention ?? cps.slice(start, link.end).join('')
+    const dest = label.trim() ? inlineTarget(link.link, ctx.server) : ''
+    chunks.push({start, end: link.end, href: escapeUrl(dest), mention})
+    cursor = link.end
+  }
+  if (!chunks.some((c) => c.href)) return []
+  if (cursor < cps.length) chunks.push({start: cursor, end: cps.length, href: ''})
+
+  // Walk the style edges once, including edges passed over by a resolved mention.
+  const edges = spans
+    .filter((s) => !isInlineLink(s))
+    .flatMap(({start, end, type}) => {
+      while (start < end && /\s/.test(cps[start]!)) start++
+      while (end > start && /\s/.test(cps[end - 1]!)) end--
+      return start < end ? [{at: start, type, delta: 1}, {at: end, type, delta: -1}] : []
+    })
+    .sort((a, b) => a.at - b.at)
+  const active: Record<string, number> = {}
+  let edge = 0
+  return chunks.map(({start, end, href, mention}) => {
+    const runs: InlineRun[] = []
+    if (mention !== undefined) {
+      runs.push({start, text: mention, bold: false, italic: false, strike: false, code: false})
+    } else {
+      for (let at = start; at < end; ) {
+        while (edge < edges.length && edges[edge]!.at <= at) {
+          const {type, delta} = edges[edge++]!
+          active[type] = (active[type] ?? 0) + delta
+        }
+        const next = Math.min(end, edges[edge]?.at ?? end)
+        runs.push({
+          start: at,
+          text: cps.slice(at, next).join(''),
+          bold: !!active.Bold,
+          italic: !!active.Italic,
+          strike: !!active.Strike,
+          code: !!active.Code,
+        })
+        at = next
+      }
+    }
+    return {start, href, label: href ? runs.map((r) => r.text).join('').trim() : '', runs}
+  })
 }
 
 function mentionFallback(url: string): string {
@@ -323,7 +392,8 @@ export function blocksToRows(content: HMBlockNode[], ctx: Ctx, pending?: Pending
             return
           }
           row = emptyBlock(b.id, 'text', depth)
-          row.md = inlineMarkdown(b.text ?? '', b.annotations, ctx)
+          row.inlineGroups = paragraphGroups(b.text ?? '', b.annotations, ctx)
+          if (!row.inlineGroups.length) row.md = inlineMarkdown(b.text ?? '', b.annotations, ctx)
           break
         case 'Slot':
           // An invisible container: its children are the list, shown where the Slot sits.

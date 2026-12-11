@@ -1,0 +1,26 @@
+// Authored link targets, not the device's accessibility tree. Run native AX separately.
+test "one reader paragraph exposes both complete inline links and follows each in the same tab"
+  at "/d/http%3A%2F%2Flocalhost%3A4790%2Fhm%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Finline-link-fixture"
+  fail fetch "https:"
+  clock settle
+  clock data
+  expect text "doc-title" == "Inline link fixture"
+  expect text "block-0" == "Read these resources"
+  expect tree has "block-1-link-1"
+  expect tree has "block-1-link-3"
+  expect tree has "block-1-paragraph"
+  tap "block-1-link-1"
+  clock settle
+  clock data
+  expect text "doc-title" == "Prices"
+  expect text "block-0" == "Prices rise and fall with the season."
+  expect state trail.tabs.length == 1
+  tap "trail-back"
+  clock settle
+  clock data
+  expect text "doc-title" == "Inline link fixture"
+  tap "block-1-link-3"
+  clock settle
+  clock data
+  expect text "doc-title" == "Glossary"
+  expect state trail.tabs.length == 1
