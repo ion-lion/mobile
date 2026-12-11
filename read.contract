@@ -464,8 +464,6 @@ component DocScreen
   action scrolled(x: number, y: number)
     if active and loaded and token != ""
       trailScrolled(token, y)
-  derive exportStatus = readExportOwner == token ? readExportStatus : ""
-  action detailsToggle(e: ToggleEvent)
   action shareDoc
     // app.contract's readShareDoc: the one Share for a Seed page (page.shareAsUrl decides url or verbatim text).
     readShareDoc(page.title, page.shareUrl, page.shareAsUrl)
