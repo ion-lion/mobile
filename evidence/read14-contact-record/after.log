@@ -1,0 +1,9 @@
+[0mdirenv: loading ~/.config/seed-exact/.envrc
+iOS: src/read/load.ts changed; running the new plan on the existing build (no native rebuild). Only the agent's drives run it: a launch outside them (`simctl launch`, the home screen) runs the installed plan, so `bun exact.mjs ios` before timing one
+compiler: 10 warnings and 1 note (not counted), as before (.exact/warnings-ios.txt lists them; bun exact.mjs contract build quotes each line)
+test: bun tools/test-server/index.ts at http://127.0.0.1:4790, without a database
+note: this simulator minimizes its software keyboard (AutomaticMinimizationEnabled = 1, kept since the Mac's keyboard was attached), so a focused field shows none in a screenshot, unlike an iPhone; a simulator the drive boots has it cleared for the drive, or clear it here: xcrun simctl spawn 032E400E-A0D2-479F-9D3F-A3ABB3B5991F defaults delete com.apple.keyboard.preferences AutomaticMinimizationEnabled
+test "a gateway without direct contact support keeps the record address and explains the refusal": ok
+1 passed, 0 failed
+  note: line 2: `fail fetch "https:"` is armed before the app has loaded its data, so every first load to it fails; a client that must sync once before it works offline (Snapback4's) cannot open its data at all. To test going offline after a load, put `clock data` before it; a launch with no network is what it tests as written
+exact: if anything in this task was confusing or needed a workaround: bun exact.mjs feedback note "<what happened>"
