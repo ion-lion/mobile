@@ -55,7 +55,7 @@ fn trailFold(compact: bool, from: number, to: number): bool = to <= 64 ? false :
 component TrailBar
   props
     active: bool
-    comment: bool
+    record: string
     canShare: bool
     share: action
     // The Bookmark star toggles the exact address on screen; a screen with nothing to save passes canBookmark=false and
@@ -83,7 +83,7 @@ component TrailBar
     browserAccountName: string
     trailCompact: bool
     trailVersion: number
-  derive proof = comment ? `Public comment · ${trailHost(trail.server)}` : trailProof(trail, trailVersion, status)
+  derive proof = record == "comment" ? `Public comment · ${trailHost(trail.server)}` : (record == "contact" ? `Contact · ${trailHost(trail.server)}` : trailProof(trail, trailVersion, status))
   derive initial = (site != "" ? site : trailPillTitle(trail)).slice(0, 1).toUpperCase()
   // A folded toolbar's pill first brings row 2 back, as Safari's does; the next tap opens Page details.
   action pressAddress
@@ -139,7 +139,7 @@ component TrailBar
               text trailPillTitle(trail) font="-exact-subheadline" font-weight=600 text-align="left" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
                 testId=(active ? "trail-title" : "")
               row align-items="center" gap=4 min-width=0
-                image (comment ? "symbol:messages" : trailProofSymbol(trail, status)) width=11 height=11 flex-shrink=0 color=trailProofColor(trail, status)
+                image (record == "comment" ? "symbol:messages" : (record == "contact" ? "symbol:person" : trailProofSymbol(trail, status))) width=11 height=11 flex-shrink=0 color=trailProofColor(trail, status)
                 text proof font="-exact-caption1" color=trailProofColor(trail, status) flex=1 min-width=0 text-align="left" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
                   testId=(active ? "trail-proof" : "")
         button press=trailShowTabs aria-label=`Tabs, ${trail.tabs.length} open`
@@ -161,13 +161,13 @@ component TrailBar
             disabled=(trailBusy or not trail.canForward)
             min-width=44 min-height=44 testId=(active ? "trail-forward" : "")
             image "symbol:forward-chevron"
-          if not comment
+          if record == ""
             BookmarkStar(saved=bookmarkSaved, enabled=canBookmark, reason=bookmarkReason, toggle=bookmark, testId=(active ? bookmarkId : ""))
           button press=share aria-label="Share"
             disabled=(not canShare)
             min-width=44 min-height=44 testId=(active ? "trail-share" : "")
             image "symbol:share"
-          if not comment
+          if record == ""
             button press=browserOpen("agents") aria-label="Ask an agent"
               min-width=44 min-height=44 testId=(active ? "trail-ask" : "")
               image "symbol:sparkles"

@@ -265,7 +265,7 @@ component App
   task readDocSettled when docs.length > 0 key = `${trail.token}|${readLookupServer}|${readEpoch}`
     after(1, readKeepDoc)
   // Record only the visible, completed Seed load, never validation or covered responses.
-  derive readRecentPages = docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and (d.uid != "" or d.commentId != "") and d.error == "")
+  derive readRecentPages = docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and (d.uid != "" or d.commentId != "" or d.contactRows.length > 0) and d.error == "")
   task readRecentLoaded when readRecentPages.length > 0 key = `${trail.token}|${readLookupServer}|${readEpoch}`
     after(1, readRememberDoc)
   // Deep links, Activity/Agents document opens and scoped in-app links are ingress, not history entries in nav.
@@ -302,7 +302,7 @@ component App
   derive readAckPages = docs.filter(d => readBookmarkAckEntry == trail.token and readBookmarkOpenedOwner == currentAccount and trail.lookup == "bookmark" and d.ref == `bookmark:${d.bookmarkUrl}` and d.error == "" and d.version != "" and readSavedUrls.includes(d.bookmarkUrl))
   // Page details (Seed Browser step 3): the facts behind the visible Seed page's pill and its details sheet.
   // From this visit's settled snapshot (#9's readDisplayDocs), so the facts stay while Page details covers the page.
-  derive readShownResources = trail.kind == "seed" ? readDisplayDocs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error == "" and (d.uid != "" or d.commentId != "")) : []
+  derive readShownResources = trail.kind == "seed" ? readDisplayDocs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error == "" and (d.uid != "" or d.commentId != "" or d.contactRows.length > 0)) : []
   derive readShownPages = readShownResources.filter(d => d.uid != "")
   derive readShownFailed = trail.kind == "seed" and not pending(docLoad) and readDisplayDocs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error != "").length > 0
   // Attribute aliases already have the requested revision. Do not enrich them with document counts or history.
@@ -1668,7 +1668,7 @@ component App
                     column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column"
                       StartPage(eid=`${e.id}`, active=(e.id == top(nav).id), name=discussAccountName, now=(time.epochAtZero + readTick), utc=time.utcOffset, busy=trailBusy, items=readShelfItems, changed=readChangedItems, checked=readChangesChecked, replies=startReplies, unread=(activityOnStart and activityReady ? activityData.unread : 0), openReply=activityOpenRow, tabs=trail.tabs, selected=trail.selected, openIdentity=browserOpen("me"), openInbox=browserOpen("activity"), search=readShowOpenSite, open=readOpenBookmark, remove=readRemoveBookmark, all=readAllBookmarks, step=trailStep, showTabs=trailShowTabs)
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
-                      TrailBar(active=(e.id == top(nav).id), comment=false, canShare=false, share=readShowOpenSite, bookmarkSaved=false, canBookmark=false, bookmarkReason="Start has nothing to bookmark.", bookmark=readShowOpenSite, bookmarkId="trail-bookmark", mark="", site="", status="")
+                      TrailBar(active=(e.id == top(nav).id), record="", canShare=false, share=readShowOpenSite, bookmarkSaved=false, canBookmark=false, bookmarkReason="Start has nothing to bookmark.", bookmark=readShowOpenSite, bookmarkId="trail-bookmark", mark="", site="", status="")
                   if trail.kind == "seed"
                     DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, eventDestination=false, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
                   if trail.kind == "web"

@@ -12,6 +12,7 @@ import {
 import {CID} from 'multiformats/cid'
 import {hmAddressOf, parseSeedAddress, planSeedRead, type Fragment, type ReadPlan, type Version} from './address'
 import {api, queryDocuments, siteConfig} from './client'
+import {selectedContact} from './contact-resource'
 import {
   addressRouteOfRef,
   authorHref,
@@ -44,7 +45,8 @@ export type {Person} from './markdown'
 type PublicationKind = 'App' | 'Agent'
 const noAttributes = {attributeMode: '', attributeRows: [] as {key: string; value: string}[]}
 const noComment = {commentId: '', commentTarget: '', commentTargetHref: '', commentRows: [] as CommentRow[]}
-export type DocPage = typeof noComment & typeof noAttributes & {
+const noContact = {contactRows: [] as {key: string; value: string}[]}
+export type DocPage = typeof noComment & typeof noAttributes & typeof noContact & {
   publicationKind: PublicationKind | ''
   ref: string
   server: string
@@ -548,10 +550,8 @@ async function buildCommentPage(
       // The optional context may be missing or private on this gateway.
     }
   }
-  const {shareUrl, shareAsUrl} = shareFields(link)
-  // The URL share mode can canonicalize the address (for example an uppercase scheme or a default port).
   return {
-    ...noAttributes, ...noComment, shareUrl, shareAsUrl: shareAsUrl && new URL(shareUrl).href === shareUrl,
+    ...noAttributes, ...noComment, ...noContact, ...shareFields(link),
     commentId: id, commentTarget: hmUrl(target), commentTargetHref: docHref(`@read:${server}|${hmUrl(target)}`),
     commentRows: rows, ref: requested, server, uid: '', path: '',
     title: comment.replyParent || comment.threadRoot ? 'Reply' : 'Comment', summary: plainText(comment.content), icon: '', error: '',
@@ -600,6 +600,18 @@ async function buildPage(server: string, requested: string, link: string | undef
       const resource = await fetchResource(server, requestedRef, version)
       if (resource?.type === 'comment')
         return buildCommentPage(server, requested, link, resource, requestedRef, target.version, fragment)
+      if (resource?.type === 'contact') {
+        if (fragment) throw new Error('This reader cannot display a contact fragment.')
+        if (target.version.kind === 'pinned' && target.version.heads.length !== 1)
+          throw new Error('This reader cannot display that contact version selector.')
+        const contact = selectedContact(resource, plan.uid, target.path[0]!, version)
+        // A contact is not a document: no uid/path for document-only loaders and no list or metadata lookups.
+        return {
+          ...noAttributes, ...noComment, ...contact, ...shareFields(link), ref: requested, server, uid: '', path: '',
+          summary: '', icon: '', error: '', authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '',
+          publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: hmAddressOf(plan.uid, plan.address),
+        }
+      }
       // Older gateways know the daemon returned a contact but cannot serialize it as a Resource.
       // This is a refusal, not a contact body. Do not substitute an account's current contacts for this read.
       if (resource?.type === 'error' && resource.message === 'Unable to get resource with kind: contact' &&
@@ -628,7 +640,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       key, value: typeof value === 'string' ? value : JSON.stringify(value),
     }))
     return {
-      ...noComment, siteName: '', siteIcon: '', exactUrl, ref: requested, server, uid, path: path.join('/'), title: 'Attributes', summary: '', icon: '', error: '',
+      ...noComment, ...noContact, siteName: '', siteIcon: '', exactUrl, ref: requested, server, uid, path: path.join('/'), title: 'Attributes', summary: '', icon: '', error: '',
       authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '', attributeMode, attributeRows,
       version: typeof doc.version === 'string' ? doc.version : '', shareUrl: link!, shareAsUrl: false,
       publicationKind: '', appPages: false, unlistedPages: [],
@@ -639,7 +651,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     const {listed, unlisted} = await loadAppPages(server, uid, path, allContent)
     const name = titleOf(doc.metadata, path, uid)
     return {
-      ...noAttributes, ...noComment, ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
+      ...noAttributes, ...noComment, ...noContact, ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', ...shareFields(link!),
@@ -718,7 +730,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
     : canonicalBookmarkUrl(hmUrl(requestedRef))
   return {
-    ...noAttributes, ...noComment,
+    ...noAttributes, ...noComment, ...noContact,
     publicationKind: publicationKind(doc.metadata?.type),
     ref: requested,
     server,
@@ -810,7 +822,14 @@ const encodedHttp = new RegExp(
 )
 
 function shareFields(shareUrl: string) {
-  return {shareUrl, shareAsUrl: encodedHttp.test(shareUrl)}
+  // Even a URI can change spelling in URL mode (an uppercase scheme, a default port, etc.).
+  let shareAsUrl = false
+  try {
+    shareAsUrl = encodedHttp.test(shareUrl) && new URL(shareUrl).href === shareUrl
+  } catch {
+    // Share the original as text when this host cannot represent it as a URL.
+  }
+  return {shareUrl, shareAsUrl}
 }
 
 function failedPage(server: string, ref: string, link: string | undefined, e: unknown): DocPage {
@@ -821,7 +840,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
   }
   const {uid, path} = link === undefined ? parseRef(ref) : {uid: '', path: [] as string[]}
   return {
-    ...noAttributes, ...noComment,
+    ...noAttributes, ...noComment, ...noContact,
     publicationKind: '',
     ref,
     server,
