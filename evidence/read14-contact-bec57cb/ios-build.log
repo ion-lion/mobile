@@ -1,0 +1,38 @@
+Product commit: bec57cbffc2a0a06920f8016c56e0c879bbfbb1e
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Command: seed-exact build (standalone iOS app)
+direnv: loading ~/.config/seed-exact/.envrc
+host/apple: no Metal toolchain, so no ExactSvgFilter.metallib: SVG filter pictures draw with Core Image. Install it with `xcodebuild -downloadComponent MetalToolchain`.
+host/apple: no Metal toolchain, so no Canvas 2D GPU module: canvases draw with Core Graphics. Install it with `xcodebuild -downloadComponent MetalToolchain`.
+warning: mobile: bookmarks.contract:302:7 warning [lower-list-beside-fixed] this box stays put above the list that scrolls this route, and holds more than controls (a text, an image or a fill), so on iOS the rows stop at it in a hard line where a hand-built screen's list scrolls under what is pinned over it, blurred by the scroll edge effect. Put what it says in the list (a section's `header` or `footer`, or the first row), or keep only buttons, fields and a tablist in it, unfilled: those the list runs under, faded and blurred where it passes as iOS does under a hand-built composer, so a field's text over it stays legible (docs/recipes/list-rows.md)
+warning: mobile: me.contract:346:37 warning [lower-key-position] this key reads `n#175`, the row's position: after a row is inserted or removed before others, their keys name other records, so what a row holds (its state, a field's text, its motion) follows the position and rows may be built again; key by something the record keeps, such as its id
+warning: mobile: bookmarks.contract:341:15 warning [lower-empty-state-in-list] `EmptyState` inside a `list` is drawn as one of its rows; it centres in the screen in place of the list: `if items.length == 0 and not pending(items)`, the `EmptyState`, `else` the `list` (pattern list-detail)
+warning: mobile: contacts.contract:58:13 warning [lower-empty-state-in-list] `EmptyState` inside a `list` is drawn as one of its rows; it centres in the screen in place of the list: `if items.length == 0 and not pending(items)`, the `EmptyState`, `else` the `list` (pattern list-detail)
+warning: mobile: contacts.contract:67:13 warning [lower-empty-state-in-list] `EmptyState` inside a `list` is drawn as one of its rows; it centres in the screen in place of the list: `if items.length == 0 and not pending(items)`, the `EmptyState`, `else` the `list` (pattern list-detail)
+warning: mobile: contacts.contract:70:13 warning [lower-empty-state-in-list] `EmptyState` inside a `list` is drawn as one of its rows; it centres in the screen in place of the list: `if items.length == 0 and not pending(items)`, the `EmptyState`, `else` the `list` (pattern list-detail)
+warning: mobile: trail-browser.contract:223:21 warning [lower-text-px-width] this box's absolute `width` keeps its width bounded while its text can grow at accessibility sizes and may overrun it: express the width and its bounds in `rem` (for example, `width="3rem"`) so they follow the root font, or let the content determine the width. Native Apple controls use the Apple control font, which can scale with Dynamic Type; web controls inherit, and Linux control defaults are fixed
+warning: mobile: app.contract:1660:119 warning [tamber-unreachable] accent-color on iOS and the web: the platform's look stands on iOS disabled prominent buttons (iOS draws a disabled prominent glass button grey; style a pressable instead); the web's selects (a browser's select takes no accent-color); the web's disabled prominent buttons (the neutral look draws a disabled button grey; style a pressable instead) (the first at line 217). The app ships ios (app.json `host.ios`, app.json `deploy.store.ios`); not shipping it? delete those keys
+warning: mobile: bookmarks.contract:77:9 warning [lower-colour-one-scheme] `hsl(222, 62%, 44%)` on `background-color` stays the same in dark mode: name a role (`-exact-secondary-grouped-background`, `-exact-fill`, `AccentColor`) or leave it unsaid
+warning: mobile: bookmarks.contract:86:9 warning [lower-colour-one-scheme] `hsl(220, 14%, 26%)` on `background-color` stays the same in dark mode: name a role (`-exact-secondary-grouped-background`, `-exact-fill`, `AccentColor`) or leave it unsaid
+warning: mobile: bookmarks.contract:77:9 warning [lower-colour-one-scheme] these 2 literal colours stay the same in dark mode while the platform's text and controls change, so a light card keeps its colour under the platform's white text: name a role for each or leave it unsaid. Leave the accent unsaid (the platform's; a brand is an `app.tamber`), or write it as a role or one `light-dark(light, dark)` pair on `accent-color`. A forced `color-scheme` is no repair: the app then has no dark mode (docs/contract-for-agents.md, "Colours: say a role, not a value")
+warning: patch `accesskit_windows v0.35.2 ($HOME/Code/exact/vendor/accesskit-windows)` was not used in the crate graph
+warning: patch `fontique v0.11.1 ($HOME/Code/exact/vendor/fontique)` was not used in the crate graph
+warning: patch `parley v0.11.1 ($HOME/Code/exact/vendor/parley)` was not used in the crate graph
+warning: patch `wgpu-hal v30.0.1 ($HOME/Code/exact/vendor/wgpu-hal)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+    Finished `host-dev` profile [optimized] target(s) in 0.24s
+host/apple: baked L=0; Swift embedded composition
+host/apple: the app's Swift modules compile as they are now (1 copied); an edit from here on needs another build
+Building for debugging...
+[1 / 5]
+Build complete! (0,87 secs)
+Building for debugging...
+[1 / 11] ExactKit
+[2 / 3] ExactIOS-product
+Build complete! (0,60 secs)
+host/apple: $HOME/Code/r14-selected-slot1/mobile/target/clients/cd6cfcf57e7d8599771d13b6/media.hyper.seed/ios-simulator/aarch64-apple-ios-sim/embedded/development/standalone/Seed.app on Ion Seed Exact 032E400E-A0D2-479F-9D3F-A3ABB3B5991F (cargo 3.0 s, swift 2.9 s, arms 0.0 s, modules 0.0 s, package 1.3 s); GPU: no GPU crate; no SVG filter kernels (no Metal toolchain); web arm: libexact_web.dylib; modules: libexact_modules.dylib (Frameworks, signed)
+Product commit after build: bec57cbffc2a0a06920f8016c56e0c879bbfbb1e
+target/clients/cd6cfcf57e7d8599771d13b6/media.hyper.seed/ios-simulator/aarch64-apple-ios-sim/embedded/development/standalone/Seed.app

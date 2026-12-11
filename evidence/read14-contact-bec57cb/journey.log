@@ -1,0 +1,32 @@
+Fixture reset 200 {"ok":true}
+Product commit: bec57cbffc2a0a06920f8016c56e0c879bbfbb1e
+Exact pin: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed app executable SHA-256: 16566ccd05bb9af1fd9471a546738153a34dcb6c8b340b9541a4cc94e1069793
+Simulator: 032E400E-A0D2-479F-9D3F-A3ABB3B5991F
+Contract SHA-256: 06aa3b6a91e48eef55dcaf0717c09525b5070a6a97c3ccf5527743e255df0073
+
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: $HOME/Code/r14-selected-slot1/evidence-bec57cb-final/native/selected-historical.png
+selected-historical verified: Read14 historical contact
+Simulator pasteboard sentinel preflight unavailable: Command '['xcrun', 'simctl', 'pbcopy', '032E400E-A0D2-479F-9D3F-A3ABB3B5991F']' died with <Signals.SIGSEGV: 11>.
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: $HOME/Code/r14-selected-slot1/evidence-bec57cb-final/native/share.png
+Estimating resolution as 472
+Tap native Copy at ['69', '722']
+Direct pasteboard unavailable: Command '['xcrun', 'simctl', 'pbpaste', '032E400E-A0D2-479F-9D3F-A3ABB3B5991F']' died with <Signals.SIGSEGV: 11>.
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: $HOME/Code/r14-selected-slot1/evidence-bec57cb-final/native/paste-field-after.png
+Native pasted field: 155 UTF-8 bytes; sha256 49aeaa11430f1839c18bd824d737c184999f8716487a42bc4ded6c95788a7c0b exact match: True
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: $HOME/Code/r14-selected-slot1/evidence-bec57cb-final/native/selected-current.png
+selected-current verified: Read14 current contact
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 274E5EFC-BFFE-4B50-A062-BA22D2DF0B1C (screenID: 1, name: LCD)
+Wrote screenshot to: $HOME/Code/r14-selected-slot1/evidence-bec57cb-final/native/selected-historical-reopened.png
+selected-historical-reopened verified: Read14 historical contact
+Fixture assert 200 {"ok":true,"expected":["hm://z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw?v=zDPWYqFCy1TuZJ5PaA15CB9VkE9fTXY4miKkevvJWKnpoYjZRQwr","hm://z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw","hm://z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw?v=bafy2bzacebwifnbf3trq65u7rayrrfhwel5hcqqwoeva3bwy47j4s7i5tfrgs"],"reads":["hm://z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw?v=zDPWYqFCy1TuZJ5PaA15CB9VkE9fTXY4miKkevvJWKnpoYjZRQwr","hm://z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw","hm://z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw?v=bafy2bzacebwifnbf3trq65u7rayrrfhwel5hcqqwoeva3bwy47j4s7i5tfrgs"],"unexpected":[],"nextFaults":[]}
+Native journey complete

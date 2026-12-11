@@ -1,0 +1,10 @@
+ffmpeg version 7.1.1-1ubuntu4.2 Copyright (c) 2000-2025 the FFmpeg developers
+contact.mp4: 1635580 bytes
+stream|codec_name=h264|width=540|height=1174
+format|duration=69.833333
+contact.gif: 2045938 bytes
+stream|codec_name=gif|width=376|height=818
+format|duration=34.850000
+6811025f618095c91b2fd21778706e42abb1590cba89daf67429c27a7900a2c2  native-original.mp4
+761c7dc8ca0a123d53cc94199400a1fe264a4c9d51ef07c1cf3e342b92b1c0ba  contact.mp4
+03898ec1105e5fb0352f0c48ff1c7e4d3dfec7c68cb3f8c8ee3324f2d4c986d5  contact.gif
