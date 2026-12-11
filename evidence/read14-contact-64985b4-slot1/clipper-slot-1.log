@@ -1,0 +1,31 @@
+Requested product SHA: 64985b4f148d451ead7ff8e2b2ea47eb0341c9aa
+UTC: 2026-12-11T19:33:57Z
+
+$ ssh clipper-seed-exact SEED_EXACT_SLOT=1 seed-exact release
+{
+  "sessions": []
+}
+Exit: 0
+
+$ ssh clipper-seed-exact SEED_EXACT_SLOT=1 seed-exact status
+0e6ca52 Add public Activity for a space or an exact document
+    Ion Seed Exact (<simulator-id>) (Booted) 
+Exit: 0
+
+$ ssh clipper-seed-exact SEED_EXACT_SLOT=1 seed-exact --help
+Usage: [SEED_EXACT_SLOT=1|2|3] seed-exact status|release|build|open|snapshot|press|scroll|screenshot|back|close|wait|is|test|verify
+Exit: 2
+
+$ ssh clipper-seed-exact SEED_EXACT_SLOT=1 SEED_EXACT_APP=\$HOME/Code/read14-contact-view/mobile seed-exact status
+/Users/ionexact/.local/bin/seed-exact: line 41: cd: /Users/ionexact/Code/read14-contact-view/mobile: No such file or directory
+Exit: 1
+
+$ ssh clipper-seed-exact SEED_EXACT_SLOT=1 SEED_EXACT_APP=\$HOME/Code/read14-contact-64985b4-slot1/mobile seed-exact test direct-contact.test.contract
+/Users/ionexact/.local/bin/seed-exact: line 41: cd: /Users/ionexact/Code/read14-contact-64985b4-slot1/mobile: No such file or directory
+Exit: 1
+
+$ ssh clipper-seed-exact SEED_EXACT_SLOT=1 seed-exact release
+{
+  "sessions": []
+}
+Exit: 0
