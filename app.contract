@@ -293,7 +293,8 @@ component App
   derive readShownResources = trail.kind == "seed" ? readDisplayDocs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error == "" and (d.uid != "" or d.commentId != "")) : []
   derive readShownPages = readShownResources.filter(d => d.uid != "")
   derive readShownFailed = trail.kind == "seed" and not pending(docLoad) and readDisplayDocs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error != "").length > 0
-  derive readDetailsRef = match first(readShownPages) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
+  // Attribute aliases already have the requested revision. Do not enrich them with document counts or history.
+  derive readDetailsRef = match first(readShownPages.filter(d => d.attributeMode == "")) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
   derive readDetailsVersion = match first(readShownPages) { case some(d) => d.version, case none => "" }
   // The exact address the reader opened (with its block or text range, also from an HTTP gateway), which the pin link keeps.
   derive readDetailsAddress = match first(readShownPages) { case some(d) => d.exactUrl, case none => "" }
