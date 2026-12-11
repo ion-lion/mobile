@@ -1,3 +1,147 @@
+// #1610: the base58 pin identifies the historical CID, but the displayed CID is the base32 returned by Resource.
+test "direct contact displays the exact selected revision: historical, latest, historical"
+  fail fetch "https:"
+  clock settle
+  request POST "/read14-contact/reset" { }
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw?%76=zDPWYqFCy1TuZJ5PaA15CB9VkE9fTXY4miKkevvJWKnpoYjZRQwr&tag=a%2fb"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Contact"
+  expect tree has "direct-contact-selected"
+  expect text "contact-name" == "Read14 historical contact"
+  expect text "contact-id" == "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw"
+  expect text "contact-account" == "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj"
+  expect text "contact-subject" == "z6MkinDD3TSLdyjmPK4Pg11sCePbbjtTQorXQfNzRYjiV2Qe"
+  expect text "contact-signer" == "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj"
+  expect text "contact-version" == "bafy2bzacebwifnbf3trq65u7rayrrfhwel5hcqqwoeva3bwy47j4s7i5tfrgs"
+  expect text "contact-createTime" == "2023-11-14T22:13:20.123Z"
+  expect text "contact-updateTime" == "2023-11-14T22:13:20.123Z"
+  expect text "contact-subscribe.site" == "true"
+  expect tree missing "contact-subscribe.profile"
+  expect tree missing "doc-error"
+  expect tree missing "block-0"
+  expect tree missing "direct-comment-selected"
+  expect tree missing "open-directory"
+  expect tree missing "open-discussion"
+  expect tree missing "bookmark-star"
+  expect tree missing "trail-ask"
+  expect text "trail-proof" == "Contact · localhost:4790"
+  expect enabled "trail-share"
+  tap "trail-address"
+  clock settle
+  expect text "details-title" == "Read14 historical contact"
+  expect text "details-proof" == "Contact · localhost:4790"
+  expect text "details-address" == "http://localhost:4790/hm/z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw?%76=zDPWYqFCy1TuZJ5PaA15CB9VkE9fTXY4miKkevvJWKnpoYjZRQwr&tag=a%2fb"
+  expect enabled "details-share"
+  expect tree missing "details-signer"
+  expect tree missing "details-version"
+  expect tree missing "details-history"
+  expect tree missing "details-comments"
+  expect tree missing "page-details-export"
+  back
+  clock settle
+  tap "trail-back"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Contact"
+  expect tree has "direct-contact-selected"
+  expect text "contact-name" == "Read14 current contact"
+  expect text "contact-id" == "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw"
+  expect text "contact-account" == "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj"
+  expect text "contact-subject" == "z6MkinDD3TSLdyjmPK4Pg11sCePbbjtTQorXQfNzRYjiV2Qe"
+  expect text "contact-signer" == "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj"
+  expect text "contact-version" == "bafy2bzacec2mnkmrmxnxn5l6emiqvcc4xor6violqupowgaodkkkvl3aqcsa6"
+  expect text "contact-createTime" == "2023-11-14T22:13:20.123Z"
+  expect text "contact-updateTime" == "2023-11-14T22:13:22.123Z"
+  expect text "contact-subscribe.profile" == "true"
+  expect tree missing "contact-subscribe.site"
+  expect tree missing "doc-error"
+  expect tree missing "block-0"
+  expect tree missing "direct-comment-selected"
+  expect tree missing "open-directory"
+  expect tree missing "open-discussion"
+  expect tree missing "bookmark-star"
+  expect tree missing "trail-ask"
+  expect text "trail-proof" == "Contact · localhost:4790"
+  expect enabled "trail-share"
+  tap "trail-back"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw?v=bafy2bzacebwifnbf3trq65u7rayrrfhwel5hcqqwoeva3bwy47j4s7i5tfrgs"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "contact-name" == "Read14 historical contact"
+  expect text "contact-version" == "bafy2bzacebwifnbf3trq65u7rayrrfhwel5hcqqwoeva3bwy47j4s7i5tfrgs"
+  expect text "contact-updateTime" == "2023-11-14T22:13:20.123Z"
+  expect text "contact-subscribe.site" == "true"
+  expect tree missing "contact-subscribe.profile"
+  expect tree missing "doc-error"
+  request POST "/read14-contact/assert" {"pins": ["zDPWYqFCy1TuZJ5PaA15CB9VkE9fTXY4miKkevvJWKnpoYjZRQwr", null, "bafy2bzacebwifnbf3trq65u7rayrrfhwel5hcqqwoeva3bwy47j4s7i5tfrgs"]}
+
+test "direct contact rejects stale, missing-version and mismatched records; Retry keeps the exact pin"
+  fail fetch "https:"
+  clock settle
+  request POST "/read14-contact/reset" {"faults": ["stale", "missing-version", "wrong-record"]}
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw?%76=zDPWYqFCy1TuZJ5PaA15CB9VkE9fTXY4miKkevvJWKnpoYjZRQwr&tag=a%2fb"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-error" == "http://localhost:4790/hm/z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw?%76=zDPWYqFCy1TuZJ5PaA15CB9VkE9fTXY4miKkevvJWKnpoYjZRQwr&tag=a%2fb"
+  expect state readDisplayDocs.0 .error == "The server did not return the requested contact version."
+  expect tree missing "direct-contact-selected"
+  expect tree missing "contact-name"
+  expect tree missing "contact-version"
+  expect tree missing "block-0"
+  expect tree missing "direct-comment-selected"
+  expect enabled "retry"
+  expect enabled "trail-share"
+  tap "retry"
+  clock settle
+  clock data
+  expect text "doc-error" == "http://localhost:4790/hm/z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw?%76=zDPWYqFCy1TuZJ5PaA15CB9VkE9fTXY4miKkevvJWKnpoYjZRQwr&tag=a%2fb"
+  expect state readDisplayDocs.0 .error == "The server did not identify the selected contact version."
+  expect tree missing "direct-contact-selected"
+  expect tree missing "contact-name"
+  expect tree missing "contact-version"
+  expect tree missing "block-0"
+  expect tree missing "direct-comment-selected"
+  expect enabled "retry"
+  expect enabled "trail-share"
+  tap "retry"
+  clock settle
+  clock data
+  expect text "doc-error" == "http://localhost:4790/hm/z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw?%76=zDPWYqFCy1TuZJ5PaA15CB9VkE9fTXY4miKkevvJWKnpoYjZRQwr&tag=a%2fb"
+  expect state readDisplayDocs.0 .error == "The server did not return the requested contact record."
+  expect tree missing "direct-contact-selected"
+  expect tree missing "contact-name"
+  expect tree missing "contact-version"
+  expect tree missing "block-0"
+  expect tree missing "direct-comment-selected"
+  expect enabled "retry"
+  expect enabled "trail-share"
+  tap "retry"
+  clock settle
+  clock data
+  expect text "contact-name" == "Read14 historical contact"
+  expect text "contact-version" == "bafy2bzacebwifnbf3trq65u7rayrrfhwel5hcqqwoeva3bwy47j4s7i5tfrgs"
+  expect tree missing "doc-error"
+  expect tree missing "retry"
+  expect tree missing "contact-subscribe.profile"
+  expect enabled "trail-share"
+  request POST "/read14-contact/assert" {"pins": ["zDPWYqFCy1TuZJ5PaA15CB9VkE9fTXY4miKkevvJWKnpoYjZRQwr", "zDPWYqFCy1TuZJ5PaA15CB9VkE9fTXY4miKkevvJWKnpoYjZRQwr", "zDPWYqFCy1TuZJ5PaA15CB9VkE9fTXY4miKkevvJWKnpoYjZRQwr", "zDPWYqFCy1TuZJ5PaA15CB9VkE9fTXY4miKkevvJWKnpoYjZRQwr"]}
+
 test "a gateway without direct contact support keeps the record address and explains the refusal"
   fail fetch "https:"
   clock settle
