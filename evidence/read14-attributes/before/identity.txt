@@ -1,0 +1,4 @@
+Source: e2741c81662d620c8a7c3e5a56bf53ab70a603ec
+Exact: 94b8671f70fe2e25b307a40e7fce66dc27c9f802
+Installed executable: d63f6efc8e123d15ba6cfdef5934fc5d6d0e5e3d76a746bc901bc282bfce9cdf
+Simulator: 032E400E-A0D2-479F-9D3F-A3ABB3B5991F
