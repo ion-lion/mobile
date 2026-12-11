@@ -63,7 +63,13 @@ shape Person
   href: string
   shortId: string
 
+shape AttributeRow
+  key: string
+  value: string
+
 shape DocPage
+  attributeMode: string
+  attributeRows: AttributeRow[]
   commentId: string
   commentTarget: string
   commentTargetHref: string
@@ -445,7 +451,7 @@ component DocScreen
     eventDestination: bool
     close: action
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(commentId="", commentTarget="", commentTargetHref="", commentRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
+  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
   derive isComment = page.commentId != ""
   derive loaded = page.ref == ref and page.error == "" and (page.uid != "" or isComment)
   derive title = (page.title != "" ? page.title : (home ? "Seed" : "Document"))
@@ -498,7 +504,7 @@ component DocScreen
           if page.dirHref != ""
             button press=openDir(page.uid) aria-label="Directory" min-width=44 min-height=44 testId=tid(active, "open-directory")
               image "symbol:list" color="-exact-label"
-          if page.uid != "" and not page.appPages
+          if page.uid != "" and not page.appPages and page.attributeMode == ""
             button press=follow(`/comments/${encodeURIComponent(docRef(page))}`) min-width=44 min-height=44 display="flex" flex-direction="row" align-items="center" justify-content="center" gap=4 aria-label=(commentCount == 0 ? "Discussion" : `Discussion, ${commentCount} ${commentCount == 1 ? "comment" : "comments"}`) testId=tid(active, "open-discussion")
               image "symbol:messages" color="-exact-label"
               if commentCount > 0
@@ -535,6 +541,18 @@ component DocScreen
                 DiscussBubble(c=c, now=readNow, utc=readUtc, big=false, testId=tid(active, "direct-comment-root"))
             else if title == "Reply"
               text "The thread root isn’t available here." font="-exact-footnote" color="-exact-secondary-label"
+        else if page.attributeMode != ""
+          column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+            text title role="heading" aria-level=1 font="-exact-large-title" font-weight=800 testId=tid(active, "doc-title")
+            text `Read from ${page.server}` overflow-wrap="anywhere" testId=tid(active, "attributes-site")
+            text `${page.attributeMode}: ${page.version != "" ? page.version : "Unavailable"}` overflow-wrap="anywhere" user-select="text" testId=tid(active, "attributes-version")
+            text page.shareUrl overflow-wrap="anywhere" user-select="text" testId=tid(active, "attributes-address")
+            if page.attributeRows.length == 0
+              text "No attributes."
+            for a, j in page.attributeRows key=a.key
+              column gap=2
+                text a.key font="-exact-headline" overflow-wrap="anywhere" testId=tid(active, `attribute-key-${j}`)
+                text a.value overflow-wrap="anywhere" user-select="text" testId=tid(active, `attribute-value-${j}`)
         else if page.appPages
           column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             text title role="heading" aria-level=1 font="-exact-large-title" font-weight=800 letter-spacing=-0.8 line-height=1.08 color="-exact-label" testId=tid(active, "doc-title")

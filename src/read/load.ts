@@ -42,8 +42,9 @@ import {
 
 export type {Person} from './markdown'
 type PublicationKind = 'App' | 'Agent'
+const noAttributes = {attributeMode: '', attributeRows: [] as {key: string; value: string}[]}
 const noComment = {commentId: '', commentTarget: '', commentTargetHref: '', commentRows: [] as CommentRow[]}
-export type DocPage = typeof noComment & {
+export type DocPage = typeof noComment & typeof noAttributes & {
   publicationKind: PublicationKind | ''
   ref: string
   server: string
@@ -550,7 +551,7 @@ async function buildCommentPage(
   const {shareUrl, shareAsUrl} = shareFields(link)
   // The URL share mode can canonicalize the address (for example an uppercase scheme or a default port).
   return {
-    ...noComment, shareUrl, shareAsUrl: shareAsUrl && new URL(shareUrl).href === shareUrl,
+    ...noAttributes, ...noComment, shareUrl, shareAsUrl: shareAsUrl && new URL(shareUrl).href === shareUrl,
     commentId: id, commentTarget: hmUrl(target), commentTargetHref: docHref(`@read:${server}|${hmUrl(target)}`),
     commentRows: rows, ref: requested, server, uid: '', path: '',
     title: comment.replyParent || comment.threadRoot ? 'Reply' : 'Comment', summary: plainText(comment.content), icon: '', error: '',
@@ -564,6 +565,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   let version: string | undefined
   let answer: {resource: any} | undefined
   let focus: Fragment | null = null
+  let attributeMode = ''
   let appPages = false
   let exactUrl = ''
   // The block or range as written, to keep on a moved document's destination (rendered there by its block id).
@@ -585,7 +587,11 @@ async function buildPage(server: string, requested: string, link: string | undef
     }
     appPages = target.kind === 'view' && target.view.name === 'app' && target.view.args[0] === 'pages' &&
       target.version.kind === 'latest' && !fragment
-    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages)
+    if (target.kind === 'view' && target.view.name === 'attributes' && target.view.placement === 'path' && plan.address.rawFragment === null &&
+        target.version.kind !== 'latest-with-citation' && plan.address.query.every(({key}) => key === 'v' || key === 'tag')) {
+      attributeMode = target.version.kind === 'pinned' ? 'Pinned version' : 'Latest version'
+    }
+    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages && !attributeMode)
       throw new Error(`This reader cannot display the requested ${target.kind}.`)
     focus = fragment
     requestedRef = refOf(plan.uid, target.path)
@@ -604,18 +610,31 @@ async function buildPage(server: string, requested: string, link: string | undef
     if (!requestedRef) throw new Error('This link is not a document.')
     exactUrl = hmUrl(requestedRef)
   }
-  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || requested.startsWith('bookmark:'), answer)
+  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || !!attributeMode || requested.startsWith('bookmark:'), answer)
   const {uid, path} = parseRef(ref)
   // After a move the page shown is the destination: its exact address is the destination with the block or range that
   // was rendered from it, so Page details and Pin describe (and reopen) the passage on screen.
   if (ref !== requestedRef) exactUrl = `${hmUrl(ref)}${rawFragment === null ? '' : `#${rawFragment}`}`
   const allContent: HMBlockNode[] = doc.content ?? []
+  if (attributeMode) {
+    const metadata = doc.metadata ?? {}
+    if (typeof metadata !== 'object' || Array.isArray(metadata)) throw new Error('The server returned unreadable attributes.')
+    const attributeRows = Object.entries(metadata).map(([key, value]) => ({
+      key, value: typeof value === 'string' ? value : JSON.stringify(value),
+    }))
+    return {
+      ...noComment, siteName: '', siteIcon: '', exactUrl, ref: requested, server, uid, path: path.join('/'), title: 'Attributes', summary: '', icon: '', error: '',
+      authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '', attributeMode, attributeRows,
+      version: typeof doc.version === 'string' ? doc.version : '', shareUrl: link!, shareAsUrl: false,
+      publicationKind: '', appPages: false, unlistedPages: [],
+    }
+  }
   if (appPages) {
     if (doc.metadata?.type !== 'hm://hyper.media/app') throw new Error('This address does not point to an app.')
     const {listed, unlisted} = await loadAppPages(server, uid, path, allContent)
     const name = titleOf(doc.metadata, path, uid)
     return {
-      ...noComment, ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
+      ...noAttributes, ...noComment, ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', ...shareFields(link!),
@@ -694,7 +713,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
     : canonicalBookmarkUrl(hmUrl(requestedRef))
   return {
-    ...noComment,
+    ...noAttributes, ...noComment,
     publicationKind: publicationKind(doc.metadata?.type),
     ref: requested,
     server,
@@ -797,7 +816,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
   }
   const {uid, path} = link === undefined ? parseRef(ref) : {uid: '', path: [] as string[]}
   return {
-    ...noComment,
+    ...noAttributes, ...noComment,
     publicationKind: '',
     ref,
     server,
