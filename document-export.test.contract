@@ -9,11 +9,13 @@ test "a reader without an identity can export from Page details without changing
   tap "site-url-open"
   clock settle
   clock data
+  clock settle
+  clock data
   expect state currentAccount == ""
   expect text "doc-title" == "Field notes"
-  tap "page-details"
+  tap "trail-address"
   clock settle
-  expect enabled "page-details-share"
+  expect enabled "details-share"
   expect enabled "page-details-export"
   expect text "page-details-export" == "Export"
   expect tree missing "page-details-export-result"

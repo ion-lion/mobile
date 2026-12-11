@@ -77,10 +77,10 @@ def require(tree, pattern):
 
 def require_start():
     # XCTest may label the navigation bar after its leading button. Check the
-    # Start heading and its Open site control on both AX backends instead.
+    # Start heading and its search control on both AX backends instead.
     tree = device('snapshot', '-i')
     require(tree, r'\[text\] "New tab"$')
-    require(tree, r'\[button\] "Open site"$')
+    require(tree, r'\[button\] "Search or enter address"$')
 
 
 @contextmanager
@@ -95,9 +95,9 @@ def reader_session():
 
 
 def browse(url):
-    device('press', 'role=button label="Open site"', '--settle')
+    device('press', 'role=button label="Search or enter address"', '--settle')
     device('fill', 'role=text-field', url, '--settle')
-    device('find', 'text', 'Browse as web page', 'click', '--first')
+    device('find', 'text', 'Web page · not signed', 'click', '--first')
 
 
 def committed(origin):

@@ -3,6 +3,7 @@ import data from './read15-fixtures.json'
 import {directoryPage} from './directory-pages'
 import {largeDirectoryRows} from './large-directory'
 import {READ15_PORTS} from './ports'
+import {bookmarkExamples} from '../../src/read/bookmarks'
 
 type Spec = {metadata: {name: string; type?: string}; text: string; embed?: string; isCollection?: boolean}
 // An addressable fixture kept out of the directory inventory used by the READ15 suite.
@@ -43,8 +44,17 @@ const routes = new Set([
   '/api/ListComments',
   exportImagePath,
   exportFilePath,
+  // The redesigned reader reads each page's citation and comment counts (margin notes, Page details).
+  '/api/InteractionSummary',
+  '/api/ListChanges',
 ])
 export const fixtureUid = data.uid
+// The sites of the app's built-in example bookmarks. Start asks the current server for each bookmarked site's home
+// name and icon (bookmark-reader.ts, siteMark), and a fresh install's shelf holds the examples, so this closed world
+// answers those two reads for their home documents, as hyper.media would, instead of rejecting them.
+const exampleSites = new Map(
+  bookmarkExamples.map((b) => [new URL(b.url).host, {name: 'Seed Hypermedia'}] as const),
+)
 
 type CommentSpec = {tsid: string; path: string; text: string; createTime: string; threadRoot?: string; replyParent?: string}
 // Every fixture comment is public and signed by the fixture account; ids are `<uid>/<tsid>` as Seed's are.
@@ -151,13 +161,19 @@ export function createRead15Fixture(label = 'primary', large = false) {
         return new Response(exportFile, {headers: {...CORS, 'Content-Type': 'text/plain'}})
       case '/hm/api/config':
         return json({registeredAccountUid: data.uid})
-      case '/api/Account':
+      case '/api/Account': {
+        const example = exampleSites.get(q.get('id') ?? '')
+        if (example) return envelope({type: 'account', id: {uid: q.get('id')}, metadata: example})
         return q.get('id') === data.uid
           ? envelope({type: 'account', id: {uid: data.uid}, metadata: specs['']!.metadata})
           : json({error: 'Unknown fixture account'}, 404)
+      }
       case '/api/Resource':
       case '/api/ResourceMetadata': {
         const id = q.get('id')
+        const home = url.pathname === '/api/ResourceMetadata' ? q.get('id')?.replace(/^hm:\/\//, '') : undefined
+        const example = home && exampleSites.get(home)
+        if (example) return envelope({metadata: example})
         const comment = comments.find((c) => `hm://${c.id}` === id)
         if (comment && url.pathname === '/api/Resource') return envelope({type: 'comment', id: comment.id, comment})
         if (id === `hm://${data.uid}/${exportPath}` || id === `hm://${data.uid}/${exportPath}?v=${exportRevision}`) {
@@ -189,6 +205,23 @@ export function createRead15Fixture(label = 'primary', large = false) {
         return path === undefined
           ? json({error: 'Unknown fixture comment target'}, 404)
           : envelope({comments: commentsOn(path), authors: {[data.uid]: {metadata: specs['']!.metadata}}})
+      }
+      case '/api/InteractionSummary': {
+        // A read like the others: these publications have no citations or comments.
+        let id: string | null = null
+        try {
+          id = JSON.parse(q.get('id') ?? 'null')?.id ?? null
+        } catch {}
+        return pathOf(id) === undefined
+          ? json({error: 'Unknown fixture document'}, 404)
+          : envelope({citations: 0, comments: 0, changes: 0, children: 0, authorUids: [], blocks: {}})
+      }
+      case '/api/ListChanges': {
+        // Page details' version history: these publications expose no change history.
+        const id = q.get("targetId")
+        return pathOf(id) === undefined
+          ? json({error: 'Unknown fixture document'}, 404)
+          : envelope({changes: [], latestVersion: ''})
       }
       case '/api/Query': {
         const includes = JSON.parse(q.get('includes') ?? 'null')

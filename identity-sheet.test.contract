@@ -1,0 +1,219 @@
+// Seed Browser step 4: no tab bar. Identity (formerly Me), Inbox (formerly Activity) and Agents open over the browser
+// and close with Done, and the Identity sheet reaches everything the Me tab did.
+test "identity sheet: a fresh install is read only with No identity chosen"
+  clock data
+  clock settle
+  expect state currentAccount == ""
+  tap "trail-identity"
+  clock settle
+  expect text "me-title" == "Identity"
+  expect tree has "me-none-current"
+  expect tree has "me-create"
+  expect tree has "me-import"
+  expect tree has "me-server"
+  expect tree has "me-vault"
+  tap "me-done"
+  clock settle
+  expect tree has "start-title"
+
+test "identity sheet: switching to No identity makes the browser read only without leaving the page"
+  clock data
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect tree has "me-current"
+  expect tree missing "me-none-current"
+  tap "me-done"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/protocol/documents"
+  tap "site-url-open"
+  clock data
+  clock settle
+  expect text "doc-title" == "Documents"
+  tap "trail-identity"
+  clock settle
+  tap "me-none"
+  clock settle
+  expect state currentAccount == ""
+  expect tree has "me-none-current"
+  expect tree missing "me-current"
+  tap "me-done"
+  clock settle
+  expect text "doc-title" == "Documents"
+  expect state currentAccount == ""
+
+// Inside the Identity sheet, Inbox and Agents push in the same sheet: Back returns to Identity, Done closes the sheet.
+test "identity sheet: Inbox and Agents open from it, and Done goes back to the page"
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/protocol/documents"
+  tap "site-url-open"
+  clock data
+  clock settle
+  expect text "doc-title" == "Documents"
+  tap "trail-identity"
+  clock settle
+  tap "me-inbox"
+  clock settle
+  expect tree has "activity-placeholder"
+  expect text "activity-title" == "Inbox"
+  expect tree missing "activity-done"
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  expect text "doc-title" == "Documents"
+  tap "trail-identity"
+  clock settle
+  tap "me-agents"
+  clock settle
+  expect tree has "agents-placeholder"
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  expect text "doc-title" == "Documents"
+  expect enabled "trail-back"
+
+// Seed Browser night of 2026-12-07: the panels are sheets over the browser, each with its own stack.
+test "identity sheet: it is a sheet over the page, and Back from its root closes it"
+  clock data
+  clock settle
+  tap "trail-identity"
+  clock settle
+  expect state appSheetAt == 1
+  tap "me-vault"
+  clock settle
+  expect state appSheetAt == 1
+  back
+  clock settle
+  expect tree has "me-title"
+  back
+  clock settle
+  expect state appSheetAt == -1
+  expect tree has "start-title"
+
+test "identity sheet: every identity says what it is for, and the agent server is not listed"
+  clock data
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\"}"
+  type "me-import-name" "work"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect text "me-current-name" == "work"
+  expect text "me-current-for" == "Signs from now on · Kept on this device only"
+  expect text "me-id-for-z6Mk…5T3Z" == "Kept on this device only"
+  expect tree missing "me-agent-server"
+  expect tree has "me-vault"
+  expect tree has "me-server"
+  expect tree has "me-email"
+  expect tree has "me-inbox"
+  expect tree has "me-agents"
+
+test "identity sheet: No identity stays chosen after a relaunch"
+  clock data
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "me-none"
+  clock settle
+  expect state currentAccount == ""
+  // Close the sheet first: the web reloads its URL but iOS relaunches at Start, so both reopen it from the toolbar.
+  tap "me-done"
+  clock settle
+  reload
+  clock data
+  clock settle
+  expect state currentAccount == ""
+  tap "trail-identity"
+  clock settle
+  expect tree has "me-none-current"
+
+test "identity sheet: removing an identity says its bookmarks go too"
+  clock data
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "me-none"
+  clock settle
+  tap "me-id-z6Mk…5T3Z-delete"
+  clock settle
+  expect text "me-remove-text" == "Its key and its bookmarks are deleted from this device. Without its recovery phrase or a key file, it can’t be recovered."
+  tap "me-remove-confirm"
+  clock data
+  clock settle
+  expect state currentAccount == ""
+
+// Ion's review of #13 at 6e986da: while the vault status cannot rule out a remote vault (here a connection waiting
+// for approval), Identity does not call a key local-only, and Remove warns that the key may leave the vault on every
+// device. Only a resolved local-only status gets the local wording (the case above).
+test "identity sheet: while the vault status is unresolved, Remove warns the key may leave the vault"
+  clock data
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect text "me-current-for" == "Signs from now on · Kept on this device only"
+  tap "me-vault"
+  clock settle
+  type "vault-url" "http://127.0.0.1:4790/vault"
+  tap "vault-connect"
+  clock data
+  clock settle
+  expect text "vault-connect-status" == "Approve this device"
+  back
+  clock settle
+  back
+  clock settle
+  expect state meVaultScope == "unknown"
+  expect text "me-current-for" == "Signs from now on · Sync unconfirmed"
+  tap "me-none"
+  clock settle
+  tap "me-id-z6Mk…5T3Z-delete"
+  clock settle
+  expect text "me-remove-text" == "Its key may also be removed from your vault, so every device that syncs with your vault would lose this identity too: Seed can’t confirm yet that it isn’t there. Its bookmarks are deleted from this device. Without its recovery phrase or a key file, it can’t be recovered."
+  tap "me-remove-cancel"

@@ -29,6 +29,10 @@ component ProfileScreen
     retry: action
     hasKey: bool
     openImport: action
+    // The identity that signs. A profile is saved only by its own identity, chosen in Identity; with No identity
+    // (empty) or another identity chosen, nothing is signed.
+    current: string
+    switchTo: action
   view
     column navigationKey=eid
       navigationPresentation="modal"
@@ -56,7 +60,7 @@ component ProfileScreen
           link href=path("server") display="flex" align-items="center" min-height=44 testId="profile-server"
             text "Change server"
       else
-        ProfileForm(page=page, eid=eid, saving=saving, saved=saved, error=error, save=save)
+        ProfileForm(page=page, eid=eid, saving=saving, saved=saved, error=error, save=save, current=current, switchTo=switchTo)
 
 component ProfileForm
   props
@@ -66,6 +70,9 @@ component ProfileForm
     saved: bool
     error: string
     save: action
+    current: string
+    switchTo: action
+  derive signs = current != "" and current == page.account
   state name = page.name
   state summary = page.summary
   // B2: "Enter a display name." only once the person has edited the field, not on a fresh profile.
@@ -105,6 +112,11 @@ component ProfileForm
             testId="profile-summary"
         footer
           text `Published on ${page.server.replaceAll("https://", "").replaceAll("http://", "")}. Visible to everyone.`
+      if not signs
+        section testId="profile-signer"
+          text (current == "" ? "No identity is chosen, so nothing is signed. Use this identity to save its profile." : "Another identity is chosen. Only this identity can sign its profile.") testId="profile-signer-text"
+          button press=switchTo(page.account) min-height=44 testId="profile-use-identity"
+            text "Use this identity"
       section
         if saved and not changed
           text "Profile updated" color="-exact-secondary-label" testId="profile-success"
@@ -113,6 +125,6 @@ component ProfileForm
         if error != ""
           text error color="-exact-system-red" testId="profile-save-error"
         button press=save(page.account, name, summary)
-          disabled=(saving or name.trim() == "" or (not changed and not page.fresh))
+          disabled=(not signs or saving or name.trim() == "" or (not changed and not page.fresh))
           testId="profile-save"
           text (saving ? "Saving…" : "Save")

@@ -4,7 +4,9 @@ test "Start and All bookmarks show the same visible new-comment count"
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -20,7 +22,8 @@ test "Start and All bookmarks show the same visible new-comment count"
   clock settle
   clock data
   expect text "bookmark-tile-0-title" == "Latest fixture"
-  expect text "bookmark-tile-0-count" == "1 new"
+  // The corner badge shows the number; the tile's own label speaks "N new" and what changed.
+  expect text "bookmark-tile-0-count" == "1"
   expect tree missing "bookmark-tile-1-count"
   tap "bookmarks-all"
   clock settle
@@ -34,7 +37,9 @@ test "Opening a changed bookmark clears its count on both shelves"
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -50,7 +55,7 @@ test "Opening a changed bookmark clears its count on both shelves"
   clock settle
   clock data
   expect text "bookmark-tile-0-title" == "Latest fixture"
-  expect text "bookmark-tile-0-count" == "1 new"
+  expect text "bookmark-tile-0-count" == "1"
   expect tree missing "bookmark-tile-1-count"
   tap "bookmarks-all"
   clock settle
@@ -83,7 +88,7 @@ test "owner switching and relaunch never copy another owner's bookmark"
   clock data
   back
   clock settle
-  tap "tab-read"
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -98,7 +103,7 @@ test "owner switching and relaunch never copy another owner's bookmark"
   clock settle
   clock data
   expect text "bookmark-tile-0-title" == "Latest fixture"
-  tap "tab-me"
+  tap "trail-identity"
   clock settle
   tap "me-import"
   clock settle
@@ -109,7 +114,7 @@ test "owner switching and relaunch never copy another owner's bookmark"
   clock data
   clock settle
   expect text "me-current-name" == "alice"
-  tap "tab-read"
+  tap "me-done"
   clock settle
   clock data
   expect text "bookmark-tile-0-title" == "Seed documentation"
@@ -127,7 +132,7 @@ test "owner switching and relaunch never copy another owner's bookmark"
   clock settle
   clock data
   expect text "bookmark-tile-0-title" == "Bookmark discussion fixture"
-  tap "tab-me"
+  tap "trail-identity"
   clock settle
   tap "me-import"
   clock settle
@@ -138,17 +143,17 @@ test "owner switching and relaunch never copy another owner's bookmark"
   clock data
   clock settle
   expect text "me-current-name" == "bob"
-  tap "tab-read"
+  tap "me-done"
   clock settle
   clock data
   expect text "bookmark-tile-0-title" == "Seed documentation"
-  tap "tab-me"
+  tap "trail-identity"
   clock settle
   tap "me-id-alice"
   clock settle
   clock data
   expect text "me-current-name" == "alice"
-  tap "tab-read"
+  tap "me-done"
   clock settle
   clock data
   expect text "bookmark-tile-0-title" == "Bookmark discussion fixture"
@@ -156,3 +161,33 @@ test "owner switching and relaunch never copy another owner's bookmark"
   clock settle
   clock data
   expect text "bookmark-tile-0-title" == "Bookmark discussion fixture"
+
+test "a changed Start tile speaks its count, apart from the number on its badge"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture"
+  tap "site-url-open"
+  clock settle
+  clock data
+  tap "bookmark-star"
+  clock data
+  tap "trail-back"
+  clock settle
+  clock data
+  expect text "bookmark-tile-0-count" == "1"
+  // A tap by its accessibility label: the tile is found only if VoiceOver would say "1 new". The fixture account
+  // has no name, so the tile names it by its short id.
+  tap "Latest fixture, z6Mkfz…AsmB, 1 new: 1 new comment"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"

@@ -163,6 +163,19 @@ export function readFixture(url: URL): Response {
       if (id === discussionRef || id === encodedDiscussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
+      // A document moved to moved-target (page-details' moved-range case); the target has a real version CID, so a
+      // pinned link to it reopens.
+      if (id === `hm://${bookmarkUid}/moved-fixture`)
+        return api({type: 'redirect', redirectTarget: {id: `hm://${bookmarkUid}/moved-target`}})
+      if (id === `hm://${bookmarkUid}/moved-target` || id === `hm://${bookmarkUid}/moved-target?v=${replyVersion}`)
+        return api({type: 'document', document: {
+          account: bookmarkUid, path: '/moved-target', version: replyVersion, updateTime: '2025-01-01T00:00:00Z',
+          metadata: {name: 'Moved fixture'}, authors: [],
+          content: [
+            {block: {id: 'other', type: 'Paragraph', text: 'Not the saved block.'}},
+            {block: {id: 'wanted', type: 'Code', text: 'moved block text'}},
+          ],
+        }})
       if (id === appRef)
         return api({type: 'document', document: {
           account: bookmarkUid, path: appPath, version: oldVersion,
@@ -204,6 +217,15 @@ export function readFixture(url: URL): Response {
           },
         })
       }
+      // Ask's gateway case: a page named "prices%25" (hm path prices%2525), pinned, with a block whose text has a range.
+      if (id === `${root}/prices%2525` || id === `${root}/prices%2525?v=${oldVersion}`)
+        return api({type: 'document', document: {
+          account: site, path: '/prices%25', version: oldVersion,
+          updateTime: '2025-01-01T00:00:00Z',
+          metadata: {name: 'Prices'},
+          authors: [site],
+          content: [{block: {id: 'section', type: 'Paragraph', text: 'Prices rise and fall with the season.'}}],
+        }})
       const name = id === root ? 'Hypermedia' : rows.find((r) => `${root}/${r.id.path[0]}` === id)?.metadata.name
       if (!name) return api({type: 'not-found'})
       return api({

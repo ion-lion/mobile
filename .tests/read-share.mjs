@@ -42,14 +42,23 @@ for (const [field, prefix, focus] of [
     // readDocs also waits for the covered Read home. Fail only its site-config bootstrap, not document reads.
     failFetch: 'https://hyper.media/hm/api/config',
   })
+  const held = async (where) => {
+    const shares = (await session.state()).pending.filter((p) => p.device?.capability === 'share')
+    assert.equal(shares.length, 1, `expected a share request for ${address} from ${where}`)
+    const {text, url} = shares[0].device.args
+    assert.deepEqual({text, url}, {text: null, url: null, [field]: address}, `${where} shared the wrong payload`)
+    await session.tap(`@${shares[0].ticket}`, {choice: 'shared'})
+  }
   try {
     await session.tap(await shareButtonFor(session, address))
-    const shares = (await session.state()).pending.filter((p) => p.device?.capability === 'share')
-    assert.equal(shares.length, 1, `expected a share request for ${address}`)
-    const {text, url} = shares[0].device.args
-    assert.deepEqual({text, url}, {text: null, url: null, [field]: address})
-    await session.tap(`@${shares[0].ticket}`, {choice: 'shared'})
+    await held('the toolbar')
     console.log(`PASS iOS: pinned range renders and Share ${field}=${address}`)
+    // Page details shares through the same guard (#13): an unescaped gateway range stays verbatim text.
+    await session.tap('trail-address')
+    await session.clock('settle')
+    await session.tap('details-share')
+    await held('Page details')
+    console.log(`PASS iOS: Page details Share ${field}=${address}`)
   } finally {
     await session.close()
   }

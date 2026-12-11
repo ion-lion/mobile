@@ -14,6 +14,7 @@ shape MeProfile
   accountId: string
   name: string
   icon: string
+  summary: string
 
 shape MeWords
   mnemonic: string
@@ -23,6 +24,16 @@ shape MeReply
   ok: bool
   error: string
   value: string
+
+// A create or import reply carries its own request's record: the screen visit it was sent from and the signer chosen
+// then. Its completion makes the new key current only when both still hold, so overlapping requests can never take each
+// other's record.
+shape MeAdded
+  ok: bool
+  error: string
+  value: string
+  visit: string
+  signer: string
 
 shape MeCheck
   kind: string
@@ -39,6 +50,21 @@ shape MeExport
 fn meDisplayName(i: MeIdentity, ps: MeProfile[]): string = ps.filter(p => p.accountId == i.accountId and p.name != "").map(p => p.name).concat([i.keyName != "" ? i.keyName : i.shortId]).slice(0, 1).join("")
 fn meIcon(i: MeIdentity, ps: MeProfile[]): string = ps.filter(p => p.accountId == i.accountId).map(p => p.icon).concat([""]).slice(0, 1).join("")
 fn meHost(url: string): string = url.replaceAll("https://", "").replaceAll("http://", "")
+// What an identity is for, in one line (Seed Browser, "Identity"): its profile's summary when it has one, else where
+// its key lives. The current one says it signs. `vaultIds` are the identities a connected remote vault holds and
+// `syncedIds` those it confirmed holding (per key, src/vault/store.ts): only those are synced; one the vault holds but
+// has not confirmed is "Sync unconfirmed" (the device may hold its only copy).
+fn meSummary(i: MeIdentity, ps: MeProfile[]): string = ps.filter(p => p.accountId == i.accountId and p.summary != "").map(p => p.summary).concat([""]).slice(0, 1).join("")
+// `scope` is what the vault status allows Seed to say, from app.contract's meVaultScope: "local" (resolved: no remote
+// vault, so nothing leaves this device), "vault" (a connected remote vault; `vaultIds` are the keys it holds) or
+// "unknown" (still loading, failed, locked or connecting: a remote vault cannot be ruled out).
+fn meKeyScope(id: string, scope: string, vaultIds: string[]): string = scope == "local" ? "local" : (scope == "vault" and vaultIds.includes(id) ? "vault" : "unknown")
+fn meKeyPlace(i: MeIdentity, scope: string, vaultIds: string[], syncedIds: string[]): string = syncedIds.includes(i.accountId) ? "Synced through your vault" : (meKeyScope(i.accountId, scope, vaultIds) == "local" ? "Kept on this device only" : "Sync unconfirmed")
+fn meWhatFor(i: MeIdentity, ps: MeProfile[], current: string, scope: string, vaultIds: string[], syncedIds: string[]): string = [i.accountId == current ? "Signs from now on" : "", meSummary(i, ps) != "" ? meSummary(i, ps) : meKeyPlace(i, scope, vaultIds, syncedIds)].filter(x => x != "").join(" · ")
+// The remove confirmation, from the key's scope (meKeyScope). A key in a connected vault is removed from the vault, so
+// every device that syncs with it loses the identity too; while the vault status is not resolved, the warning says it
+// may be. Only a resolved local-only status gets the local wording. The bookmarks are a separate, local deletion.
+fn meRemoveText(keyScope: string): string = keyScope == "vault" ? "Its key is removed from your vault, so every device that syncs with your vault loses this identity too. Its bookmarks are deleted from this device. Without its recovery phrase or a key file, it can’t be recovered." : (keyScope == "local" ? "Its key and its bookmarks are deleted from this device. Without its recovery phrase or a key file, it can’t be recovered." : "Its key may also be removed from your vault, so every device that syncs with your vault would lose this identity too: Seed can’t confirm yet that it isn’t there. Its bookmarks are deleted from this device. Without its recovery phrase or a key file, it can’t be recovered.")
 
 component MeScreen
   props
@@ -57,10 +83,26 @@ component MeScreen
     askRemove: action
     remove: action
     retry: action
+    vaultIds: string[]
+    syncedIds: string[]
+    vaultScope: string
+    // Seed Browser: the Identity sheet closes back to the browser (Done or a swipe down), and reaches Inbox and Agents.
+    // `sheet` is false when another sheet pushed it (Inbox → Identity), so it has Back instead of Done.
+    sheet: bool
+    close: action
+    openAgents: action
+    openInbox: action
+    openEmail: action
+    openContacts: action
   view
-    column navigationKey=eid navigationScroll=`content-${eid}` position="absolute" inset=0 display="flex" flex-direction="column" testId="me-placeholder"
+    column navigationKey=eid navigationPresentation=(sheet ? "modal" : "push") navigationDetent="medium large" navigationInitialDetent="large" navigationGrabber="visible"
+      navigationScroll=`content-${eid}` position="absolute" inset=0 display="flex" flex-direction="column" testId="me-placeholder"
       header display="flex" align-items="center"
-        text title role="heading" aria-level=1 flex=1
+        if sheet
+          button id="back" press=close testId="me-done"
+            text "Done"
+        text title role="heading" aria-level=1 flex=1 testId="me-title"
+        text "Pages never see who you are." testId="me-subtitle"
       list id=`content-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="me-list"
         section
           header
@@ -74,41 +116,78 @@ component MeScreen
             column gap=2 padding-top=4 padding-bottom=4 testId="me-empty"
               text "No identity yet" font="-exact-headline"
               text "Create one to comment and talk to agents, or import one you already have." color="-exact-secondary-label" font="-exact-subheadline"
+          // Every identity looks the same: its face, its name and one line about what it is for. The current one
+          // opens its page; another one becomes current.
           for i in ids.filter(x => x.accountId == current) key=i.accountId
             link href=path("identity", i.accountId) testId="me-current"
-              Avatar(name=meDisplayName(i, profiles), url=meIcon(i, profiles), size=56)
+              Avatar(name=meDisplayName(i, profiles), url=meIcon(i, profiles), size=40)
               column flex=1 min-width=0 gap=2
                 text meDisplayName(i, profiles) font="-exact-headline" testId="me-current-name"
                 // B4: an unnamed identity's title is already its short id, so the subtitle doesn't repeat it.
                 text (meDisplayName(i, profiles) == i.shortId ? "Current identity" : `${i.shortId} · current`) color="-exact-secondary-label" font="-exact-footnote" testId="me-current-id"
-              image "symbol:forward-chevron"
+                text meWhatFor(i, profiles, current, vaultScope, vaultIds, syncedIds) color="-exact-secondary-label" font="-exact-footnote" testId="me-current-for"
+              image "symbol:checkmark" color="brand" aria-hidden=true
           for i in ids.filter(x => x.accountId != current) key=i.accountId
             button press=switchTo(i.accountId) delete=askRemove(i.accountId) aria-label=`Use ${meDisplayName(i, profiles)}` testId=`me-id-${i.keyName != "" ? i.keyName : i.shortId}`
-              Avatar(name=meDisplayName(i, profiles), url=meIcon(i, profiles), size=28)
+              Avatar(name=meDisplayName(i, profiles), url=meIcon(i, profiles), size=40)
               column flex=1 min-width=0 gap=2
-                text meDisplayName(i, profiles)
+                text meDisplayName(i, profiles) font="-exact-headline"
                 if meDisplayName(i, profiles) != i.shortId
                   text i.shortId color="-exact-secondary-label" font="-exact-footnote"
+                text meWhatFor(i, profiles, current, vaultScope, vaultIds, syncedIds) color="-exact-secondary-label" font="-exact-footnote" testId=`me-id-for-${i.keyName != "" ? i.keyName : i.shortId}`
+          // Read only: nothing is signed. Switching never changes the page being read.
+          button press=switchTo("") aria-label="No identity, read only" aria-selected=(current == "") testId="me-none"
+            row width=40 height=40 border-radius="50%" align-items="center" justify-content="center"
+              border-style="dashed" border-width=1.5 border-color="-exact-secondary-label"
+              image "symbol:person" color="-exact-secondary-label" aria-hidden=true
+            column flex=1 min-width=0 gap=2
+              text "No identity" font="-exact-headline"
+              text "Read only. Nothing is signed." color="-exact-secondary-label" font="-exact-footnote"
+            if current == ""
+              image "symbol:checkmark" color="brand" testId="me-none-current"
+          footer
+            text (ids.length > 1 ? "Tap an identity to sign as it from now on. Swipe to remove it from this device." : "Switching changes who signs from now on, never the page you are reading.")
+        section
+          header
+            text "Add identity"
           button press=openCreate testId="me-create"
             image "symbol:add"
             text "Create identity"
           button press=openImport testId="me-import"
             image "symbol:download"
             text "Import identity"
-          footer
-            text (ids.length > 1 ? "Tap an identity to use it. Swipe to remove it from this device." : "Keys stay on this device, in the Keychain.")
+        // Vault and settings: everything the Me tab did. The agent server is not an app setting: it stays in Agents
+        // (Eric, 2026-12-06).
         section
           header
-            text "Connections"
+            text "Vault and settings"
+          link href=path("vault") testId="me-vault"
+            image "symbol:lock"
+            text "Vault" flex=1
+            image "symbol:forward-chevron"
           link href=path("server") testId="me-server"
             image "symbol:link"
             text "Server" flex=1
             text meHost(server) color="-exact-secondary-label" testId="me-server-host"
             image "symbol:forward-chevron"
-          link href=path("vault") testId="me-vault"
-            image "symbol:lock"
-            text "Vault" flex=1
+          button press=openEmail testId="me-email"
+            image "symbol:mail"
+            text "Email notifications" flex=1
             image "symbol:forward-chevron"
+          button press=openInbox testId="me-inbox"
+            image "symbol:notifications"
+            text "Inbox" flex=1
+            image "symbol:forward-chevron"
+          button press=openContacts("saved", "") testId="me-contacts"
+            image "symbol:person"
+            text "Contacts" flex=1
+            image "symbol:forward-chevron"
+          button press=openAgents testId="me-agents"
+            image "symbol:sparkles"
+            text "Agents" flex=1
+            image "symbol:forward-chevron"
+          footer
+            text "Your keys stay on this device, in the Keychain, and in your vault when you connect one."
         section
           header
             text "About"
@@ -116,7 +195,8 @@ component MeScreen
             text "Seed" flex=1
             text "Built with Exact" color="-exact-secondary-label"
       dialog id="me-remove" role="alertdialog" aria-label="Remove this identity?"
-        text "Its key is deleted from this device. Without its recovery phrase or a key file, it can’t be recovered."
+        // Definite remote-removal wording only for a key the vault confirmed holding (syncedIds); otherwise "may".
+        text meRemoveText(meKeyScope(aimed, vaultScope, syncedIds)) testId="me-remove-text"
         button press=remove destructive=true commandfor="me-remove" command="close" testId="me-remove-confirm"
           text "Remove"
         button commandfor="me-remove" command="close" testId="me-remove-cancel"
@@ -144,6 +224,10 @@ component MeIdentityScreen
     hideExport: action
     copyExport: action
     shareExport: action
+    // Identities a connected remote vault confirmed holding (VaultStatus.syncedIds): removing one of them removes it
+    // from the vault on every device; any other key gets the conservative "may" wording.
+    syncedIds: string[]
+    vaultScope: string
   // RN parity: the account ID can be copied or shared from the identity screen.
   action copyId(id: string)
     copyText(id)
@@ -219,7 +303,7 @@ component MeIdentityScreen
         button commandfor="me-export" command="close"
           text "Cancel"
       dialog id="me-remove-detail" role="alertdialog" aria-label="Remove this identity?"
-        text "Its key is deleted from this device. Without its recovery phrase or a key file, it can’t be recovered."
+        text meRemoveText(meKeyScope(uid, vaultScope, syncedIds)) testId="me-remove-detail-text"
         button press=remove destructive=true commandfor="me-remove-detail" command="close" testId="me-identity-remove-confirm"
           text "Remove"
         button commandfor="me-remove-detail" command="close"

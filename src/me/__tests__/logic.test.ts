@@ -48,10 +48,10 @@ describe('readAccount', () => {
   test('superjson envelope with ipfs icon', () => {
     expect(
       readAccount('https://hyper.media', {
-        json: {type: 'account', id: 'z', metadata: {name: ' Ana ', icon: 'ipfs://bafy'}},
+        json: {type: 'account', id: 'z', metadata: {name: ' Ana ', icon: 'ipfs://bafy', summary: ' Team notes\nmore '}},
       }),
-    ).toEqual({name: 'Ana', icon: 'https://hyper.media/hm/api/image/bafy?size=S'})
+    ).toEqual({name: 'Ana', icon: 'https://hyper.media/hm/api/image/bafy?size=S', summary: 'Team notes'})
   })
   test('not found', () =>
-    expect(readAccount('https://x', {json: {type: 'account-not-found', uid: 'z'}})).toEqual({name: '', icon: ''}))
+    expect(readAccount('https://x', {json: {type: 'account-not-found', uid: 'z'}})).toEqual({name: '', icon: '', summary: ''}))
 })

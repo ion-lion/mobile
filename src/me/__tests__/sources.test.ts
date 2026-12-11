@@ -63,6 +63,15 @@ test('removal keeps a valid current identity or selects the oldest remaining ide
   expect((sources.meRemoveIdentity as any)([b.accountId, b.accountId], s).value).toBe('')
 })
 
+test('removing an identity while No identity is chosen keeps No identity', () => {
+  const s = memory()
+  const a = keyPairFromMnemonic(WORDS),
+    b = keyPairFromPrivateKey(new Uint8Array(32).fill(7))
+  saveKey(s, a, 'a', 1)
+  saveKey(s, b, 'b', 2)
+  expect((sources.meRemoveIdentity as any)([b.accountId, ''], s).value).toBe('')
+})
+
 test('Me server and profile reads give Exact native transport their requested deadlines', async () => {
   const deadlines: unknown[] = []
   const mocked = spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
@@ -76,4 +85,24 @@ test('Me server and profile reads give Exact native transport their requested de
   } finally {
     mocked.mockRestore()
   }
+})
+
+// Ion's review of #13 at a888095: create and import each carry their own request record. Two overlapping requests
+// from different visits and signers complete with their own records, never the other's, so app.contract's guard
+// (reply visit == current visit and reply signer == current signer) can only ever adopt a key from its own form.
+test('overlapping create and import replies carry their own visit and signer', async () => {
+  const s = memory()
+  const [created, imported] = await Promise.all([
+    (sources.meCreateIdentity as any)([WORDS, 'phone', 1, '7', ''], s),
+    importIdentity([OTHER, 'laptop', 2, '9', 'z6MkSigner'], s),
+  ])
+  expect(created).toMatchObject({ok: true, visit: '7', signer: ''})
+  expect(imported).toMatchObject({ok: true, visit: '9', signer: 'z6MkSigner'})
+  // The guard app.contract applies to each completion, with the person now on visit 9 having chosen No identity:
+  const adopts = (r: {visit: string; signer: string}, here: string, current: string) => r.visit === here && r.signer === current
+  expect(adopts(created, '9', '')).toBe(false) // the create left its form (visit 7)
+  expect(adopts(imported, '9', '')).toBe(false) // the import's signer changed to No identity
+  expect(adopts(imported, '9', 'z6MkSigner')).toBe(true) // only its own form and signer
+  // Both keys are saved either way.
+  expect(listKeys(s)).toHaveLength(2)
 })

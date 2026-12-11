@@ -31,6 +31,7 @@ function fixture() {
     write: (...args: Args<'readBookmarkWrite'>) => bookmarkSources.readBookmarkWrite!(args, store, storage),
     shelf: (owner: string) => bookmarkSources.readBookmarkShelf!([owner], store, storage),
     counts: (...args: Args<'readBookmarkCounts'>) => bookmarkSources.readBookmarkCounts!(args, store, storage),
+    marks: (...args: Args<'readBookmarkMarks'>) => bookmarkSources.readBookmarkMarks!(args, store, storage),
     failNextWrite: () => {
       failNextWrite = true
     },
@@ -105,9 +106,9 @@ test('check is scoped; one new comment clears after successful acknowledgement w
     }
     const fresh = await count(2)
     expect(fresh).toMatchObject({owner: 'a', server, epoch: 2})
-    expect(fresh.items[0]).toMatchObject({count: 1, countLabel: '1 new comment'})
+    expect(fresh.items[0]).toMatchObject({count: 1, countLabel: '1 new comment', changedAt: 1000})
     await f.write(server, 'a', 'ack', url, 'Changed title', 'v1', 1, 1000, '', '', '')
-    expect((await count(3)).items[0]).toMatchObject({count: 0, title: 'First title'})
+    expect((await count(3)).items[0]).toMatchObject({count: 0, title: 'First title', changedAt: 0})
     fetch.mockRejectedValue(new Error('offline'))
     expect((await count(4)).items[0]?.count).toBe(0)
   } finally {
@@ -190,14 +191,24 @@ test('acknowledging a fixed block checkpoints the latest summary without changin
     head = 'head-2'
     comments = 4
     seconds = '3'
-    expect(await count(1)).toMatchObject({count: 3, countLabel: '2 new comments, new version'})
+    expect(await count(1)).toMatchObject({count: 3, countLabel: '2 new comments, new version', changedAt: 3000})
+    const checked = async (epoch: number) => {
+      const shelf = await f.shelf('alice')
+      return (await f.counts(server, 'alice', shelf.eligible, shelf.seen, epoch, shelf.items)).checked
+    }
+    expect(await checked(10)).toBe(1)
     await f.write(server, 'alice', 'ack', address, 'New title must not replace this', old, 1, 1000, '', '', '')
     expect(await count(2)).toMatchObject({url: address, title: 'Archived', count: 0})
     fetch.mockRejectedValue(new Error('offline'))
+    // Every check failed: nothing was checked, so Start must not say "Nothing new since you looked".
+    expect(await checked(11)).toBe(0)
     await f.write(server, 'alice', 'ack', address, 'Archived', old, 1, 1000, '', '', '')
     expect((await f.shelf('alice')).seen).toEqual([{url: address, version: 'head-2', comments: 4, changeTime: 3000}])
     expect((await f.shelf('')).seen).toEqual([])
-    for (const [request] of fetch.mock.calls) expect(new URL(String(request)).searchParams.get('id')).toBe(url)
+    // Every document lookup asks for the latest page, never the fixed address. The site's own name and icon
+    // (its home document's metadata, or its account) are the only other requests.
+    const documentCalls = fetch.mock.calls.filter(([r]) => !/\/(ResourceMetadata|Account)\b/.test(new URL(String(r)).pathname))
+    for (const [request] of documentCalls) expect(new URL(String(request)).searchParams.get('id')).toBe(url)
   } finally {
     fetch.mockRestore()
   }
@@ -253,6 +264,137 @@ test('retry after a failed atomic write saves exactly one bookmark', async () =>
   expect((await f.shelf('')).saved).toEqual([])
   await save()
   expect((await f.shelf('')).saved).toEqual([url])
+})
+
+test('a partial check reports fewer checked bookmarks than eligible ones, so Start does not claim nothing changed', async () => {
+  const f = fixture()
+  const other = `${home}/other`
+  const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const id = new URL(String(input)).searchParams.get('id')
+    if (id === other) throw new Error('offline')
+    return Response.json({
+      json: {type: 'document', id: {uid, path: ['page']}, version: 'head-1', activitySummary: {commentCount: 1, latestChangeTime: {seconds: '1'}}},
+    })
+  })
+  try {
+    await f.write(server, 'alice', 'toggle', url, 'Page', '', 0, 0, '', '', '')
+    await f.write(server, 'alice', 'toggle', other, 'Other', '', 0, 0, '', '', '')
+    const shelf = await f.shelf('alice')
+    expect(shelf.eligible).toHaveLength(2)
+    const counts = await f.counts(server, 'alice', shelf.eligible, shelf.seen, 1, shelf.items)
+    // One of two answered: not a complete comparison (app.contract requires checked == eligible.length).
+    expect(counts.checked).toBe(1)
+  } finally {
+    fetch.mockRestore()
+  }
+})
+
+test('a Seed bookmark shows its site name and icon once its mark is looked up, and its short id before', async () => {
+  const f = fixture()
+  const site = 'https://site-mark-fixture.test'
+  const shelf = await f.shelf('')
+  expect(shelf.items[0]).toMatchObject({origin: 'z6Mkfz…AsmB', site: '', icon: '', siteId: uid})
+  expect(shelf.sites).toEqual([uid])
+  const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+    String(input).includes('ResourceMetadata')
+      ? Response.json({json: {metadata: {name: 'Hypermedia', icon: 'ipfs://bafyicon'}}})
+      : Response.json({json: {type: 'not-found'}}),
+  )
+  try {
+    const marks = await f.marks(site, shelf.sites)
+    expect(marks).toMatchObject({server: site, uids: [uid], marks: [{uid, name: 'Hypermedia'}]})
+    expect(marks.marks[0]!.icon).toContain('bafyicon')
+  } finally {
+    fetch.mockRestore()
+  }
+})
+
+test('a finished count shows while a site mark lookup is still pending, and concurrent shelves share one lookup', async () => {
+  const f = fixture()
+  const site = 'https://slow-mark-fixture.test'
+  await f.write(site, 'a', 'toggle', url, 'Latest', 'v1', 0, 1000, '', '', '')
+  let marksAsked = 0
+  const fetch = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    if (/ResourceMetadata|\/Account/.test(String(input))) {
+      marksAsked++
+      return new Promise<Response>(() => {})
+    }
+    return Response.json({
+      json: {
+        type: 'document',
+        id: {uid, path: ['page']},
+        version: 'v2',
+        activitySummary: {commentCount: 1, latestChangeTime: {seconds: '2'}},
+      },
+    })
+  })
+  try {
+    const shelf = await f.shelf('a')
+    let marked = false
+    const first = f.marks(site, shelf.sites).then(() => (marked = true))
+    const second = f.marks(site, shelf.sites).then(() => (marked = true))
+    const counted = await f.counts(site, 'a', shelf.eligible, shelf.seen, 1, shelf.items)
+    expect(counted.items[0]).toMatchObject({url, count: 2, origin: 'z6Mkfz…AsmB'})
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(marked).toBe(false)
+    expect(marksAsked).toBe(1)
+    void first
+    void second
+  } finally {
+    fetch.mockRestore()
+  }
+})
+
+test('the detail scope follows the parsed address, web links are never scoped, and saving keeps the address', async () => {
+  const f = fixture()
+  const server2 = 'https://scope-fixture.test'
+  const offline = spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  const addresses = {
+    [`${url}?v=bafyreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy`]: 'version',
+    [`${url}?v=bafyreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy&l`]: '',
+    [`${url}#blk1`]: 'block',
+    [`${url}#blk1[2:5]`]: 'block',
+    [url]: '',
+    'https://example.com/page?v=2#section': '',
+  }
+  try {
+    for (const address of Object.keys(addresses)) await f.write(server2, 'b', 'toggle', address, 'T', '', 0, 0, '', '', '')
+    const shelf = await f.shelf('b')
+    for (const [address, scope] of Object.entries(addresses)) {
+      const item = shelf.items.find((i) => i.url === address)
+      expect(item?.scope).toBe(scope)
+    }
+    expect(shelf.items.find((i) => i.url.startsWith('https:'))).toMatchObject({kind: 'Web', origin: 'example.com', siteId: ''})
+    expect(new Set(shelf.saved)).toEqual(new Set(Object.keys(addresses)))
+  } finally {
+    offline.mockRestore()
+  }
+})
+
+test('a bookmark saved offline has no baseline, so a later successful check is not a comparison', async () => {
+  const f = fixture()
+  const offline = spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+  try {
+    await f.write(server, 'alice', 'toggle', url, 'Page', '', -1, 0, '', '', '')
+  } finally {
+    offline.mockRestore()
+  }
+  const shelf = await f.shelf('alice')
+  expect(shelf.eligible).toHaveLength(1)
+  expect(shelf.seen).toEqual([])
+  const online = spyOn(globalThis, 'fetch').mockImplementation(async () =>
+    Response.json({
+      json: {type: 'document', id: {uid, path: ['page']}, version: 'head-1', activitySummary: {commentCount: 0, latestChangeTime: {seconds: '1'}}},
+    }),
+  )
+  try {
+    const counts = await f.counts(server, 'alice', shelf.eligible, shelf.seen, 1, shelf.items)
+    // The check succeeded, but nothing was compared: Start must not say "Nothing new since you looked".
+    expect(counts.checked).toBe(0)
+    expect(counts.items[0]!.count ?? 0).toBe(0)
+  } finally {
+    online.mockRestore()
+  }
 })
 
 for (const scheme of ['', 'https://']) {

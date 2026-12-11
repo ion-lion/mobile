@@ -98,6 +98,8 @@ export type ActivityRow = {
   title: string
   href: string
   unread: boolean
+  /** The notify service's reason ("reply", "mention", "site-doc-update" …): Start lists only replies and mentions. */
+  reason: string
 }
 /** A local calendar day of notifications, newest first. */
 export type ActivityDay = {id: string; at: number; rows: ActivityRow[]}
@@ -166,6 +168,7 @@ export function present(snapshot: Snapshot, server: string, offset: number): Act
       title: event.target.name || 'Untitled document',
       href: notificationHref(event),
       unread: !isRead(snapshot.readState, event.feedEventId, event.eventAtMs),
+      reason: event.reason,
     }
     if (row.unread) unread++
     const group = groups.get(day) ?? {id: day, at: event.eventAtMs, rows: []}

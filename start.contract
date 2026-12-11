@@ -1,0 +1,105 @@
+use TrailTab from "./trail-browser.contract"
+use BookmarkItem, BookmarksGrid, StartHeading, bmHue from "./bookmarks.contract"
+use StartChanges from "./read.contract"
+use ActivityRow from "./activity.contract"
+
+fn startId(active: bool, name: string): string = active ? name : ""
+// The hour where the person is: `utc` is minutes east of UTC. 0 means the clock is not known yet.
+fn startHour(now: number, utc: number): number = floor(((now + utc * 60000) % 86400000) / 3600000)
+fn startGreeting(now: number, utc: number): string = now == 0 ? "Welcome" : (startHour(now, utc) >= 5 and startHour(now, utc) < 12 ? "Good morning" : (startHour(now, utc) >= 12 and startHour(now, utc) < 18 ? "Good afternoon" : "Good evening"))
+
+// Start, the page of every new tab (seed-browser.md, Start, and its prototype): identity and greeting top left, the
+// Inbox bell top right; then the search field, Bookmarks as a grid of marks, Changed since you looked, and Open tabs.
+// Recent visits are not on Start: the design ends with the tabs that are open, which Back and Tabs also reach.
+component StartPage
+  props
+    eid: string
+    active: bool
+    // The current identity's name, "" with none: a fresh install reads without one.
+    name: string
+    now: number
+    utc: number
+    busy: bool
+    items: BookmarkItem[]
+    changed: BookmarkItem[]
+    checked: bool
+    // Unread replies and mentions (the Inbox's rows) and the Inbox's unread count, for the bell.
+    replies: ActivityRow[]
+    unread: number
+    openReply: action
+    tabs: TrailTab[]
+    selected: number
+    openIdentity: action
+    openInbox: action
+    search: action
+    open: action
+    remove: action
+    all: action
+    // trailStep(op, id): Start uses its "select".
+    step: action
+    showTabs: action
+  derive others = tabs.filter(t => t.id != selected)
+  view
+    scroll id=`start-${eid}` flex=1 min-height=0 testId=startId(active, "start")
+      column gap=20 padding="8px 16px 24px 16px"
+        row align-items="center" gap=8
+          button press=openIdentity
+            aria-label=(name == "" ? "Identity: none, read only" : `Identity: ${name}`)
+            flex=1 min-width=0 min-height=44
+            display="flex" flex-direction="row" align-items="center" gap=12
+            text-align="start"
+            testId=startId(active, "start-identity")
+            if name == ""
+              row width=44 height=44 border-radius="50%" flex-shrink=0 align-items="center" justify-content="center"
+                border-style="dashed" border-width=1.5 border-color="-exact-secondary-label"
+                image "symbol:person" color="-exact-secondary-label" aria-hidden=true
+            else
+              row width=44 height=44 border-radius="50%" flex-shrink=0 background-color="brand.fill" align-items="center" justify-content="center"
+                text name.slice(0, 1).toUpperCase() font="-exact-headline" font-size="min(-exact-headline, 18px)" font-weight=700 color="ink.on-brand" aria-hidden=true
+            column flex=1 min-width=0 gap=1
+              // The page's heading: who is reading, or that no identity is needed.
+              text (name == "" ? startGreeting(now, utc) : name) role="heading" aria-level=1
+                font="-exact-headline" line-clamp=1
+                testId=startId(active, "start-title")
+              text (name == "" ? "Reading without an identity" : startGreeting(now, utc)) font="-exact-subheadline"
+                color="-exact-secondary-label" line-clamp=1
+                testId=startId(active, "start-greeting")
+          button press=openInbox aria-label=(unread > 0 ? `Inbox, ${unread} unread` : "Inbox") min-width=44 min-height=44 testId=startId(active, "start-inbox")
+            view position="relative"
+              image "symbol:notifications" aria-hidden=true
+              if unread > 0
+                row position="absolute" top=-7 right=-9 min-width=18 height=18 padding="0 4px" box-sizing="border-box"
+                  border-radius=9 background-color="danger.fill" align-items="center" justify-content="center"
+                  aria-hidden=true
+                  text (unread > 99 ? "99+" : `${unread}`) font="-exact-caption1" font-size="min(-exact-caption1, 11px)" font-weight=700
+                    font-variant-numeric="tabular-nums" color="ink.on-brand" testId=startId(active, "start-inbox-count")
+        // A field to look at, a button to the touch: Search and go owns the typing.
+        // Named as it reads, so it is not a second "Search or enter address" beside the toolbar's pill (#13).
+        button press=search disabled=busy
+          aria-label="Search, paste a link, or ask"
+          min-height=48
+          display="flex" flex-direction="row" align-items="center" gap=10
+          padding="0 14px"
+          border-radius=14
+          background-color="-exact-secondary-background"
+          testId=startId(active, "open-site")
+          image "symbol:search" color="-exact-secondary-label" aria-hidden=true
+          text "Search, paste a link, or ask" font="-exact-body" color="-exact-secondary-label" flex=1 min-width=0 text-align="left" line-clamp=1 aria-hidden=true
+        BookmarksGrid(eid=eid, active=active, items=items, open=open, remove=remove, all=all)
+        StartChanges(active=active, items=changed, checked=checked, open=open, replies=replies, openReply=openReply)
+        if others.length > 0
+          column gap=8 testId=startId(active, "start-tabs")
+            StartHeading(title="Open tabs", link=`All ${tabs.length}`, press=showTabs, testId=startId(active, "start-tabs-title"), linkTestId=startId(active, "start-tabs-all"))
+            column border-radius=14 border-width=1 border-style="solid" border-color="-exact-separator" overflow="hidden"
+              for t, i in others key=t.id
+                button press=step("select", t.id) disabled=busy
+                  display="flex" flex-direction="row" align-items="center" gap=12
+                  min-height=52 padding="8px 14px" text-align="start"
+                  border-top-width=(i == 0 ? 0 : 1) border-top-style="solid" border-color="-exact-separator"
+                  aria-label=`Open tab: ${t.label}`
+                  testId=startId(active, `start-tab-${i}`)
+                  row width=36 height=36 border-radius=10 flex-shrink=0 align-items="center" justify-content="center"
+                    background-color=`hsl(${bmHue(t.label)}, 48%, 32%)`
+                    aria-hidden=true
+                    text t.label.replaceAll("https://", "").replaceAll("hm://", "").slice(0, 1).toUpperCase() font="-exact-subheadline" font-size="min(-exact-subheadline, 15px)" font-weight=700 color="ink.on-brand"
+                  text t.label font="-exact-headline" flex=1 min-width=0 line-clamp=1 testId=startId(active, `start-tab-${i}-title`)

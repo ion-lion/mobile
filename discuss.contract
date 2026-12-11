@@ -16,6 +16,7 @@ shape DiscussComment
   depth: number
   replies: number
   parentName: string
+  block: string
 
 shape Discussion
   server: string

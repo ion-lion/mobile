@@ -1,0 +1,35 @@
+// Seed Browser, "Tabs": two-column previews with each site's mark and name, the selected tab outlined, New tab under
+// them opening Start, and Close and Reopen closed tab.
+test "tabs: previews name each tab's site, New tab opens Start, and a closed tab reopens"
+  clock data
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/protocol/documents"
+  tap "site-url-open"
+  clock data
+  clock settle
+  expect text "doc-title" == "Documents"
+  tap "trail-tabs"
+  clock settle
+  expect tree has "trail-card-1"
+  expect tree has "trail-new"
+  tap "trail-new"
+  clock settle
+  clock data
+  expect tree has "start-title"
+  tap "trail-tabs"
+  clock settle
+  expect tree has "trail-card-1"
+  expect state trail.tabs.length == 2
+  expect state trail.tabs.0 .site == "hyper.media"
+  expect state trail.tabs.0 .kind == "seed"
+  expect state trail.tabs.1 .kind == ""
+  tap "trail-close-1"
+  clock settle
+  expect tree missing "trail-card-1"
+  expect state trail.tabs.length == 1
+  tap "trail-undo"
+  clock settle
+  clock data
+  expect state trail.tabs.length == 2

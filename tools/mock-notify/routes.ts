@@ -31,7 +31,19 @@ function initial(accountId: string): Snapshot {
       notifications:
         scenario === 'empty'
           ? []
-          : [
+          : scenario === 'mixed'
+            ? // Newer unrelated events first, so Start must pick replies and mentions out of them.
+              [
+                event('update-1', now() - 600000, 'Mina', 'site-doc-update'),
+                event('discussion-1', now() - 900000, 'Lu', 'discussion'),
+                event('comment-1', now() - 1200000, 'Ola', 'user-comment'),
+                event('update-2', now() - 1500000, 'Mina', 'site-doc-update'),
+                event('today', now() - 3600000, 'Ana', 'reply'),
+                event('mention-2', now() - 5400000, 'Mo', 'mention'),
+                event('earlier', now() - 7200000, 'Ben', 'mention'),
+                event('yesterday', now() - 86400000, 'Mina', 'site-doc-update'),
+              ]
+            : [
               event('today', now() - 3600000, 'Ana', 'reply'),
               event('earlier', now() - 7200000, 'Ben', 'mention'),
               event('yesterday', now() - 86400000, 'Mina', 'site-doc-update'),

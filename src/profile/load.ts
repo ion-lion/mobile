@@ -83,11 +83,15 @@ export async function loadProfile(store: SecretStore, server: string, account: s
   }
 }
 
-/** Publish only name/summary operations, preserving the home's content and other metadata. */
+/**
+ * Publish only name/summary operations, preserving the home's content and other metadata. `signer` is the identity the
+ * person chose (empty for No identity): a profile is signed only by its own identity, so any other choice signs nothing.
+ */
 export async function publishProfile(
   store: SecretStore,
   server: string,
   account: string,
+  signer: string,
   nameInput: string,
   summaryInput: string,
   nowMs: number,
@@ -95,6 +99,7 @@ export async function publishProfile(
   const reply = {ok: false, error: '', account, server}
   const name = nameInput.trim()
   const summary = summaryInput.trim()
+  if (!signer || signer !== account) return {...reply, error: 'Choose this identity to sign its profile.'}
   if (!name) return {...reply, error: 'Enter a display name.'}
   const key = signerFor(store, account)
   if (!key) return {...reply, error: 'This identity is no longer on this device.'}

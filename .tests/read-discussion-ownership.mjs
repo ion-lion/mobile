@@ -119,7 +119,9 @@ async function run(which) {
     await settle()
     assert.equal(await text('all-title'), '1 comment')
     if (posting) {
-      await tap('tab-me')
+      // Identity is a sheet in the Seed Browser: open it over the discussion.
+      await s.type('app', '/me')
+      await settle()
       // The read route cannot authorize writes: select the loopback fixture in Me.
       await tap('me-server')
       await s.type('me-server-input', a.origin)
@@ -131,7 +133,8 @@ async function run(which) {
       await s.type('me-import-text', 'legal winner thank year wave sausage worth useful legal winner thank yellow')
       await settle()
       await tap('me-import-save')
-      await tap('tab-read')
+      // Done closes the Identity sheet back to the discussion under it.
+      await tap('me-done')
     }
     const discussion = await readTop()
     await rows(discussion, rootText, otherText)

@@ -8,7 +8,9 @@ test "discuss: a document with comments shows the summary"
   type "me-server-input" "http://127.0.0.1:4791"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -54,7 +56,9 @@ test "discuss: a thread row from the summary opens the thread"
   type "me-server-input" "http://127.0.0.1:4791"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -78,7 +82,9 @@ test "discuss: composing without an identity prompts to create one"
   type "me-server-input" "http://127.0.0.1:4791"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -99,7 +105,7 @@ test "discuss: composing without an identity prompts to create one"
   expect tree has "me-word-1"
 
 test "discuss: post a comment and replies on dev.hyper.media with a throwaway key"
-  tap "tab-me"
+  tap "trail-identity"
   clock settle
   tap "me-server"
   clock settle
@@ -113,7 +119,7 @@ test "discuss: post a comment and replies on dev.hyper.media with a throwaway ke
   tap "me-import-save"
   clock data
   clock settle
-  tap "tab-read"
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"

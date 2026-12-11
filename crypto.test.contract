@@ -1,5 +1,9 @@
 test "crypto vectors run inside the host runtime"
+  // The app's startup tasks (trail resume, vault) are due one commit after launch; with the test clock frozen at 0
+  // they never run and iOS holds the self-test behind them. Let them run first, then wait for the vectors.
+  clock settle
   clock data
+  clock settle
   clock until state cryptoCheck.accountId == "z6Mkm3c7LJn7vJ7XZQZHKNufnG6v9mCsVwLoG6v8ngY7aXq8" within 20000
   expect state cryptoCheck.accountId == "z6Mkm3c7LJn7vJ7XZQZHKNufnG6v9mCsVwLoG6v8ngY7aXq8"
   expect state cryptoCheck.signatureHex == "ce02e4edaf89e351248fd50ce6f29960bfb9bb957a8d775d75245d38ca883760aa3cd9a73a62471bd828d86febf5927405544b2925e7cbd128f049aef522650f"

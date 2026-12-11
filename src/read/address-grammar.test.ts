@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test'
-import {parseSeedAddress, planSeedRead} from './address'
+import {hmAddressOf, parseSeedAddress, planSeedRead} from './address'
 
 // READ-14 acceptance matrix: hm://z6MkpVa5nMUR5ZaUEyV1SE48KTNbwTuHRd83RwLgMKc4nGU3/z6KnFhkJnkhXu6
 // D/V/B/C are captured identifiers. Other variants are grammar fixtures, not evidence of fetched data or UI behavior.
@@ -332,4 +332,19 @@ test('A6 missing-resource/version/block candidate retries identically, not as ho
     version: {kind: 'pinned', value: V2},
   })
   expect(p.address.fragment).toEqual({kind: 'range', block: 'missing', start: 1, end: 2, unit: 'code-point'})
+})
+test('every source resolves to the same hm:// address with its path, query and fragment as written', () => {
+  const tail = `/i/mobile-every-seed-address?%76=${V}#${B}[9:14]`
+  for (const requested of [
+    `${home}${tail}`,
+    `https://hyper.media/hm/${uid}${tail}`,
+    `http://127.0.0.1:4790/hm/${uid}${tail}`,
+  ]) {
+    const p = planSeedRead(parseSeedAddress(requested))
+    if (p.kind !== 'read') throw new Error(`${requested}: ${p.kind}`)
+    expect(hmAddressOf(p.uid, p.address)).toBe(`${home}${tail}`)
+  }
+  const root = planSeedRead(parseSeedAddress(`http://127.0.0.1:4790/hm/${uid}/`))
+  if (root.kind !== 'read') throw new Error(root.kind)
+  expect(hmAddressOf(root.uid, root.address)).toBe(home)
 })

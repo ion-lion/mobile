@@ -1,14 +1,11 @@
-test "Browse rejects a Seed document link but Open still accepts the same input"
+test "Search and go never offers a Seed document link as a web page; Open reads it"
   clock data
   clock settle
   clock data
   tap "open-site"
   clock settle
   type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/glossary"
-  tap "site-url-browse"
-  clock data
-  expect text "site-url-error" == "Use Open for an hm:// document link."
-  expect text "site-url" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/glossary"
+  expect tree missing "site-url-browse"
   expect tree missing "web-frame"
   tap "site-url-open"
   clock data
@@ -18,6 +15,8 @@ test "Browse rejects a Seed document link but Open still accepts the same input"
   expect tree missing "web-frame"
 
 // The reader entry sits above Start: Back from it returns to Start, not to a default document.
+// A Seed page has no Search button (the design's site row is mark, name, Directory, Discussion): Search and go opens
+// from Page details, in the same tab.
 test "Browse opens ordinary web content; Back restores the originating reader entry"
   clock data
   clock settle
@@ -29,7 +28,10 @@ test "Browse opens ordinary web content; Back restores the originating reader en
   clock data
   clock settle
   expect text "doc-title" == "Documents"
-  tap "open-site"
+  expect tree missing "open-site"
+  tap "trail-address"
+  clock settle
+  tap "details-search"
   clock settle
   type "site-url" "http://127.0.0.1:4790/activity/hm/api/config"
   tap "site-url-browse"
