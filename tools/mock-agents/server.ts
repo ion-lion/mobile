@@ -161,7 +161,7 @@ async function runToolCall(
 }
 
 /** Runs one scripted turn in the background, mutating the session as a real run would. */
-async function runTurn(session: MockSession, userText: string, account: string): Promise<void> {
+async function runTurn(session: MockSession, userText: string, account: string, holdActive?: Promise<void>): Promise<void> {
   const script = scriptFor(userText)
   const runId = `run-${session.info.id}-${session.seq}`
   const now = Date.now()
@@ -184,6 +184,11 @@ async function runTurn(session: MockSession, userText: string, account: string):
   putRun(run)
   setSessionStatus(session, 'streaming')
   session.info.runId = runId
+
+  if (holdActive) {
+    await holdActive
+    if (!turnActive(session, runId)) return
+  }
 
   try {
     if (script === 'plan') {
@@ -304,6 +309,8 @@ async function resumeParkedRun(run: RunInfo): Promise<void> {
 // ─── Action handling ─────────────────────────────────────────────────────────
 
 let rejectNextMessage = false
+let heldMessage: {mode: 'streaming' | 'waiting'; promise: Promise<void>} | undefined
+let releaseHeldMessage: (() => void) | undefined
 // What the app actually sent, for the Ask contracts' payload assertions.
 let messagesReceived = 0
 let lastMessage: {text: string; context: string[] | null} | null = null
@@ -312,7 +319,7 @@ let lastReadTimestamp = 0
 let readCount = 0
 let checkpoint = {subscriptions: 0, timestamp: 0, reads: 0}
 
-function handleAction(action: Record<string, any>, account: string): Record<string, unknown> {
+function handleAction(action: Record<string, any>, account: string, holdActive?: Promise<void>): Record<string, unknown> {
   if (['ListAgents', 'GetAgent', 'GetSession', 'ListRuns'].includes(action._)) {
     lastReadTimestamp = action.ts
     readCount++
@@ -450,7 +457,7 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
       if (!session.info.title) session.info.title = text.slice(0, 60)
       // Detached on purpose: the action returns immediately and the turn plays out over the socket,
       // which is the behaviour the client is written against.
-      void runTurn(session, text, account)
+      void runTurn(session, text, account, holdActive)
       return {_: 'MessageSessionResponse', sessionId: session.info.id}
     }
 
@@ -722,6 +729,9 @@ function seedParity() {
 }
 
 function reset() {
+  releaseHeldMessage?.()
+  releaseHeldMessage = undefined
+  heldMessage = undefined
   rejectNextMessage = false
   messagesReceived = 0
   lastMessage = null
@@ -828,6 +838,20 @@ const server = Bun.serve({
       const ok = wanted.count === messagesReceived
       return Response.json({ok, messagesReceived}, {status: ok ? 200 : 409, headers: CORS_HEADERS})
     }
+    if (url.pathname === '/dev/hold-message-response' && request.method === 'POST') {
+      const {mode} = (await request.json()) as {mode: 'streaming' | 'waiting'}
+      if (releaseHeldMessage) return Response.json({ok: false}, {status: 409, headers: CORS_HEADERS})
+      const {promise, resolve} = Promise.withResolvers<void>()
+      heldMessage = {mode, promise}
+      releaseHeldMessage = resolve
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/release-message-response' && request.method === 'POST') {
+      if (heldMessage || !releaseHeldMessage) return Response.json({ok: false}, {status: 409, headers: CORS_HEADERS})
+      releaseHeldMessage()
+      releaseHeldMessage = undefined
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
     if (url.pathname === '/dev/reject-next-message' && request.method === 'POST') {
       rejectNextMessage = true
       return Response.json({ok: true}, {headers: CORS_HEADERS})
@@ -892,7 +916,12 @@ const server = Bun.serve({
       let response: Record<string, unknown>
       try {
         const envelope = cbor.decode<any>(new Uint8Array(await request.arrayBuffer()))
-        response = handleAction(envelope.action ?? {}, accountFromEnvelope(envelope))
+        const account = accountFromEnvelope(envelope)
+        const hold = envelope.action?._ === 'MessageSession' ? heldMessage : undefined
+        if (hold) heldMessage = undefined
+        response = handleAction(envelope.action ?? {}, account, hold?.mode === 'streaming' ? hold.promise : undefined)
+        // Keep the signed message request open while the stream publishes run progress.
+        if (hold) await hold.promise
       } catch (error) {
         response = {_: 'Error', message: String(error)}
       }

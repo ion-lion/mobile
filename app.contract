@@ -455,6 +455,7 @@ component App
   // A conversation is named by its session (or Ask draft) id, so a first send that recovers in place keeps its error.
   derive agentsHere = `${top(nav).name == "session" ? `s:${agentsSessionId}` : `${top(nav).id}`}|${agentsAccount}|${agentServer}`
   state agentsSentFrom = ""
+  state agentsControlFrom = ""
   state agentsSentText = ""
   state agentsProviderFrom = ""
   state agentsSettingFrom = ""
@@ -495,10 +496,14 @@ component App
   derive agentsSessionPageMissing = agentsThreadReady and agentsThread.agentId != "" and not agentsSessionCanChat
   // A reply's error is shown only where its command was sent from, as its success effects are (agentsSentFrom).
   derive agentsError = pending(agentsChanged) or agentsSentFrom != agentsHere ? "" : match agentsChanged { case some(r) => r.error, case none => "" }
+  derive agentsControlError = pending(agentsControlled) or agentsControlFrom != agentsHere ? "" : match agentsControlled { case some(r) => r.error, case none => "" }
+  derive agentsSessionError = agentsError != "" ? agentsError : agentsControlError != "" ? agentsControlError : agentsRunError
   derive agentsRunError = agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.error != "" ? agentsLiveRuns.error : agentsRunData.owner == agentsOwner ? agentsRunData.error : ""
   derive agentsSettingError = agentsSettingFrom != `${top(nav).id}` ? "" : match agentsSetting { case some(r) => r.error, case none => "" }
   derive agentsProviderError = agentsProviderFrom != agentsHere ? "" : match agentsProviderSaved { case some(r) => r.error, case none => "" }
   mutation agentsChanged as shape AgentReply refreshes agentsData, agentsRunData then agentsAfterChange
+  // Run controls must reach the server even while MessageSession is waiting for its reply.
+  mutation agentsControlled as shape AgentReply refreshes agentsData, agentsRunData
   mutation agentsSetting as shape AgentSettingReply then agentsAfterSetting
   mutation agentsTestKey as shape AgentSettingReply then agentsAfterTestKey
   mutation agentsProviderSaved as shape AgentReply refreshes agentsData then agentsAfterProvider
@@ -1183,6 +1188,7 @@ component App
     agentsDraft = agentsDraftMine ? agentsAsk : ""
     agentsOptimistic = ""
     agentsChanged = none
+    agentsControlled = none
     if url.startsWith("hm://")
       nav = go(appSheetAt > 0 ? go(nav, appSheetUnder) : nav, path("doc", url))
     else if url.startsWith("https://") or url.startsWith("http://")
@@ -1301,21 +1307,21 @@ component App
         send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow())
     focus("agents-composer")
   action agentsStop
-    if agentsSessionCanChat and top(nav).name == "session" and not pending(agentsChanged)
-      agentsSentFrom = agentsHere
-      send agentsChanged = agentsCommand(agentServer, agentsAccount, "stop", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
+    if agentsSessionCanChat and top(nav).name == "session"
+      agentsControlFrom = agentsHere
+      send agentsControlled = agentsCommand(agentServer, agentsAccount, "stop", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsRetryTurn
     if agentsSessionCanChat and top(nav).name == "session" and not pending(agentsChanged)
       agentsSentFrom = agentsHere
       send agentsChanged = agentsCommand(agentServer, agentsAccount, "retry", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsCancel(id: string)
-    if agentsSessionCanChat and top(nav).name == "session" and not pending(agentsChanged)
-      agentsSentFrom = agentsHere
-      send agentsChanged = agentsCommand(agentServer, agentsAccount, "cancel", id, "", "", "", "", time.epochAtZero + performanceNow())
+    if agentsSessionCanChat and top(nav).name == "session"
+      agentsControlFrom = agentsHere
+      send agentsControlled = agentsCommand(agentServer, agentsAccount, "cancel", id, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsSignal(id: string, signal: string)
-    if agentsSessionCanChat and top(nav).name == "session" and not pending(agentsChanged)
-      agentsSentFrom = agentsHere
-      send agentsChanged = agentsCommand(agentServer, agentsAccount, "signal", id, signal, "", "", "", time.epochAtZero + performanceNow())
+    if agentsSessionCanChat and top(nav).name == "session"
+      agentsControlFrom = agentsHere
+      send agentsControlled = agentsCommand(agentServer, agentsAccount, "signal", id, signal, "", "", "", time.epochAtZero + performanceNow())
   action agentsAfterChange
     agentsOptimistic = ""
     match agentsChanged
@@ -1681,7 +1687,7 @@ component App
                   ready=(agentsDrafting or agentsThreadReady),
                   loading=pending(agentsThread),
                   runs=agentsRuns,
-                  error=(agentsError != "" ? agentsError : agentsRunError),
+                  error=agentsSessionError,
                   draft=(agentsDraftMine ? agentsDraft : ""),
                   optimistic=(agentsSentFrom == agentsHere ? agentsVisibleOptimistic : ""),
                   sending=pending(agentsChanged),
