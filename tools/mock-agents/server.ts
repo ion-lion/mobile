@@ -311,6 +311,7 @@ async function resumeParkedRun(run: RunInfo): Promise<void> {
 let rejectNextMessage = false
 let heldMessage: {mode: 'streaming' | 'waiting'; promise: Promise<void>} | undefined
 let releaseHeldMessage: (() => void) | undefined
+let heldControls: {action: string; target: string}[] = []
 // What the app actually sent, for the Ask contracts' payload assertions.
 let messagesReceived = 0
 let lastMessage: {text: string; context: string[] | null} | null = null
@@ -732,6 +733,7 @@ function reset() {
   releaseHeldMessage?.()
   releaseHeldMessage = undefined
   heldMessage = undefined
+  heldControls = []
   rejectNextMessage = false
   messagesReceived = 0
   lastMessage = null
@@ -846,6 +848,22 @@ const server = Bun.serve({
       releaseHeldMessage = resolve
       return Response.json({ok: true}, {headers: CORS_HEADERS})
     }
+    if (url.pathname === '/dev/assert-held-cancel' && request.method === 'POST') {
+      const {runId, count} = (await request.json()) as {runId: string; count: number}
+      // The test driver and app use separate connections. Wait briefly for the app's request.
+      const deadline = Date.now() + 3000
+      while ((messagesReceived < 2 || heldControls.length < count) && Date.now() < deadline) await sleep(30)
+      const pending = !heldMessage && !!releaseHeldMessage
+      const ok =
+        pending &&
+        messagesReceived === 2 &&
+        heldControls.length === count &&
+        heldControls.every(control => control.action === 'CancelRun' && control.target === runId) &&
+        runs.get(runId)?.status === (count ? 'canceled' : 'waiting')
+      return Response.json({ok, pending, messagesReceived, heldControls, status: runs.get(runId)?.status}, {
+        status: ok ? 200 : 409, headers: CORS_HEADERS,
+      })
+    }
     if (url.pathname === '/dev/release-message-response' && request.method === 'POST') {
       if (heldMessage || !releaseHeldMessage) return Response.json({ok: false}, {status: 409, headers: CORS_HEADERS})
       releaseHeldMessage()
@@ -919,6 +937,10 @@ const server = Bun.serve({
         const account = accountFromEnvelope(envelope)
         const hold = envelope.action?._ === 'MessageSession' ? heldMessage : undefined
         if (hold) heldMessage = undefined
+        const action = envelope.action
+        if (releaseHeldMessage && !heldMessage && (action?._ === 'CancelRun' || action?._ === 'StopSession')) {
+          heldControls.push({action: action._, target: action.runId ?? action.sessionId})
+        }
         response = handleAction(envelope.action ?? {}, account, hold?.mode === 'streaming' ? hold.promise : undefined)
         // Keep the signed message request open while the stream publishes run progress.
         if (hold) await hold.promise

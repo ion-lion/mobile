@@ -160,9 +160,13 @@ async function request(
   account: string,
   action: Wire,
   now: number,
-  kind: 'read' | 'command' = 'read',
+  kind: 'read' | 'command' | 'interactive-send' = 'read',
 ): Promise<Wire> {
-  const response = await fetch(agentEndpoint(base, 'message'), {
+  // An interactive send can be accepted and start a live run before its small acknowledgement
+  // returns. Keep that exchange out of Exact's native write FIFO so Stop/Cancel/Answer can
+  // reach the live run; keep the run controls themselves ordered. Ask sends are unchanged.
+  const init: RequestInit & {exactIndependentHttp?: {maxResponseBytes: number}} = {
+    ...(kind === 'interactive-send' ? {exactIndependentHttp: {maxResponseBytes: 64 * 1024}} : {}),
     method: 'POST',
     headers: {'Content-Type': 'application/cbor', Accept: 'application/cbor'},
     body: encodeAgentEnvelope(
@@ -170,7 +174,8 @@ async function request(
       action,
       kind === 'read' ? readTime(base, account, now) : now,
     ) as BodyInit,
-  })
+  }
+  const response = await fetch(agentEndpoint(base, 'message'), init)
   let reply: Wire
   try {
     reply = decode<Wire>(new Uint8Array(await response.arrayBuffer()))
@@ -585,7 +590,7 @@ export const sources: Partial<Sources> = {
       else if (command === 'cancel') action = {_: 'CancelRun', runId: id}
       else if (command === 'signal') action = {_: 'SignalRun', runId: id, signal: text}
       else throw new Error('Unknown agents action.')
-      const reply = await request(store, base, account, action, now, 'command')
+      const reply = await request(store, base, account, action, now, command === 'send' ? 'interactive-send' : 'command')
       return {id: reply.continuedToSessionId || reply.sessionId || reply.agentId || id, command, error: ''}
     } catch (error) {
       return {id, command, error: message(error)}
