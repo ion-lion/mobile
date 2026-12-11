@@ -82,5 +82,44 @@
         "createTime": "2025-02-18T10:00:00Z"
       }
     ]
+  },
+  "directComments": {
+    "description": "Resource-only comments on /mobile, newest revision first per TSID. Neither appears in the thread listing.",
+    "items": [
+      {
+        "tsid": "z6ABmKhdwALusN",
+        "version": "bafyreib27mvma3rzzgq46jmbkttwkbnn2lvy6d53bsr7pqjebc7qphcxty",
+        "path": "mobile",
+        "text": "The field guide now includes the river crossing.",
+        "createTime": "2025-02-26T08:36:00Z"
+      },
+      {
+        "tsid": "z6ABmKhdwALusN",
+        "version": "bafyreibaioatetxhyzrrjvhfln4f7ryzksfug3kz7xmhdfnxfugepadvoq",
+        "path": "mobile",
+        "text": "Can we add the river crossing to the field guide?",
+        "createTime": "2025-02-26T08:36:00Z"
+      },
+      {
+        "tsid": "z6ABmTkV6Yx2pH",
+        "version": "bafyreibnu23jztwn4pesfiftjw53m6nwjvyrvine3np4mvxwrgb5izelvq",
+        "path": "mobile",
+        "threadRoot": "z6ABmKhdwALusN",
+        "threadRootVersion": "bafyreibaioatetxhyzrrjvhfln4f7ryzksfug3kz7xmhdfnxfugepadvoq",
+        "replyParent": "z6ABmKhdwALusN",
+        "text": "The detour is in the updated guide.",
+        "createTime": "2025-02-26T08:40:00Z"
+      },
+      {
+        "tsid": "z6ABmTkV6Yx2pH",
+        "version": "bafyreibdz7edxvixu4ilkrtcy6zdjux3mvtxxo4dcvvb4tcmn6tmugw6ry",
+        "path": "mobile",
+        "threadRoot": "z6ABmKhdwALusN",
+        "threadRootVersion": "bafyreibaioatetxhyzrrjvhfln4f7ryzksfug3kz7xmhdfnxfugepadvoq",
+        "replyParent": "z6ABmKhdwALusN",
+        "text": "Try the detour past Café 雪 until the bridge reopens.",
+        "createTime": "2025-02-26T08:40:00Z"
+      }
+    ]
   }
 }

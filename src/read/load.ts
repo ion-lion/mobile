@@ -1,6 +1,7 @@
 // pkg:read — loaders behind the Read tab's resources. Module-level caches (per server + ref) keep every doc on the
 // stack answered instantly when the stack changes, so going Back never flashes. Failures are never cached.
 
+import {rowOf, type CommentRow, type RawComment} from '../discuss/logic'
 import {
   canonicalBookmarkUrl,
   bookmarkRef,
@@ -9,7 +10,7 @@ import {
   type BookmarkSnapshot,
 } from './bookmarks'
 import {CID} from 'multiformats/cid'
-import {hmAddressOf, parseSeedAddress, planSeedRead, type Fragment, type ReadPlan} from './address'
+import {hmAddressOf, parseSeedAddress, planSeedRead, type Fragment, type ReadPlan, type Version} from './address'
 import {api, queryDocuments, siteConfig} from './client'
 import {
   addressRouteOfRef,
@@ -41,7 +42,8 @@ import {
 
 export type {Person} from './markdown'
 type PublicationKind = 'App' | 'Agent'
-export type DocPage = {
+const noComment = {commentId: '', commentTarget: '', commentTargetHref: '', commentRows: [] as CommentRow[]}
+export type DocPage = typeof noComment & {
   publicationKind: PublicationKind | ''
   ref: string
   server: string
@@ -320,18 +322,22 @@ function sameVersion(requested: string, returned: unknown): boolean {
   }
 }
 
+function fetchResource(server: string, id: string, version?: string) {
+  return api(server, 'Resource', {id: hmUrl(id) + (version ? `?v=${encodeURIComponent(version)}` : '')})
+}
+
 export async function fetchDocument(
   server: string,
   ref: string,
   version?: string,
   visited = new Set<string>(),
   exact = false,
+  answer?: {resource: any},
 ): Promise<{ref: string; doc: any}> {
   if (visited.has(ref) || visited.size >= 10)
     throw new Error('This document has a redirect loop or too many redirects.')
   visited.add(ref)
-  const id = hmUrl(ref) + (version ? `?v=${encodeURIComponent(version)}` : '')
-  const res = await api(server, 'Resource', {id})
+  const res = answer ? answer.resource : await fetchResource(server, ref, version)
   if (res?.type === 'redirect') {
     // A move is not proof that another document is the requested revision.
     const republish = res.republish === true
@@ -488,9 +494,75 @@ async function loadAppPages(server: string, uid: string, path: string[], content
   return {listed, unlisted: [...remaining.values()]}
 }
 
+function isCommentId(id: string): boolean {
+  const address = parseSeedAddress(hmUrl(id))
+  return address.kind === 'seed' && address.source.kind === 'account' && address.target.kind === 'resource' &&
+    refOf(address.source.uid, address.target.path) === id
+}
+
+function checkedComment(resource: any, id: string, version?: string): {comment: RawComment; target: string} {
+  const c = resource?.comment
+  if (resource?.type !== 'comment' || resource.error || c?.id !== id || c.author !== id.split('/')[0] ||
+      !isPublic(c) || String(c.visibility ?? '').toUpperCase().includes('PRIVATE') || !Array.isArray(c.content))
+    throw new Error('This comment is unavailable.')
+  if (version && !sameVersion(version, c.version))
+    throw new Error('The server did not return the requested comment version.')
+  const path = c.targetPath ?? ''
+  if (typeof c.targetAccount !== 'string' || !c.targetAccount || typeof path !== 'string' || (path && !path.startsWith('/')))
+    throw new Error('The server returned an invalid comment target.')
+  const target = c.targetAccount + path
+  const address = parseSeedAddress(hmUrl(target))
+  if (address.kind !== 'seed' || address.source.kind !== 'account' ||
+      (address.target.kind !== 'publication' && address.target.kind !== 'resource') ||
+      address.source.uid !== c.targetAccount || refOf(address.source.uid, address.target.path) !== target)
+    throw new Error('The server returned an invalid comment target.')
+  return {comment: c, target}
+}
+
+async function buildCommentPage(
+  server: string, requested: string, link: string, resource: any, id: string, version: Version,
+  fragment: Fragment | null, expectedTarget?: string,
+): Promise<DocPage> {
+  if (fragment) throw new Error('This reader cannot display a comment fragment.')
+  if (version.kind === 'latest-with-citation' || (version.kind === 'pinned' && version.heads.length !== 1))
+    throw new Error('This reader cannot display that comment version selector.')
+  const {comment, target} = checkedComment(resource, id, version.kind === 'pinned' ? version.value : undefined)
+  if (expectedTarget !== undefined && expectedTarget !== target)
+    throw new Error('This comment is on a different document.')
+
+  // Always render the exact lookup, never the listing's (potentially newer or missing) copy. For a reply, read at most
+  // its named root at the cited root version, if available. Losing context must not hide the selected reply.
+  const rows = [rowOf(comment, {}, server)]
+  const rootId = comment.threadRoot
+  if (rootId && rootId !== id && isCommentId(rootId)) {
+    try {
+      const pin = comment.threadRootVersion || undefined
+      if (pin) CID.parse(pin)
+      const root = checkedComment(await fetchResource(server, rootId, pin), rootId, pin)
+      if (root.target === target && !root.comment.threadRoot && !root.comment.replyParent) {
+        rows.unshift(rowOf(root.comment, {}, server))
+        if (comment.replyParent === rootId) rows[1]!.parentName = rows[0]!.name
+      }
+    } catch {
+      // The optional context may be missing or private on this gateway.
+    }
+  }
+  const {shareUrl, shareAsUrl} = shareFields(link)
+  // The URL share mode can canonicalize the address (for example an uppercase scheme or a default port).
+  return {
+    ...noComment, shareUrl, shareAsUrl: shareAsUrl && new URL(shareUrl).href === shareUrl,
+    commentId: id, commentTarget: hmUrl(target), commentTargetHref: docHref(`@read:${server}|${hmUrl(target)}`),
+    commentRows: rows, ref: requested, server, uid: '', path: '',
+    title: comment.replyParent || comment.threadRoot ? 'Reply' : 'Comment', summary: plainText(comment.content), icon: '', error: '',
+    authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '', version: '',
+    publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: '',
+  }
+}
+
 async function buildPage(server: string, requested: string, link: string | undefined): Promise<DocPage> {
   let requestedRef: string
   let version: string | undefined
+  let answer: {resource: any} | undefined
   let focus: Fragment | null = null
   let appPages = false
   let exactUrl = ''
@@ -503,14 +575,27 @@ async function buildPage(server: string, requested: string, link: string | undef
       throw new Error('This link is not a Hypermedia document.')
     }
     const {target, fragment} = plan.address
+    server = plan.origin ?? server
+    if (target.kind === 'record') {
+      if (fragment) throw new Error('This reader cannot display a comment fragment.')
+      const id = `${target.record.author}/${target.record.tsid}`
+      const pin = target.version.kind === 'pinned' ? target.version.value : undefined
+      return buildCommentPage(server, requested, link, await fetchResource(server, id, pin), id, target.version,
+        fragment, refOf(plan.uid, target.path))
+    }
     appPages = target.kind === 'view' && target.view.name === 'app' && target.view.args[0] === 'pages' &&
       target.version.kind === 'latest' && !fragment
     if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages)
       throw new Error(`This reader cannot display the requested ${target.kind}.`)
     focus = fragment
-    server = plan.origin ?? server
     requestedRef = refOf(plan.uid, target.path)
     version = target.version.kind === 'pinned' ? target.version.value : undefined
+    if (target.kind === 'resource') {
+      const resource = await fetchResource(server, requestedRef, version)
+      if (resource?.type === 'comment')
+        return buildCommentPage(server, requested, link, resource, requestedRef, target.version, fragment)
+      answer = {resource} // A TSID-shaped path may instead be a document. Reuse its Resource answer.
+    }
     exactUrl = hmAddressOf(plan.uid, plan.address)
     rawFragment = plan.address.rawFragment
   } else {
@@ -519,7 +604,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     if (!requestedRef) throw new Error('This link is not a document.')
     exactUrl = hmUrl(requestedRef)
   }
-  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || requested.startsWith('bookmark:'))
+  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || requested.startsWith('bookmark:'), answer)
   const {uid, path} = parseRef(ref)
   // After a move the page shown is the destination: its exact address is the destination with the block or range that
   // was rendered from it, so Page details and Pin describe (and reopen) the passage on screen.
@@ -530,7 +615,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     const {listed, unlisted} = await loadAppPages(server, uid, path, allContent)
     const name = titleOf(doc.metadata, path, uid)
     return {
-      ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
+      ...noComment, ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', ...shareFields(link!),
@@ -609,6 +694,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
     : canonicalBookmarkUrl(hmUrl(requestedRef))
   return {
+    ...noComment,
     publicationKind: publicationKind(doc.metadata?.type),
     ref: requested,
     server,
@@ -711,6 +797,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
   }
   const {uid, path} = link === undefined ? parseRef(ref) : {uid: '', path: [] as string[]}
   return {
+    ...noComment,
     publicationKind: '',
     ref,
     server,
