@@ -1,0 +1,21 @@
+test "a gateway without direct contact support keeps the record address and explains the refusal"
+  fail fetch "https:"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkgisVMELvqnsCo3dYmtVpy8PiqPGMVwfAyBWFn84vebq4/z6BsNm8RN5wYU7"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-error" == "http://localhost:4790/hm/z6MkgisVMELvqnsCo3dYmtVpy8PiqPGMVwfAyBWFn84vebq4/z6BsNm8RN5wYU7"
+  expect tree missing "block-0"
+  expect tree missing "direct-comment-selected"
+  expect enabled "trail-share"
+  tap "retry"
+  clock settle
+  clock data
+  expect text "doc-error" == "http://localhost:4790/hm/z6MkgisVMELvqnsCo3dYmtVpy8PiqPGMVwfAyBWFn84vebq4/z6BsNm8RN5wYU7"
+  expect tree missing "block-0"
+  expect tree missing "direct-comment-selected"
+  expect enabled "trail-share"
+  expect state readDisplayDocs.0 .error == "This server cannot display the requested contact record."

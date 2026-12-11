@@ -101,6 +101,19 @@ test('a TSID-shaped slug is resolved by resource type, not spelling', async () =
   expect(reads).toEqual([raw, raw, raw])
 })
 
+test('a pinned contact refusal does not read latest, trust another record, or display arbitrary gateway errors', async () => {
+  const tsid = 'z6BsNm8RN5wYU7'
+  const raw = `hm://${uid}/${tsid}?v=${v}`
+  const refusal = {type: 'error', id: {uid, path: [tsid]}, message: 'Unable to get resource with kind: contact'}
+  const answers = [refusal, {...refusal, id: {uid, path: ['another']}}, {...refusal, message: 'unrelated'}]
+  const {reads} = transport(() => answers.shift())
+  for (const error of ['This server cannot display the requested contact record.', 'This document is unavailable (error).', 'This document is unavailable (error).']) {
+    const [page] = await loadDocs(server, [raw])
+    expect(page).toMatchObject({error, shareUrl: raw, title: '', blocks: []})
+  }
+  expect(reads).toEqual([raw, raw, raw])
+})
+
 test('a pin follows a republish chain, verifies the final version and stays at the mirror', async () => {
   const mirror = `hm://${uid}/mirror`
   const hop = `hm://${uid}/hop`
