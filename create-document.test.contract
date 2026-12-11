@@ -39,6 +39,9 @@ test "a writer publishes an empty child and cannot reuse its address"
   clock data
   tap "me-import-save"
   clock data
+  clock settle
+  clock data
+  clock settle
   tap "me-done"
   clock settle
   tap "open-site"
