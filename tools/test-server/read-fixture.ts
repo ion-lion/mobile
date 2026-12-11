@@ -163,6 +163,13 @@ export function readFixture(url: URL): Response {
       if (id === discussionRef || id === encodedDiscussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
+      // Both bookmark spellings read one resource. A publication exposes its exact Share address on screen.
+      if (id === `${root}/caf%C3%A9`)
+        return api({type: 'document', document: {
+          account: site, path: '/café', version: oldVersion, authors: [],
+          metadata: {name: 'Unicode bookmark fixture', type: 'hm://hyper.media/agent'},
+          content: [{block: {id: 'fixture', type: 'Paragraph', text: 'Same Unicode passage'}}],
+        }})
       // A document moved to moved-target (page-details' moved-range case); the target has a real version CID, so a
       // pinned link to it reopens.
       if (id === `hm://${bookmarkUid}/moved-fixture`)

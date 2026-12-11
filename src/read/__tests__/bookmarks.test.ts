@@ -72,6 +72,25 @@ test('equivalent Seed spellings share a key without collapsing distinct exact ta
   expect(canonicalBookmarkUrl(site.origin, site)).toBe(home)
 })
 
+test('canonical Seed URLs preserve literal and escaped Unicode as separate keys', () => {
+  for (const prefix of [home, `${site.origin}/%68m/%7A${uid.slice(1)}`, site.origin]) {
+    const tails = ['/café', '/caf%C3%A9', '/cafe\u0301', '/😀/%f0%9f%98%80?tag=é#block']
+    const keys = tails.map((tail) => canonicalBookmarkUrl(prefix + tail, site))
+    expect(keys).toEqual(tails.map((tail) => home + tail))
+    expect(new Set(keys).size).toBe(tails.length)
+  }
+})
+
+test('Unicode spelling cannot change normalized routing, web serialization or UTF-8 validation', () => {
+  for (const dot of ['..', '%2e%2e']) {
+    expect(canonicalBookmarkUrl(`${site.origin}/café/${dot}/hm/%61pi/x`, site)).toBe(`${site.origin}/hm/%61pi/x`)
+    expect(canonicalBookmarkUrl(`${site.origin}/café/${dot}/hm/${uid}/doc`, site)).toBe(`${home}/doc`)
+  }
+  expect(canonicalBookmarkUrl('https://web.test/café', site)).toBe('https://web.test/caf%C3%A9')
+  expect(canonicalBookmarkUrl(`${site.origin}/hm/api/café`, site)).toBe(`${site.origin}/hm/api/caf%C3%A9`)
+  expect(canonicalBookmarkUrl(`${home}/café%ff`)).toBeNull()
+})
+
 test('only resolved site URLs become Seed keys; web paths, query and hash survive', () => {
   const url = 'https://other.example/guide/:profile?redirect=a%2Fb#here'
   expect(canonicalBookmarkUrl(url, site)).toBe(url)
