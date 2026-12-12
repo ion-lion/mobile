@@ -202,6 +202,52 @@ component MeScreen
         button commandfor="me-remove" command="close" testId="me-remove-cancel"
           text "Cancel"
 
+shape MeConnectedSpace
+  id: string
+  host: string
+  label: string
+  date: string
+
+shape MeConnectedSpaces
+  uid: string
+  visit: number
+  rows: MeConnectedSpace[]
+
+component MeConnectedSpacesScreen
+  props
+    eid: string
+    available: bool
+    page: MeConnectedSpaces
+    ready: bool
+    loading: bool
+    failedLoad: bool
+    retry: action
+  view
+    column navigationKey=eid navigationScroll=`content-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header
+        text "Connected spaces" role="heading" testId="me-spaces-title"
+      list id=`content-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        if available
+          if loading or (not ready and not failedLoad)
+            section
+              text "Loading connected spaces…" role="status"
+          else if failedLoad
+            section
+              text "Couldn't load connected spaces." role="alert" testId="me-spaces-error"
+              button press=retry testId="me-spaces-retry"
+                text "Retry"
+          else if page.rows.length == 0
+            section
+              text "No spaces connected" testId="me-spaces-empty"
+              text "When you sign in to a Hypermedia space with this identity, it appears here." color="-exact-secondary-label"
+          else
+            section
+              for entry in page.rows key=entry.id
+                column gap=3
+                  text entry.host font="-exact-headline" testId=`me-spaces-host-${entry.id}`
+                  text entry.label color="-exact-secondary-label"
+                  text entry.date color="-exact-secondary-label" font="-exact-footnote"
+
 component MeIdentityScreen
   props
     eid: string
@@ -251,6 +297,9 @@ component MeIdentityScreen
                 text (i.accountId == current ? "Current identity" : "On this device") color="-exact-secondary-label" font="-exact-footnote"
             link href=path("profile-edit", i.accountId) testId="me-identity-edit-profile"
               text "Edit profile" flex=1
+              image "symbol:forward-chevron"
+            link href=path("connected-spaces", i.accountId) testId="me-connected-spaces"
+              text "Connected spaces" flex=1
               image "symbol:forward-chevron"
             if i.accountId != current
               button press=switchTo(i.accountId) testId="me-identity-use"
