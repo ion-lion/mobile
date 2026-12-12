@@ -51,7 +51,7 @@ for (const kind of ['collection', 'document'] as const) {
       expect(ref.space).toEqual(collection ? principalFromEd25519(writerSpace.publicKey) : undefined)
       expect(ref.genesisBlob.toString()).toBe(ready.version)
       expect(ref.heads.map(String)).toEqual([ready.version])
-      expect(ref.visibility).toBeUndefined()
+      expect(ref.visibility).toBe('Public')
       expect(ref.redirect).toBeUndefined()
       return Response.json({json: {cids: blobs.map(b => b.cid)}})
     })

@@ -126,7 +126,7 @@ export async function prepareNewDocument(input: NewDocumentInput, signer: AnySig
   const change = await createChange(createChangeOps({ops, timestampMs}).unsignedBytes, key)
   const version = change.cid.toString()
   await yieldCryptoTurn()
-  const ref = await createVersionRef({space, path, genesis: version, version, generation: timestampMs, capability, timestampMs}, key)
+  const ref = await createVersionRef({space, path, genesis: version, version, generation: timestampMs, capability, visibility: 'Public', timestampMs}, key)
   const refBytes = ref.blobs[0]!.data
   const refCid = cidFromBytes(refBytes).toString()
   const body = encode({blobs: [{cid: version, data: change.bytes}, {cid: refCid, data: refBytes}]})

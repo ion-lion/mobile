@@ -1,4 +1,4 @@
-// Run with a disposable isolated Seed 88fce0a62 lane and a loopback web origin.
+// Run with a disposable isolated Seed daemon including signed create and overwrite.
 import assert from 'node:assert/strict'
 import {keyPairFromPrivateKey} from '../../src/crypto/primitives'
 import {saveKey} from '../../src/identity'
@@ -74,3 +74,22 @@ const conflictPort = importPublisher(() => ({account: active, store}), () => ++c
 await assert.rejects(() => conflictPort.publish(target, plan.ready[0]!), /already taken/)
 assert.equal((await api(server.origin, 'Resource', {id: address})).document.version, res.document.version)
 console.log('PASS: signed body read-back (heading, nested list, link, code), signer change stopped, exact replay recovered, conflicting write rejected')
+
+const replacement = {...importMarkdown('# Replacement fixture\n\nVersion-checked body.\n'), path: candidate.path}
+const overwritePolicy = {source: 'wxr', overwrite: true} as const
+const overwrite = await previewImport(target, [replacement], overwritePolicy, conflictPort)
+assert.equal(overwrite.ready[0]?.expectedVersion, res.document.version)
+const overwritten = await importJob(overwrite, conflictPort)()
+assert.equal(overwritten.failed, undefined, overwritten.failed?.reason)
+assert.equal(overwritten.published[0]?.address, address)
+const next = await api(server.origin, 'Resource', {id: address})
+assert.notEqual(next.document.version, res.document.version)
+assert.equal(next.document.metadata.name, 'Replacement fixture')
+assert.ok(next.document.authors.includes(pair.accountId))
+assert.equal(next.document.content[0].block.text, 'Version-checked body.')
+const original = await api(server.origin, 'Resource', {id: `${address}?v=${res.document.version}`})
+assert.equal(original.document.metadata.name, 'Import fixture')
+const stale = await importJob(overwrite, importPublisher(() => ({account: active, store}), () => ++clock))()
+assert.ok(stale.failed)
+assert.equal((await api(server.origin, 'Resource', {id: address})).document.version, next.document.version)
+console.log('PASS: signed overwrite replaced body and title, preserved history, and rejected the stale preview')
