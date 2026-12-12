@@ -223,13 +223,16 @@ component AppSettingsForm
             button press=applyFields disabled=(not sheetValid) testId="app-fields-done"
               text "Done"
           text "Field names and descriptions are published. Don’t enter secret values here." font="-exact-footnote"
+          row gap=8
+            button id="app-fields-add-public" press=addField("public") testId="app-fields-add-public"
+              text "Add public field"
+            button id="app-fields-add-private" press=addField("private") testId="app-fields-add-private"
+              text "Add private field"
           for group in ["public", "private"] key=group
             column gap=8
               text (group == "public" ? "Public fields" : "Private fields") role="heading" aria-level=3
               for field, i in (group == "public" ? sheetPublic : sheetPrivate) key=field.id
                 AppDeclarationRow(field=field, group=group, index=i, error=appFieldError(field.name, names), edit=changeField(group), remove=removeField(group, field.id, i))
-              button id=`app-fields-add-${group}` press=addField(group) testId=`app-fields-add-${group}`
-                text `Add ${group} field`
 
 component AppDeclarationRow
   props
