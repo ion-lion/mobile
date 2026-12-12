@@ -25,8 +25,7 @@ async function read(key: string, params: Record<string, string>) {
   expect(response.status).toBe(200)
   return (await response.json()).json
 }
-async function write(name: string, previous?: PreviousProfile) {
-  const metadata = {name, summary: `${name} summary`}
+async function write(name: string, previous?: PreviousProfile, metadata: Record<string, string> = {name, summary: `${name} summary`}) {
   const input = await createProfilePublishBlobs({account: profileAccount, metadata, timestampMs: 1700000000000, previous}, signer)
   const response = await handle(new Request(`${origin}/api/PublishBlobs`, {method: 'POST', body: encode({blobs: input.blobs})}))
   return {status: response.status, version: input.changeCid.toString(), genesis: input.genesis.toString(), metadata}
@@ -62,4 +61,18 @@ test('Contract fixture refuses to create a second home and retains the first pub
   expect((await write('Replacement')).status).toBe(409)
   expect((await control('assert-updated')).status).toBe(409)
   expect(await read('Account', {id: profileAccount})).toMatchObject({id: {version: first.version}, metadata: first.metadata})
+})
+
+
+test('a partial identity update preserves unrelated metadata and the pinned revision', async () => {
+  const first = await write('First')
+  expect(first.status).toBe(200)
+  const initial = (await read('Resource', {id: home})).document
+  const previous = previousProfile(initial, await read('ListChanges', {targetId: home}))
+  const next = await write('Second', previous, {name: 'Second', seedExperimentalLogo: 'ipfs://logo'})
+  expect(next.status).toBe(200)
+  expect((await read('Resource', {id: home})).document.metadata).toEqual({
+    name: 'Second', summary: 'First summary', seedExperimentalLogo: 'ipfs://logo',
+  })
+  expect((await read('Resource', {id: `${home}?v=${first.version}`})).document).toEqual(initial)
 })

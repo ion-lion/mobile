@@ -6,7 +6,8 @@ import {decode} from '../../src/crypto/cbor'
 export const profileAccount = 'z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW'
 const home = `hm://${profileAccount}`
 const generation = 1
-let profile: {chain: string[]; metadata: {name: string; summary: string}} | null = null
+type ProfileMetadata = {name: string; summary: string} & Partial<Record<'seedExperimentalLogo' | 'icon' | 'cover', string>>
+let profile: {chain: string[]; metadata: ProfileMetadata; history: ProfileMetadata[]} | null = null
 const api = (json: unknown) => Response.json({json})
 
 function readProfileFixture(url: URL): Response | null {
@@ -16,10 +17,13 @@ function readProfileFixture(url: URL): Response | null {
     if (!profile) return api({type: 'account-not-found'})
     return api({type: 'account', id: {uid: profileAccount, version}, metadata: profile.metadata})
   }
-  if (url.pathname === '/api/Resource' && id === home) {
+  if (url.pathname === '/api/Resource' && (id === home || id?.startsWith(`${home}?v=`))) {
     if (!profile) return api({type: 'not-found'})
+    const requested = id === home ? version : id?.slice(home.length + 3)
+    const revision = profile.chain.indexOf(requested ?? '')
+    if (revision < 1) return api({type: 'not-found'})
     return api({type: 'document', document: {
-      account: profileAccount, path: '', metadata: profile.metadata, genesis: profile.chain[0], version,
+      account: profileAccount, path: '', metadata: profile.history[revision - 1], genesis: profile.chain[0], version: requested,
       generationInfo: {generation: String(generation)}, authors: [profileAccount], content: [],
     }})
   }
@@ -30,13 +34,17 @@ function readProfileFixture(url: URL): Response | null {
   return null
 }
 
-function profileMetadata(change: Record<string, any>) {
-  const metadata = {name: '', summary: ''}
-  for (const op of change.body?.ops ?? []) {
-    for (const attr of op.type === 'SetAttributes' ? op.attrs : []) {
+function profileMetadata(change: Record<string, any>, previous?: ProfileMetadata): ProfileMetadata | null {
+  const metadata: ProfileMetadata = {...(previous ?? {name: '', summary: ''})}
+  const ops: unknown = change.body?.ops
+  if (!Array.isArray(ops) || ops.length === 0 || change.body.opCount !== ops.length) return null
+  for (const op of ops) {
+    if (op?.type !== 'SetAttributes' || !Array.isArray(op.attrs) || op.attrs.length === 0) return null
+    for (const attr of op.attrs) {
+      if (!Array.isArray(attr?.key) || attr.key.length !== 1 || typeof attr.value !== 'string') return null
       const key: unknown = attr.key[0]
-      if (attr.key.length === 1 && (key === 'name' || key === 'summary') && typeof attr.value === 'string')
-        metadata[key] = attr.value
+      if (key !== 'name' && key !== 'summary' && key !== 'seedExperimentalLogo' && key !== 'icon' && key !== 'cover') return null
+      metadata[key] = attr.value
     }
   }
   return metadata
@@ -72,9 +80,9 @@ async function publishProfileFixture(req: Request): Promise<Response | null> {
       return conflict('Change must extend the current profile head')
     if (ref.generation !== generation || String(ref.genesisBlob) !== chain[0] || !pointsOnlyTo(ref.heads, version))
       return conflict('Ref must point to the new profile head in the same generation')
-    const metadata = profileMetadata(change.blob)
-    if (!metadata.name) return conflict('Expected a profile name')
-    profile = {chain: [...chain, version], metadata}
+    const metadata = profileMetadata(change.blob, profile?.metadata)
+    if (!metadata?.name) return conflict('Expected a metadata-only change with a profile name')
+    profile = {chain: [...chain, version], metadata, history: [...(profile?.history ?? []), metadata]}
     return api({})
   } catch {
     return null
