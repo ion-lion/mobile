@@ -1,0 +1,77 @@
+test "start-welcome: fresh Start welcomes a reader and reuses Search and go"
+  clock data
+  clock settle
+  expect tree has "start-welcome"
+  expect tree has "bookmarks-title"
+  tap "start-welcome-search"
+  clock settle
+  expect text "search-title" == "Search and go"
+  expect tree has "site-url"
+  tap "open-site-cancel"
+  clock settle
+  expect tree has "start-welcome"
+
+test "start-welcome: identity and vault choices cancel to the welcome without selecting an identity"
+  clock data
+  clock settle
+  tap "start-welcome-identity"
+  clock settle
+  expect tree has "me-import"
+  tap "me-welcome-connect-vault"
+  clock settle
+  expect tree has "vault-screen"
+  expect tree has "vault-url"
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  expect tree has "start-welcome"
+  tap "trail-identity"
+  clock settle
+  expect tree missing "me-welcome-connect-vault"
+  expect state currentAccount == ""
+
+test "start-welcome: cancelling identity creation returns to the welcome"
+  clock data
+  clock settle
+  tap "start-welcome-create"
+  clock data
+  clock settle
+  expect tree has "me-create-save"
+  tap "me-create-cancel"
+  clock settle
+  expect tree has "start-welcome"
+
+test "start-welcome: Just browse keeps bookmarks and survives a relaunch"
+  clock data
+  clock settle
+  tap "start-welcome-dismiss"
+  clock data
+  clock settle
+  expect tree missing "start-welcome"
+  expect tree has "bookmarks-title"
+  reload
+  clock data
+  clock settle
+  expect tree has "bookmarks-title"
+  expect tree missing "start-welcome"
+
+test "start-welcome: an imported identity completes onboarding even in read-only mode"
+  clock data
+  clock settle
+  tap "start-welcome-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "me-none"
+  clock settle
+  expect state currentAccount == ""
+  tap "me-done"
+  clock data
+  clock settle
+  expect tree missing "start-welcome"

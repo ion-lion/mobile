@@ -298,7 +298,7 @@ component BookmarksScreen
           min-height=44
           testId=bmId(active, "bookmarks-back")
           image "symbol:back"
-        text "Bookmarks" role="heading" aria-level=1 flex=1 testId=bmId(active, "bookmarks-title")
+        text "Bookmarks" id=`start-bookmarks-${eid}` role="heading" aria-level=1 flex=1 testId=bmId(active, "bookmarks-title")
       text (owner == "" ? "Saved on this device" : `Saved by ${owner} · on this device`) font="-exact-subheadline"
         color="-exact-secondary-label"
         padding="0 16px"

@@ -3,7 +3,7 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 // OWNERSHIP: the lead owns this file. Each package edits ONLY inside its own `// >>> pkg:<name>` … `// <<< pkg:<name>`
 // blocks (there is one in the component's declarations, one in actions, one in the view's route switch).
 use BookmarkItem, BookmarkSiteMark, BookmarksScreen, bmMarked from "./bookmarks.contract"
-use StartPage from "./start.contract"
+use StartPage, StartWelcomePreference from "./start.contract"
 use Avatar, StatusLine from "./ui.contract"
 use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, Interactions, BlockCites from "./read.contract"
 use ReadExportPackage, ReadExportOutcome from "./document-export.contract"
@@ -161,6 +161,16 @@ component App
   state currentAccount = "" persist
   resource time = exactTime() as shape Time
   // >>> pkg:read decl
+  resource readWelcomePreference = readWelcomeLoad() as shape StartWelcomePreference else empty()
+  mutation readWelcomeSaved as shape StartWelcomePreference
+  state readWelcomeCompleted = false
+  state readWelcomeFocus = ""
+  state readWelcomeStartVisit = ""
+  derive readWelcomeVisible = readWelcomePreference.ready and not readWelcomePreference.done and not readWelcomeCompleted and not pending(meIds) and not failed(meIds) and meIds.length == 0
+  task readWelcomeRememberIdentity when readWelcomePreference.ready and not readWelcomePreference.done and not readWelcomeCompleted and not pending(meIds) and not failed(meIds) and meIds.length > 0
+    after(1, readWelcomeComplete)
+  task readWelcomeRestoreFocus when top(nav).name == "read" and `${top(nav).id}` == readWelcomeStartVisit and readWelcomeFocus != ""
+    after(1, readWelcomeReturnFocus)
   state readExportOwner = ""
   state readExportOpen = ""
   state readExportStatus = ""
@@ -551,6 +561,9 @@ component App
   // B6: name drafts survive a reload (never the import text: it may be a recovery phrase or key).
   state meImportName = "" persist
   state meServerDraft = ""
+  state meWelcomeVisit = ""
+  task meWelcomeFocus when top(nav).name == "me" and meWelcomeVisit == `${top(nav).id}` key = top(nav).id
+    after(1, meFocusAddIdentity)
   state meAimed = ""
   state meRenameDraft = "" persist
   // Custom servers connected to before (RN's known_servers); the two presets are never in it.
@@ -653,6 +666,24 @@ component App
     else
       nav = back(nav)
   // >>> pkg:read actions
+  action readWelcomeSave
+    if not pending(readWelcomeSaved)
+      send readWelcomeSaved = readWelcomeStore()
+  action readWelcomeComplete
+    readWelcomeCompleted = true
+    readWelcomeSave()
+  action readWelcomeDismiss
+    readWelcomeStartVisit = `${top(nav).id}`
+    readWelcomeFocus = "bookmarks"
+    readWelcomeComplete()
+  action readWelcomeSearch
+    if trailVisible and not trailBusy
+      readWelcomeStartVisit = `${top(nav).id}`
+      readWelcomeFocus = "start-welcome-search"
+      readShowOpenSite()
+  action readWelcomeReturnFocus
+    focus(readWelcomeVisible and readWelcomeFocus != "bookmarks" ? readWelcomeFocus : `start-bookmarks-${readWelcomeStartVisit}`)
+    readWelcomeFocus = ""
   action readExportStart(page: DocPage)
     if not readExportBusy and top(nav).name == "page-details" and trail.kind == "seed" and trail.token != "" and page.uid != ""
       readExportOwner = trail.token
@@ -1420,6 +1451,22 @@ component App
         agentsProvider = agentsProvider
   // <<< pkg:agents actions
   // >>> pkg:me actions
+  action meFocusAddIdentity
+    focus(`me-add-identity-${meWelcomeVisit}`)
+  action meOpenFromWelcome
+    if trailVisible and not trailBusy
+      readWelcomeStartVisit = `${top(nav).id}`
+      readWelcomeFocus = "start-welcome-identity"
+      trailParkFrame()
+      let next = push(nav, path("me"))
+      meWelcomeVisit = `${top(next).id}`
+      nav = next
+  action meCreateFromWelcome
+    if trailVisible and not trailBusy
+      readWelcomeStartVisit = `${top(nav).id}`
+      readWelcomeFocus = "start-welcome-create"
+      trailParkFrame()
+      meOpenCreate()
   action meOpenCreate
     meName = ""
     meConfirmed = false
@@ -1666,7 +1713,7 @@ component App
                 for surface in [(trail.kind == "web" ? trail.frameId : trail.token)] key=surface
                   if trail.kind == ""
                     column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column"
-                      StartPage(eid=`${e.id}`, active=(e.id == top(nav).id), name=discussAccountName, now=(time.epochAtZero + readTick), utc=time.utcOffset, busy=trailBusy, items=readShelfItems, changed=readChangedItems, checked=readChangesChecked, replies=startReplies, unread=(activityOnStart and activityReady ? activityData.unread : 0), openReply=activityOpenRow, tabs=trail.tabs, selected=trail.selected, openIdentity=browserOpen("me"), openInbox=browserOpen("activity"), search=readShowOpenSite, open=readOpenBookmark, remove=readRemoveBookmark, all=readAllBookmarks, step=trailStep, showTabs=trailShowTabs)
+                      StartPage(eid=`${e.id}`, active=(e.id == top(nav).id), name=discussAccountName, now=(time.epochAtZero + readTick), utc=time.utcOffset, busy=trailBusy, items=readShelfItems, changed=readChangedItems, checked=readChangesChecked, replies=startReplies, unread=(activityOnStart and activityReady ? activityData.unread : 0), openReply=activityOpenRow, tabs=trail.tabs, selected=trail.selected, openIdentity=browserOpen("me"), openInbox=browserOpen("activity"), search=readShowOpenSite, open=readOpenBookmark, remove=readRemoveBookmark, all=readAllBookmarks, step=trailStep, showTabs=trailShowTabs, welcome=readWelcomeVisible, welcomeSaveFailed=(readWelcomeCompleted and failed(readWelcomeSaved)), welcomeSearch=readWelcomeSearch, welcomeCreate=meCreateFromWelcome, welcomeIdentity=meOpenFromWelcome, welcomeDismiss=readWelcomeDismiss, welcomeSave=readWelcomeSave)
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), record="", canShare=false, share=readShowOpenSite, bookmarkSaved=false, canBookmark=false, bookmarkReason="Start has nothing to bookmark.", bookmark=readShowOpenSite, bookmarkId="trail-bookmark", mark="", site="", status="")
                   if trail.kind == "seed"
@@ -1827,7 +1874,7 @@ component App
                     text "Use mock agents over the browser"
               // <<< pkg:agents view
               if e.name == "me"
-                MeScreen(eid=`${e.id}`, title="Identity", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, vaultIds=(vaultStatus.connection == "connected" ? vaultStatus.ids : []), syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope, sheet=(appSheetKey == `${e.id}`), loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry, close=browserClose, openAgents=browserAgents, openInbox=browserInbox, openEmail=activitySettings, openContacts=contactsOpen)
+                MeScreen(eid=`${e.id}`, title="Identity", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, vaultIds=(vaultStatus.connection == "connected" ? vaultStatus.ids : []), syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope, sheet=(appSheetKey == `${e.id}`), loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry, close=browserClose, openAgents=browserAgents, openInbox=browserInbox, openEmail=activitySettings, openContacts=contactsOpen, welcomeEntry=(meWelcomeVisit == `${e.id}`), showConnectVault=(vaultStatus.connection != "connected"))
               // >>> pkg:me view
               if e.name == "identity"
                 MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport, syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope)

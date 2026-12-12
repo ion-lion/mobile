@@ -8,6 +8,28 @@ fn startId(active: bool, name: string): string = active ? name : ""
 fn startHour(now: number, utc: number): number = floor(((now + utc * 60000) % 86400000) / 3600000)
 fn startGreeting(now: number, utc: number): string = now == 0 ? "Welcome" : (startHour(now, utc) >= 5 and startHour(now, utc) < 12 ? "Good morning" : (startHour(now, utc) >= 12 and startHour(now, utc) < 18 ? "Good afternoon" : "Good evening"))
 
+shape StartWelcomePreference
+  ready: bool
+  done: bool
+
+component StartWelcomeRow
+  props
+    id: string
+    active: bool
+    title: string
+    detail: string
+    disabled: bool
+    choose: action
+  view
+    button id=id press=choose disabled=disabled aria-label=`${title}. ${detail}`
+      min-height=44 padding="8px 0" text-align="start"
+      display="flex" flex-direction="row" align-items="center" gap=12
+      testId=startId(active, id)
+      column flex=1 min-width=0 gap=2 aria-hidden=true
+        text title font="-exact-headline"
+        text detail font="-exact-subheadline" color="-exact-secondary-label"
+      image "symbol:forward-chevron" color="-exact-secondary-label" aria-hidden=true
+
 // Start, the page of every new tab (seed-browser.md, Start, and its prototype): identity and greeting top left, the
 // Inbox bell top right; then the search field, Bookmarks as a grid of marks, Changed since you looked, and Open tabs.
 // Recent visits are not on Start: the design ends with the tabs that are open, which Back and Tabs also reach.
@@ -38,6 +60,13 @@ component StartPage
     // trailStep(op, id): Start uses its "select".
     step: action
     showTabs: action
+    welcome: bool
+    welcomeSaveFailed: bool
+    welcomeSearch: action
+    welcomeCreate: action
+    welcomeIdentity: action
+    welcomeDismiss: action
+    welcomeSave: action
   derive others = tabs.filter(t => t.id != selected)
   view
     scroll id=`start-${eid}` flex=1 min-height=0 testId=startId(active, "start")
@@ -85,6 +114,20 @@ component StartPage
           testId=startId(active, "open-site")
           image "symbol:search" color="-exact-secondary-label" aria-hidden=true
           text "Search, paste a link, or ask" font="-exact-body" color="-exact-secondary-label" flex=1 min-width=0 text-align="left" line-clamp=1 aria-hidden=true
+        if welcome
+          column gap=8 padding=16 border-radius=14 background-color="-exact-secondary-background" testId=startId(active, "start-welcome")
+            text "Welcome to Seed" role="heading" aria-level=2 font="-exact-title2"
+            text "Seed is a place to read and share knowledge in spaces." font="-exact-body"
+            StartWelcomeRow(id="start-welcome-search", active=active, title="Find and join a space", detail="Paste a space link or search", disabled=busy, choose=welcomeSearch)
+            StartWelcomeRow(id="start-welcome-create", active=active, title="Create a space", detail="Start your own space to share knowledge", disabled=busy, choose=welcomeCreate)
+            StartWelcomeRow(id="start-welcome-identity", active=active, title="I already have an identity", detail="Import it or connect your vault", disabled=busy, choose=welcomeIdentity)
+            button press=welcomeDismiss min-height=44 testId=startId(active, "start-welcome-dismiss")
+              text "Just browse" font="-exact-body"
+        if welcomeSaveFailed
+          column gap=4
+            text "Could not save your choice" role="alert" font="-exact-subheadline"
+            button press=welcomeSave min-height=44 testId=startId(active, "start-welcome-retry")
+              text "Retry"
         BookmarksGrid(eid=eid, active=active, items=items, open=open, remove=remove, all=all)
         StartChanges(active=active, items=changed, checked=checked, open=open, replies=replies, openReply=openReply)
         if others.length > 0

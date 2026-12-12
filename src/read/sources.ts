@@ -1,4 +1,5 @@
 import {recentVisits, saveRecent} from './recents'
+import {loadStartWelcome, saveStartWelcome} from './start-welcome'
 // pkg:read — the sources app.contract's read resources ask. `epoch` is bumped by pull to refresh: a new epoch drops
 // the module caches for that server, so the next answer is fresh (the old one stays on screen while it loads).
 import type {Bookmark, BookmarkCheck} from './bookmarks'
@@ -40,6 +41,8 @@ let currentDoc: {token: string; server: string; ref: string; epoch: number; page
 
 const readSources: Partial<Sources> = {
   ...exportSources,
+  readWelcomeLoad: (_args, _store, storage) => loadStartWelcome(storage.fs),
+  readWelcomeStore: (_args, _store, storage) => saveStartWelcome(storage.fs),
   readRecentVisits: (_args, store) => recentVisits(store),
   readSaveRecent: ([kind, url, server, title], store) => saveRecent(store, kind, url, server, title),
   readOpenSite: async ([input, asWeb]) => {
