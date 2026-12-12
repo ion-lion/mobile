@@ -11,6 +11,7 @@ const bookmarkUid = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
 const bookmarkRef = `hm://${bookmarkUid}/bookmark-fixture`
 const oldVersion = 'bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su'
 const discussionVersion = 'bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku'
+const versionsFixture = `${root}/history-fixture`
 const replyVersion = 'bafyreifzfjxxmf4t5crvuvkpufpm4argcbv6wmjheun6xqojfukhbrwltq'
 const appPath = '/bookmark-app'
 const appRef = `hm://${bookmarkUid}${appPath}`
@@ -142,6 +143,13 @@ export function readFixture(url: URL): Response {
           activitySummary: {commentCount: 1, latestChangeTime: {seconds: '1738368000'}},
         })
       break
+    case '/api/ListChanges':
+      if (url.searchParams.get('targetId') === versionsFixture)
+        return api({changes: [
+          {id: oldVersion, author: site, createTime: '2026-01-01T12:00:00Z'},
+          {id: discussionVersion, author: site, createTime: '2026-02-01T12:00:00Z', deps: [oldVersion]},
+        ]})
+      break
     case '/api/ListEvents': {
       const scope = url.searchParams.get('filterResource')
       const types: string[] = JSON.parse(url.searchParams.get('filterEventType') ?? '[]')
@@ -152,6 +160,18 @@ export function readFixture(url: URL): Response {
       const childUpdate = {id: 'child', type: 'doc-update', time: '2026-12-05T12:00:00Z', author: actor, docId: docId(site, ['glossary']), document: {metadata: {name: 'Glossary'}}}
       const thread = {id: 'thread', type: 'comment', time: '2026-12-04T12:00:00Z', author: actor, commentId: replyId, comment: discussionReply, target: {metadata: {name: 'Bookmark discussion fixture'}}}
       const citation = {id: 'cite', type: 'citation', citationType: 'd', time: '2026-12-03T12:00:00Z', author: actor, source: {id: {...docId(bookmarkUid, ['bookmark-fixture']), blockRef: 'wanted'}}, target: {metadata: {name: 'Bookmark discussion fixture'}}}
+      if (scope === versionsFixture && types.includes('Ref')) {
+        const snapshot = (version: string, time: string) => ({
+          id: `ref-${version}`, type: 'doc-update', time,
+          author: {id: {uid: site}, metadata: {name: 'Fixture writer'}},
+          docId: {id: versionsFixture, uid: site, path: ['history-fixture'], version},
+          document: {version},
+        })
+        const latest = snapshot(discussionVersion, '2026-02-01T12:00:00Z')
+        return api(cursor === 'older'
+          ? {events: [latest, snapshot('fixture-last', '2025-01-01T12:00:00Z')], nextPageToken: ''}
+          : {events: [latest, snapshot(oldVersion, '2026-01-01T12:00:00Z'), ...Array.from({length: 18}, (_, i) => snapshot(`fixture-${i}`, '2025-06-01T12:00:00Z'))], nextPageToken: 'older'})
+      }
       if (scope === `${root}*` && types.includes('Ref'))
         return api(cursor ? {events: [rootUpdate, childUpdate], nextPageToken: ''} : {events: [rootUpdate], nextPageToken: 'older'})
       if (scope === root && types.includes('Ref')) return api({events: [rootUpdate], nextPageToken: ''})
@@ -163,6 +183,14 @@ export function readFixture(url: URL): Response {
       if (id === discussionRef || id === encodedDiscussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
+      if ([versionsFixture, `${versionsFixture}?v=${oldVersion}`, `${versionsFixture}?v=${discussionVersion}`].includes(id)) {
+        const archived = id.endsWith(oldVersion)
+        return api({type: 'document', document: {
+          account: site, path: '/history-fixture', version: archived ? oldVersion : discussionVersion,
+          metadata: {name: archived ? 'Archived history fixture' : 'Latest history fixture'},
+          authors: [site], content: [],
+        }})
+      }
       // Both bookmark spellings read one resource. A publication exposes its exact Share address on screen.
       if (id === `${root}/caf%C3%A9`)
         return api({type: 'document', document: {

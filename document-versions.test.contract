@@ -1,0 +1,42 @@
+test "versions: browse as a reader, go back to details, and page without duplicates, and open an exact version"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/history-fixture"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest history fixture"
+  tap "trail-address"
+  clock settle
+  clock data
+  tap "details-all-versions"
+  clock settle
+  clock data
+  expect text "versions-title" == "Versions"
+  expect disabled "versions-row-bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
+  back
+  clock settle
+  expect text "details-title" == "Latest history fixture"
+  tap "details-all-versions"
+  clock settle
+  clock data
+  tap "versions-more"
+  clock data
+  expect state versionsRows.length == 21
+  tap "versions-row-bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+  clock settle
+  clock data
+  expect tree missing "versions-title"
+  expect tree missing "details-title"
+  expect text "doc-title" == "Archived history fixture"
+  expect enabled "trail-back"

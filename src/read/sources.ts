@@ -8,6 +8,7 @@ import {openSite} from './open-site'
 import type {Sources} from '../../app.contract.d.ts'
 import {nativeViewHref} from './ids'
 import {fetchDocPage, forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadInteractions, type DocPage} from './load'
+import {loadVersionPage} from './versions'
 import {loadPageDetails} from './page-details'
 import {loadSearchGo} from './search-go'
 
@@ -77,6 +78,7 @@ const readSources: Partial<Sources> = {
     epochSeen(server, epoch)
     return loadAuthors(server, uids)
   },
+  readVersionPage: ([server, ref, cursor, owner]) => loadVersionPage(server, ref, cursor, owner),
   readPageDetails: async ([server, ref, version, address, _epoch]) => loadPageDetails(server, ref, version, address),
   readInteractions: async ([server, ref, _epoch]) => loadInteractions(server, ref),
   readSearchGo: async ([server, query]) => loadSearchGo(server, query),

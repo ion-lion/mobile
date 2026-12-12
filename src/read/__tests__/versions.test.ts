@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test'
-import {hasIndexedVersionRef, loadDocumentVersions} from '../versions'
+import {hasIndexedVersionRef, loadDocumentVersions, loadVersionPage} from '../versions'
 
 const server = 'https://example.test'
 const targetId = 'hm://writer/notes'
@@ -52,4 +52,26 @@ test('recovery only finds the exact signed Ref, even after another version is pu
   expect(await hasIndexedVersionRef(server, targetId, 'my-ref', 'restored', request)).toBe(true)
   expect(await hasIndexedVersionRef(server, targetId, 'my-ref', 'later', request)).toBe(false)
   expect(await hasIndexedVersionRef(server, targetId, 'my-ref', 'restored', async () => ({refs: [sameContentVersion]}))).toBe(false)
+})
+
+
+test('a list page retains its owner and cursor while deduplicating repeated exact versions', async () => {
+  const request = async (_server: string, _key: string, params: Record<string, unknown>) => {
+    expect(params.filterResource).toBe('hm://writer/a%20title')
+    const first = update(1, String(params.filterResource))
+    return {events: [first, {...first, id: 'duplicate-ref'}], nextPageToken: 'second'}
+  }
+  const page = await loadVersionPage(server, 'writer/a title', 'first', 'visit', request)
+  expect(page).toMatchObject({owner: 'visit', cursor: 'first', next: 'second', error: false})
+  expect(page.rows).toEqual([{
+    version: 'version-1', at: Date.parse('2026-12-07T08:50:45.810Z'), name: 'Ada',
+    avatar: `${server}/hm/api/image/avatar?size=S`,
+  }])
+})
+
+test('a failed version page remains retryable at the same cursor', async () => {
+  const request = async () => { throw new Error('offline') }
+  expect(await loadVersionPage(server, 'writer/notes', 'older', 'visit', request)).toEqual({
+    owner: 'visit', cursor: 'older', next: '', error: true, rows: [],
+  })
 })

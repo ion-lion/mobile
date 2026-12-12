@@ -1,4 +1,5 @@
 import {api} from './client'
+import {hmUrl, mediaUrl} from './ids'
 
 export type ReadVersion = {refId: string; version: string; date: string; signer: string; name: string; icon: string}
 export type ReadVersionsPage = {rows: ReadVersion[]; nextPageToken: string}
@@ -58,4 +59,27 @@ export async function hasIndexedVersionRef(
   const result = await request(server, 'ListRefs', {targetId})
   if (!Array.isArray(result?.refs)) throw new Error('The server sent unreadable publication history.')
   return result.refs.some((ref: any) => ref?.id === refId && ref.target?.version?.version === version)
+}
+
+/** Scope a cursor response to an open list, not just to its document. */
+export async function loadVersionPage(server: string, ref: string, cursor: string, owner: string, request: ApiRequest = api) {
+  try {
+    const {rows, nextPageToken} = await loadDocumentVersions(server, hmUrl(ref), cursor, request)
+    const seen = new Set<string>()
+    return {
+      owner, cursor, next: nextPageToken, error: false,
+      rows: rows.flatMap((row) => {
+        if (seen.has(row.version)) return []
+        seen.add(row.version)
+        return [{
+          version: row.version,
+          at: Date.parse(row.date) || 0,
+          name: row.name.trim() || `${row.signer.slice(0, 8)}…${row.signer.slice(-4)}`,
+          avatar: mediaUrl(server, row.icon, 'S'),
+        }]
+      }),
+    }
+  } catch {
+    return {owner, cursor, next: '', error: true, rows: []}
+  }
 }

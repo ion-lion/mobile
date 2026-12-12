@@ -1,0 +1,61 @@
+use PageVersion from "./page-details.contract"
+use Avatar from "./ui.contract"
+
+shape VersionRow
+  version: string
+  at: number
+  name: string
+  avatar: string
+
+shape VersionPage
+  owner: string
+  cursor: string
+  next: string
+  error: bool
+  rows: VersionRow[]
+
+fn versionLabel(history: PageVersion[], version: string): string = match first(history.filter(h => h.id == version)) { case some(h) => `Version ${h.n}`, case none => "Version" }
+fn versionDate(at: number, utc: number): string = at == 0 ? "Date unavailable" : formatDate(at, utc, "medium")
+
+component DocumentVersionsScreen
+  props
+    eid: string
+    active: bool
+    rows: VersionRow[]
+    current: string
+    history: PageVersion[]
+    ready: bool
+    loading: bool
+    error: bool
+    more: bool
+    utc: number
+    open: action
+    next: action
+    retry: action
+    close: action
+  view
+    column navigationKey=eid navigationScroll=`version-list-${eid}` position="absolute" inset=0
+      header
+        button id="back" press=close
+          text "Back"
+        text "Versions" role="heading" aria-level=2 testId=(active ? "versions-title" : "")
+      list id=`version-list-${eid}` virtualized=true reachend=next reach-margin="0px" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        for row in rows key = row.version
+          button press=open(row.version) disabled=(row.version == current) min-height=44 testId=(active ? `versions-row-${row.version}` : "") aria-label=`${versionLabel(history, row.version)}, ${versionDate(row.at, utc)}, ${row.name}${row.version == current ? ", Current view" : ""}`
+            row align-items="center" gap=10 aria-hidden=true
+              Avatar(name=row.name, url=row.avatar, size=36)
+              column align-items="flex-start" flex=1 min-width=0
+                text versionLabel(history, row.version)
+                text `${versionDate(row.at, utc)} · ${row.name}` font="-exact-footnote" color="-exact-secondary-label"
+              if row.version == current
+                text "Current view" font="-exact-footnote"
+      if loading or (not ready and not error)
+        progress aria-label=(ready ? "Loading more versions" : "Loading versions…")
+      if error
+        text (ready ? "Couldn’t load more versions" : "Couldn’t load versions") role="alert"
+        button "Try again" press=retry min-height=44 testId=(active ? "versions-retry" : "")
+      if ready and not loading and not error
+        if more
+          button "Load more" press=next min-height=44 testId=(active ? "versions-more" : "")
+        if rows.length == 0 and not more
+          text "No versions to show" role="status"

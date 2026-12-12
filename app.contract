@@ -9,6 +9,7 @@ use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, A
 use ReadExportPackage, ReadExportOutcome from "./document-export.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use PageDetailsScreen, PageDetails from "./page-details.contract"
+use DocumentVersionsScreen, VersionPage, VersionRow from "./document-versions.contract"
 use SearchGoScreen, SearchGo from "./search-go.contract"
 use ScopedActivityScreen, ScopedActivityPage, ScopedActivityRow from "./scoped-activity.contract"
 use ContactsScreen, ContactsPage from "./contacts.contract"
@@ -99,6 +100,7 @@ routes nav
     // >>> pkg:read routes
     trail-tabs "/read/tabs"
     page-details "/read/details"
+    document-versions "/read/details/versions"
     bookmarks "/bookmarks"
     open-site "/open-site"
     contacts "/contacts"
@@ -315,6 +317,18 @@ component App
   resource readInteractions = readInteractions(readLookupServer, readDetailsRef, readEpoch) as shape Interactions else empty()
   derive readBlockCites = readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions.blocks : []
   resource readDetails = readPageDetails(readLookupServer, readDetailsRef, readDetailsVersion, readDetailsAddress, readEpoch) as shape PageDetails else empty()
+  derive versionsActive = nav.tab == "read" and top(nav).name == "document-versions"
+  derive versionsOwner = versionsActive ? `${top(nav).id}|${trail.token}|${readLookupServer}|${readDetailsRef}` : ""
+  state versionsVisit = ""
+  state versionsRows: VersionRow[] = []
+  state versionsCursor = ""
+  state versionsNext = ""
+  state versionsSeen: string[] = []
+  state versionsError = false
+  state versionsReady = false
+  mutation versionsResult as shape VersionPage then versionsApply
+  task versionsEnter when versionsActive and readDetailsRef != "" and versionsVisit != versionsOwner key = versionsOwner
+    after(1, versionsStart)
   derive trailVersion = readDetailsRef != "" and readDetails.ref == readDetailsRef and readDetails.server == readLookupServer and readDetails.version == readDetailsVersion ? readDetails.number : 0
   task readLoadedBookmark when readAckPages.length > 0 key = `${trail.token}|${readLookupServer}|${readEpoch}`
     after(1, readAckBookmark)
@@ -848,6 +862,46 @@ component App
         nav = push(nav, path("page-details"))
   action readDetailsRetry
     refresh readDetails
+  action readDetailsAllVersions
+    if top(nav).name == "page-details" and readDetailsRef != ""
+      nav = push(nav, path("document-versions"))
+  action versionsStart
+    if versionsActive and readDetailsRef != ""
+      versionsVisit = versionsOwner
+      versionsRows = []
+      versionsNext = ""
+      versionsSeen = []
+      versionsReady = false
+      versionsFetch("")
+  action versionsFetch(cursor: string)
+    if versionsActive and versionsOwner == versionsVisit
+      versionsCursor = cursor
+      versionsError = false
+      send versionsResult = readVersionPage(readLookupServer, readDetailsRef, cursor, versionsOwner)
+  action versionsMore
+    if versionsNext != "" and not versionsError and not pending(versionsResult)
+      versionsFetch(versionsNext)
+  action versionsRetry
+    if versionsError and not pending(versionsResult)
+      versionsFetch(versionsCursor)
+  action versionsApply
+    match versionsResult
+      case some(r)
+        if versionsActive and r.owner == versionsOwner and r.cursor == versionsCursor
+          if r.error or (r.next != "" and (r.next == r.cursor or versionsSeen.includes(r.next)))
+            versionsError = true
+          else
+            let known = versionsRows.map(row => row.version)
+            versionsRows = versionsRows.concat(r.rows.filter(row => not known.includes(row.version)))
+            versionsSeen = versionsSeen.concat([r.cursor])
+            versionsNext = r.next
+            versionsReady = true
+      case none
+        if versionsActive and versionsOwner == versionsVisit
+          versionsError = true
+  action versionsOpen(version: string)
+    if versionsActive and versionsOwner == versionsVisit and version != readDetailsVersion and versionsRows.filter(row => row.version == version).length > 0 and readDetails.ref == readDetailsRef and readDetails.server == readLookupServer and readDetails.pageUrl != ""
+      nav = push(back(back(nav)), path("doc", `${readDetails.pageUrl}?v=${encodeURIComponent(version)}`))
   action readDetailsVersionOpen(url: string)
     nav = push(back(nav), path("doc", url))
   action readDetailsDir(uid: string)
@@ -1686,7 +1740,9 @@ component App
               if e.name == "trail-tabs"
                 TrailTabsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), close=back)
               if e.name == "page-details"
-                PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownResources, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
+                PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownResources, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, allVersions=readDetailsAllVersions, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
+              if e.name == "document-versions"
+                DocumentVersionsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), rows=(versionsOwner == versionsVisit ? versionsRows : []), current=readDetailsVersion, history=readDetails.history, ready=(versionsOwner == versionsVisit and versionsReady), loading=(versionsOwner != versionsVisit or pending(versionsResult)), error=(versionsOwner == versionsVisit and versionsError), more=(versionsOwner == versionsVisit and versionsNext != ""), open=versionsOpen, next=versionsMore, retry=versionsRetry, close=back, utc=readUtc)
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"
