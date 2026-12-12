@@ -170,7 +170,7 @@ component TrailBar
             min-width=44 min-height=44 testId=(active ? "trail-share" : "")
             image "symbol:share"
           if record == ""
-            button press=browserOpen("agents") aria-label="Ask an agent" aria-valuetext=(agentsHaveUnread ? "New replies" : "")
+            button press=browserOpen("agents") aria-label=(agentsHaveUnread ? "Ask an agent, new replies" : "Ask an agent")
               min-width=44 min-height=44 testId=(active ? "trail-ask" : "")
               image "symbol:sparkles"
               if agentsHaveUnread

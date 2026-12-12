@@ -51,6 +51,30 @@ test "ordinary Agents filters account chats and only reads the foreground transc
   tap "agents-done"
   clock settle
   expect state agentsHaveUnread == true
+  expect tree has "trail-ask-unread"
+  tap "Ask an agent, new replies"
+  clock settle
+  tap "agents-chat-panel-reply"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock until state agentsUnread.length == 1 within 15000
+  back
+  clock settle
+  tap "agents-filter"
+  clock settle
+  tap "agents-filter-all"
+  clock settle
+  tap "agents-chat-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock until state agentsHaveUnread == false within 15000
+  back
+  clock settle
+  tap "agents-done"
+  clock settle
+  expect tree has "trail-ask"
+  expect tree missing "trail-ask-unread"
+  tap "Ask an agent"
+  clock settle
+  expect tree has "agents-filter"
 
 test "agents list, configuration, providers and validated creation"
   request POST "/dev/reset" { }
