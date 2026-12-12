@@ -1,0 +1,61 @@
+epoch now
+at "/agents-test"
+
+test "creation keeps the draft, remembers the chosen endpoint, and isolates a failed endpoint"
+  request POST "/dev/reset" { }
+  request POST "/dev/alternate/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  tap "agents-new"
+  clock settle
+  type "agents-create-name" "Alternate assistant"
+  tap "agents-target-change"
+  clock settle
+  expect tree has "runtime-server-choice-http://127.0.0.1:3068"
+  tap "runtime-server-another"
+  clock settle
+  type "runtime-server-url" "not a URL"
+  tap "runtime-server-save"
+  clock settle
+  expect text "runtime-server-error" == "Use an http:// or https:// server URL."
+  tap "runtime-server-cancel"
+  clock settle
+  tap "runtime-server-cancel"
+  clock settle
+  expect text "agents-target-value" == "http://127.0.0.1:3068"
+  tap "agents-target-change"
+  clock settle
+  tap "runtime-server-another"
+  clock settle
+  type "runtime-server-url" "http://127.0.0.1:3069/"
+  tap "runtime-server-save"
+  clock settle
+  expect text "agents-create-name" == "Alternate assistant"
+  expect text "agents-target-value" == "http://127.0.0.1:3069"
+  expect enabled "agents-create-save"
+  tap "agents-create-save"
+  clock settle
+  expect text "agent-title" == "Alternate assistant"
+  expect state agentServer == "http://127.0.0.1:3068"
+  expect state agentsRemembered.0 == "http://127.0.0.1:3069"
+  back
+  clock settle
+  expect tree has "agent-http://127.0.0.1:3069-hm://fixture/mock-agent-1"
+  tap "agent-http://127.0.0.1:3069-hm://fixture/mock-agent-1"
+  clock settle
+  expect text "agent-title" == "Alternate mock"
+  tap "session-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  expect state agentsBase == "http://127.0.0.1:3069"
+  request POST "/dev/alternate/offline" { }
+  back
+  clock settle
+  back
+  clock settle
+  expect tree has "agent-hm://fixture/mock-agent-1"
+  tap "agents-retry-http://127.0.0.1:3069"
+  clock settle
+  tap "agents-stop-http://127.0.0.1:3069"
+  clock settle
+  expect tree has "agent-hm://fixture/mock-agent-1"
+  expect state agentsStopped.0 == "http://127.0.0.1:3069"

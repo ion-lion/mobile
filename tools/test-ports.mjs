@@ -5,8 +5,8 @@
 //   bun tools/test-ports.mjs web                                    every test file, on a free block of ports
 //   EXACT_FIXTURE_PORT_BASE=4800 bun tools/test-ports.mjs ios --sim <udid> 'read*.test.contract' agents.test.contract
 //
-// The fixtures have four fixed ports: the combined test server (4790), READ15's two sites (4791, 4792) and the mock
-// agents server (3068). A run takes a block of ports from a base on a grid of ten (4800, 4810 …):
+// The fixtures have five fixed ports: the combined test server (4790), READ15's two sites (4791, 4792) and the mock
+// agents servers (3068 and 3069). A run takes a block of ports from a base on a grid of ten (4800, 4810 …):
 // EXACT_FIXTURE_PORT_BASE, else the first free block from 4800. It holds the block until it exits by listening on the block's claim port (base + 9), so two
 // runs started at once never share a block, whichever worktree they run in, and a run that dies frees it at once.
 // The app is built with that run's origins (app.ts's SEED_TEST_SERVER and SEED_AGENTS_MOCK settings), the test server
@@ -21,8 +21,8 @@ import {createServer} from 'node:net'
 import {basename, dirname, relative, resolve} from 'node:path'
 
 const app = resolve(import.meta.dir, '..')
-/** The fixtures' fixed ports, in the order a run's block assigns them: base, base + 1, base + 2, base + 3. */
-export const FIXED_PORTS = [4790, 4791, 4792, 3068]
+/** The fixtures' fixed ports, in the order a run's block assigns them: base, base + 1, base + 2, base + 3, base + 4. */
+export const FIXED_PORTS = [4790, 4791, 4792, 3068, 3069]
 /** The port in a block that its holder listens on for as long as it runs. */
 export const CLAIM_OFFSET = 9
 /** Blocks sit on a grid of this many ports (4790, 4800, 4810 …), so two blocks never share a port. */
@@ -52,7 +52,7 @@ export async function claimBlock(base) {
   checkBase(base)
   const claim = await listen(base + CLAIM_OFFSET)
   if (!claim) return null
-  const probes = await Promise.all([0, 1, 2, 3].map((i) => listen(base + i)))
+  const probes = await Promise.all([0, 1, 2, 3, 4].map((i) => listen(base + i)))
   for (const p of probes) p?.close()
   if (probes.every(Boolean)) return claim
   claim.close()
@@ -109,7 +109,7 @@ export function selectTests(args, cwd = process.cwd(), dir = app) {
 /** `text` with every loopback URL on a fixed fixture port moved to the run's block at `base`. */
 export function movePorts(text, base) {
   // The port follows a colon, or its percent-encoding inside an encoded route (`/d/http%3A%2F%2Flocalhost%3A4790…`).
-  return text.replace(/((?:127\.0\.0\.1|localhost|\[::1\])(?::|%3A))(4790|4791|4792|3068)\b/gi, (_, host, port) =>
+  return text.replace(/((?:127\.0\.0\.1|localhost|\[::1\])(?::|%3A))(4790|4791|4792|3068|3069)\b/gi, (_, host, port) =>
     `${host}${base + FIXED_PORTS.indexOf(Number(port))}`,
   )
 }
@@ -140,8 +140,9 @@ if (import.meta.main) {
   if (!fixed) {
     env.SEED_TEST_SERVER = `http://127.0.0.1:${base}`
     env.SEED_AGENTS_MOCK = `http://127.0.0.1:${base + 3}`
+    env.SEED_AGENTS_MOCK_ALT = `http://127.0.0.1:${base + 4}`
   }
-  console.error(`test-ports: fixtures on ${base}–${base + 3}${fixed ? ' (the fixed ports)' : ''}`)
+  console.error(`test-ports: fixtures on ${base}–${base + 4}${fixed ? ' (the fixed ports)' : ''}`)
   const run = spawnSync(process.execPath, [resolve(app, 'exact.mjs'), 'test', ...args], {cwd: app, env, stdio: 'inherit'})
   process.exit(run.status ?? 1)
 }

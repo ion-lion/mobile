@@ -4,7 +4,7 @@ import {handleProfileFixture} from './profile-fixture'
 import {startRead15Fixtures, read15, read15Secondary} from './read15'
 import {isBookmarkDocumentFixture, publishReadFixture, queryReadFixture, readFixture} from './read-fixture'
 import {readSettingsFixture, settingsControl, settingsHost} from './app-settings-fixture'
-import {MOCK_AGENTS_URL} from '../mock-agents/settings'
+import {MOCK_AGENTS_ALT_URL, MOCK_AGENTS_URL} from '../mock-agents/settings'
 import {handle as activity} from '../mock-notify/routes'
 import {handle as vault} from '../mock-vault/routes'
 
@@ -126,6 +126,9 @@ async function route(req: Request): Promise<Response> {
   if (url.pathname === '/web-fixture/follow') {
     if (req.method === 'POST') followLink = true
     return Response.json({follow: followLink})
+  }
+  if (url.pathname.startsWith('/dev/alternate/')) {
+    return forward(req, new URL('/dev/' + url.pathname.slice('/dev/alternate/'.length) + url.search, MOCK_AGENTS_ALT_URL).href)
   }
   if (url.pathname.startsWith('/dev/'))
     return forward(req, MOCK_AGENTS_URL.replace(/\/$/, '') + url.pathname + url.search)

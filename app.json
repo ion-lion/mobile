@@ -29,7 +29,7 @@
       "ios": "0"
     }
   },
-  "env": ["SEED_TEST_SERVER", "SEED_AGENTS_MOCK"],
+  "env": ["SEED_TEST_SERVER", "SEED_AGENTS_MOCK", "SEED_AGENTS_MOCK_ALT"],
   "commands": {
     "server": ["bun", "tools/test-server/index.ts"]
   },

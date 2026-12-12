@@ -1,0 +1,46 @@
+// New app publishes a Seed document. Its runtime is metadata, not the write gateway.
+shape AppCreateAccess
+  writable: bool
+  error: string
+shape AppCreateReply
+  ok: bool
+  error: string
+  address: string
+  version: string
+
+component NewAppScreen
+  props
+    eid: string
+    name: string
+    description: string
+    server: string
+    busy: bool
+    ready: bool
+    error: string
+    editName: action
+    editDescription: action
+    change: action
+    submit: action
+    close: action
+  view
+    column navigationKey=eid navigationScroll=`new-app-${eid}` position="absolute" inset=0
+      header display="flex" align-items="center" gap=8
+        button id="back" press=close disabled=busy testId="new-app-cancel"
+          text "Cancel"
+        text "New app" role="heading" flex=1
+        button press=submit disabled=(busy or not ready or name.trim() == "") testId="new-app-submit"
+          text (busy ? "Creating…" : "Create app")
+      list id=`new-app-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        section
+          text "An app collects tools and pages. It is a document you can share like any other."
+          input value=name input=editName aria-label="Name" placeholder="Weather" disabled=busy testId="new-app-name"
+          input value=description input=editDescription aria-label="Description" placeholder="What the app is for" disabled=busy testId="new-app-description"
+        section
+          header
+            text "Runs on"
+          text server overflow-wrap="anywhere" testId="new-app-runtime"
+          button id="new-app-change" press=change disabled=busy testId="new-app-change"
+            text "Change"
+        if error != ""
+          section
+            text error role="status" color="-exact-system-red" testId="new-app-error"
