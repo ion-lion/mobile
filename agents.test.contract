@@ -43,8 +43,8 @@ test "session opens newest and streams markdown, tool results and run status"
   clock settle
   expect tree has "message-mock-session-18"
   expect tree has "tool-mock-session-20"
+  clock until state agentsRuns.0 .label == "Done" within 15000
   expect tree has "run-run-mock-session-18"
-  expect state agentsRuns.0 .label == "Done"
   tap "tool-mock-session-20"
   expect tree has "tool-detail-mock-session-20"
   expect text "tool-input-label-mock-session-20" == "Input"
@@ -746,7 +746,7 @@ test "inspect recorded chat and tool events without losing the draft"
   request POST "/dev/parity" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
-  tap "agent-mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-parity-inspection"
   clock until state agentsThread.connection == "Live" within 15000
@@ -777,7 +777,7 @@ test "warm canonical link scopes the event and preserves a draft in the already-
   request POST "/dev/reset" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
-  tap "agent-mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
@@ -806,3 +806,14 @@ test "warm canonical link scopes the event and preserves a draft in the already-
   clock settle
   expect tree has "agents-event-missing"
   expect tree has "agents-composer"
+
+
+test "a canonical link from outside a conversation reveals an older event"
+  request POST "/dev/reset" { }
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  type "app" "/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1/:session/mock-session#event=mock-session-1"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock settle
+  expect tree has "agents-event-found"
+  expect tree has "message-mock-session-1"

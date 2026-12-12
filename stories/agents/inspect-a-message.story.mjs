@@ -4,10 +4,10 @@ export default {
   story: 'mobile/user-workflows/agents/inspect-a-message',
   url: '/agents-test',
   async run(t) {
-    const fixture = await fetch('http://127.0.0.1:3068/dev/parity', {method: 'POST'})
+    const fixture = await fetch(new URL('/dev/parity', process.env.SEED_AGENTS_MOCK ?? 'http://127.0.0.1:3068'), {method: 'POST'})
     if (!fixture.ok) throw new Error('Could not prepare the synthetic inspection conversation')
     await t.tap('agents-test-key')
-    await t.tap('agent-mock-agent-1')
+    await t.tap('agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1')
     await t.tap('session-parity-inspection')
     await t.step('Touch and hold a message', async () => {
       await t.see('message-parity-inspection-1')
