@@ -6,7 +6,7 @@ export type SpaceGeneralKey = (typeof spaceGeneralKeys)[number]
 export type SpaceGeneral = Record<SpaceGeneralKey, boolean>
 export type SpaceWidth = 'S' | 'M' | 'L'
 export type SpaceLink = {id: string; text: string; link: string}
-type DocumentMetadata = Partial<SpaceGeneral> & {contentWidth?: SpaceWidth; showOutline?: boolean; theme?: {headerLayout?: string}}
+type DocumentMetadata = Partial<SpaceGeneral> & {name?: string; icon?: string; layout?: string; contentWidth?: SpaceWidth; showOutline?: boolean; theme?: {headerLayout?: string}}
 type Navigation = {children?: {block?: {type?: string; id?: string; text?: string; link?: string}}[]}
 export type SpaceSettingsHome = {metadata?: DocumentMetadata; detachedBlocks?: {navigation?: Navigation}}
 export type SpaceNavigation = {headerLayout: '' | 'Center'; contentWidth: SpaceWidth; showOutline: boolean; links: SpaceLink[]}
@@ -23,13 +23,16 @@ export function readSpaceGeneral(metadata?: DocumentMetadata): SpaceGeneral {
 export function readSpaceNavigation(home: SpaceSettingsHome): SpaceNavigation {
   const metadata = home.metadata
   const width = metadata?.contentWidth
+  const children = home.detachedBlocks?.navigation?.children
   return {
     headerLayout: metadata?.theme?.headerLayout === 'Center' ? 'Center' : '',
     contentWidth: width === 'S' || width === 'L' ? width : 'M',
     showOutline: metadata?.showOutline !== false,
-    links: (home.detachedBlocks?.navigation?.children ?? []).flatMap(({block}) =>
-      block?.type === 'Link' && block.id ? [{id: block.id, text: block.text ?? '', link: block.link ?? ''}] : [],
-    ),
+    links: (Array.isArray(children) ? children : []).flatMap((node) => {
+      const block = node?.block
+      if (block?.type !== 'Link' || typeof block.id !== 'string' || !block.id) return []
+      return [{id: block.id, text: typeof block.text === 'string' ? block.text : '', link: typeof block.link === 'string' ? block.link : ''}]
+    }),
   }
 }
 

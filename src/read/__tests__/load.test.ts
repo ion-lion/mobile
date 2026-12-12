@@ -17,22 +17,33 @@ function deferred<T>() {
 test('refresh starts a new document request and late old responses cannot replace it', async () => {
   const server = 'https://read-refresh.test'
   const old = deferred<Response>()
-  let reads = 0
+  const reads: string[] = []
+  const chrome: string[] = []
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = new URL(String(input))
-    if (url.pathname === '/api/Resource') return ++reads === 1 ? old.promise : json(document('New'))
+    if (url.pathname === '/api/Resource') {
+      const id = url.searchParams.get('id')!
+      if (id === 'hm://alice') {
+        chrome.push(id)
+        return json(document('Home'))
+      }
+      reads.push(id)
+      return reads.length === 1 ? old.promise : json(document('New'))
+    }
     return json({results: []})
   })
   const before = loadDoc(server, 'alice/page')
   forgetAll(server)
   const after = loadDoc(server, 'alice/page')
   // Release the old request even on failure; no wall-clock sleeps or stranded fetches.
-  const independent = reads === 2
+  const independent = reads.slice()
   old.resolve(json(document('Old')))
-  expect(independent).toBe(true)
+  expect(independent).toEqual(['hm://alice/page', 'hm://alice/page'])
   expect((await after).title).toBe('New')
   await before
   expect((await loadDoc(server, 'alice/page')).title).toBe('New')
+  expect(reads).toEqual(independent)
+  expect(chrome).toEqual(['hm://alice', 'hm://alice'])
 })
 
 test('refresh prevents late site config and directory responses from repopulating caches', async () => {
@@ -79,13 +90,16 @@ test('redirected documents use the destination for children, discussion and shar
   const alice = 'z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno'
   const bob = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
   const queried: any[] = []
+  const resources: [string, string][] = []
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = new URL(String(input))
     if (url.pathname === '/api/Resource') {
+      const id = url.searchParams.get('id')!
+      resources.push([url.origin, id])
       return json(
-        url.searchParams.get('id') === `hm://${alice}/old`
+        id === `hm://${alice}/old`
           ? {type: 'redirect', redirectTarget: {id: `hm://${bob}/new`, uid: bob, path: ['new']}}
-          : document('Moved'),
+          : document(id === `hm://${bob}` ? 'Destination Home' : 'Moved'),
       )
     }
     if (url.pathname === '/api/Query') queried.push(JSON.parse(url.searchParams.get('includes')!))
@@ -95,6 +109,7 @@ test('redirected documents use the destination for children, discussion and shar
   expect(page.ref).toBe(`${alice}/old`) // stack lookup remains keyed by the requested location
   expect([page.uid, page.path, page.shareUrl]).toEqual([bob, 'new', `https://redirect.test/hm/${bob}/new`])
   expect(queried).toEqual([[{space: bob, path: '/new', mode: 'Children'}]])
+  expect(resources).toEqual([`hm://${alice}/old`, `hm://${bob}/new`, `hm://${bob}`].map((id) => ['https://redirect.test', id]))
 })
 
 test('redirect cycles terminate with an actionable document error', async () => {
@@ -137,13 +152,16 @@ test('a reader request cannot adopt another visit or server’s settled page', a
   const b = 'https://visit-b.test'
   const ref = 'alice/page'
   const late = deferred<Response>()
-  const requests: string[] = []
+  const requests: [string, string][] = []
+  let visits = 0
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = new URL(String(input))
     if (url.pathname !== '/api/Resource') return json({results: []})
-    requests.push(url.origin)
-    if (requests.length === 1) return late.promise
-    return json(document(`Page ${requests.length}`))
+    const id = url.searchParams.get('id')!
+    requests.push([url.origin, id])
+    if (id === 'hm://alice') return json(document(`Home at ${url.origin}`))
+    if (++visits === 1) return late.promise
+    return json(document(`Page ${visits}`))
   })
   const read = sources.readDocs as any
   const old = read(['visit-1', a, ref, 0])
@@ -154,7 +172,12 @@ test('a reader request cannot adopt another visit or server’s settled page', a
   expect(renewed).toMatchObject({token: 'visit-2', pages: [{title: 'Page 2'}]})
   expect(await read(['visit-2', a, ref, 0])).toEqual(renewed)
   expect(await read(['visit-2', b, ref, 0])).toMatchObject({server: b, pages: [{title: 'Page 3'}]})
-  expect(requests).toEqual([a, a, b])
+  expect(requests).toEqual([
+    [a, 'hm://alice/page'],
+    [a, 'hm://alice/page'], [a, 'hm://alice'],
+    [a, 'hm://alice'], // the first visit's response was released after the renewed visit settled
+    [b, 'hm://alice/page'], [b, 'hm://alice'],
+  ])
 })
 
 // A directory title or path can suggest the wrong kind. Only the returned Resource identifies the publication.

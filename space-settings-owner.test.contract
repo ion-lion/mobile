@@ -1,0 +1,98 @@
+// US-SPACE-04. localhost:4792 is the writable, synthetic virtual host, not the READ15 site.
+// The public BIP39 vector owns only this in-memory Home. Every scenario resets it.
+test "space settings: signed-out readers cannot open settings on live Home"
+  request POST "http://localhost:4792/space-settings-fixture/reset" { }
+  fail fetch "https:"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4792/hm/z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Navigation fixture"
+  tap "trail-address"
+  clock settle
+  expect tree has "details-title"
+  expect tree missing "open-space-settings"
+
+test "space settings: live owner discards a draft then retries the same signed edit"
+  epoch now
+  request POST "http://localhost:4792/space-settings-fixture/reset" { }
+  fail fetch "https:"
+  clock settle
+  clock data
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"VjRjQ12aRZX2BNZ368qdny2/0GfhrTk3FoGhjPmHWmM=\"}"
+  clock data
+  type "me-import-name" "Fixture Owner"
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect tree has "me-current"
+  tap "me-done"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4792/hm/z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Navigation fixture"
+  tap "trail-address"
+  clock settle
+  tap "open-space-settings"
+  clock settle
+  clock data
+  tap "space-settings-general"
+  expect text "space-document-browser" == "true"
+  expect disabled "space-settings-save"
+  tap "space-document-browser"
+  expect text "space-document-browser" == "false"
+  expect enabled "space-settings-save"
+  tap "space-settings-back"
+  tap "space-settings-keep"
+  expect text "space-document-browser" == "false"
+  expect enabled "space-settings-save"
+  tap "space-settings-back"
+  tap "space-settings-discard"
+  tap "space-settings-general"
+  expect text "space-document-browser" == "true"
+  expect disabled "space-settings-save"
+  tap "space-document-browser"
+  tap "space-settings-save"
+  clock data
+  clock settle
+  expect text "space-settings-error" == "The server refused the settings (503). Try again."
+  expect text "space-document-browser" == "false"
+  expect enabled "space-settings-retry"
+  expect tree has "space-settings-dirty"
+  tap "space-settings-retry"
+  clock data
+  clock settle
+  clock data
+  expect text "space-settings-success" == "Space settings saved"
+  expect tree missing "details-directory"
+  back
+  clock settle
+  clock data
+  expect text "doc-title" == "Navigation fixture"
+  expect tree missing "open-directory"
+  // The exact same signer is not eligible on a child document of this space.
+  tap "trail-address"
+  clock settle
+  tap "details-search"
+  clock settle
+  type "site-url" "http://localhost:4792/hm/z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/guide"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Field Guide"
+  tap "trail-address"
+  clock settle
+  expect tree has "details-title"
+  expect tree missing "open-space-settings"

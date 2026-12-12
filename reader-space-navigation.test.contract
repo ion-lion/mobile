@@ -1,0 +1,16 @@
+// The loopback Hypermedia fixture predates space navigation and display settings.
+test "legacy reader keeps directory and discussion, without an empty site menu or outline"
+  at "/d/http%3A%2F%2Flocalhost%3A4790%2Fhm%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
+  fail fetch "https:"
+  clock settle
+  clock data
+  expect text "doc-title" == "Hypermedia"
+  expect tree missing "open-site-menu"
+  expect tree missing "doc-outline"
+  expect tree has "doc-children"
+  expect tree has "open-discussion"
+  expect tree has "doc-discussion-slot"
+  tap "open-directory"
+  clock settle
+  clock data
+  expect tree has "directory-search"

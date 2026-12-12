@@ -10,6 +10,8 @@ import {nativeViewHref} from './ids'
 import {fetchDocPage, forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadInteractions, type DocPage} from './load'
 import {loadPageDetails} from './page-details'
 import {loadSearchGo} from './search-go'
+import {loadSpaceSettings, publishSpaceSettings} from './space-settings-publish'
+import {spaceWebLink, type SpaceNavigation} from './space-settings'
 
 const epochs = new Map<string, number>()
 function epochSeen(server: string, epoch: number) {
@@ -40,6 +42,26 @@ let currentDoc: {token: string; server: string; ref: string; epoch: number; page
 
 const readSources: Partial<Sources> = {
   ...exportSources,
+  readSpaceSettings: ([server, account, _visit]) => loadSpaceSettings(server, account),
+  spaceSettingsWebUrl: ([raw]) => ({value: spaceWebLink(raw) ?? ''}),
+  saveSpaceSettings: async ([server, account, owner, edit, now, visit], store) => {
+    const section = edit.section
+    const reply = {visit, section, ok: false, error: 'Unknown settings section.'}
+    if (section === 'general') {
+      return {...reply, ...await publishSpaceSettings(store, server, account, owner, {
+        section, base: edit.baseGeneral, draft: edit.draftGeneral,
+      }, now)}
+    }
+    if (section !== 'navigation') return reply
+    const navigation = (value: typeof edit.baseNavigation): SpaceNavigation => ({
+      ...value,
+      headerLayout: value.headerLayout === 'Center' ? 'Center' : '',
+      contentWidth: value.contentWidth === 'S' || value.contentWidth === 'L' ? value.contentWidth : 'M',
+    })
+    return {...reply, ...await publishSpaceSettings(store, server, account, owner, {
+      section, base: navigation(edit.baseNavigation), draft: navigation(edit.draftNavigation),
+    }, now)}
+  },
   readRecentVisits: (_args, store) => recentVisits(store),
   readSaveRecent: ([kind, url, server, title], store) => saveRecent(store, kind, url, server, title),
   readOpenSite: async ([input, asWeb]) => {

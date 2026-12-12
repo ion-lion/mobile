@@ -1,4 +1,5 @@
 // Test-only, closed-world Seed read API. Never forwards to a hosted service.
+import {createSpaceSettingsFixture} from './space-settings-fixture.mjs'
 import data from './read15-fixtures.json'
 import {directoryPage} from './directory-pages'
 import {largeDirectoryRows} from './large-directory'
@@ -324,13 +325,29 @@ export function createRead15Fixture(label = 'primary', large = false) {
 export const read15 = createRead15Fixture()
 export const read15Secondary = createRead15Fixture('secondary')
 
+// The secondary listener has two independent virtual hosts. Preserve the READ15 site on
+// 127.0.0.1; localhost serves only the disposable space owner fixture, with no upstream.
+let spaceFixture: Awaited<ReturnType<typeof createSpaceSettingsFixture>> | undefined
+async function secondaryHost(req: Request) {
+  const url = new URL(req.url)
+  if (url.hostname !== 'localhost') return read15Secondary.handle(req)
+  if (req.method === 'POST' && url.pathname === '/space-settings-fixture/reset') {
+    spaceFixture = await createSpaceSettingsFixture()
+    return Response.json({ok: true})
+  }
+  if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: CORS})
+  const response = await spaceFixture?.handle(req) ?? new Response('Reset fixture first', {status: 503})
+  for (const [key, value] of Object.entries(CORS)) response.headers.set(key, value)
+  return response
+}
+
 /** Same process as Exact's combined test server: exit tears down both listeners. Fail loudly on occupied ports. */
 export function startRead15Fixtures() {
   const servers: ReturnType<typeof Bun.serve>[] = []
   try {
     for (const [port, fixture] of [
       [READ15_PORTS[0], read15],
-      [READ15_PORTS[1], read15Secondary],
+      [READ15_PORTS[1], {handle: secondaryHost}],
     ] as const)
       servers.push(Bun.serve({hostname: '127.0.0.1', port, fetch: fixture.handle}))
   } catch (error) {

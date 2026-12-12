@@ -1,0 +1,368 @@
+use DirPage, DirItem from "./read.contract"
+
+// Scope and baseline travel with the edited section. Never re-initialize an open
+// draft on a refresh or use a newly selected identity for an old draft.
+shape SpaceGeneral
+  showConversations: bool
+  showActivity: bool
+  showDocumentBrowser: bool
+  showCollectionControls: bool
+
+shape SpaceLink
+  id: string
+  text: string
+  link: string
+
+shape SpaceNavigation
+  headerLayout: string
+  contentWidth: string
+  showOutline: bool
+  links: SpaceLink[]
+
+shape SpaceSettingsPage
+  account: string
+  server: string
+  live: bool
+  error: string
+  general: SpaceGeneral
+  navigation: SpaceNavigation
+
+shape SpaceSettingsEdit
+  section: string
+  baseGeneral: SpaceGeneral
+  draftGeneral: SpaceGeneral
+  baseNavigation: SpaceNavigation
+  draftNavigation: SpaceNavigation
+
+shape SpaceSettingsUrl
+  value: string
+
+fn ssInsert(rows: SpaceLink[], item: SpaceLink, at: number): SpaceLink[] = rows.slice(0, at).concat([item]).concat(rows.slice(at))
+
+component SpaceSettingSwitch
+  props
+    title: string
+    explanation: string
+    value: bool
+    changeValue: action
+    locked: bool
+    tag: string
+  view
+    row gap=12 align-items="center" min-height=44
+      column flex=1 min-width=0 gap=3
+        text title
+        text explanation id=`${tag}-hint` color="-exact-secondary-label" font="-exact-footnote"
+      input type="checkbox" switch checked=value disabled=locked change=changeValue aria-label=title aria-describedby=`${tag}-hint` testId=tag
+
+component SpaceSettingsScreen
+  props
+    active: bool
+    account: string
+    server: string
+    owner: string
+    settings: SpaceSettingsPage
+    loading: bool
+    retry: action
+    publish: action
+    saving: bool
+    result: string
+    close: action
+    dir: DirPage
+    dirLoading: bool
+    search: action
+    more: action
+    retrySearch: action
+    validateUrl: action
+    validUrl: string
+  state pane = "settings"
+  state base = settings
+  state general = settings.general
+  state navigation = settings.navigation
+  state mode = ""
+  state query = ""
+  state picked = ""
+  state url = ""
+  state name = ""
+  state problem = ""
+  state message = ""
+  state attempted = false
+  state serial = 0
+  derive inEditor = pane != "settings"
+  derive mine = account != "" and owner == account and (not inEditor or (base.account == account and base.server == server))
+  derive scoped = settings.account == account and settings.server == server
+  derive ready = active and mine and scoped and not loading and settings.live and settings.error == ""
+  derive canEdit = ready and not saving
+  derive addDirty = name != "" or url != "" or picked != "" or query != ""
+  derive changed = pane == "general" ? general != base.general : navigation != base.navigation
+  derive dirMine = dir.uid == account and dir.server == server and dir.query == query.trim().toLowerCase()
+  derive title = pane == "general" ? "General" : (pane == "navigation" ? "Navigation" : (pane == "add" ? "Add a link" : (pane == "manage" ? "Manage links" : "Space settings")))
+  action edit(section: string)
+    if canEdit
+      base = settings
+      general = settings.general
+      navigation = settings.navigation
+      attempted = false
+      message = ""
+      pane = section
+  action leavePane
+    if pane == "add" or pane == "manage"
+      pane = "navigation"
+    else
+      pane = "settings"
+  action goBack
+    if not saving
+      if (pane == "add" and addDirty) or ((pane == "general" or pane == "navigation") and changed)
+        showModal("space-discard")
+      else
+        leavePane()
+  action save
+    if canEdit and changed and (pane == "general" or pane == "navigation")
+      attempted = true
+      publish(base.account, base.server, owner, SpaceSettingsEdit(section=pane, baseGeneral=base.general, draftGeneral=general, baseNavigation=base.navigation, draftNavigation=navigation))
+  action setConversations(v: bool)
+    general = SpaceGeneral(general, showConversations=v, showActivity=(v and general.showActivity))
+  action setActivity(v: bool)
+    if general.showConversations
+      general = SpaceGeneral(general, showActivity=v)
+  action setBrowser(v: bool)
+    general = SpaceGeneral(general, showDocumentBrowser=v)
+  action setControls(v: bool)
+    general = SpaceGeneral(general, showCollectionControls=v)
+  action setOutline(v: bool)
+    navigation = SpaceNavigation(navigation, showOutline=v)
+  action setLayout(v: string)
+    navigation = SpaceNavigation(navigation, headerLayout=v)
+  action setWidth(v: string)
+    navigation = SpaceNavigation(navigation, contentWidth=v)
+  action beginAdd
+    mode = ""
+    name = ""
+    query = ""
+    url = ""
+    picked = ""
+    problem = ""
+    pane = "add"
+  action choose(kind: string)
+    mode = kind
+    problem = ""
+    if kind == "doc"
+      search(query)
+  action find(v: string)
+    query = v
+    picked = ""
+    search(v)
+  action pick(it: DirItem)
+    if dirMine and (it.bookmarkUrl == `hm://${account}` or it.bookmarkUrl.startsWith(`hm://${account}/`))
+      picked = it.bookmarkUrl
+      if name.trim() == ""
+        name = it.title
+      problem = ""
+  action setUrl(v: string)
+    url = v
+    problem = ""
+    validateUrl(v)
+  action setName(v: string)
+    name = v
+    problem = ""
+  action append
+    if canEdit
+      if mode == "web" and (url.trim() == "" or validUrl != url.trim())
+        problem = "Enter a valid web address"
+        focus("space-link-url")
+      else
+        if mode == "doc" and picked == ""
+          problem = "Choose a document in this space"
+          focus("space-link-search")
+        else
+          if name.trim() == ""
+            problem = "Enter a link name"
+            focus("space-link-name")
+          else
+            if mode == "doc" or mode == "web"
+              let nextSerial = serial + 1
+              serial = nextSerial
+              let id = `nav-${performanceNow().toFixed(0)}-${nextSerial}`
+              if not navigation.links.map(it => it.id).includes(id)
+                navigation = SpaceNavigation(navigation, links=navigation.links.concat([SpaceLink(id=id, text=name.trim(), link=(mode == "doc" ? picked : validUrl))]))
+                message = "Link added to the top bar"
+                pane = "navigation"
+                focus(`space-link-row-${id}`)
+              else
+                problem = "Could not add this link. Tap Add to try again."
+  action manage
+    pane = "manage"
+  action removeLink(id: string)
+    if canEdit
+      navigation = SpaceNavigation(navigation, links=navigation.links.filter(it => it.id != id))
+      message = "Link removed from the top bar"
+  action moveLink(it: SpaceLink, at: number)
+    if canEdit and at >= 0 and at < navigation.links.length
+      navigation = SpaceNavigation(navigation, links=ssInsert(navigation.links.filter(x => x.id != it.id), it, at))
+      message = `${it.text} moved to position ${at + 1}`
+  action dropLink(id: string, before: option<string>)
+    if canEdit
+      let remaining = navigation.links.filter(it => it.id != id)
+      let at = match before { case some(next) => remaining.map(it => it.id).indexOf(next), case none => remaining.length }
+      match first(navigation.links.filter(it => it.id == id))
+        case some(it)
+          moveLink(it, at)
+        case none
+          message = "Link no longer in this list"
+  view
+    column display="flex" flex-direction="column" flex=1 min-height=0 background-color="-exact-grouped-background"
+      header display="flex" align-items="center" gap=8 padding="8px 16px"
+        if pane == "settings"
+          button id="space-settings-back" press=close aria-label="Back" min-height=44 testId="space-settings-back"
+            image "symbol:back"
+        else
+          button id="space-settings-back" press=goBack disabled=saving aria-label="Back" min-height=44 testId="space-settings-back"
+            image "symbol:back"
+        text title role="heading" aria-level=1 flex=1 font="-exact-headline" testId="space-settings-title"
+        if pane == "general" or pane == "navigation"
+          button press=save disabled=(not canEdit or not changed) min-height=44 testId="space-settings-save"
+            text "Save"
+      if not mine
+        text "Choose the owner identity to edit this space’s settings." padding=16 testId="space-settings-locked"
+      else
+        if loading or not scoped
+          progress aria-label="Loading space settings" testId="space-settings-loading"
+        else
+          if not settings.live or settings.error != ""
+            text (settings.error != "" ? settings.error : "Could not confirm the live Home page.") padding=16 testId="space-settings-load-error"
+            button press=retry min-height=44 testId="space-settings-load-retry"
+              text "Retry"
+          else
+            if saving
+              progress aria-label="Saving space settings" testId="space-settings-saving"
+            else
+              if message != "" and (pane == "navigation" or pane == "manage")
+                text message role="status" padding="4px 16px" testId="space-settings-message"
+              if inEditor and pane != "add" and changed
+                text "Save to publish" font="-exact-footnote" padding="4px 16px" testId="space-settings-dirty"
+              if attempted and result != "" and (pane == "general" or pane == "navigation")
+                text result role="alert" padding="4px 16px" testId="space-settings-error"
+                button press=save min-height=44 disabled=(not canEdit or not changed) testId="space-settings-retry"
+                  text "Retry"
+              if pane == "manage"
+                if navigation.links.length == 0
+                  text "No links added yet" padding=16 testId="space-links-manage-empty"
+                list id="space-link-order" virtualized=true flex=1 min-height=0 reorderdrop=dropLink
+                  for it, i in navigation.links key=it.id
+                    row delete=removeLink(it.id) gap=8 align-items="center" padding="8px 12px"
+                      column flex=1 min-width=0 gap=2
+                        text it.text
+                        text it.link color="-exact-secondary-label" font="-exact-footnote"
+                      column reorderFor="space-link-order" testId=`space-link-grip-${i}` width=44 min-height=44 justify-content="center" aria-label=`Drag ${it.text} to reorder`
+                        image "symbol:reorder"
+                      button press=moveLink(it, i - 1) disabled=(i == 0) aria-label=`Move ${it.text} up` min-width=44 min-height=44 testId=`space-link-up-${i}`
+                        text "↑"
+                      button press=moveLink(it, i + 1) disabled=(i + 1 == navigation.links.length) aria-label=`Move ${it.text} down` min-width=44 min-height=44 testId=`space-link-down-${i}`
+                        text "↓"
+                      button press=removeLink(it.id) destructive=true aria-label=`Remove ${it.text}` min-width=44 min-height=44 testId=`space-link-remove-${i}`
+                        image "symbol:delete"
+              else
+                list id="space-settings-form" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+                  if pane == "settings"
+                    section
+                      button press=edit("general") min-height=44 testId="space-settings-general"
+                        text "General"
+                      button press=edit("navigation") min-height=44 testId="space-settings-navigation"
+                        text "Navigation"
+                  if pane == "general"
+                    section
+                      SpaceSettingSwitch(title="Enable conversations", explanation="Show conversation controls on pages in this space.", value=general.showConversations, locked=false, changeValue=setConversations, tag="space-conversations")
+                      SpaceSettingSwitch(title="Enable activity tabs", explanation="Show links to activity for this space and its pages.", value=general.showActivity, locked=(not general.showConversations), changeValue=setActivity, tag="space-activity-tabs")
+                      SpaceSettingSwitch(title="Show document browser", explanation="Show the space’s document browser in its navigation.", value=general.showDocumentBrowser, locked=false, changeValue=setBrowser, tag="space-document-browser")
+                      SpaceSettingSwitch(title="Show collection view options and controls", explanation="Show controls for changing how collections are displayed.", value=general.showCollectionControls, locked=false, changeValue=setControls, tag="space-collection-controls")
+                  if pane == "navigation"
+                    section
+                      header
+                        text "Bar links"
+                      if navigation.links.length == 0
+                        text "No links added yet" color="-exact-secondary-label" testId="space-links-empty"
+                      for it, i in navigation.links key=it.id
+                        column id=`space-link-row-${it.id}` tabindex=-1 delete=removeLink(it.id) gap=3 min-height=44
+                          text it.text testId=`space-link-title-${i}`
+                          text it.link color="-exact-secondary-label" font="-exact-footnote" testId=`space-link-target-${i}`
+                      button press=beginAdd min-height=44 testId="space-link-new"
+                        text "Add a link"
+                      if navigation.links.length > 0
+                        button press=manage min-height=44 testId="space-links-manage"
+                          text "Manage links"
+                    section
+                      row align-items="center" min-height=44
+                        text "Header layout" flex=1
+                        select value=navigation.headerLayout change=setLayout aria-label="Header layout" testId="space-layout"
+                          option value=""
+                            text "Horizontal"
+                          option value="Center"
+                            text "Center"
+                      row align-items="center" min-height=44
+                        text "Content width" flex=1
+                        select value=navigation.contentWidth change=setWidth aria-label="Content width" testId="space-width"
+                          option value="S"
+                            text "Small"
+                          option value="M"
+                            text "Medium"
+                          option value="L"
+                            text "Large"
+                      SpaceSettingSwitch(title="Show outline", explanation="Show an outline on pages with headings.", value=navigation.showOutline, locked=false, changeValue=setOutline, tag="space-outline")
+                  if pane == "add"
+                    section
+                      header
+                        text "What should this link to?"
+                      button press=choose("doc") aria-pressed=(mode == "doc") min-height=44 testId="space-link-document"
+                        text "Existing document"
+                      button press=choose("web") aria-pressed=(mode == "web") min-height=44 testId="space-link-external"
+                        text "External URL Link"
+                    if mode == "doc"
+                      section
+                        input id="space-link-search" type="search" value=query input=find placeholder="Search this space" aria-label="Search this space’s documents" testId="space-link-search"
+                        if not dirMine or dirLoading
+                          progress aria-label="Searching documents" testId="space-link-search-loading"
+                        else
+                          if dir.error != ""
+                            text dir.error role="alert" testId="space-link-search-error"
+                            button press=retrySearch min-height=44 testId="space-link-search-retry"
+                              text "Retry"
+                          else
+                            if dir.items.length == 0 and dir.next == ""
+                              text "No matching documents" testId="space-link-no-matches"
+                            for it, i in dir.items key=it.id
+                              button press=pick(it) aria-pressed=(it.bookmarkUrl == picked) min-height=44 testId=`space-doc-${i}`
+                                text it.title
+                                text it.path color="-exact-secondary-label" font="-exact-footnote"
+                            if dir.next != ""
+                              button press=more min-height=44 testId="space-link-search-more"
+                                text "Load more"
+                        if picked != ""
+                          text `Selected: ${picked}` role="status" testId="space-link-selected"
+                        if problem == "Choose a document in this space"
+                          text problem role="alert"
+                    if mode == "web"
+                      section
+                        header
+                          text "URL"
+                        input id="space-link-url" type="url" value=url input=setUrl placeholder="https://example.com" aria-label="URL" testId="space-link-url"
+                        if problem == "Enter a valid web address"
+                          text problem role="alert" testId="space-link-url-error"
+                    if mode != ""
+                      section
+                        header
+                          text "Link name (shown in the top bar)"
+                        input id="space-link-name" value=name input=setName placeholder="e.g. About, Contact, Blog" aria-label="Link name (shown in the top bar)" testId="space-link-name"
+                        if problem == "Enter a link name"
+                          text problem role="alert" testId="space-link-name-error"
+                        if problem == "Could not add this link. Tap Add to try again."
+                          text problem role="alert"
+                        button press=append min-height=44 testId="space-link-add"
+                          text "Add"
+                    section
+                      button press=goBack min-height=44 testId="space-link-cancel"
+                        text "Cancel"
+      dialog id="space-discard" role="alertdialog" aria-label="You have unsaved changes. Discard?"
+        text "You have unsaved changes. Discard?"
+        button commandfor="space-discard" command="close" testId="space-settings-keep"
+          text "Keep editing"
+        button press=leavePane destructive=true commandfor="space-discard" command="close" testId="space-settings-discard"
+          text "Discard"

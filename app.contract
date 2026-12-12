@@ -9,6 +9,13 @@ use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, A
 use ReadExportPackage, ReadExportOutcome from "./document-export.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use PageDetailsScreen, PageDetails from "./page-details.contract"
+use SpaceSettingsScreen, SpaceSettingsPage, SpaceSettingsEdit, SpaceSettingsUrl from "./space-settings.contract"
+
+shape SpaceSettingsSave
+  visit: string
+  ok: bool
+  error: string
+  section: string
 use SearchGoScreen, SearchGo from "./search-go.contract"
 use ScopedActivityScreen, ScopedActivityPage, ScopedActivityRow from "./scoped-activity.contract"
 use ContactsScreen, ContactsPage from "./contacts.contract"
@@ -99,6 +106,7 @@ routes nav
     // >>> pkg:read routes
     trail-tabs "/read/tabs"
     page-details "/read/details"
+    space-settings "/read/details/settings"
     bookmarks "/bookmarks"
     open-site "/open-site"
     contacts "/contacts"
@@ -314,6 +322,23 @@ component App
   // counts in Page details come from this one answer.
   resource readInteractions = readInteractions(readLookupServer, readDetailsRef, readEpoch) as shape Interactions else empty()
   derive readBlockCites = readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions.blocks : []
+  // Keep the picker and save scoped to the root, origin and settings visit that opened them.
+  state settingsAccount = ""
+  state settingsServer = ""
+  state settingsTrail = ""
+  state settingsQuery = ""
+  state settingsCursor = ""
+  state settingsRawUrl = ""
+  state settingsMessage = ""
+  derive canOpenSpaceSettings = discussSignedIn and readShownPages.filter(d => d.liveHome and d.uid == currentAccount).length > 0
+  derive settingsOpen = top(nav).name == "space-settings"
+  derive settingsVisit = settingsOpen ? `${top(nav).id}` : ""
+  derive settingsOwner = discussSignedIn and trail.token == settingsTrail ? currentAccount : ""
+  resource settingsData = readSpaceSettings(settingsServer, (settingsOpen ? settingsAccount : ""), settingsVisit) as shape SpaceSettingsPage else empty()
+  resource settingsDir = readDirectory(settingsServer, (settingsOpen ? settingsAccount : ""), readEpoch, settingsQuery, settingsCursor) as shape DirPage else empty()
+  resource settingsUrl = spaceSettingsWebUrl(settingsRawUrl) as shape SpaceSettingsUrl else empty()
+  mutation settingsSaved as shape SpaceSettingsSave then readSpaceSettingsSaved
+  derive settingsError = match settingsSaved { case some(r) => (r.visit == settingsVisit and not pending(settingsSaved) ? r.error : ""), case none => "" }
   resource readDetails = readPageDetails(readLookupServer, readDetailsRef, readDetailsVersion, readDetailsAddress, readEpoch) as shape PageDetails else empty()
   derive trailVersion = readDetailsRef != "" and readDetails.ref == readDetailsRef and readDetails.server == readLookupServer and readDetails.version == readDetailsVersion ? readDetails.number : 0
   task readLoadedBookmark when readAckPages.length > 0 key = `${trail.token}|${readLookupServer}|${readEpoch}`
@@ -845,7 +870,46 @@ component App
     else
       if trailVisible and not trailBusy
         trailParkFrame()
+        settingsMessage = ""
         nav = push(nav, path("page-details"))
+  action readOpenSpaceSettings
+    if top(nav).name == "page-details" and canOpenSpaceSettings
+      settingsAccount = currentAccount
+      settingsServer = readLookupServer
+      settingsTrail = trail.token
+      settingsQuery = ""
+      settingsCursor = ""
+      settingsRawUrl = ""
+      settingsMessage = ""
+      nav = push(nav, path("space-settings"))
+  action readCloseSpaceSettings
+    if settingsOpen and not pending(settingsSaved)
+      nav = back(nav)
+  action readRetrySpaceSettings
+    refresh settingsData
+  action readSearchSpaceSettings(query: string)
+    settingsQuery = query.trim().toLowerCase()
+    settingsCursor = ""
+  action readMoreSpaceSettings
+    if settingsDir.uid == settingsAccount and settingsDir.server == settingsServer and settingsDir.query == settingsQuery and not pending(settingsDir)
+      settingsCursor = settingsDir.next
+  action readRetrySpaceDirectory
+    refresh settingsDir
+  action readCheckSpaceSettingsUrl(rawUrl: string)
+    settingsRawUrl = rawUrl
+  action readSaveSpaceSettings(account: string, origin: string, owner: string, edit: SpaceSettingsEdit)
+    if settingsOpen and not pending(settingsSaved) and account == settingsAccount and origin == settingsServer and owner == settingsOwner and owner == account
+      send settingsSaved = saveSpaceSettings(origin, account, owner, edit, time.epochAtZero + performanceNow(), settingsVisit)
+  action readSpaceSettingsSaved
+    match settingsSaved
+      case some(r)
+        if r.ok
+          readEpoch = readEpoch + 1
+          if settingsOpen and r.visit == settingsVisit
+            settingsMessage = r.section == "navigation" ? "Navigation updated" : "Space settings saved"
+            nav = back(nav)
+      case none
+        settingsMessage = settingsMessage
   action readDetailsRetry
     refresh readDetails
   action readDetailsVersionOpen(url: string)
@@ -1657,7 +1721,7 @@ component App
     readExportStart
   // <<< pkg:discuss provide
   view
-    main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app" width="100%" height="100%" accent-color="brand"
+    main navigationKey=`${top(nav).id}` navigationBack=(settingsOpen ? "space-settings-back" : "back") navigate=follow testId="app" width="100%" height="100%" accent-color="brand"
       display="flex" flex-direction="column"
       // Without tabs the routes are the root's own children. The routes keep the indentation they had inside the
       // former tab panels, so the view's blocks line up with every branch that edits them.
@@ -1686,7 +1750,10 @@ component App
               if e.name == "trail-tabs"
                 TrailTabsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), close=back)
               if e.name == "page-details"
-                PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownResources, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
+                PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownResources, details=readDetails, loading=pending(readDetails), showSettings=canOpenSpaceSettings, openSettings=readOpenSpaceSettings, settingsMessage=settingsMessage, close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
+              if e.name == "space-settings"
+                column navigationKey=`${e.id}` navigationPresentation="modal" navigationBar="none" closedby="none" position="absolute" inset=0 display="flex" flex-direction="column"
+                  SpaceSettingsScreen(active=settingsOpen, account=settingsAccount, server=settingsServer, owner=settingsOwner, settings=settingsData, loading=pending(settingsData), retry=readRetrySpaceSettings, publish=readSaveSpaceSettings, saving=pending(settingsSaved), result=settingsError, close=readCloseSpaceSettings, dir=settingsDir, dirLoading=pending(settingsDir), search=readSearchSpaceSettings, more=readMoreSpaceSettings, retrySearch=readRetrySpaceDirectory, validateUrl=readCheckSpaceSettingsUrl, validUrl=(pending(settingsUrl) ? "" : settingsUrl.value))
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"

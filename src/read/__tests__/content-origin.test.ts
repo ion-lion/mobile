@@ -10,7 +10,10 @@ const alias = 'https://content-alias.test'
 const uid = 'z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno'
 const aliasUid = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
 const v = 'bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su'
-const sourceId = `hm://${uid}/context-source`
+const root = `hm://${uid}`
+const aliasRoot = `hm://${aliasUid}`
+const sourceId = `${root}/context-source`
+const latestId = `${root}/context-latest`
 const targetId = `hm://${uid}/context-caf%C3%A9/100%2520?v=${v}`
 const raw = `hM://${uid}/context-caf%c3%a9/100%2520?%76=${v}&tag=a%2fb&tag=a+b`
 const explicit = `https://GATEWAY.test:443/hm/${uid}/context-caf%c3%a9/100%2520?%76=${v}&tag=a%2fb`
@@ -43,9 +46,19 @@ function transport({failDevOnce = false} = {}) {
       configs.push(url.origin)
       return Response.json({registeredAccountUid: aliasUid})
     }
-    if (url.pathname !== '/api/Resource') return Response.json({json: {results: []}})
+    if (url.pathname !== '/api/Resource' && url.pathname !== '/api/ResourceMetadata')
+      return Response.json({json: {results: []}})
+    // Account for legacy chrome reads too, so they cannot disappear from the assertions.
+    if (url.pathname === '/api/ResourceMetadata') {
+      reads.push([url.origin, `ResourceMetadata:${url.searchParams.get('id')}`])
+      return Response.json({json: {}})
+    }
     const id = url.searchParams.get('id')!
     reads.push([url.origin, id])
+    if (id === root || id === aliasRoot) return Response.json({json: {type: 'document', document: {
+      metadata: {name: `Home at ${url.origin}`},
+      detachedBlocks: {navigation: {children: [{block: {id: 'nav-pin', type: 'Link', text: 'Pinned', link: raw}}]}},
+    }}})
     if (url.origin === dev && id === targetId && failDevOnce) {
       failDevOnce = false
       return Response.json({json: {type: 'not-found'}})
@@ -78,12 +91,14 @@ async function source(origin: string) {
   return {
     inline: (id: string) => tapRef(block(id).md.match(/^\[Read\]\((.*)\)$/)![1]!),
     card: (id: string) => tapRef(block(id).href),
+    navigation: () => tapRef(page.siteLinks.find((link) => link.id === 'nav-pin')!.href),
   }
 }
 
 test('content tap and Retry keep the visible origin, historical Resource ID and original Share bytes', async () => {
   const {reads, configs} = transport({failDevOnce: true})
   const page = await source(dev)
+  expect(reads).toEqual([[dev, sourceId], [dev, root], [dev, latestId]])
   reads.length = 0
   const ref = page.inline('pin')
   const failed = await loadDoc(configured, ref)
@@ -96,6 +111,7 @@ test('content tap and Retry keep the visible origin, historical Resource ID and 
   expect(reads).toEqual([
     [dev, targetId],
     [dev, targetId],
+    [dev, root],
   ])
   expect(retried).toMatchObject({ref, server: dev, shareUrl: raw, title: dev, error: ''})
   expect(configs).toEqual([])
@@ -105,6 +121,7 @@ test('content markdown and card taps are isolated by origin; OS and Open site us
   const {reads, configs} = transport()
   const devPage = await source(dev)
   const otherPage = await source(other)
+  expect(reads).toEqual([[dev, sourceId], [dev, root], [dev, latestId], [other, sourceId], [other, root], [other, latestId]])
   reads.length = 0
   // Overlap the loads to exercise in-flight isolation as well as the cache on the second pass.
   const refs = [devPage.inline('pin'), otherPage.card('button')]
@@ -112,6 +129,8 @@ test('content markdown and card taps are isolated by origin; OS and Open site us
   expect(reads).toEqual([
     [dev, targetId],
     [other, targetId],
+    [dev, root],
+    [other, root],
   ])
   expect(tapped.map((p) => [p.title, p.shareUrl])).toEqual([
     [dev, raw],
@@ -119,16 +138,18 @@ test('content markdown and card taps are isolated by origin; OS and Open site us
   ])
   expect(await loadDoc(configured, devPage.card('button'))).toBe(tapped[0])
   expect(await loadDoc(configured, otherPage.inline('pin'))).toBe(tapped[1])
-  expect(reads).toHaveLength(2)
+  expect(reads).toHaveLength(4)
   expect(await loadDoc(configured, devPage.card('embed'))).toMatchObject({server: dev, shareUrl: normal, error: ''})
-  expect(reads.at(-1)).toEqual([dev, `hm://${uid}/context-latest`])
+  expect(reads.slice(4)).toEqual([[dev, latestId], [dev, root]])
 
   const os = await loadDoc(configured, encodeURIComponent(raw))
   const typed = await loadDoc(configured, openSite(raw).url)
   for (const page of [os, typed]) expect(page).toMatchObject({server: configured, shareUrl: raw, title: configured})
-  expect(reads.slice(-2)).toEqual([
+  expect(reads.slice(6)).toEqual([
     [configured, targetId],
+    [configured, root],
     [configured, targetId],
+    [configured, root],
   ])
   expect(configs).toEqual([])
 })
@@ -136,14 +157,23 @@ test('content markdown and card taps are isolated by origin; OS and Open site us
 test('gateway and alias content URLs use their own origins, not the containing page', async () => {
   const {reads, configs} = transport()
   const page = await source(dev)
+  expect(reads).toEqual([[dev, sourceId], [dev, root], [dev, latestId]])
   reads.length = 0
   const direct = await loadDoc(configured, page.inline('explicit'))
   const named = await loadDoc(configured, page.inline('alias'))
   expect(reads).toEqual([
     [gateway, targetId],
+    [gateway, root],
     [alias, aliasId],
+    [alias, aliasRoot],
   ])
   expect(configs).toEqual([alias])
   expect(direct).toMatchObject({server: gateway, shareUrl: explicit, title: gateway, error: ''})
   expect(named).toMatchObject({server: alias, shareUrl: aliasLink, title: alias, error: ''})
+
+  // Following a detached bar link also uses the visible origin, not the configured server.
+  const fromBar = await loadDoc(configured, page.navigation())
+  expect(fromBar).toMatchObject({server: dev, shareUrl: raw, title: dev, error: ''})
+  expect(reads.slice(4)).toEqual([[dev, targetId], [dev, root]])
+  expect(configs).toEqual([alias])
 })

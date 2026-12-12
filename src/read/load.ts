@@ -12,6 +12,7 @@ import {
 import {hmAddressOf, parseSeedAddress, planSeedRead, type Fragment, type ReadPlan, type Version} from './address'
 import {api, queryDocuments, siteConfig} from './client'
 import {selectedContact} from './contact-resource'
+import {isUsableSpaceLink, readSpaceGeneral, readSpaceNavigation, resolveSpaceDisplay, type SpaceSettingsHome} from './space-settings'
 import {parseRevisionCid} from './revision-cid'
 import {
   addressRouteOfRef,
@@ -20,6 +21,7 @@ import {
   directoryHref,
   docHref,
   hmUrl,
+  linkTarget,
   mediaUrl,
   parseRef,
   refFromUrl,
@@ -46,7 +48,8 @@ type PublicationKind = 'App' | 'Agent'
 const noAttributes = {attributeMode: '', attributeRows: [] as {key: string; value: string}[]}
 const noComment = {commentId: '', commentTarget: '', commentTargetHref: '', commentRows: [] as CommentRow[]}
 const noContact = {contactRows: [] as {key: string; value: string}[]}
-export type DocPage = typeof noComment & typeof noAttributes & typeof noContact & {
+const defaultDisplay = {...readerDisplay('', {}, {}), liveHome: false}
+export type DocPage = typeof defaultDisplay & typeof noComment & typeof noAttributes & typeof noContact & {
   publicationKind: PublicationKind | ''
   ref: string
   server: string
@@ -69,10 +72,6 @@ export type DocPage = typeof noComment & typeof noAttributes & typeof noContact 
   shareAsUrl: boolean
   appPages: boolean
   unlistedPages: DocItem[]
-  /** The site's name (its home document's name), for the thin site row above the page; "" when unknown. */
-  siteName: string
-  /** The site's icon URL (its home document's icon), '' for none. */
-  siteIcon: string
   /**
    * The hm:// form of the exact address shown, with its version, view, block or range as written, even when it cannot be
    * bookmarked (an HTTP gateway link). Empty when the read was redirected to another document.
@@ -219,16 +218,33 @@ async function accountMeta(server: string, uid: string): Promise<{name: string; 
   return m
 }
 
-/** A site's name and icon: its home document's (an account's profile can be empty while its site has a name). */
-async function siteMeta(server: string, uid: string): Promise<{name: string; icon: string}> {
-  const key = `${server}|site:${uid}`
-  const hit = metaCache.get(key)
-  if (hit) return hit
-  const started = generation(server)
-  const m = await api(server, 'ResourceMetadata', {id: hmUrl(uid)})
-  const site = {name: String(m?.metadata?.name ?? '').trim(), icon: mediaUrl(server, m?.metadata?.icon, 'S')}
-  if (generation(server) === started) metaCache.set(key, site)
-  return site
+// The home owns navigation. Child metadata only participates in desktop's width, outline and activity rules.
+function readerDisplay(server: string, doc: SpaceSettingsHome, home: SpaceSettingsHome) {
+  const metadata = home.metadata
+  const navigation = readSpaceNavigation(home)
+  const display = resolveSpaceDisplay(doc.metadata, metadata)
+  const siteLinks = navigation.links.flatMap((item) => {
+    if (!isUsableSpaceLink(item)) return []
+    const href = linkTarget(item.link.trim(), server)
+    // The site menu uses the same native/trail routes as content links, not arbitrary external schemes.
+    return href.startsWith('/') ? [{id: item.id, text: item.text.trim(), href}] : []
+  })
+  return {
+    ...readSpaceGeneral(metadata), ...display,
+    contentWidth: display.contentWidth === 'S' || display.contentWidth === 'L' ? display.contentWidth : 'M',
+    headerLayout: metadata?.layout === 'Seed/Experimental/Newspaper' ? 'Center' : navigation.headerLayout,
+    siteName: typeof metadata?.name === 'string' ? metadata.name.trim() : '',
+    siteIcon: mediaUrl(server, typeof metadata?.icon === 'string' ? metadata.icon : '', 'S'),
+    siteLinks,
+  }
+}
+
+async function readSiteHome(server: string, uid: string): Promise<SpaceSettingsHome> {
+  // ResourceMetadata omits detached blocks. Read the root, not another built page (which would recurse).
+  const res = await fetchResource(server, uid)
+  const home = res?.document
+  return res?.type === 'document' && home && (home.account === undefined || home.account === uid) &&
+    (home.path === undefined || home.path === '') && isPublic(home) ? home : {}
 }
 
 /** An account as a Person: its profile name (else short id) and avatar on `server`. */
@@ -556,7 +572,7 @@ async function buildCommentPage(
     commentRows: rows, ref: requested, server, uid: '', path: '',
     title: comment.replyParent || comment.threadRoot ? 'Reply' : 'Comment', summary: plainText(comment.content), icon: '', error: '',
     authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '', version: '',
-    publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: '',
+    publicationKind: '', appPages: false, unlistedPages: [], ...defaultDisplay, exactUrl: '',
   }
 }
 
@@ -609,7 +625,7 @@ async function buildPage(server: string, requested: string, link: string | undef
         return {
           ...noAttributes, ...noComment, ...contact, ...shareFields(link), ref: requested, server, uid: '', path: '',
           summary: '', icon: '', error: '', authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '',
-          publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: hmAddressOf(plan.uid, plan.address),
+          publicationKind: '', appPages: false, unlistedPages: [], ...defaultDisplay, exactUrl: hmAddressOf(plan.uid, plan.address),
         }
       }
       // Older gateways know the daemon returned a contact but cannot serialize it as a Resource.
@@ -640,7 +656,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       key, value: typeof value === 'string' ? value : JSON.stringify(value),
     }))
     return {
-      ...noComment, ...noContact, siteName: '', siteIcon: '', exactUrl, ref: requested, server, uid, path: path.join('/'), title: 'Attributes', summary: '', icon: '', error: '',
+      ...noComment, ...noContact, ...defaultDisplay, exactUrl, ref: requested, server, uid, path: path.join('/'), title: 'Attributes', summary: '', icon: '', error: '',
       authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '', attributeMode, attributeRows,
       version: typeof doc.version === 'string' ? doc.version : '', shareUrl: link!, shareAsUrl: false,
       publicationKind: '', appPages: false, unlistedPages: [],
@@ -655,7 +671,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', ...shareFields(link!),
-      publicationKind: '', appPages: true, unlistedPages: unlisted, siteName: '', siteIcon: '', exactUrl,
+      publicationKind: '', appPages: true, unlistedPages: unlisted, ...defaultDisplay, exactUrl,
     }
   }
   let content = allContent
@@ -673,6 +689,10 @@ async function buildPage(server: string, requested: string, link: string | undef
     content = focus.kind === 'subtree' ? [match] : [{block}]
   }
 
+  // Use this exact root revision when reading Home; never substitute the latest body for a pin.
+  // A focused citation is a standalone passage and must not fetch unrelated resources.
+  const home = focus ? {} : !path.length ? doc : readSiteHome(server, uid).catch(() => ({}))
+  const display = Promise.resolve(home).then((home) => readerDisplay(server, doc, home))
   const names: Record<string, string> = {}
   await Promise.all(
     mentionLinks(content).map(async (link) => {
@@ -719,9 +739,9 @@ async function buildPage(server: string, requested: string, link: string | undef
   // resource, loads them beside it and is shared with Page details).
   const authorUids: string[] = Array.isArray(doc.authors) ? [...new Set<string>(doc.authors)] : []
   const [children, authors, site] = await Promise.all([
-    focus ? Promise.resolve([]) : childItems(server, uid, path, content),
+    display.then((site) => focus || !site.showDocumentBrowser ? [] : childItems(server, uid, path, content)),
     Promise.all(authorUids.slice(0, 5).map((a) => person(server, a))),
-    focus ? Promise.resolve({name: '', icon: ''}) : siteMeta(server, uid).catch(() => ({name: '', icon: ''})),
+    display,
     Promise.all(work),
   ])
   // Only offer a star for an address this page actually represents. Keep a redirect,
@@ -750,8 +770,8 @@ async function buildPage(server: string, requested: string, link: string | undef
     version: typeof doc.version === 'string' ? doc.version : '',
     appPages: false,
     unlistedPages: [],
-    siteName: site.name,
-    siteIcon: site.icon,
+    ...site,
+    liveHome: ref === requestedRef && !path.length && !version && !focus && isPublic(doc),
     exactUrl,
     ...shareFields(link || `${server}/hm/${hmUrl(ref).slice(5)}`),
   }
@@ -860,8 +880,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
     version: '',
     appPages: false,
     unlistedPages: [],
-    siteName: '',
-    siteIcon: '',
+    ...defaultDisplay,
     exactUrl: '',
     ...shareFields(address && address.kind !== 'invalid' ? link ?? '' : ''),
   }

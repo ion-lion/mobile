@@ -63,15 +63,15 @@ test('valid reader URLs outside the frame display guard keep the exact external 
 
 test('direct addresses bypass registration; site and alias registration is scoped to the requested origin', async () => {
   const configs: string[] = []
-  const ids: string[] = []
+  const reads: [string, string, string][] = []
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = new URL(String(input))
     if (url.pathname === '/hm/api/config') {
       configs.push(url.origin)
       return Response.json({registeredAccountUid: url.host === 'alias.test' ? other : uid})
     }
-    if (url.pathname === '/api/Resource') {
-      ids.push(url.searchParams.get('id')!)
+    if (url.pathname === '/api/ResourceMetadata' || url.pathname === '/api/Resource') {
+      reads.push([url.origin, url.pathname, url.searchParams.get('id')!])
       return json({type: 'document', document: {metadata: {}, content: [], authors: []}})
     }
     return json({results: []})
@@ -87,16 +87,29 @@ test('direct addresses bypass registration; site and alias registration is scope
     expect(page.shareUrl).toBe(url)
   }
   expect(configs).toEqual(['https://site.test', 'https://alias.test'])
-  expect(ids).toEqual([`hm://${other}/a`, `hm://${uid}/a`, `hm://${uid}/docs/intro`, `hm://${other}`])
+  expect(reads).toEqual([
+    ['https://default.test', '/api/Resource', `hm://${other}/a`],
+    ['https://default.test', '/api/Resource', `hm://${other}`],
+    ['https://gw.test', '/api/Resource', `hm://${uid}/a`],
+    ['https://gw.test', '/api/Resource', `hm://${uid}`],
+    ['https://site.test', '/api/Resource', `hm://${uid}/docs/intro`],
+    ['https://site.test', '/api/Resource', `hm://${uid}`],
+    ['https://alias.test', '/api/Resource', `hm://${other}`], // Home itself is the root; no chrome read.
+  ])
 })
 
 test('a deep-linked document page keeps the URL as its ref and shows the resolved document', async () => {
   const server = 'https://deeplink.test'
+  const id = `hm://${uid}/notes`
+  const root = `hm://${uid}`
+  const reads: [string, string, string][] = []
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = new URL(String(input))
-    if (url.pathname === '/api/Resource') {
-      expect(url.searchParams.get('id')).toBe(`hm://${uid}/notes`)
-      return json({type: 'document', document: {metadata: {name: 'Notes'}, content: [], authors: []}})
+    if (url.pathname === '/api/Resource' || url.pathname === '/api/ResourceMetadata') {
+      const requested = url.searchParams.get('id')!
+      reads.push([url.origin, url.pathname, requested])
+      if (requested === id || requested === root)
+        return json({type: 'document', document: {metadata: {name: requested === root ? 'Home' : 'Notes'}, content: [], authors: []}})
     }
     return json({results: []})
   })
@@ -106,6 +119,7 @@ test('a deep-linked document page keeps the URL as its ref and shows the resolve
   const bad = await loadDoc(server, 'ftp://files.example/x')
   expect(bad.error).toBe('This link is not a Hypermedia document.')
   expect(bad.uid).toBe('')
+  expect(reads).toEqual([[server, '/api/Resource', id], [server, '/api/Resource', root]])
 })
 
 test('a typed site and gateway URL read from their own server, not the configured default', async () => {
