@@ -12,6 +12,7 @@ import {bookmarkSources} from './src/read/bookmark-reader'
 import {sources as contacts} from './src/contacts/sources'
 import {sources as read} from './src/read/sources'
 import {readTrailCommand} from './src/read/trail-source'
+import {sources as appPublication} from './src/apps/sources'
 import {sources as agentsSources} from './src/agents/sources'
 import {sources as vault} from './src/vault/sources'
 import {setFixtureOrigins} from './src/fixture-origins'
@@ -23,7 +24,8 @@ import {setFixtureOrigins} from './src/fixture-origins'
 // Exact's test runner starts tools/test-server at it and sends `request` steps there.
 export const TEST_SERVER = import.meta.env.SEED_TEST_SERVER ?? 'http://127.0.0.1:4790'
 export const AGENTS_MOCK = import.meta.env.SEED_AGENTS_MOCK ?? 'http://127.0.0.1:3068'
-setFixtureOrigins({agentsMock: AGENTS_MOCK})
+export const AGENTS_MOCK_ALT = import.meta.env.SEED_AGENTS_MOCK_ALT ?? 'http://127.0.0.1:3069'
+setFixtureOrigins({agentsMock: AGENTS_MOCK, agentsMockAlt: AGENTS_MOCK_ALT})
 
 export const grants = [
   'net.fetch https:',
@@ -58,6 +60,7 @@ const parts: Array<Partial<Sources>> = [
   {readTrailCommand},
   bookmarkSources,
   agentsSources, // pkg:agents
+  appPublication,
   vault,
   // <<< parts
 ]

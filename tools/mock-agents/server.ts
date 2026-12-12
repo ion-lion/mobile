@@ -10,7 +10,8 @@ import * as dagCbor from '@ipld/dag-cbor'
 import {encode as encodeSigningPayload} from '../../src/crypto/cbor'
 import {ed25519} from '@noble/curves/ed25519.js'
 import {base58btc} from 'multiformats/bases/base58'
-import {MOCK_AGENTS_URL} from './settings'
+import {workerData} from 'node:worker_threads'
+import {MOCK_AGENTS_ALT_URL, MOCK_AGENTS_URL} from './settings'
 
 type AgentInfo = Record<string, any>
 type RunInfo = Record<string, any>
@@ -29,7 +30,8 @@ const cbor = {
   encode: (value: any) => dagCbor.encode(clean(value)),
   decode: <T>(bytes: Uint8Array) => dagCbor.decode(bytes) as T,
 }
-const PORT = Number(new URL(MOCK_AGENTS_URL).port)
+const alternate = workerData?.alternate === true
+const PORT = Number(new URL(alternate ? MOCK_AGENTS_ALT_URL : MOCK_AGENTS_URL).port)
 const BOOT_TIME = Date.now()
 
 // ─── State ───────────────────────────────────────────────────────────────────
@@ -56,7 +58,7 @@ function agentFor(account: string, id = AGENT_ID): AgentInfo {
     id,
     account,
     definition: {
-      name: 'Mock',
+      name: alternate ? 'Alternate mock' : 'Mock',
       systemPrompt: 'A scripted agent used to demo the mobile UI without spending a model call.',
       modelProvider: 'Mock provider',
       model: 'mock-1',
@@ -781,6 +783,7 @@ function reset() {
     actor: 'agent',
   })
 }
+let offline = false
 reset()
 
 const server = Bun.serve({
@@ -792,6 +795,11 @@ const server = Bun.serve({
 
     if (url.pathname === '/dev/reset' && request.method === 'POST') {
       reset()
+      offline = false
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/offline' && request.method === 'POST') {
+      offline = true
       return Response.json({ok: true}, {headers: CORS_HEADERS})
     }
     if (url.pathname === '/dev/parity' && request.method === 'POST') {
@@ -924,6 +932,9 @@ const server = Bun.serve({
       return Response.json({ok: true}, {headers: CORS_HEADERS})
     }
     if (request.method === 'OPTIONS') return new Response(null, {headers: CORS_HEADERS})
+    if (offline) {
+      return new Response('Fixture offline', {status: 503, headers: CORS_HEADERS})
+    }
 
     if (url.pathname === '/agents/ws' || url.pathname === '/hm/api/agents/ws') {
       if (server.upgrade(request)) return undefined

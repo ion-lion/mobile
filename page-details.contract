@@ -49,6 +49,8 @@ component PageDetailsScreen
     retry: action
     toggleBookmark: action
     openDir: action
+    canCreateApp: bool
+    newApp: action
     openVersion: action
     ask: action
     search: action
@@ -275,6 +277,9 @@ component PageDetailsScreen
               text (exportStatus == "shared" ? `Exported “${readExportTitle}”` : `Couldn’t export “${readExportTitle}”. ${readExportError}`) role="status" testId=pdTid(active, "page-details-export-result")
             if readExportMissing > 0 and (exportStatus == "sharing" or exportStatus == "shared")
               text `${readExportMissing} ${readExportMissing == 1 ? "file missing" : "files missing"}` role="status" testId=pdTid(active, "page-details-export-missing")
+          if canCreateApp and kind == "seed" and not failed and not isRecord
+            button popovertarget=`details-new-${eid}` popovertargetaction="show" min-height=44 testId=pdTid(active, "details-new")
+              text "New"
           if kind == "seed" and page.dirHref != ""
             button press=openDir(uid) min-height=44 testId=pdTid(active, "details-directory")
               row align-items="center" gap=10
@@ -299,3 +304,7 @@ component PageDetailsScreen
               row align-items="center" gap=10
                 image "symbol:sparkles" aria-hidden=true
                 text "Ask"
+
+      column id=`details-new-${eid}` popover="auto" role="menu"
+        button press=newApp popovertarget=`details-new-${eid}` popovertargetaction="hide" testId=pdTid(active, "details-new-app")
+          text "App"

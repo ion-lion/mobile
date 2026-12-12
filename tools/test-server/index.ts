@@ -4,6 +4,7 @@
 // - mounts package mocks (`handle(req)` → Response | null) on 4790 by path prefix (/activity/, /vault/);
 // - acts as a Seed "server" for tests that point the app at http://127.0.0.1:4790: /hm/api/config is the activity
 //   mock's config, and every other /hm/* and /api/* GET is proxied read-only to https://hyper.media.
+import {Worker} from 'node:worker_threads'
 import {MOCK_AGENTS_URL} from '../mock-agents/settings'
 import {PORT} from './ports'
 import {handle, startRead15} from './routes'
@@ -17,6 +18,8 @@ const server = Bun.serve({
 // loudly against the wrong mock rather than every other package's tests failing to start).
 try {
   await import('../mock-agents/server')
+  const alternate = new Worker(new URL('../mock-agents/server.ts', import.meta.url), {workerData: {alternate: true}})
+  alternate.on('error', (e) => console.error(`alternate agents mock not started: ${e}`))
 } catch (e) {
   console.error(`agents mock not started: ${e}`)
 }

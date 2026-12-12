@@ -3,8 +3,9 @@
 
 /** The fixture origins in effect for this build. */
 export const fixtureOrigins = {
-  /** The mock agents server (tools/mock-agents), the only server the /agents-test identity may use. */
+  /** The mock agents server (tools/mock-agents), one of two servers the /agents-test identity may use. */
   agentsMock: 'http://127.0.0.1:3068',
+  agentsMockAlt: 'http://127.0.0.1:3069',
 }
 
 /** Sets the fixture origins from app.ts's build settings, once, before any source runs. */

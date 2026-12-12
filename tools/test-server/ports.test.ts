@@ -4,13 +4,14 @@ import {tmpdir} from 'node:os'
 import {join, resolve} from 'node:path'
 import {claimBlock, claimFreeBlock, movePorts, selectTests} from '../test-ports.mjs'
 
-// tools/test-ports.mjs moves a test file to its run's block of four ports; nothing else in the file changes.
+// tools/test-ports.mjs moves a test file to its run's block of five ports; nothing else in the file changes.
 test("loopback URLs on fixture ports move to the run's block, in order, and nothing else moves", () => {
   const file = [
     'type "me-server-input" "http://localhost:4790"',
     'fail fetch "http://127.0.0.1:4790/api/Resource?"',
     'type "site-url" "http://127.0.0.1:4791/hm/x" and HTTP://127.0.0.1:4792/y',
     'expect state agentServer == "http://127.0.0.1:3068"',
+    'expect state agentsTarget == "http://127.0.0.1:3069"',
     'at "/d/http%3A%2F%2Flocalhost%3A4790%2Fhm%2Fx"',
     'keep http://localhost:11434/v1, https://hyper.media:4790 and 47901',
   ].join('\n')
@@ -20,13 +21,14 @@ test("loopback URLs on fixture ports move to the run's block, in order, and noth
       'fail fetch "http://127.0.0.1:4800/api/Resource?"',
       'type "site-url" "http://127.0.0.1:4801/hm/x" and HTTP://127.0.0.1:4802/y',
       'expect state agentServer == "http://127.0.0.1:4803"',
+      'expect state agentsTarget == "http://127.0.0.1:4804"',
       'at "/d/http%3A%2F%2Flocalhost%3A4800%2Fhm%2Fx"',
       'keep http://localhost:11434/v1, https://hyper.media:4790 and 47901',
     ].join('\n'),
   )
 })
 
-// Ion's review of #50: two runs started at once, in separate processes, both chose 4800–4803. A run now holds its
+// Ion's review of #50: two runs started at once, in separate processes, both chose 4800–4804. A run now holds its
 // block until it exits, so a second run started meanwhile takes the next one.
 test('runs started at once in separate processes claim different blocks, and a block frees when its run exits', async () => {
   const start = 24000 + 10 * Math.floor(Math.random() * 200)

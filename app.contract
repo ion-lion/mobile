@@ -9,11 +9,14 @@ use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, A
 use ReadExportPackage, ReadExportOutcome from "./document-export.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use PageDetailsScreen, PageDetails from "./page-details.contract"
+use AppCreateAccess, AppCreateReply, NewAppScreen from "./apps.contract"
 use SearchGoScreen, SearchGo from "./search-go.contract"
 use ScopedActivityScreen, ScopedActivityPage, ScopedActivityRow from "./scoped-activity.contract"
 use ContactsScreen, ContactsPage from "./contacts.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
-use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentPageContext from "./agents.contract"
+// >>> pkg:agents imports
+use RuntimeServerPicker, AgentDiscovery, AgentSpaceMounts, AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentPageContext from "./agents.contract"
+// <<< pkg:agents imports
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeConnectedSpacesScreen, MeConnectedSpaces, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport from "./me.contract"
 
@@ -99,6 +102,9 @@ routes nav
     // >>> pkg:read routes
     trail-tabs "/read/tabs"
     page-details "/read/details"
+    new-app "/read/new-app"
+    app-target "/read/new-app/server"
+    app-target-url "/read/new-app/server/url"
     bookmarks "/bookmarks"
     open-site "/open-site"
     contacts "/contacts"
@@ -120,6 +126,10 @@ routes nav
     agents "/agents"
       // >>> pkg:agents routes
       new-agent "/agents/new"
+      agent-target "/agents/new/server"
+      agent-target-url "/agents/new/server/url"
+      remote-agent "/agent-on/:server/:id"
+      remote-session "/session-on/:server/:id"
       agent-server "/agents/server"
       agent "/agents/:id"
       session "/s/:id"
@@ -147,7 +157,7 @@ routes nav
 // the scope, the title shown while it loads and the Seed server it reads from.
 fn scopedAddress(ref: string, scope: string): string = `hm://${ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:activity${scope == "space" ? "/space" : ""}`
 fn scopedQuery(scope: string, title: string, server: string): string = `?scope=${scope}&title=${encodeURIComponent(title)}&bookmarkServer=${encodeURIComponent(server)}`
-fn appSheetRoute(name: string): bool = ["activity", "activity-email", "agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test", "me", "identity", "connected-spaces", "create", "import", "server", "profile-edit", "vault", "vault-connect"].includes(name)
+fn appSheetRoute(name: string): bool = ["new-app", "app-target", "app-target-url", "activity", "activity-email", "agents", "new-agent", "agent-target", "agent-target-url", "remote-agent", "remote-session", "agent-server", "agent", "session", "providers", "agents-test", "me", "identity", "connected-spaces", "create", "import", "server", "profile-edit", "vault", "vault-connect"].includes(name)
 
 // >>> pkg:crypto shapes
 shape CryptoSelfTest
@@ -279,6 +289,37 @@ component App
   task readDirSearchDebounce when dirOwner == dirVisit and dirVisit != "" and dirText.trim().toLowerCase() != dirTerm key = `${dirVisit}|${dirText}`
     after(250, readDirApplySearch)
   resource directory = readDirectory(readContextServer, dirUid, readEpoch, dirTerm, (dirOwner == dirVisit ? dirCursor : "")) as shape DirPage else empty()
+  state newAppSpace = ""
+  state newAppParent = ""
+  state newAppGateway = ""
+  state newAppSigner = ""
+  state newAppName = ""
+  state newAppDescription = ""
+  state newAppRuntime = ""
+  state newAppExplicit = false
+  state newAppServerDraft = ""
+  state newAppSubmitEntry = ""
+  state newAppTargetEntry = ""
+  state newAppPublishedAddress = ""
+  state newAppPublishedTitle = ""
+  derive appRuntimeDefault = "https://agentic.seed.hyper.media"
+  derive newAppDetailsUid = match first(readShownPages) { case some(d) => d.uid, case none => "" }
+  derive newAppDetailsPath = match first(readShownPages) { case some(d) => d.path, case none => "" }
+  derive newAppDetailsLive = top(nav).name == "page-details" and trail.kind == "seed" and not trail.url.toLowerCase().includes("?v=") and not trail.url.toLowerCase().includes("&v=") and not trail.url.toLowerCase().includes("?%76=") and not trail.url.toLowerCase().includes("&%76=")
+  derive newAppContextUid = top(nav).name == "directory" ? dirUid : newAppDetailsLive ? newAppDetailsUid : ""
+  derive newAppContextPath = newAppDetailsLive ? newAppDetailsPath : ""
+  derive newAppContextServer = top(nav).name == "directory" ? readContextServer : readLookupServer
+  derive newAppContextValid = newAppSigner == currentAccount and newAppGateway == server and newAppSpace != ""
+  resource newAppAccess = appCreateAccess(server, newAppContextServer, currentAccount, newAppContextUid, newAppContextPath) as shape AppCreateAccess else empty()
+  derive newAppWritable = newAppContextUid != "" and not pending(newAppAccess) and not failed(newAppAccess) and newAppAccess.writable
+  resource newAppMounts = agentsSpaceMounts(newAppGateway, newAppSpace, ["new-app", "app-target", "app-target-url"].includes(top(nav).name)) with 0 as shape AgentSpaceMounts else empty()
+  derive newAppMountHosts = newAppMounts.uid == newAppSpace and newAppMounts.server == newAppGateway ? newAppMounts.mounts.map(m => m.host) : []
+  derive newAppCandidatesRaw = agentsRemembered.concat(newAppMountHosts).concat([appRuntimeDefault])
+  derive newAppCandidates = newAppCandidatesRaw.filter((host, i) => newAppCandidatesRaw.indexOf(host) == i)
+  mutation newAppTargetSetting as shape AgentSettingReply then newAppAfterServer
+  mutation newAppCreated as shape AppCreateReply then newAppAfterCreate
+  derive newAppTargetError = match newAppTargetSetting { case some(r) => r.error, case none => "" }
+  derive newAppCreateError = match newAppCreated { case some(r) => r.error, case none => "" }
   resource authors = readAuthors(readContextServer, authorUids, readEpoch) as shape AuthorPage[] else empty()
   state readBookmarkFilter = "All"
   state readBookmarkOpenedOwner = ""
@@ -412,6 +453,15 @@ component App
   // <<< pkg:activity decl
   // >>> pkg:agents decl
   state agentServer = "https://agentic.seed.hyper.media" persist
+  state agentsRemembered: string[] = [] persist
+  state agentsStopped: string[] = [] persist
+  state agentsOpenedHost = ""
+  state agentsOpenedAccount = ""
+  state agentsTarget = ""
+  state agentsTargetExplicit = false
+  state agentsTargetDraft = ""
+  state agentsRetryHost = ""
+  state agentsDiscoveryTime = 0
   state agentsTestAccount = ""
   state agentsTestBrowser = false
   state agentsDraft = ""
@@ -439,7 +489,7 @@ component App
   state agentsAskAgent = ""
   // The Ask draft a first message was sent from, so its reply clears or keeps that draft's snapshot only.
   state agentsSentDraft = ""
-  task agentsScopeAbout when (agentsAbout != "" or agentsAskAgent != "") and agentsAboutOwner != agentsOwner key = agentsOwner
+  task agentsScopeAbout when (agentsAbout != "" or agentsAskAgent != "") and agentsAboutOwner != `${agentServer}|${agentsAccount}` key = `${agentServer}|${agentsAccount}`
     after(1, agentsDropAbout)
   // The agent last used, per identity and agent server (`<server>|<account>|<agent id>`).
   state agentsLastAgent = "" persist
@@ -459,25 +509,44 @@ component App
   state agentsReconnectAt = 0
   state agentsOptimisticAfter = 0
   derive agentsAccount = agentsTestAccount != "" ? agentsTestAccount : currentAccount
-  derive agentsOwner = `${agentServer}|${agentsAccount}`
+  // Providers and the target picker inherit the nearest runtime route. A nested local route resets to the fallback.
+  derive agentsRuntimeRoute = stack(nav).filter(e => ["agents", "new-agent", "agent", "remote-agent", "session", "remote-session"].includes(e.name)).at(-1)
+  derive agentsCreation = match agentsRuntimeRoute { case some(e) => e.name == "new-agent", case none => false }
+  derive agentsRouteHost = match agentsRuntimeRoute { case some(e) => (e.name == "remote-agent" or e.name == "remote-session" ? e.params.server : ""), case none => "" }
+  derive agentsBase = agentsCreation ? (agentsTarget != "" ? agentsTarget : agentServer) : agentsRouteHost != "" ? ((agentsRemembered.includes(agentsRouteHost) or (agentsRouteHost == agentsOpenedHost and agentsOpenedAccount == agentsAccount)) ? agentsRouteHost : "") : agentServer
+  derive agentsOwner = `${agentsBase}|${agentsAccount}`
+  derive agentsSpace = match first(readShownPages) { case some(d) => d.uid, case none => "" }
+  derive agentsSpaceScope = `${readLookupServer}|${agentsSpace}`
+  resource agentsMounts = agentsSpaceMounts(readLookupServer, agentsSpace, agentsActive and agentsTestAccount == "") with agentsDiscoveryTime as shape AgentSpaceMounts else empty()
+  derive agentsMountRows = agentsMounts.uid == agentsSpace and agentsMounts.server == readLookupServer ? agentsMounts.mounts : []
+  derive agentsMountHosts = agentsMountRows.map(m => m.host).filter((host, i) => agentsMountRows.map(m => m.host).indexOf(host) == i)
+  derive agentsOwnedHosts = agentsRemembered.concat(agentsRemembered.includes(agentServer) ? [] : [agentServer])
+  derive agentsSuggested = agentsRemembered.concat(agentsMountHosts.filter(host => not agentsRemembered.includes(host)))
+  derive agentsCandidates = agentsSuggested.concat(agentsSuggested.includes(agentServer) ? [] : [agentServer])
+  derive agentsDiscoveryHosts = agentsCandidates.filter(host => not agentsStopped.includes(host))
+  resource agentsDiscovery = agentsDiscover(agentsDiscoveryHosts, agentsOwnedHosts, agentsMountRows, agentsAccount, agentsSpaceScope, top(nav).name == "agents") with agentsRetryHost, time.epochAtZero + agentsDiscoveryTime as shape AgentDiscovery else empty()
+  derive agentsDiscoveryReady = agentsDiscovery.account == agentsAccount and agentsDiscovery.scope == agentsSpaceScope
+  derive agentsTargetError = match agentsTargetSetting { case some(r) => r.error, case none => "" }
+  derive agentsOnAgent = top(nav).name == "agent" or top(nav).name == "remote-agent"
+  derive agentsOnSession = top(nav).name == "session" or top(nav).name == "remote-session"
   // Agents reads are signed, so they run only while an Agents screen is the visible one: covered by another screen (such
   // as Identity) they stop, and restart for the identity chosen there when the person comes back.
-  derive agentsActive = appSheetAt >= 0 and ["agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test"].includes(top(nav).name)
+  derive agentsActive = appSheetAt >= 0 and ["agents", "new-agent", "agent-target", "agent-target-url", "remote-agent", "remote-session", "agent-server", "agent", "session", "providers", "agents-test"].includes(top(nav).name)
   // Where a command was sent from (route visit, account, server). Its reply acts (navigates, clears the draft) only
   // while that is still where the person is, so a late reply never moves a dismissed sheet or another identity.
   // A conversation is named by its session (or Ask draft) id, so a first send that recovers in place keeps its error.
-  derive agentsHere = `${top(nav).name == "session" ? `s:${agentsSessionId}` : `${top(nav).id}`}|${agentsAccount}|${agentServer}`
+  derive agentsHere = `${agentsOnSession ? `s:${agentsSessionId}` : `${top(nav).id}`}|${agentsAccount}|${agentsBase}`
   state agentsSentFrom = ""
   state agentsControlFrom = ""
   state agentsStopFrom = ""
   state agentsSentText = ""
   state agentsProviderFrom = ""
   state agentsSettingFrom = ""
-  derive agentsAgentId = match stack(nav).filter(e => e.name == "agent").at(-1) { case some(e) => e.params.id, case none => "" }
-  derive agentsSessionId = match stack(nav).filter(e => e.name == "session").at(-1) { case some(e) => e.params.id, case none => "" }
+  derive agentsAgentId = agentsCreation ? "" : match stack(nav).filter(e => e.name == "agent" or e.name == "remote-agent").at(-1) { case some(e) => e.params.id, case none => "" }
+  derive agentsSessionId = match stack(nav).filter(e => e.name == "session" or e.name == "remote-session").at(-1) { case some(e) => e.params.id, case none => "" }
   // "/s/draft-<n>" is a conversation not started yet: nothing to load until its first message creates it.
   derive agentsDrafting = agentsSessionId.startsWith("draft-")
-  derive agentsLiveSession = agentsActive and top(nav).name == "session" and not agentsDrafting
+  derive agentsLiveSession = agentsActive and agentsOnSession and not agentsDrafting
   derive agentsNewThread = AgentThread(owner=agentsOwner, sessionId=agentsSessionId, agentId="", title="New conversation", parentId="", rows=[], text="", phase="", status="idle", connection="", error="", revision=0)
   derive agentsSigner = agentsTestAccount != "" ? "Test identity" : discussAccountName
   // What Ask may attach about the page on view (agentsPageContext): the reader's exact Seed address (exactUrl) pinned to
@@ -491,13 +560,13 @@ component App
   derive agentsDestinations = agentsReady and agentsData.error == "" ? agentsData.agents.filter(a => a.id.startsWith("hm://") and a.id == agentsLastAgentId).concat(agentsData.agents.filter(a => a.id.startsWith("hm://") and a.id != agentsLastAgentId)) : []
   derive agentsDestination = agentsDestinations.filter(a => a.id == agentsAskAgent).length > 0 ? agentsAskAgent : ""
   derive agentsDestinationsState = agentsReady ? (agentsData.error != "" ? "failed" : "ready") : (pending(agentsData) ? "loading" : (failed(agentsData) ? "failed" : "loading"))
-  resource agentsData = agentsOverview(agentServer, agentsAccount, agentsAgentId, agentsActive, agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentsOverview else empty()
-  resource agentsModelData = agentsModels(agentServer, agentsAccount, agentsProvider, top(nav).name == "new-agent", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentModels else empty()
-  resource agentsThreadData = agentsSession(agentServer, agentsAccount, agentsSessionId, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentThread else empty()
-  resource agentsThread = agentsSessionStream(agentServer, agentsAccount, agentsSessionId, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsRequestTime : 0), agentsThreadData) as shape AgentThread else empty()
-  resource agentsRunData = agentsLoadRuns(agentServer, agentsAccount, agentsSessionId, agentsThread.revision, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentRuns else empty()
-  resource agentsLiveRuns = agentsRunStream(agentServer, agentsAccount, agentsRunData.rootId, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentRuns else empty()
-  resource agentsAgentLive = agentsAgentStream(agentServer, agentsAccount, agentsAgentId, agentsActive and top(nav).name == "agent", (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentLive else empty()
+  resource agentsData = agentsOverview(agentsBase, agentsAccount, agentsAgentId, agentsActive and (top(nav).name != "agents" or not agentsStopped.includes(agentServer)), agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentsOverview else empty()
+  resource agentsModelData = agentsModels(agentsBase, agentsAccount, agentsProvider, top(nav).name == "new-agent", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentModels else empty()
+  resource agentsThreadData = agentsSession(agentsBase, agentsAccount, agentsSessionId, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentThread else empty()
+  resource agentsThread = agentsSessionStream(agentsBase, agentsAccount, agentsSessionId, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsRequestTime : 0), agentsThreadData) as shape AgentThread else empty()
+  resource agentsRunData = agentsLoadRuns(agentsBase, agentsAccount, agentsSessionId, agentsThread.revision, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentRuns else empty()
+  resource agentsLiveRuns = agentsRunStream(agentsBase, agentsAccount, agentsRunData.rootId, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentRuns else empty()
+  resource agentsAgentLive = agentsAgentStream(agentsBase, agentsAccount, agentsAgentId, agentsActive and agentsOnAgent, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentLive else empty()
   derive agentsVisibleOptimistic = agentsThread.rows.slice(agentsOptimisticAfter).filter(r => r.mine and r.text == agentsOptimistic).length > 0 ? "" : agentsOptimistic
   derive agentsRuns = not (agentsRunData.owner == agentsOwner and agentsRunData.sessionId == agentsSessionId) ? [] : agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.rootId == agentsRunData.rootId and agentsLiveRuns.version >= agentsRunData.version and agentsLiveRuns.rows.length > 0 ? agentsRunData.rows.filter(r => r.id != agentsRunData.rootId).concat(agentsLiveRuns.rows) : agentsRunData.rows
   derive agentsReady = agentsData.owner == agentsOwner and agentsData.agentId == agentsAgentId
@@ -512,9 +581,9 @@ component App
   derive agentsError = pending(agentsChanged) or agentsSentFrom != agentsHere ? "" : match agentsChanged { case some(r) => r.error, case none => "" }
   derive agentsControlError = pending(agentsControlled) or agentsControlFrom != agentsHere ? "" : match agentsControlled { case some(r) => r.error, case none => "" }
   // Stop is session-wide: fence new work only in the conversation it targets, including after a visit away.
-  derive agentsStoppingHere = pending(agentsStopped) and agentsStopFrom == agentsHere
+  derive agentsStoppingHere = pending(agentsStopReply) and agentsStopFrom == agentsHere
   derive agentsTurnBlocked = pending(agentsChanged) or agentsStoppingHere
-  derive agentsStopError = pending(agentsStopped) or agentsStopFrom != agentsHere ? "" : match agentsStopped { case some(r) => r.error, case none => "" }
+  derive agentsStopError = pending(agentsStopReply) or agentsStopFrom != agentsHere ? "" : match agentsStopReply { case some(r) => r.error, case none => "" }
   derive agentsSessionError = agentsError != "" ? agentsError : agentsStopError != "" ? agentsStopError : agentsControlError != "" ? agentsControlError : agentsRunError
   derive agentsRunError = agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.error != "" ? agentsLiveRuns.error : agentsRunData.owner == agentsOwner ? agentsRunData.error : ""
   derive agentsSettingError = agentsSettingFrom != `${top(nav).id}` ? "" : match agentsSetting { case some(r) => r.error, case none => "" }
@@ -522,15 +591,17 @@ component App
   mutation agentsChanged as shape AgentReply refreshes agentsData, agentsRunData then agentsAfterChange
   // Run controls must reach the server even while MessageSession is waiting for its reply.
   mutation agentsControlled as shape AgentReply refreshes agentsData, agentsRunData
-  mutation agentsStopped as shape AgentReply refreshes agentsData, agentsRunData
+  mutation agentsStopReply as shape AgentReply refreshes agentsData, agentsRunData
+  state agentsTargetFrom = ""
+  mutation agentsTargetSetting as shape AgentSettingReply then agentsAfterTarget
   mutation agentsSetting as shape AgentSettingReply then agentsAfterSetting
   mutation agentsTestKey as shape AgentSettingReply then agentsAfterTestKey
   mutation agentsProviderSaved as shape AgentReply refreshes agentsData then agentsAfterProvider
   task agentsServerForm when top(nav).name == "agent-server" key = top(nav).id
     after(1, agentsInitServer)
-  task agentsNewForm when top(nav).name == "new-agent" and agentsData.providers.length > 0 key = top(nav).id
-    after(1, agentsInitCreate)
-  task agentsDefaultModel when top(nav).name == "new-agent" and agentsModel == "" and agentsModelsReady and agentsModelData.models.length > 0 key = agentsProvider
+  task agentsDefaultProvider when top(nav).name == "new-agent" and agentsProvider == "" and agentsReady and agentsData.providers.length > 0 key = agentsOwner
+    after(1, agentsInitProvider)
+  task agentsDefaultModel when top(nav).name == "new-agent" and agentsModel == "" and agentsModelsReady and agentsModelData.models.length > 0 key = `${agentsOwner}|${agentsProvider}`
     after(1, agentsInitModel)
   task agentsRunClock when agentsActive and agentsRuns.filter(r => r.live).length > 0
     every(1000, agentsTick)
@@ -538,11 +609,11 @@ component App
     after(1, agentsStampVisit)
   task agentsRememberAgent when agentsAgentId != "" and agentsAgentId != agentsLastAgentId key = agentsAgentId
     after(1, agentsNoteAgent)
-  task agentsAgentChanged when agentsActive and top(nav).name == "agent" and agentsAgentLive.revision > 0 key = agentsAgentLive.revision
+  task agentsAgentChanged when agentsActive and agentsOnAgent and agentsAgentLive.revision > 0 key = agentsAgentLive.revision
     after(1, agentsRefreshList)
   task agentsHealth when agentsActive
     every(60000, agentsRefreshReads)
-  task agentsReconnect when agentsActive and ((agentsLiveSession and (agentsThread.connection == "Disconnected" or agentsLiveRuns.error != "")) or (top(nav).name == "agent" and agentsAgentLive.error != "")) key = agentsReconnectAttempt
+  task agentsReconnect when agentsActive and ((agentsLiveSession and (agentsThread.connection == "Disconnected" or agentsLiveRuns.error != "")) or (agentsOnAgent and agentsAgentLive.error != "")) key = agentsReconnectAttempt
     every(1000, agentsMaybeReconnect)
   // <<< pkg:agents decl
   // >>> pkg:me decl
@@ -859,6 +930,78 @@ component App
       if trailVisible and not trailBusy
         trailParkFrame()
         nav = push(nav, path("page-details"))
+  action openNewApp
+    if newAppWritable and top(nav).name != "new-app" and not pending(newAppCreated)
+      newAppSpace = newAppContextUid
+      newAppParent = newAppContextPath
+      newAppGateway = newAppContextServer
+      newAppSigner = currentAccount
+      newAppName = ""
+      newAppDescription = ""
+      newAppRuntime = appRuntimeDefault
+      newAppExplicit = false
+      newAppCreated = none
+      newAppTargetSetting = none
+      nav = push(nav, path("new-app"))
+  action newAppEditName(v: string)
+    newAppName = v
+  action newAppEditDescription(v: string)
+    newAppDescription = v
+  action newAppChange
+    nav = push(nav, path("app-target"))
+  action newAppAnother
+    newAppServerDraft = ""
+    newAppTargetSetting = none
+    nav = push(nav, path("app-target-url"))
+  action newAppEditServer(v: string)
+    newAppServerDraft = v
+    newAppTargetSetting = none
+  action newAppCheckServer
+    if top(nav).name == "app-target-url" and not pending(newAppTargetSetting)
+      newAppTargetEntry = `${top(nav).id}`
+      send newAppTargetSetting = agentsNormalizeServer(newAppServerDraft)
+  action newAppAfterServer
+    match newAppTargetSetting
+      case some(r)
+        if r.error == "" and top(nav).name == "app-target-url" and newAppTargetEntry == `${top(nav).id}`
+          newAppPickEntered(r.url)
+      case none
+        newAppTargetEntry = ""
+  action newAppPickServer(host: string)
+    if top(nav).name == "app-target" or top(nav).name == "app-target-url"
+      newAppRuntime = host
+      newAppExplicit = true
+      newAppClosePicker()
+  action newAppClosePicker
+    if top(nav).name == "app-target-url"
+      nav = back(nav)
+    else if top(nav).name == "app-target"
+      nav = back(nav)
+      focus("new-app-change")
+  action newAppPickEntered(host: string)
+    newAppRuntime = host
+    newAppExplicit = true
+    nav = back(back(nav))
+    focus("new-app-change")
+  action newAppSubmit
+    if top(nav).name == "new-app" and newAppContextValid and newAppName.trim() != "" and not pending(newAppCreated)
+      newAppSubmitEntry = `${top(nav).id}`
+      send newAppCreated = appCreate(server, newAppGateway, newAppSigner, newAppSpace, newAppParent, newAppName, newAppDescription, newAppRuntime, time.epochAtZero + performanceNow())
+  action newAppAfterCreate
+    match newAppCreated
+      case some(r)
+        if r.ok
+          agentsRemembered = agentsRemembered.includes(newAppRuntime) ? agentsRemembered : agentsRemembered.concat([newAppRuntime])
+          if newAppExplicit
+            agentsStopped = agentsStopped.filter(host => host != newAppRuntime)
+          readEpoch = readEpoch + 1
+          if top(nav).name == "new-app" and newAppSubmitEntry == `${top(nav).id}` and newAppContextValid
+            newAppPublishedAddress = r.address
+            newAppPublishedTitle = newAppName.trim()
+            nav = back(back(nav))
+            trailOpen("seed", r.address, newAppGateway, "")
+      case none
+        newAppSubmitEntry = ""
   action readDetailsRetry
     refresh readDetails
   action readDetailsVersionOpen(url: string)
@@ -1257,22 +1400,79 @@ component App
     agentsOptimistic = ""
     agentsChanged = none
     agentsControlled = none
-    if url.startsWith("hm://")
+    if url == "/agents/new"
+      agentsInitCreate()
+      nav = go(nav, url)
+    else if url.startsWith("/s/") and agentsRouteHost != ""
+      nav = go(nav, path("remote-session", agentsRouteHost, url.slice(3)))
+    else if url.startsWith("hm://")
       nav = go(appSheetAt > 0 ? go(nav, appSheetUnder) : nav, path("doc", url))
     else if url.startsWith("https://") or url.startsWith("http://")
       // Links go anywhere in the same browser (seed-browser.md): a web address opens as a Web page in the tab.
       nav = go(appSheetAt > 0 ? go(nav, appSheetUnder) : nav, path("web-page", url))
     else
       nav = go(nav, url)
+  action agentsOpenOn(host: string, id: string)
+    agentsOpenedHost = host
+    agentsOpenedAccount = agentsAccount
+    if host == agentServer
+      agentsNavigate(path("agent", id))
+    else
+      agentsNavigate(path("remote-agent", host, id))
+  action agentsRetryServer(host: string)
+    agentsRetryHost = host
+    agentsDiscoveryTime = performanceNow()
+  action agentsStopServer(host: string)
+    agentsRetryHost = host
+    agentsStopped = agentsStopped.includes(host) ? agentsStopped : agentsStopped.concat([host])
+  action agentsOpenTargets
+    agentsTargetDraft = ""
+    agentsTargetSetting = none
+    nav = push(nav, path("agent-target"))
+  action agentsEnterTarget
+    agentsTargetDraft = ""
+    agentsTargetSetting = none
+    nav = push(nav, path("agent-target-url"))
+  action agentsEditTarget(v: string)
+    agentsTargetDraft = v
+    agentsTargetSetting = none
+  action agentsValidateTarget
+    if not pending(agentsTargetSetting)
+      agentsTargetFrom = agentsHere
+      send agentsTargetSetting = agentsNormalizeServer(agentsTargetDraft)
+  action agentsAfterTarget
+    match agentsTargetSetting
+      case some(r)
+        if r.error == "" and top(nav).name == "agent-target-url" and agentsTargetFrom == agentsHere
+          agentsApplyTarget(r.url)
+          nav = back(back(nav))
+      case none
+        agentsTargetDraft = agentsTargetDraft
+  action agentsPickTarget(host: string)
+    agentsApplyTarget(host)
+    nav = back(nav)
+  action agentsApplyTarget(host: string)
+    agentsTargetExplicit = true
+    if host != agentsTarget
+      agentsTarget = host
+      agentsProvider = ""
+      agentsModel = ""
+      agentsChanged = none
+      agentsReadTime = performanceNow()
   action agentsTick
     agentsLiveTick = performanceNow()
   action agentsStampVisit
+    if top(nav).name == "agents"
+      agentsRetryHost = ""
+      agentsDiscoveryTime = performanceNow()
     agentsLiveTick = performanceNow()
     agentsRequestTime = performanceNow()
     agentsReadTime = performanceNow()
     agentsReconnectDelay = 1000
     agentsReconnectAttempt = 0
   action agentsRefreshReads
+    agentsRetryHost = ""
+    agentsDiscoveryTime = performanceNow()
     agentsReadTime = performanceNow()
   action agentsRefreshList
     agentsReadTime = performanceNow()
@@ -1290,6 +1490,8 @@ component App
     agentsReconnectDelay = min(10000, agentsReconnectDelay * 2)
     agentsRefresh()
   action agentsRefresh
+    agentsRetryHost = ""
+    agentsDiscoveryTime = performanceNow()
     agentsRequestTime = performanceNow()
     agentsReadTime = performanceNow()
     refresh agentsData
@@ -1310,6 +1512,7 @@ component App
       case some(r)
         if r.error == ""
           agentServer = r.url
+          agentsStopped = agentsStopped.filter(host => host != r.url)
           if agentsSettingFrom == `${top(nav).id}`
             nav = back(nav)
       case none
@@ -1329,7 +1532,12 @@ component App
         agentsTestAccount = ""
   action agentsInitCreate
     agentsName = ""
+    agentsPrompt = "You are a helpful assistant working inside Seed Hypermedia."
+    agentsTarget = agentServer
+    agentsTargetExplicit = false
     agentsModel = ""
+    agentsProvider = ""
+  action agentsInitProvider
     agentsProvider = match first(agentsData.providers) { case some(p) => p.name, case none => "" }
   action agentsInitModel
     agentsModel = agentsModelData.defaultId
@@ -1345,17 +1553,18 @@ component App
   action agentsPickModel(v: string)
     agentsModel = v
   action agentsCreate
-    agentsSentFrom = agentsHere
-    send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-agent", "", agentsName, agentsProvider, agentsModel, agentsPrompt, time.epochAtZero + performanceNow())
-  action agentsNewSession
-    if agentsDetailCanChat and top(nav).name == "agent" and not pending(agentsChanged)
+    if top(nav).name == "new-agent" and agentsReady and agentsModelsReady and not pending(agentsChanged)
       agentsSentFrom = agentsHere
-      send agentsChanged = agentsCommand(agentServer, agentsAccount, "create-session", agentsData.resolvedAgentId, "", "", "", "", time.epochAtZero + performanceNow())
+      send agentsChanged = agentsCommand(agentsBase, agentsAccount, "create-agent", "", agentsName, agentsProvider, agentsModel, agentsPrompt, time.epochAtZero + performanceNow())
+  action agentsNewSession
+    if agentsDetailCanChat and agentsOnAgent and not pending(agentsChanged)
+      agentsSentFrom = agentsHere
+      send agentsChanged = agentsCommand(agentsBase, agentsAccount, "create-session", agentsData.resolvedAgentId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsEdit(v: string)
     agentsDraft = v
     agentsDraftOwner = agentsAccount
   action agentsSend
-    if top(nav).name == "session" and (agentsDrafting or agentsSessionCanChat) and agentsDraftMine and agentsDraft.trim() != "" and not agentsTurnBlocked and not (agentsDrafting and agentsDestination == "")
+    if agentsOnSession and (agentsDrafting or agentsSessionCanChat) and agentsDraftMine and agentsDraft.trim() != "" and not agentsTurnBlocked and not (agentsDrafting and agentsDestination == "")
       agentsAsk = ""
       agentsSentFrom = agentsHere
       agentsSentText = agentsDraft.trim()
@@ -1365,32 +1574,32 @@ component App
         agentsOptimisticAfter = 0
         agentsSentDraft = agentsSessionId
         agentsLastAgent = `${agentsOwner}|${agentsDestination}`
-        send agentsChanged = agentsAskSend(agentServer, agentsAccount, agentsDestination, agentsDraft.trim(), (agentsAboutShown ? agentsAboutLines : ""), time.epochAtZero + performanceNow())
+        send agentsChanged = agentsAskSend(agentsBase, agentsAccount, agentsDestination, agentsDraft.trim(), (agentsAboutShown ? agentsAboutLines : ""), time.epochAtZero + performanceNow())
       else if agentsAboutShown
         agentsOptimisticAfter = agentsThread.rows.length
         agentsSentDraft = agentsAboutDraft
-        send agentsChanged = agentsAskRetry(agentServer, agentsAccount, agentsSessionId, agentsDraft.trim(), agentsAboutLines, time.epochAtZero + performanceNow())
+        send agentsChanged = agentsAskRetry(agentsBase, agentsAccount, agentsSessionId, agentsDraft.trim(), agentsAboutLines, time.epochAtZero + performanceNow())
       else
         agentsOptimisticAfter = agentsThread.rows.length
-        send agentsChanged = agentsCommand(agentServer, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow())
+        send agentsChanged = agentsCommand(agentsBase, agentsAccount, "send", agentsSessionId, agentsDraft.trim(), "", "", "", time.epochAtZero + performanceNow())
     focus("agents-composer")
   action agentsStop
     // Keep one outstanding Stop so another route cannot overwrite its pending fence.
-    if agentsSessionCanChat and top(nav).name == "session" and not pending(agentsStopped)
+    if agentsSessionCanChat and agentsOnSession and not pending(agentsStopReply)
       agentsStopFrom = agentsHere
-      send agentsStopped = agentsCommand(agentServer, agentsAccount, "stop", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
+      send agentsStopReply = agentsCommand(agentsBase, agentsAccount, "stop", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsRetryTurn
-    if agentsSessionCanChat and top(nav).name == "session" and not agentsTurnBlocked
+    if agentsSessionCanChat and agentsOnSession and not agentsTurnBlocked
       agentsSentFrom = agentsHere
-      send agentsChanged = agentsCommand(agentServer, agentsAccount, "retry", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
+      send agentsChanged = agentsCommand(agentsBase, agentsAccount, "retry", agentsSessionId, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsCancel(id: string)
-    if agentsSessionCanChat and top(nav).name == "session"
+    if agentsSessionCanChat and agentsOnSession
       agentsControlFrom = agentsHere
-      send agentsControlled = agentsCommand(agentServer, agentsAccount, "cancel", id, "", "", "", "", time.epochAtZero + performanceNow())
+      send agentsControlled = agentsCommand(agentsBase, agentsAccount, "cancel", id, "", "", "", "", time.epochAtZero + performanceNow())
   action agentsSignal(id: string, signal: string)
-    if agentsSessionCanChat and top(nav).name == "session"
+    if agentsSessionCanChat and agentsOnSession
       agentsControlFrom = agentsHere
-      send agentsControlled = agentsCommand(agentServer, agentsAccount, "signal", id, signal, "", "", "", time.epochAtZero + performanceNow())
+      send agentsControlled = agentsCommand(agentsBase, agentsAccount, "signal", id, signal, "", "", "", time.epochAtZero + performanceNow())
   action agentsAfterChange
     agentsOptimistic = ""
     match agentsChanged
@@ -1403,27 +1612,31 @@ component App
             agentsAboutSession = r.id
           agentsSentDraft = ""
         if r.error == "" and agentsSentFrom == agentsHere
-          if r.command == "create-agent"
-            nav = replace(nav, path("agent", r.id))
+          if r.command == "create-agent" and top(nav).name == "new-agent"
+            agentsRemembered = agentsRemembered.includes(agentsBase) ? agentsRemembered : agentsRemembered.concat([agentsBase])
+            if agentsTargetExplicit
+              agentsStopped = agentsStopped.filter(host => host != agentsBase)
+            agentsRetryHost = ""
+            nav = replace(nav, agentsBase == agentServer ? path("agent", r.id) : path("remote-agent", agentsBase, r.id))
           if r.command == "create-session"
-            nav = go(nav, path("session", r.id))
+            nav = go(nav, agentsRouteHost == "" ? path("session", r.id) : path("remote-session", agentsRouteHost, r.id))
           if r.command == "send"
             // Only the text that was sent is cleared; a newer draft typed meanwhile stays.
             if agentsDraftMine and agentsDraft.trim() == agentsSentText
               agentsDraft = ""
             if r.id != agentsSessionId
-              nav = replace(nav, path("session", r.id))
+              nav = replace(nav, agentsRouteHost == "" ? path("session", r.id) : path("remote-session", agentsRouteHost, r.id))
             scrollIntoView("agents-transcript", match agentsThread.rows.at(-1) { case some(m) => m.id, case none => "" }, block="end")
         else if r.command == "send" and agentsDrafting and r.id != "" and agentsSentFrom == agentsHere
           // The conversation exists but its first message failed: it replaces the draft in place, keeping the text,
           // the chosen agent and the snapshot, and the error stays shown there.
-          agentsSentFrom = `s:${r.id}|${agentsAccount}|${agentServer}`
-          nav = replace(nav, path("session", r.id))
+          agentsSentFrom = `s:${r.id}|${agentsAccount}|${agentsBase}`
+          nav = replace(nav, agentsRouteHost == "" ? path("session", r.id) : path("remote-session", agentsRouteHost, r.id))
       case none
         agentsOptimistic = ""
   action agentsSaveProvider(type: string, name: string, key: string, url: string)
     agentsProviderFrom = agentsHere
-    send agentsProviderSaved = agentsSaveProvider(agentServer, agentsAccount, type, name, key, url, time.epochAtZero + performanceNow())
+    send agentsProviderSaved = agentsSaveProvider(agentsBase, agentsAccount, type, name, key, url, time.epochAtZero + performanceNow())
   action agentsAfterProvider
     match agentsProviderSaved
       case some(r)
@@ -1642,6 +1855,8 @@ component App
 
   // >>> pkg:discuss provide (read's DocDiscussionSlot injects these)
   provide
+    newAppPublishedAddress = newAppPublishedAddress
+    newAppPublishedTitle = newAppPublishedTitle
     readShelfReady
     readShelfItems
     readSavedUrls
@@ -1712,9 +1927,9 @@ component App
               if e.name == "trail-tabs"
                 TrailTabsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), close=back)
               if e.name == "page-details"
-                PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownResources, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
+                PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownResources, details=readDetails, loading=pending(readDetails), close=back, canCreateApp=newAppWritable, newApp=openNewApp, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
               if e.name == "directory"
-                DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
+                DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, canCreateApp=newAppWritable, newApp=openNewApp, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"
                 AuthorScreen(eid=`${e.id}`, uid=e.params.uid, active=(e.id == top(nav).id), authors=authors, loading=pending(authors), retry=readAuthorRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), open=readAuthorOpen)
               // <<< pkg:read view
@@ -1744,6 +1959,14 @@ component App
                   ready=agentsReady,
                   loading=pending(agentsData),
                   server=agentServer,
+                  discovery=agentsDiscovery,
+                  discoveryReady=agentsDiscoveryReady,
+                  checking=pending(agentsDiscovery),
+                  hosts=agentsDiscoveryHosts,
+                  space=agentsSpace,
+                  openAgent=agentsOpenOn,
+                  retryHost=agentsRetryServer,
+                  stopHost=agentsStopServer,
                   account=agentsAccount,
                   retry=agentsRefresh,
                   follow=agentsNavigate,
@@ -1752,7 +1975,7 @@ component App
                   ask=(agentsDraftMine ? agentsAsk : ""),
                   clearAsk=agentsClearAsk
                 )
-              if e.name == "agent"
+              if e.name == "agent" or e.name == "remote-agent"
                 AgentDetailScreen(
                   more=agentsMoreSessions,
                   canChat=agentsDetailCanChat,
@@ -1766,7 +1989,7 @@ component App
                   create=agentsNewSession,
                   follow=agentsNavigate
                 )
-              if e.name == "session"
+              if e.name == "session" or e.name == "remote-session"
                 AgentSessionScreen(
                   now=time.epochAtZero + agentsLiveTick,
                   eid=`${e.id}`,
@@ -1780,7 +2003,7 @@ component App
                   draft=(agentsDraftMine ? agentsDraft : ""),
                   optimistic=(agentsSentFrom == agentsHere ? agentsVisibleOptimistic : ""),
                   turnBlocked=agentsTurnBlocked,
-                  stopping=pending(agentsStopped),
+                  stopping=pending(agentsStopReply),
                   edit=agentsEdit,
                   send=agentsSend,
                   stop=agentsStop,
@@ -1808,6 +2031,11 @@ component App
                   providers=(agentsReady ? agentsData.providers : []),
                   models=(agentsModelsReady ? agentsModelData : AgentModels(owner="", defaultId="", models=[], error="")),
                   name=agentsName,
+                  server=agentsBase,
+                  change=agentsOpenTargets,
+                  providerReady=agentsReady,
+                  providerError=(agentsReady ? agentsData.error : ""),
+                  retry=agentsRefresh,
                   prompt=agentsPrompt,
                   provider=agentsProvider,
                   model=agentsModel,
@@ -1821,12 +2049,19 @@ component App
                   close=back,
                   follow=agentsNavigate
                 )
+              if e.name == "new-app"
+                NewAppScreen(eid=`${e.id}`, name=newAppName, description=newAppDescription, server=newAppRuntime, busy=pending(newAppCreated), ready=newAppContextValid, error=newAppCreateError, editName=newAppEditName, editDescription=newAppEditDescription, change=newAppChange, submit=newAppSubmit, close=back)
+              if e.name == "app-target" or e.name == "app-target-url"
+                RuntimeServerPicker(eid=`${e.id}`, entering=(e.name == "app-target-url"), selected=newAppRuntime, choices=newAppCandidates, draft=newAppServerDraft, error=newAppTargetError, busy=pending(newAppTargetSetting), select=newAppPickServer, another=newAppAnother, edit=newAppEditServer, save=newAppCheckServer, close=newAppClosePicker)
+              if e.name == "agent-target" or e.name == "agent-target-url"
+                RuntimeServerPicker(eid=`${e.id}`, entering=(e.name == "agent-target-url"), selected=agentsBase, choices=agentsCandidates, draft=agentsTargetDraft, error=agentsTargetError, busy=pending(agentsTargetSetting), select=agentsPickTarget, another=agentsEnterTarget, edit=agentsEditTarget, save=agentsValidateTarget, close=back)
               if e.name == "providers"
                 AgentProvidersScreen(
                   eid=`${e.id}`,
                   providers=(agentsReady ? agentsData.providers : []),
                   options=agentsData.providerOptions,
-                  safeSecrets=agentsData.safeSecrets,
+                  safeSecrets=(agentsReady and agentsData.safeSecrets),
+                  server=agentsBase,
                   error=agentsProviderError,
                   busy=pending(agentsProviderSaved),
                   save=agentsSaveProvider,

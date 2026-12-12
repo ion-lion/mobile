@@ -429,6 +429,8 @@ component DocScreen
     discussions: Discussion[]
     readNow: number
     readUtc: number
+    newAppPublishedAddress: string
+    newAppPublishedTitle: string
     trailVersion: number
   props
     eid: string
@@ -513,6 +515,8 @@ component DocScreen
               if commentCount > 0
                 text `${commentCount}` font="-exact-footnote" color="-exact-label" font-variant-numeric="tabular-nums"
       list id=`content-${eid}` scroll=scrolled scrollTop=(loaded ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(active and loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
+        if loaded and page.publicationKind == "App" and `hm://${page.uid}/${page.path}` == newAppPublishedAddress
+          text `Created ${newAppPublishedTitle}` role="status" padding=12 testId=tid(active, "new-app-created")
         if home
           BookmarksGrid(eid=eid, active=active, items=readShelfItems, open=openBookmark, remove=removeBookmark, all=allBookmarks)
         if not loaded
@@ -656,6 +660,8 @@ component DirectoryScreen
     close: action
     retry: action
     toggleBookmark: action
+    canCreateApp: bool
+    newApp: action
     savedUrls: string[]
   state aimedUrl = ""
   state aimedTitle = ""
@@ -674,6 +680,9 @@ component DirectoryScreen
         button id="back" press=close aria-label="Close" testId=tid(active, "directory-close")
           image "symbol:close"
         text (mine and dir.title != "" ? dir.title : "Directory") role="heading" aria-level=2 flex=1 testId=tid(active, "directory-title")
+        if canCreateApp and mine and not loading and dir.error == ""
+          button popovertarget=`directory-new-${eid}` popovertargetaction="show" testId=tid(active, "directory-new")
+            text "New"
         if savedAddress != "" and mine and not loading and dir.error == ""
           button press=toggleBookmark(savedAddress, dir.title, "", -1, 0) aria-label=(savedUrls.includes(savedAddress) ? "Remove bookmark" : "Bookmark") testId=tid(active, "directory-view-star")
             image (savedUrls.includes(savedAddress) ? "symbol:star-fill" : "symbol:star")
@@ -695,6 +704,8 @@ component DirectoryScreen
               button press=pick(it) aria-label=`Open ${it.title}, ${it.kind}` contextmenu=aim(it.bookmarkUrl, it.title) contextPopover=`dir-bookmark-${eid}` display="flex" flex-direction="row" align-items="center" gap=8 text-align="start" testId=tid(active, `dir-row-${i}`)
                 if q == "" and it.depth > 0
                   column width=(it.depth * 16) flex-shrink=0 aria-hidden=true
+                if it.kind == "App"
+                  image "symbol:package" aria-hidden=true
                 text it.title flex=1 min-width=0 color="-exact-label" testId=tid(active, `dir-title-${i}`)
                 text it.kind font="-exact-footnote" color="-exact-secondary-label" testId=tid(active, `dir-kind-${i}`)
                 if it.id == current
@@ -704,6 +715,10 @@ component DirectoryScreen
             if dir.next != "" and not loading and dir.error == ""
               button press=more(dir.next) testId=tid(active, "directory-more")
                 text "Load more"
+
+      column id=`directory-new-${eid}` popover="auto" role="menu"
+        button press=newApp popovertarget=`directory-new-${eid}` popovertargetaction="hide" testId=tid(active, "directory-new-app")
+          text "App"
 
       column id=`dir-bookmark-${eid}` popover="auto" role="menu"
         button press=toggleBookmark(aimedUrl, aimedTitle, "", -1, 0) popovertarget=`dir-bookmark-${eid}` popovertargetaction="hide" testId=tid(active, "directory-bookmark")
