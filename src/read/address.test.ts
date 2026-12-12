@@ -78,7 +78,7 @@ test('unqualified native views keep the entire requested address; other selector
   ]) {
     expect(linkTarget(url!, 'https://dev.hyper.media')).toBe(`${route}?bookmark=${encodeURIComponent(url!)}`)
   }
-  for (const url of [`${d}/:directory`, `${d}/:comments?v=${v}`, `${d}/:comments#block`, `https://dev.hyper.media/hm/${uid}/:profile`]) {
+  for (const url of [`${d}/:directory`, `${d}/:comments?v=${v}`, `${d}/:comments#block`]) {
     const href = linkTarget(url, 'https://dev.hyper.media')
     expect(href).toStartWith('/d/')
     expect(linkOfRef(decodeURIComponent(href.slice(3)))).toBe(url)

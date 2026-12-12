@@ -13,6 +13,7 @@ shape TrailView
   liveBack: string
   liveForward: string
   token: string
+  entry: number
   kind: string
   url: string
   server: string
@@ -81,6 +82,7 @@ component TrailBar
     trailUnfold: action
     browserOpen: action
     browserAccountName: string
+    agentsHaveUnread: bool
     trailCompact: bool
     trailVersion: number
   derive proof = record == "comment" ? `Public comment · ${trailHost(trail.server)}` : (record == "contact" ? `Contact · ${trailHost(trail.server)}` : trailProof(trail, trailVersion, status))
@@ -168,9 +170,11 @@ component TrailBar
             min-width=44 min-height=44 testId=(active ? "trail-share" : "")
             image "symbol:share"
           if record == ""
-            button press=browserOpen("agents") aria-label="Ask an agent"
+            button press=browserOpen("agents") aria-label=(agentsHaveUnread ? "Ask an agent, new replies" : "Ask an agent")
               min-width=44 min-height=44 testId=(active ? "trail-ask" : "")
               image "symbol:sparkles"
+              if agentsHaveUnread
+                row position="absolute" top=6 right=6 width=8 height=8 border-radius="50%" background-color="brand.fill" aria-hidden=true testId=(active ? "trail-ask-unread" : "")
 
 // Tabs (Seed Browser, "Tabs"): two-column previews with each site's mark and name, the selected tab outlined, and
 // New tab (which opens Start) under them. Close and Reopen closed tab keep working.

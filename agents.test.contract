@@ -1,11 +1,138 @@
 epoch now
 at "/agents-test"
 
+test "ordinary Agents filters account chats and only reads the foreground transcript"
+  request POST "/dev/reset" { }
+  request POST "/dev/seed-panel" { }
+  tap "agents-test-key-browser"
+  clock until state agentsData.health == "Online" within 15000
+  clock until state agentsHaveUnread == true within 15000
+  clock settle
+  expect tree has "agents-space-fixture"
+  expect tree has "agents-space-z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB"
+  expect tree has "agents-space-shared"
+  expect text "agents-filter" == "All agents"
+  tap "agents-filter"
+  clock settle
+  tap "agents-filter-hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/panel-agent"
+  clock settle
+  expect state agentsSelected == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/panel-agent"
+  expect tree missing "agents-chat-mock-session"
+  request POST "/dev/panel-failure" { "region": "thread" }
+  tap "agents-chat-panel-reply"
+  clock until state agentsThread.connection == "Disconnected" within 15000
+  back
+  clock settle
+  expect state agentsUnread.length == 2
+  request POST "/dev/panel-failure" { "region": "" }
+  tap "agents-chat-panel-reply"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock +32
+  clock data
+  clock until state agentsUnread.length == 1 within 15000
+  back
+  clock settle
+  request POST "/dev/panel-reply" { }
+  clock +5000
+  clock data
+  clock until state agentsUnread.length == 2 within 15000
+  expect tree has "agents-chat-panel-reply"
+  expect tree missing "agents-composer"
+  request POST "/dev/panel-failure" { "region": "chats" }
+  clock +5000
+  clock data
+  expect tree has "agents-chats-retry"
+  expect state agentsUnread.length == 2
+  request POST "/dev/panel-failure" { "region": "" }
+  tap "agents-chats-retry"
+  clock data
+  expect tree missing "agents-chats-retry"
+  expect state agentsSelected == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/panel-agent"
+  tap "agents-done"
+  clock settle
+  expect state agentsHaveUnread == true
+  expect tree has "trail-ask-unread"
+  tap "Ask an agent, new replies"
+  clock settle
+  tap "agents-chat-panel-reply"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock +32
+  clock data
+  clock until state agentsUnread.length == 1 within 15000
+  back
+  clock settle
+  tap "agents-filter"
+  clock settle
+  tap "agents-filter-all"
+  clock settle
+  tap "agents-chat-mock-session"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock +32
+  clock data
+  clock until state agentsHaveUnread == false within 15000
+  back
+  clock settle
+  tap "agents-done"
+  clock settle
+  expect tree has "trail-ask"
+  expect tree missing "trail-ask-unread"
+  tap "Ask an agent"
+  clock settle
+  expect tree has "agents-filter"
+
+test "account activity does not label a different chat as running a tool"
+  request POST "/dev/reset" { }
+  request POST "/dev/seed-panel" { }
+  tap "agents-test-key-browser"
+  clock until state agentsUnread.length == 2 within 15000
+  clock settle
+  expect text "agents-chat-status-panel-reply" == "New reply"
+  expect text "agents-chat-status-panel-tool" == "Working"
+
+test "a reply below the transcript viewport stays unread until scrolled into view"
+  request POST "/dev/reset" { }
+  request POST "/dev/seed-panel" { }
+  request POST "/dev/panel-viewport" { "initial": true }
+  tap "agents-test-key-browser"
+  clock until state agentsUnread.length == 1 within 15000
+  clock settle
+  tap "agents-chat-panel-reply"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock settle
+  tap "agents-transcript" wheel 0 -10000
+  clock settle
+  request POST "/dev/panel-viewport" { }
+  clock until state agentsThread.rows.41 .text == "Only read after scrolling to this reply." within 15000
+  clock +5000
+  clock data
+  clock until state agentsUnread.length == 2 within 15000
+  tap "agents-transcript" into "panel-reply-42"
+  clock until state agentsCanMarkSeen == true within 15000
+  clock settle
+  clock +32
+  clock data
+  clock until state agentsUnread.length == 1 within 15000
+
+test "a displayed transcript error acknowledges that unread reply"
+  request POST "/dev/reset" { }
+  request POST "/dev/seed-panel" { }
+  request POST "/dev/panel-viewport" { "error": true }
+  tap "agents-test-key-browser"
+  clock until state agentsUnread.length == 2 within 15000
+  clock settle
+  tap "agents-chat-panel-reply"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock settle
+  clock +32
+  clock data
+  clock until state agentsUnread.length == 1 within 15000
+
 test "agents list, configuration, providers and validated creation"
   request POST "/dev/reset" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
+  expect tree has "agents-space-fixture"
   expect tree has "agent-hm://fixture/mock-agent-1"
   tap "agents-providers"
   clock settle

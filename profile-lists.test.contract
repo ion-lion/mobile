@@ -1,0 +1,137 @@
+test "a signed-out profile opens its public lists at the requested gateway and Back restores the selected segment"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MktvG6kqNn52qjFnQNpZp731QrrY5hhKHLNu238b7QzaPK/:followers"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "author-name" == "List Fixture"
+  expect state profileView == "followers"
+  expect state readContextServer == "http://localhost:4790"
+  expect text "author-list-title-0" == "Robin Fixture"
+  tap "author-tab-following"
+  clock settle
+  clock data
+  expect text "author-list-title-0" == "Ada Fixture"
+  expect tree missing "author-list-row-1"
+  tap "author-list-row-0"
+  clock settle
+  clock data
+  expect text "author-name" == "Ada Fixture"
+  expect tree has "author-home"
+  tap "author-tab-followers"
+  clock settle
+  clock data
+  expect text "author-list-empty" == "No followers yet"
+  tap "author-tab-following"
+  clock settle
+  clock data
+  expect text "author-list-empty" == "Not following anyone yet"
+  tap "author-tab-membership"
+  clock settle
+  clock data
+  expect text "author-list-empty" == "No spaces joined yet"
+  back
+  clock settle
+  clock data
+  expect state profileView == "following"
+  expect text "author-list-title-0" == "Ada Fixture"
+  tap "author-tab-membership"
+  clock settle
+  clock data
+  expect state profileView == "membership"
+  expect tree has "author-list-row-0"
+  tap "author-list-row-0"
+  clock settle
+  clock data
+  expect text "doc-title" == "Hypermedia"
+  expect text "block-0" == "Welcome to Hypermedia."
+  back
+  clock settle
+  clock data
+  expect state profileView == "membership"
+  expect tree has "author-list-row-0"
+  tap "author-tab-profile"
+  clock settle
+  clock data
+  expect tree has "author-home"
+  back
+  clock settle
+  expect tree has "start-title"
+
+test "document profile links inherit the gateway and the selected list bookmark reopens there"
+  at "/me/server"
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/profile-list-link"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Profile list link fixture"
+  tap "block-button-0"
+  clock settle
+  clock data
+  expect state readContextServer == "http://localhost:4790"
+  expect state profileView == "followers"
+  expect text "author-list-title-0" == "Robin Fixture"
+  expect enabled "profile-share"
+  tap "author-tab-following"
+  clock settle
+  clock data
+  tap "profile-bookmark-star"
+  clock settle
+  clock data
+  back
+  clock settle
+  clock data
+  expect tree has "doc-title"
+  tap "trail-back"
+  clock settle
+  clock data
+  expect text "bookmark-tile-0-title" == "List Fixture · Following"
+  tap "bookmark-tile-0"
+  clock settle
+  clock data
+  expect state readContextServer == "http://localhost:4790"
+  expect state profileView == "following"
+  expect text "author-list-title-0" == "Ada Fixture"
+
+test "a public list failure does not look empty and Retry reloads only the selected list"
+  clock settle
+  clock data
+  request POST "http://127.0.0.1:4790/contacts-fixture/fail-followers-once" as fixture
+  tap "open-site"
+  clock settle
+  type "site-url" "http://localhost:4790/hm/z6MktvG6kqNn52qjFnQNpZp731QrrY5hhKHLNu238b7QzaPK/:followers"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect tree has "author-list-error"
+  expect tree missing "author-list-empty"
+  expect enabled "author-list-retry"
+  tap "author-tab-following"
+  clock settle
+  clock data
+  expect text "author-list-title-0" == "Ada Fixture"
+  expect tree missing "author-list-error"
+  request POST "http://127.0.0.1:4790/contacts-fixture/fail-followers-once" as fixture
+  tap "author-tab-followers"
+  clock settle
+  clock data
+  expect tree has "author-list-error"
+  tap "author-list-retry"
+  clock settle
+  clock data
+  expect state profileView == "followers"
+  expect tree missing "author-list-error"
+  expect text "author-list-title-0" == "Robin Fixture"

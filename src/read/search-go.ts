@@ -1,7 +1,7 @@
 // pkg:read — Search and go (Seed Browser direction, step 5). One field for addresses, search and questions.
 // Addresses open through the existing exact-address path (open-site.ts) and never reach search. Typed words ask the
 // Seed server's Search API; bookmarks and Ask are matched in the view, which already holds them.
-import {api} from './client'
+import {searchAnonymously} from './client'
 import {inputKind, isAddressKind, isSearchedKind, type InputKind} from './input-kind'
 
 /** One Seed network result: where it opens and how its row reads. */
@@ -70,7 +70,7 @@ export async function loadSearchGo(server: string, query: string): Promise<Searc
   const text = searchText(query)
   if (!text || server === '') return base
   try {
-    const payload = await api(server, 'Search', {query: text})
+    const payload = await searchAnonymously(server, text)
     return {...base, hits: searchHits(payload?.entities)}
   } catch (e: any) {
     return {...base, error: e?.message || 'Search failed.'}

@@ -35,6 +35,7 @@ export const grants = [
   'secret.keep seed-notification-servers', // pkg:activity per-identity overrides
 
   'secret.keep seed-read-recents',
+  'secret.keep seed-agent-replies-seen-v1',
   'fs.write app:/tmp/document-export', // pkg:read; per-attempt export staging only
   'fs.read app:/data/read-trails.json',
   'fs.write app:/data/read-trails.json',
