@@ -1,3 +1,4 @@
+import {toolCallsAction} from '../test-server/tool-calls-fixture'
 /**
  * Exact test server, ported from frontend/apps/mobile/dev/mock-agents-server.ts.
  * Exercises the real CBOR/signing and JSON WebSocket protocol with scripted replies.
@@ -333,6 +334,9 @@ function handleAction(action: Record<string, any>, account: string, holdActive?:
     readCount++
   }
   switch (action._) {
+    case 'ListAppToolCalls':
+    case 'GetAppToolCall':
+      return toolCallsAction(action)
     case 'ListAgents':
       if (panelFailure === 'agents') return {_: 'Error', message: 'Fixture agents failure'}
       return {_: 'ListAgentsResponse', agents: [agentFor(account), ...agents.values()]}

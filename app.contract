@@ -6,7 +6,7 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 use BookmarkItem, BookmarkSiteMark, BookmarksScreen, bmMarked from "./bookmarks.contract"
 use StartPage from "./start.contract"
 use Avatar, StatusLine from "./ui.contract"
-use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, ProfileListPage, Interactions, BlockCites from "./read.contract"
+use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, ReadToolCalls, DocPage, DirPage, AuthorPage, ProfileListPage, Interactions, BlockCites from "./read.contract"
 use ReadExportPackage, ReadExportOutcome from "./document-export.contract"
 use AppSettingsView, AppSettingsSaveView, AppConfigRow from "./app-settings.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
@@ -216,7 +216,7 @@ component App
   derive readExportCurrent = readExportOnReader and top(nav).name == "page-details" and readExportOpen == `${top(nav).id}`
   mutation readExportPrepared as shape ReadExportPackage then readExportAfterPrepare
   mutation readExportShared as shape ReadExportOutcome then readExportAfterShare
-  state trail = TrailView(frameId="", frameSrc="", liveBack="", liveForward="", token="", entry=0, kind="", url="", server="", lookup="", title="", y=-1, tabs=[], selected=0, canBack=false, canForward=false, canUndo=false, error="")
+  state trail = TrailView(previousTool="", previousServer="", frameId="", frameSrc="", liveBack="", liveForward="", token="", entry=0, kind="", url="", server="", lookup="", title="", y=-1, tabs=[], selected=0, canBack=false, canForward=false, canUndo=false, error="")
   mutation trailReply as shape TrailView queue then trailApplied
   state trailLaunch = ""
   state trailRestoreY = -1
@@ -350,6 +350,17 @@ component App
     after(1, readKeepDoc)
   // Record only the visible, completed Seed load, never validation or covered responses.
   derive readRecentPages = docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and (d.uid != "" or d.commentId != "" or d.contactRows.length > 0) and d.error == "")
+  state readCallsRevision = 0
+  state readCallsNow = 0
+  derive readCallPages = readDisplayDocs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.toolId != "" and d.error == "")
+  derive readToolId = match first(readCallPages) { case some(p) => p.toolId, case none => "" }
+  derive readCallId = match first(readCallPages) { case some(p) => p.callId, case none => "" }
+  derive readToolHref = match first(readCallPages) { case some(p) => p.toolHref, case none => "" }
+  derive readCallsKey = trailVisible and not trailLeaving and readToolId != "" ? `${trail.token}|${currentAccount}|${agentServer}|${readLookupServer}|${readEpoch}|${readCallsRevision}` : ""
+  task readCallsVisit when readCallsKey != "" key = readCallsKey
+    after(1, readCallsStart)
+  resource readCalls = readToolCalls((readCallsStarted == readCallsKey ? readCallsKey : ""), readLookupServer, agentServer, readToolId, readCallId, readToolHref, currentAccount, readCallsNow) as shape ReadToolCalls else empty()
+  state readCallsStarted = ""
   derive appSettingsTarget = match first(docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.appId != "" and d.version != "" and d.error == "")) { case some(d) => trailVisible and not trailLeaving ? `${d.server}|${d.appId}|${d.version}|${d.appPinned ? "pinned" : "live"}|${currentAccount}|${trail.token}|${readEpoch}` : "", case none => "" }
   state appSettingsEpoch = 0
   state appSettingsAt = 0
@@ -846,6 +857,16 @@ component App
   action readAppSettingsOpen
     appSettingsReadTarget = appSettingsTarget
     appSettingsAt = time.epochAtZero + performanceNow()
+  action readCallsStart
+    readCallsStarted = readCallsKey
+    readCallsNow = time.epochAtZero + performanceNow()
+  action readCallsParent(href: string)
+    if readToolId != "" and trail.previousTool == readToolId and trail.previousServer == readLookupServer
+      back()
+    else
+      follow(`/d/${encodeURIComponent(href)}`)
+  action readCallsRetry
+    readCallsRevision = readCallsRevision + 1
   action readAppSettingsReload(target: string)
     if target != "" and target == appSettingsTarget and not pending(appSettingsWrite)
       appSettingsEpoch = appSettingsEpoch + 1
@@ -1975,7 +1996,7 @@ component App
                       ExploreScreen(eid=`${e.id}-${trail.entry}`, active=(e.id == top(nav).id), landing=exploreHome, query=exploreVisit.query, draft=exploreVisit.draft, scope=exploreVisit.scope, sort=exploreVisit.sort, rows=(exploreLocal ? exploreLocalRows : explorePage.rows), documents=exploreDocuments.rows.slice(0, 4), people=explorePeople.rows.slice(0, 4), places=exploreLocalRows.slice(0, 4), loading=exploreLoading, updating=(exploreLoading and exploreVisit.revision > 0 and explorePage.rows.length == 0), error=exploreError, truncated=explorePage.truncated, next=explorePage.next, filterCount=(exploreLocal ? 0 : exploreCount), filterSummary=(exploreLocal ? "" : exploreSummary), restoreY=trailRestoreY, edit=exploreEdit, submit=exploreSubmit, choose=exploreChoose, chooseSort=exploreSort, showFilters=exploreShowFilters, clear=exploreClear, open=exploreOpen, more=exploreMore, retry=exploreRetry, offset=exploreOffset)
                       TrailBar(pageTitle="", active=(e.id == top(nav).id), record="", canShare=false, share=readShowOpenSite, bookmarkSaved=false, canBookmark=false, bookmarkReason="Explore has nothing to bookmark.", bookmark=readShowOpenSite, bookmarkId="trail-bookmark", mark="", site="", status="")
                   if trail.kind == "seed"
-                    DocScreen(settingsTarget=appSettingsTarget, loadSettings=readAppSettingsReload, saveSettings=readAppSettingsSave, eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, eventDestination=false, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
+                    DocScreen(calls=readCalls, callsBusy=(pending(readCalls) or readCalls.key != readCallsKey), callsRetry=readCallsRetry, callsParent=readCallsParent, settingsTarget=appSettingsTarget, loadSettings=readAppSettingsReload, saveSettings=readAppSettingsSave, eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, eventDestination=false, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
@@ -2011,7 +2032,7 @@ component App
               if e.name == "scoped-activity"
                 ScopedActivityScreen(eid=`${e.id}`, active=(e.id == top(nav).id), title=(scopedVisit == `${e.id}` ? scopedTitle : searchParam(e, "title")), scope=(searchParam(e, "scope") == "space" ? "Space" : "Document"), filter=(scopedVisit == `${e.id}` ? scopedFilter : "All"), rows=(scopedVisit == `${e.id}` ? scopedRows : []), loading=(scopedVisit != `${e.id}` or pending(scopedResponse)), next=(scopedVisit == `${e.id}` ? scopedNext : ""), error=(scopedVisit == `${e.id}` ? scopedError : ""), saved=readSavedUrls.includes(e.params.address), canSave=readShelfReady, toggle=scopedToggle, selectFilter=scopedReset, openEvent=scopedEvent, loadMore=scopedMore, retry=scopedRetry, back=back)
               if e.name == "scoped-publication"
-                DocScreen(settingsTarget="", loadSettings=readAppSettingsReload, saveSettings=readAppSettingsSave, eid=`${e.id}`, token="", restoreY=0, ref=e.params.ref, home=false, active=(e.id == top(nav).id), origin=readContextServer, docs=(scopedDocument.token == `${e.id}` and scopedDocument.ref == e.params.ref and scopedDocument.server == readContextServer ? scopedDocument.pages : []), loading=pending(scopedDocument), retry=scopedPublicationRetry, refresh=scopedPublicationRetry, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, eventDestination=true, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussPanes))
+                DocScreen(calls=readCalls, callsBusy=(pending(readCalls) or readCalls.key != readCallsKey), callsRetry=readCallsRetry, callsParent=readCallsParent, settingsTarget="", loadSettings=readAppSettingsReload, saveSettings=readAppSettingsSave, eid=`${e.id}`, token="", restoreY=0, ref=e.params.ref, home=false, active=(e.id == top(nav).id), origin=readContextServer, docs=(scopedDocument.token == `${e.id}` and scopedDocument.ref == e.params.ref and scopedDocument.server == readContextServer ? scopedDocument.pages : []), loading=pending(scopedDocument), retry=scopedPublicationRetry, refresh=scopedPublicationRetry, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, eventDestination=true, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussPanes))
               if e.name == "activity"
                 ActivityScreen(eid=`${e.id}`, title="Inbox", ready=activityReady, hasIdentity=(currentAccount != ""), page=activityData, loading=pending(activityData), error=activityError, saving=pending(activityChanged), saveError=(pending(activityChanged) ? "" : activitySaveError), now=(time.epochAtZero + activityTick), offset=time.utcOffset, retry=activityRefresh, openMe=activityMe, settings=activitySettings, markAll=activityMarkAll, openRow=activityOpenRow, sheet=(appSheetKey == `${e.id}`), close=browserClose)
               if e.name == "activity-email"

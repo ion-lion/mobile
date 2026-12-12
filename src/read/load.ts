@@ -45,9 +45,10 @@ export type {Person} from './markdown'
 type PublicationKind = 'App' | 'Agent'
 const noAttributes = {attributeMode: '', attributeRows: [] as {key: string; value: string}[]}
 const noComment = {commentId: '', commentTarget: '', commentTargetHref: '', commentRows: [] as CommentRow[]}
+const noToolCall = {toolId: '', callId: '', toolHref: ''}
 const noAppSettings = {appId: '', appPinned: false, appSettings: false}
 const noContact = {contactRows: [] as {key: string; value: string}[]}
-export type DocPage = typeof noComment & typeof noAttributes & typeof noContact & {
+export type DocPage = typeof noToolCall & typeof noComment & typeof noAttributes & typeof noContact & {
   publicationKind: PublicationKind | ''
   ref: string
   server: string
@@ -560,7 +561,7 @@ async function buildCommentPage(
     commentRows: rows, ref: requested, server, uid: '', path: '',
     title: comment.replyParent || comment.threadRoot ? 'Reply' : 'Comment', summary: plainText(comment.content), icon: '', error: '',
     authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '', version: '',
-    ...noAppSettings, publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: '',
+    ...noToolCall, ...noAppSettings, publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: '',
   }
 }
 
@@ -575,6 +576,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   // The block or range as written, to keep on a moved document's destination (rendered there by its block id).
   let rawFragment: string | null = null
   let appSettings = false
+  let callId = ''
   if (link !== undefined) {
     const plan = await resolveAddress(link)
     if (plan.kind !== 'read') {
@@ -597,7 +599,9 @@ async function buildPage(server: string, requested: string, link: string | undef
         target.version.kind !== 'latest-with-citation' && plan.address.query.every(({key}) => key === 'v' || key === 'tag')) {
       attributeMode = target.version.kind === 'pinned' ? 'Pinned version' : 'Latest version'
     }
-    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages && !attributeMode && !appSettings)
+    if (target.kind === 'view' && target.view.name === 'call' && target.view.placement === 'path' &&
+        target.version.kind === 'latest' && plan.address.rawFragment === null) callId = target.view.args[0] ?? ''
+    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages && !attributeMode && !appSettings && !callId)
       throw new Error(`This reader cannot display the requested ${target.kind}.`)
     focus = fragment
     requestedRef = refOf(plan.uid, target.path)
@@ -615,7 +619,7 @@ async function buildPage(server: string, requested: string, link: string | undef
         return {
           ...noAttributes, ...noComment, ...contact, ...shareFields(link), ref: requested, server, uid: '', path: '',
           summary: '', icon: '', error: '', authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '',
-          ...noAppSettings, publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: hmAddressOf(plan.uid, plan.address),
+          ...noToolCall, ...noAppSettings, publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: hmAddressOf(plan.uid, plan.address),
         }
       }
       // Older gateways know the daemon returned a contact but cannot serialize it as a Resource.
@@ -633,12 +637,26 @@ async function buildPage(server: string, requested: string, link: string | undef
     if (!requestedRef) throw new Error('This link is not a document.')
     exactUrl = hmUrl(requestedRef)
   }
-  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || appSettings || !!attributeMode || requested.startsWith('bookmark:'), answer)
+  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || appSettings || !!attributeMode || !!callId || requested.startsWith('bookmark:'), answer)
   const {uid, path} = parseRef(ref)
   // After a move the page shown is the destination: its exact address is the destination with the block or range that
   // was rendered from it, so Page details and Pin describe (and reopen) the passage on screen.
   if (ref !== requestedRef) exactUrl = `${hmUrl(ref)}${rawFragment === null ? '' : `#${rawFragment}`}`
   const allContent: HMBlockNode[] = doc.content ?? []
+  const toolId = !focus && doc.metadata?.type === 'hm://hyper.media/tool' ? hmUrl(ref) : ''
+  const toolHref = toolId ? `${server}/hm/${toolId.slice(5)}` : ''
+  if (callId) {
+    if (!toolId) throw new Error('This address does not point to a tool.')
+    const address = `${toolHref}/:call/${encodeURIComponent(callId)}`
+    return {
+      ...noAttributes, ...noComment, ...noContact, ...noAppSettings,
+      publicationKind: '', ref: requested, server, uid, path: path.join('/'),
+      title: `Run of ${titleOf(doc.metadata, path, uid)}`, summary: '', icon: '', error: '',
+      authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', version: '',
+      ...shareFields(address), bookmarkUrl: address, exactUrl: address,
+      appPages: false, unlistedPages: [], siteName: '', siteIcon: '', toolId, callId, toolHref,
+    }
+  }
   if (appSettings && doc.metadata?.type !== 'hm://hyper.media/app') throw new Error('This address does not point to an app.')
   if (attributeMode) {
     const metadata = doc.metadata ?? {}
@@ -650,7 +668,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       ...noComment, ...noContact, siteName: '', siteIcon: '', exactUrl, ref: requested, server, uid, path: path.join('/'), title: 'Attributes', summary: '', icon: '', error: '',
       authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '', attributeMode, attributeRows,
       version: typeof doc.version === 'string' ? doc.version : '', shareUrl: link!, shareAsUrl: false,
-      ...noAppSettings, publicationKind: '', appPages: false, unlistedPages: [],
+      ...noToolCall, ...noAppSettings, publicationKind: '', appPages: false, unlistedPages: [],
     }
   }
   if (appPages) {
@@ -662,7 +680,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', ...shareFields(link!),
-      ...noAppSettings, publicationKind: '', appPages: true, unlistedPages: unlisted, siteName: '', siteIcon: '', exactUrl,
+      ...noToolCall, ...noAppSettings, publicationKind: '', appPages: true, unlistedPages: unlisted, siteName: '', siteIcon: '', exactUrl,
     }
   }
   let content = allContent
@@ -755,6 +773,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     dirHref: directoryHref(uid),
     bookmarkUrl: ref === requestedRef ? address ?? '' : '',
     version: typeof doc.version === 'string' ? doc.version : '',
+    toolId, callId, toolHref,
     appId: !focus && doc.metadata?.type === 'hm://hyper.media/app' ? hmUrl(ref) : '',
     appPinned: !!version,
     appSettings,
@@ -868,7 +887,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
     dirHref: uid ? directoryHref(uid) : '',
     bookmarkUrl: '',
     version: '',
-    appId: '', appPinned: false, appSettings: false,
+    ...noToolCall, ...noAppSettings,
     appPages: false,
     unlistedPages: [],
     siteName: '',
@@ -876,6 +895,36 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
     exactUrl: '',
     ...shareFields(address && address.kind !== 'invalid' ? link ?? '' : ''),
   }
+}
+
+/** Match desktop: only a parent app/agent that lists this direct child owns its runtime. */
+export async function resolveToolRuntime(gateway: string, toolId: string, standalone: string): Promise<string> {
+  const {uid, path} = parseRef(refFromUrl(toolId) ?? '')
+  const parent = path.length ? refOf(uid, path.slice(0, -1)) : ''
+  if (!parent) return standalone
+  let host
+  try {
+    host = (await fetchDocument(gateway, parent, undefined, new Set(), true)).doc
+  } catch (e) {
+    // A missing parent is consistent with a standalone tool; transport errors are not.
+    if (e instanceof Error && e.message === "This document doesn't exist on this server.") return standalone
+    throw e
+  }
+  const meta = host.metadata ?? {}
+  if (!['hm://hyper.media/app', 'hm://hyper.media/agent'].includes(meta.type) ||
+    !(host.content ?? []).some(({block}: HMBlockNode) => block.type === 'Embed' && block.id &&
+      block.link && refFromUrl(block.link) === refFromUrl(toolId))) return standalone
+  const named = [meta.appEnvironmentUrl, meta.agentServerUrl].find(x => typeof x === 'string' && x)
+  if (named) return named
+  const {doc: home} = parent === uid ? {doc: host} : await fetchDocument(gateway, uid)
+  const site = home.metadata?.siteUrl
+  if (typeof site !== 'string' || !site) return ''
+  const endpoint = new URL('/hm/api/config', site)
+  if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password) return ''
+  const response = await fetch(endpoint.href)
+  if (!response.ok) throw new Error('Could not load the space runtime configuration.')
+  const config = await response.json()
+  return [config.appEnvironmentUrl, config.agentServerUrl].find(x => typeof x === 'string' && x) ?? ''
 }
 
 /** Fetch this visit's own page instead of adopting another visit's cached answer. */

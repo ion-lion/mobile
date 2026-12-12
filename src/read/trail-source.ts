@@ -1,3 +1,5 @@
+import {hmUrl} from './ids'
+import {parseSeedAddress} from './address'
 import {webFrameSrc} from './web-url'
 import {TRAIL_LIMITS, TrailSession, type TrailCommand, type TrailFiles, type TrailIntent, type TrailResult} from './trails'
 
@@ -17,7 +19,13 @@ function project(r: TrailResult) {
   const tab = r.snapshot.tabs.find(t => t.id === r.snapshot.selectedTabId)!
   const entry = tab.entries[tab.cursor]
   const target = entry?.committed ?? entry?.requested
+  const previous = tab.entries[tab.cursor - 1]?.committed
+  const address = previous?.kind === 'seed' ? parseSeedAddress(previous.url) : null
+  const previousTool = address?.kind === 'seed' && 'uid' in address.source &&
+    (address.target.kind === 'publication' || address.target.kind === 'resource') && !address.fragment &&
+    address.target.version.kind === 'latest' ? hmUrl([address.source.uid, ...address.target.path].join('/')) : ''
   return {
+    previousTool, previousServer: previous?.server ?? '',
     token: tokenOf(r.intent), entry: entry?.id ?? 0,
     kind: target?.kind ?? '', url: target?.url ?? '', server: target?.server ?? '', lookup: target?.lookup ?? '', title: entry?.title ?? '',
     y: entry?.position?.y ?? -1,

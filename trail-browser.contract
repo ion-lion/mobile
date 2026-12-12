@@ -8,6 +8,8 @@ shape TrailTab
   site: string
 
 shape TrailView
+  previousTool: string
+  previousServer: string
   frameId: string
   frameSrc: string
   liveBack: string

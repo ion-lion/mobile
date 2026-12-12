@@ -1,3 +1,4 @@
+import {toolCallsResource} from './tool-calls-fixture'
 import {directoryPage} from './directory-pages'
 import {publishSettingsFixture} from './app-settings-fixture'
 import {decode} from '../../src/crypto/cbor'
@@ -177,6 +178,8 @@ export function readFixture(url: URL): Response {
       if (id === discussionRef || id === encodedDiscussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
+      const toolResource = toolCallsResource(id)
+      if (toolResource) return api(toolResource)
       if (id === `${root}/profile-list-link`)
         return api({type: 'document', document: {
           account: site, path: '/profile-list-link', version: oldVersion, authors: [],

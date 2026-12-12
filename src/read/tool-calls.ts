@@ -1,3 +1,4 @@
+import {hmAddressOf, parseSeedAddress} from './address'
 // pkg:read — signed, read-only history on the tool's resolved runtime server.
 import {agentEndpoint, encodeAgentEnvelope} from '../agents/envelope'
 import {decode} from '../crypto/cbor'
@@ -37,6 +38,7 @@ type Call = {
   toolId: string
   appId: string
   caller: string
+  origin?: unknown
   toolVersion?: string
   input?: unknown
   output?: unknown
@@ -74,6 +76,20 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 function isNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
+function callerOf(call: Call): {caller: string; callerHref: string} {
+  const origin = call.origin
+  if (isObject(origin) && (origin.kind === 'agent' || origin.kind === 'trigger') && typeof origin.documentId === 'string') {
+    const address = parseSeedAddress(origin.documentId)
+    if (address.kind === 'seed' && address.source.kind === 'account' && address.rawFragment === null &&
+        address.rawQuery === null && (address.target.kind === 'publication' || address.target.kind === 'resource')) {
+      return {caller: origin.kind === 'agent' ? 'Agent' : 'Trigger',
+        callerHref: `/d/${encodeURIComponent(hmAddressOf(address.source.uid, address))}`}
+    }
+  }
+  return {caller: call.caller ? 'Account' : '',
+    callerHref: /^z[1-9A-HJ-NP-Za-km-z]{20,}$/.test(call.caller) ? authorHref(call.caller) : ''}
 }
 
 function isCall(value: unknown, toolId: string): value is Call {
@@ -169,8 +185,7 @@ export async function loadToolCalls(opts: Options): Promise<ToolCalls> {
           duration: call.durationMs === undefined ? '' : `${call.durationMs} ms`,
           version,
           versionHref: version ? versionHref(parentHref, version) : '',
-          caller: call.caller ? 'Account' : '',
-          callerHref: /^z[1-9A-HJ-NP-Za-km-z]{20,}$/.test(call.caller) ? authorHref(call.caller) : '',
+          ...callerOf(call),
           input: payloadText(call.input, 2),
           result: failed ? call.error || '""' : payloadText(call.output, 2),
           resultTitle: failed ? 'Error' : 'Result',

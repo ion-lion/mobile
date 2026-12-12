@@ -1,3 +1,4 @@
+import {emptyToolCalls, loadToolCalls} from './tool-calls'
 import {recentVisits, saveRecent} from './recents'
 // pkg:read — the sources app.contract's read resources ask. `epoch` is bumped by pull to refresh: a new epoch drops
 // the module caches for that server, so the next answer is fresh (the old one stays on screen while it loads).
@@ -6,6 +7,7 @@ import {parseSeedAddress} from './address'
 import {exportSources} from './export-source'
 import {loadAppSettings, saveAppSettings, type AppSettingsPage, type AppSettingsTarget} from './app-settings'
 import {openSite} from './open-site'
+import {resolveToolRuntime} from './load'
 import type {Sources} from '../../app.contract.d.ts'
 import {nativeViewHref} from './ids'
 import {fetchDocPage, forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadInteractions, type DocPage} from './load'
@@ -62,6 +64,17 @@ function settingsError(e: unknown) {
 let currentDoc: {token: string; server: string; ref: string; epoch: number; page: Promise<DocPage>} | undefined
 
 const readSources: Partial<Sources> = {
+  readToolCalls: async ([key, gateway, standalone, toolId, callId, parentHref, account, now], store) => {
+    if (!key || !toolId) return {key, ...emptyToolCalls()}
+    if (!account) return {key, ...emptyToolCalls(), error: 'Choose an identity in Me to see tool calls.'}
+    try {
+      const server = await resolveToolRuntime(gateway, toolId, standalone)
+      return {key, ...await loadToolCalls({store, account, server, toolId, callId, parentHref, now})}
+    } catch {
+      return {key, ...emptyToolCalls(), error: 'Could not find the runtime server for this tool.'}
+    }
+  },
+
   ...exportSources,
   readAppSettingsData: async ([target, signer, _epoch, now], store) => {
     if (!target) return settingsView('', '')

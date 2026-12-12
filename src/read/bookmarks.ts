@@ -41,7 +41,7 @@ function bookmarkAddress(input: string, site: BookmarkSite | undefined, resolveS
       ? rawPath : url.pathname
     let address: string
     if (url.protocol === 'hm:') address = `hm://${url.host}${path}`
-    else if (!resolveSeedLinks) return url.href
+    else if (!resolveSeedLinks || /\/:call\/[^/]+$/.test(url.pathname)) return url.href
     else {
       const gateway = gatewayPath(path)
       if (gateway) {

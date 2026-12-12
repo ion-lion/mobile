@@ -118,6 +118,21 @@ test('reads detail directly by id, with the recorded version and caller independ
   })
 })
 
+test('links recorded trigger and agent origins, falling back to the signed caller', async () => {
+  const documentId = `${appId}/schedule`
+  for (const kind of ['trigger', 'agent']) {
+    replyWith(() => cbor({_: 'AppToolCallResponse', call: record({origin: {kind, documentId}})}))
+    expect((await loadToolCalls(opts(id))).detail).toMatchObject({
+      caller: kind === 'trigger' ? 'Trigger' : 'Agent', callerHref: `/d/${encodeURIComponent(documentId)}`,
+    })
+  }
+  for (const origin of [{kind: 'trigger', documentId: 'https://example.com/'}, {kind: 'page', documentId},
+    {kind: 'agent', documentId: `${documentId}/:call/some-other-run`}]) {
+    replyWith(() => cbor({_: 'AppToolCallResponse', call: record({origin})}))
+    expect((await loadToolCalls(opts(id))).detail).toMatchObject({caller: 'Account', callerHref: `/a/${caller}`})
+  }
+})
+
 test('distinguishes missing values, null, false, empty containers and an empty recorded error', async () => {
   const values = [undefined, null, false, 0, '', [], {}]
   for (const [i, value] of values.entries()) {
