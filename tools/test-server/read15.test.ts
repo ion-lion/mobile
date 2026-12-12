@@ -3,6 +3,7 @@ import {createRead15Fixture, fixtureUid} from './read15'
 import {loadDoc, loadDirectory, loadAuthor, forgetAll} from '../../src/read/load'
 import {loadDiscussions, forget} from '../../src/discuss/load'
 import {apiUrl} from '../../src/read/client'
+import {loadPeople} from '../../src/read/people'
 import {bookmarkExamples} from '../../src/read/bookmarks'
 import {bookmarkShelf, bookmarkSources} from '../../src/read/bookmark-reader'
 import type {Storage, Store} from '../../app.contract.d.ts'
@@ -79,6 +80,34 @@ test('the export walkthrough fixture serves a pinned revision and both media fil
   expect(await file.text()).toBe('Fixture attachment.\n')
   expect(fixture.snapshot()).toMatchObject({writes: 0, unknown: 0, rejected: 0})
   expect((await read(`${ref}?v=other`)).status).toBe(404)
+})
+
+test('People can read the fixture root and children without side effects', async () => {
+  const fixture = createRead15Fixture()
+  const server = Bun.serve({hostname: '127.0.0.1', port: 0, fetch: fixture.handle})
+  const origin = `http://127.0.0.1:${server.port}`
+  try {
+    for (const path of ['', '/mobile', '/export-sample']) {
+      const people = await loadPeople(origin, `${fixtureUid}${path}`)
+      expect(people.rows.map(({uid, role}) => ({uid, role}))).toEqual([{uid: fixtureUid, role: 'Publisher'}])
+    }
+    expect(fixture.snapshot()).toMatchObject({get: 8, writes: 0, unknown: 0, rejected: 0, sideEffects: 0})
+  } finally {
+    server.stop(true)
+  }
+})
+
+test('People routes reject non-fixture and malformed targets and do not accept writes', async () => {
+  const fixture = createRead15Fixture()
+  for (const method of ['ListDocumentCollaborators', 'ListCapabilities']) {
+    for (const targetId of [undefined, 'hm://other/mobile', `hm://${fixtureUid}/missing`, `hm://${fixtureUid}/mobile?v=other`]) {
+      const url = apiUrl(base, method, {targetId})
+      expect((await fixture.handle(new Request(url))).status).toBe(404)
+    }
+    const url = apiUrl(base, method, {targetId: `hm://${fixtureUid}/mobile`})
+    expect((await fixture.handle(new Request(url, {method: 'POST'}))).status).toBe(405)
+  }
+  expect(fixture.snapshot()).toMatchObject({get: 8, writes: 2, unknown: 0, rejected: 10, sideEffects: 2})
 })
 
 test('strict allowlist meters unknown GETs, writes and attempted side effects without forwarding', async () => {

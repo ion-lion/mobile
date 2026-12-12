@@ -48,6 +48,8 @@ const routes = new Set([
   // The redesigned reader reads each page's citation and comment counts (margin notes, Page details).
   '/api/InteractionSummary',
   '/api/ListChanges',
+  '/api/ListDocumentCollaborators',
+  '/api/ListCapabilities',
 ])
 export const fixtureUid = data.uid
 // The sites of the app's built-in example bookmarks. Start asks the current server for each bookmarked site's home
@@ -235,6 +237,24 @@ export function createRead15Fixture(label = 'primary', large = false) {
         return pathOf(id) === undefined
           ? json({error: 'Unknown fixture document'}, 404)
           : envelope({citations: 0, comments: 0, changes: 0, children: 0, authorUids: [], blocks: {}})
+      }
+      case '/api/ListDocumentCollaborators':
+      case '/api/ListCapabilities': {
+        const id = q.get('targetId')
+        const path = pathOf(id)
+        if (path === undefined || id !== `hm://${data.uid}${path ? `/${path}` : ''}`) {
+          return json({error: 'Unknown fixture document'}, 404)
+        }
+        // READ15 documents have a publisher but no collaborators, grants, or members.
+        if (url.pathname === '/api/ListCapabilities') return envelope({capabilities: []})
+        return envelope({
+          publisherUid: data.uid,
+          accounts: {[data.uid]: {type: 'account', id: {uid: data.uid}, metadata: specs['']!.metadata}},
+          parentCapabilities: [],
+          grantedCapabilities: [],
+          grantedMembers: [],
+          members: [],
+        })
       }
       case '/api/ListChanges': {
         // Page details' version history: these publications expose no change history.
