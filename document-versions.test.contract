@@ -49,6 +49,8 @@ test "versions: browse without an identity, page without duplicates, and open an
   expect text "doc-older-version" == "Older version"
   tap "doc-go-latest"
   clock settle
+  clock +25
   clock data
+  clock settle
   expect text "doc-title" == "Latest history fixture"
   expect tree missing "doc-older-version"

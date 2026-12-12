@@ -904,6 +904,9 @@ component App
   action versionsOpen(version: string)
     if versionsActive and versionsOwner == versionsVisit and version != readDetailsVersion and versionsRows.filter(row => row.version == version).length > 0 and readDetails.ref == readDetailsRef and readDetails.server == readLookupServer and readDetails.pageUrl != ""
       nav = push(back(back(nav)), path("doc", `${readDetails.pageUrl}?v=${encodeURIComponent(version)}`))
+  action readGoLatest
+    if trailVisible and not trailLeaving and not failed(trailReply) and readOlderLatestUrl != ""
+      trailOpen("seed", readOlderLatestUrl, readLookupServer, "")
   action readDetailsVersionOpen(url: string)
     nav = push(back(nav), path("doc", url))
   action readDetailsDir(uid: string)
@@ -1694,6 +1697,7 @@ component App
     readShareDoc
     trailVersion
     readOlderLatestUrl
+    readGoLatest
     browserOpen
     browserAccountName = discussAccountName
     trailCompact
