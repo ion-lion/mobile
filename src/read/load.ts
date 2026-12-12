@@ -12,7 +12,7 @@ import {
 import {hmAddressOf, parseSeedAddress, planSeedRead, type Fragment, type ReadPlan, type Version} from './address'
 import {api, queryDocuments, siteConfig} from './client'
 import {selectedContact} from './contact-resource'
-import {parseRevisionCid} from './revision-cid'
+import {parseRevisionCid, sameVersion} from './revision-cid'
 import {
   addressRouteOfRef,
   authorHref,
@@ -307,23 +307,6 @@ function isPublic(info: any): boolean {
 }
 
 // ─── documents ─────────────────────────────────────────────────────────────
-
-// A daemon may reorder heads or serialize a base58btc CID in base32. Compare identities, not wire spellings.
-function sameVersion(requested: string, returned: unknown): boolean {
-  if (typeof returned !== 'string') return false
-  if (requested === returned) return true // the address parser already validated the requested heads
-  const canonical = (v: string) =>
-    v
-      .split('.')
-      .map((h) => parseRevisionCid(h).toString())
-      .sort()
-      .join('.')
-  try {
-    return canonical(requested) === canonical(returned)
-  } catch {
-    return false
-  }
-}
 
 function fetchResource(server: string, id: string, version?: string) {
   return api(server, 'Resource', {id: hmUrl(id) + (version ? `?v=${encodeURIComponent(version)}` : '')})
