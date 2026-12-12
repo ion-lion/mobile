@@ -47,3 +47,30 @@ test('opening the agent publication reads public Seed data only, and groups card
   expect(requests.filter((request) => request.pathname === '/api/Query')).toHaveLength(1)
   expect(requests.every((request) => request.origin === server)).toBe(true)
 })
+
+test('agent tabs keep their exact address and never contact the runtime while reading', async () => {
+  const requests: URL[] = []
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const request = new URL(String(input))
+    requests.push(request)
+    const target = request.searchParams.get('id')
+    if (request.pathname === '/api/Resource') return Response.json({json: {type: 'document', document: {
+      account: uid, path: target === url ? '/agent' : '/ordinary',
+      metadata: {type: target === url ? 'hm://hyper.media/agent' : '', agentServerUrl: runtime},
+      content: [{block: {id: 'instructions', type: 'Paragraph', text: 'Read me'}}, embed('tool')],
+    }}})
+    return Response.json({json: {metadata: {}}})
+  })
+  for (const agentView of ['sessions', 'triggers', 'memory', 'access', 'settings']) {
+    const address = `${url}/:${agentView}`
+    const page = await fetchDocPage(server, address)
+    expect(page).toMatchObject({error: '', agentHome: url, agentView, exactUrl: address, shareUrl: address, bookmarkUrl: address})
+    expect(page.blocks).toEqual([])
+    expect(page.agentCards).toEqual([])
+  }
+  expect((await fetchDocPage(server, `${url}/:sessions?tag=example`)).error).not.toBe('')
+  expect((await fetchDocPage(server, `${url}/:sessions#instructions`)).error).not.toBe('')
+  expect((await fetchDocPage(server, `hm://${uid}/ordinary/:sessions`)).error).toBe('This address does not point to an agent.')
+  expect(requests.every((request) => request.origin === server)).toBe(true)
+  expect(requests.filter((request) => request.pathname === '/api/Query')).toHaveLength(0)
+})

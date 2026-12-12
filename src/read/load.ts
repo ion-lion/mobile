@@ -10,7 +10,7 @@ import {
   type BookmarkSnapshot,
 } from './bookmarks'
 import {hmAddressOf, parseSeedAddress, planSeedRead, type Fragment, type ReadPlan, type Version} from './address'
-import {agentCards, type AgentCard} from './agent-document'
+import {agentCards, agentViewOf, type AgentCard} from './agent-document'
 import {api, queryDocuments, siteConfig} from './client'
 import {selectedContact} from './contact-resource'
 import {parseRevisionCid} from './revision-cid'
@@ -46,7 +46,7 @@ export type {Person} from './markdown'
 type PublicationKind = 'App' | 'Agent'
 const noAttributes = {attributeMode: '', attributeRows: [] as {key: string; value: string}[]}
 const noComment = {commentId: '', commentTarget: '', commentTargetHref: '', commentRows: [] as CommentRow[]}
-const noAgent = {agentCards: [] as AgentCard[]}
+const noAgent = {agentCards: [] as AgentCard[], agentView: '', agentHome: ''}
 const noContact = {contactRows: [] as {key: string; value: string}[]}
 export type DocPage = typeof noComment & typeof noAttributes & typeof noContact & typeof noAgent & {
   publicationKind: PublicationKind | ''
@@ -568,6 +568,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   let answer: {resource: any} | undefined
   let focus: Fragment | null = null
   let attributeMode = ''
+  let agentView = ''
   let appPages = false
   let exactUrl = ''
   // The block or range as written, to keep on a moved document's destination (rendered there by its block id).
@@ -593,7 +594,8 @@ async function buildPage(server: string, requested: string, link: string | undef
         target.version.kind !== 'latest-with-citation' && plan.address.query.every(({key}) => key === 'v' || key === 'tag')) {
       attributeMode = target.version.kind === 'pinned' ? 'Pinned version' : 'Latest version'
     }
-    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages && !attributeMode)
+    agentView = agentViewOf(plan.address)
+    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages && !attributeMode && !agentView)
       throw new Error(`This reader cannot display the requested ${target.kind}.`)
     focus = fragment
     requestedRef = refOf(plan.uid, target.path)
@@ -629,12 +631,16 @@ async function buildPage(server: string, requested: string, link: string | undef
     if (!requestedRef) throw new Error('This link is not a document.')
     exactUrl = hmUrl(requestedRef)
   }
-  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || !!attributeMode || requested.startsWith('bookmark:'), answer)
+  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || !!attributeMode || !!agentView || requested.startsWith('bookmark:'), answer)
   const {uid, path} = parseRef(ref)
   // After a move the page shown is the destination: its exact address is the destination with the block or range that
   // was rendered from it, so Page details and Pin describe (and reopen) the passage on screen.
   if (ref !== requestedRef) exactUrl = `${hmUrl(ref)}${rawFragment === null ? '' : `#${rawFragment}`}`
-  const allContent: HMBlockNode[] = doc.content ?? []
+  const kind = publicationKind(doc.metadata?.type)
+  if (agentView && kind !== 'Agent') throw new Error('This address does not point to an agent.')
+  // A moved live view must not silently become an entry to a different agent.
+  if (agentView && ref !== requestedRef) throw new Error('This agent view has moved. Open the agent’s current document first.')
+  const allContent: HMBlockNode[] = agentView ? [] : doc.content ?? []
   if (attributeMode) {
     const metadata = doc.metadata ?? {}
     if (typeof metadata !== 'object' || Array.isArray(metadata)) throw new Error('The server returned unreadable attributes.')
@@ -728,7 +734,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   // resource, loads them beside it and is shared with Page details).
   const authorUids: string[] = Array.isArray(doc.authors) ? [...new Set<string>(doc.authors)] : []
   const [children, authors, site] = await Promise.all([
-    focus ? Promise.resolve([]) : childItems(server, uid, path, content, agentListing),
+    focus || agentView ? Promise.resolve([]) : childItems(server, uid, path, content, agentListing),
     Promise.all(authorUids.slice(0, 5).map((a) => person(server, a))),
     focus ? Promise.resolve({name: '', icon: ''}) : siteMeta(server, uid).catch(() => ({name: '', icon: ''})),
     Promise.all(work),
@@ -740,7 +746,9 @@ async function buildPage(server: string, requested: string, link: string | undef
     : canonicalBookmarkUrl(hmUrl(requestedRef))
   return {
     ...noAttributes, ...noComment, ...noContact, ...noAgent,
-    publicationKind: publicationKind(doc.metadata?.type),
+    publicationKind: kind,
+    agentView,
+    agentHome: kind === 'Agent' ? hmUrl(ref) : '',
     agentCards: resources?.cards ?? [],
     ref: requested,
     server,

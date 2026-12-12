@@ -1,0 +1,39 @@
+test "Agent Home and live panes keep separate browser trail addresses without entering the runtime"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/caf%C3%A9"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect tree has "agent-page-spark"
+  expect text "block-0" == "Same Unicode passage"
+  expect tree missing "agent-tab-comments"
+  tap "agent-tab-sessions"
+  clock settle
+  clock data
+  expect state trail.url == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/caf%C3%A9/:sessions"
+  expect text "agent-page-passive" == "Live agent data is not loaded while browsing."
+  expect tree missing "block-0"
+  tap "agent-tab-access"
+  clock settle
+  clock data
+  expect state trail.url == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/caf%C3%A9/:access"
+  tap "trail-back"
+  clock settle
+  clock data
+  expect state trail.url == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/caf%C3%A9/:sessions"
+  expect text "agent-page-passive" == "Live agent data is not loaded while browsing."
+  tap "trail-back"
+  clock settle
+  clock data
+  expect text "block-0" == "Same Unicode passage"

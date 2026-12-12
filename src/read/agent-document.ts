@@ -1,7 +1,19 @@
 // Public agent presentation. This module has no runtime client, viewer or signer.
-import {parseSeedAddress} from './address'
+import {parseSeedAddress, type SeedReference} from './address'
 import {linkTarget, refOf} from './ids'
 import type {HMBlockNode} from './markdown'
+
+// Named live panes only accept plain, current path selectors. A pinned version,
+// fragment, or panel selector never falls through to a live pane.
+const liveViews = ['sessions', 'triggers', 'memory', 'access', 'settings'] as const
+export function agentViewOf(address: SeedReference): string {
+  const {target} = address
+  return target.kind === 'view' && target.view.placement === 'path' &&
+    target.view.args.length === 0 && target.version.kind === 'latest' &&
+    address.rawQuery === null && address.rawFragment === null
+    ? liveViews.find((name) => name === target.view.name) ?? ''
+    : ''
+}
 
 const kinds = ['Tool', 'Page', 'Trigger', 'App'] as const
 export type AgentCard = {id: string; title: string; href: string; kind: typeof kinds[number]}

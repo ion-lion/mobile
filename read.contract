@@ -83,6 +83,8 @@ shape DocPage
   contactRows: AttributeRow[]
   publicationKind: string
   agentCards: AgentCard[]
+  agentView: string
+  agentHome: string
   ref: string
   server: string
   uid: string
@@ -426,6 +428,8 @@ component DocDiscussionSlot
     column testId=tid(active, "doc-discussion-slot")
       DiscussSection(server=server, uid=uid, path=path, active=active, discussions=discussions, now=discussNow, utc=discussUtc)
 
+fn agentTabTitle(suffix: string): string = suffix == "sessions" ? "Sessions" : (suffix == "triggers" ? "Triggers" : (suffix == "memory" ? "Memory" : (suffix == "access" ? "People" : (suffix == "settings" ? "Settings" : "Home"))))
+
 component DocScreen
   inject
     trailScrolled: action
@@ -456,10 +460,11 @@ component DocScreen
     token: string
     restoreY: number
     busyComments: bool
+    agentTab: action
     eventDestination: bool
     close: action
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], contactRows=[], publicationKind="", agentCards=[], ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
+  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], contactRows=[], publicationKind="", agentCards=[], agentView="", agentHome="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
   derive isComment = page.commentId != ""
   derive isContact = page.contactRows.length > 0
   derive isRecord = isComment or isContact
@@ -587,7 +592,10 @@ component DocScreen
         else
           column padding="8px 20px 0 20px" gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             if titleInPage
-              text title role="heading" aria-level=1 font="-exact-large-title" font-weight=800 letter-spacing=-0.8 line-height=1.08 color="-exact-label" padding-top=4 testId=tid(active, "doc-title")
+              row align-items="center" gap=8
+                if page.publicationKind == "Agent"
+                  image "symbol:sparkles" color="brand" aria-hidden=true testId=tid(active, "agent-page-spark")
+                text title role="heading" aria-level=1 font="-exact-large-title" font-weight=800 letter-spacing=-0.8 line-height=1.08 color="-exact-label" padding-top=4 testId=tid(active, "doc-title")
             if page.publicationKind != ""
               column gap=4
                 text `${page.publicationKind} publication` font="-exact-headline" color="-exact-label" testId=tid(active, "publication-kind")
@@ -617,33 +625,45 @@ component DocScreen
               link href=`/comments/${encodeURIComponent(docRef(page))}` display="flex" flex-direction="row" align-items="center" gap=6 min-height=44 color="brand" text-decoration-line="none" testId=tid(active, "doc-comment-count")
                 image "symbol:messages" color="brand" aria-label=""
                 text (commentCount == 1 ? "1 comment" : `${commentCount} comments`) font="-exact-subheadline" color="brand"
-          if page.blocks.length == 0
+          if page.agentHome != "" and not eventDestination
+            row gap=6 overflow-x="auto" overflow-y="hidden" flex-shrink=0 padding="4px 20px" role="group" aria-label="Agent page tabs"
+              for suffix in ["", "sessions", "triggers", "memory", "access", "settings"] key=suffix
+                button press=agentTab(page.agentHome, suffix) disabled=(page.agentView == suffix and (suffix != "" or page.exactUrl == page.agentHome)) aria-selected=(page.agentView == suffix) min-height=44 flex-shrink=0 testId=tid(active, `agent-tab-${suffix == "" ? "home" : suffix}`)
+                  text agentTabTitle(suffix)
+              if commentCount > 0
+                link href=`/comments/${encodeURIComponent(docRef(page))}` min-height=44 flex-shrink=0 testId=tid(active, "agent-tab-comments")
+                  text "Comments"
+          if page.agentView != ""
             column padding=20 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
-              text "This page is empty." color="-exact-secondary-label" testId=tid(active, "doc-empty")
-          for b, i in page.blocks key=b.id
-            column padding="6px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
-              column contextmenu=aimBlock(b.id) contextPopover=`block-bookmark-${eid}` testId=tid(active, `bookmark-block-${i}`)
-                DocBlockView(b=b, active=active, index=i)
-              if blockThreads.filter(t => t.block == b.id).length > 0
-                column padding-top=8
-                  MarginNote(threads=blockThreads.filter(t => t.block == b.id), kind=b.kind, testId=tid(active, `block-note-${i}`))
-          if page.agentCards.length > 0
-            column padding="24px 20px 0 20px" gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
-              for kind in ["Tool", "Page", "Trigger", "App"] key=kind
-                if page.agentCards.filter(c => c.kind == kind).length > 0
-                  text `${kind}s` role="heading" aria-level=2 font="-exact-headline"
-                  for card in page.agentCards.filter(c => c.kind == kind) key=card.id
-                    button press=follow(card.href) min-height=44 aria-label=`${card.kind}: ${card.title}`
-                      text card.title
-          if page.children.length > 0
-            column padding="24px 20px 0 20px" gap=4 max-width="40rem" width="100%" box-sizing="border-box" align-self="center" testId=tid(active, "doc-children")
-              text "In this space" font="-exact-footnote" color="-exact-secondary-label" text-transform="uppercase"
-              column background-color="-exact-secondary-background" border-radius=12 padding="0 14px"
-                for c, j in page.children key=c.id
-                  column border-top-style=(j == 0 ? "none" : "solid") border-top-width=1 border-color="-exact-separator"
-                    DocItemRow(item=c, testId=tid(active, `child-${j}`))
-          column padding="24px 20px 40px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
-            DocDiscussionSlot(server=page.server, eid=eid, uid=page.uid, path=page.path, active=active)
+              text "Live agent data is not loaded while browsing." color="-exact-secondary-label" testId=tid(active, "agent-page-passive")
+          else
+            if page.blocks.length == 0
+              column padding=20 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+                text "This page is empty." color="-exact-secondary-label" testId=tid(active, "doc-empty")
+            for b, i in page.blocks key=b.id
+              column padding="6px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+                column contextmenu=aimBlock(b.id) contextPopover=`block-bookmark-${eid}` testId=tid(active, `bookmark-block-${i}`)
+                  DocBlockView(b=b, active=active, index=i)
+                if blockThreads.filter(t => t.block == b.id).length > 0
+                  column padding-top=8
+                    MarginNote(threads=blockThreads.filter(t => t.block == b.id), kind=b.kind, testId=tid(active, `block-note-${i}`))
+            if page.agentCards.length > 0
+              column padding="24px 20px 0 20px" gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+                for kind in ["Tool", "Page", "Trigger", "App"] key=kind
+                  if page.agentCards.filter(c => c.kind == kind).length > 0
+                    text `${kind}s` role="heading" aria-level=2 font="-exact-headline"
+                    for card in page.agentCards.filter(c => c.kind == kind) key=card.id
+                      button press=follow(card.href) min-height=44 aria-label=`${card.kind}: ${card.title}`
+                        text card.title
+            if page.children.length > 0
+              column padding="24px 20px 0 20px" gap=4 max-width="40rem" width="100%" box-sizing="border-box" align-self="center" testId=tid(active, "doc-children")
+                text "In this space" font="-exact-footnote" color="-exact-secondary-label" text-transform="uppercase"
+                column background-color="-exact-secondary-background" border-radius=12 padding="0 14px"
+                  for c, j in page.children key=c.id
+                    column border-top-style=(j == 0 ? "none" : "solid") border-top-width=1 border-color="-exact-separator"
+                      DocItemRow(item=c, testId=tid(active, `child-${j}`))
+            column padding="24px 20px 40px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+              DocDiscussionSlot(server=page.server, eid=eid, uid=page.uid, path=page.path, active=active)
 
       if not isRecord
         column id=`block-bookmark-${eid}` popover="auto" role="menu"
