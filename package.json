@@ -4,7 +4,8 @@
   "scripts": {
     "build": "bun exact.mjs web-build --out dist",
     "start": "bun exact.mjs serve dist",
-    "test": "bun test src tools/test-server"
+    "test": "bun test src tools/test-server",
+    "test:give-write-access": "bun test src/read/__tests__/people.test.ts && bun tools/test-ports.mjs web give-write-access.test.contract"
   },
   "dependencies": {
     "@ipld/dag-cbor": "9.2.7",

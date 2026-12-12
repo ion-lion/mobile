@@ -1,0 +1,148 @@
+use Avatar from "./ui.contract"
+use EmptyState from "exact:content"
+
+shape PersonRow
+  uid: string
+  name: string
+  icon: string
+  role: string
+
+shape InviteCandidate
+  uid: string
+  name: string
+  icon: string
+
+shape PeopleList
+  activeUid: string
+  token: string
+  revision: number
+  rows: PersonRow[]
+  count: number
+  ownerUid: string
+  scope: string
+  error: string
+
+shape PeopleMatches
+  visit: string
+  query: string
+  rows: InviteCandidate[]
+  invalid: bool
+  error: string
+
+shape WriterResult
+  token: string
+  visit: string
+  uid: string
+  status: string
+  error: string
+
+// A native push inside Page details, not a document or browser visit. Both entry points use the same dialog.
+component PeopleScreen
+  props
+    eid: string
+    active: bool
+    invite: bool
+    list: PeopleList
+    ready: bool
+    owner: bool
+    query: string
+    matches: PeopleMatches
+    found: bool
+    selectedUid: string
+    selectedName: string
+    status: string
+    busy: bool
+    granted: string
+    close: action
+    openInvite: action
+    profile: action
+    edit: action
+    retryList: action
+    retrySearch: action
+    choose: action
+    cancel: action
+    confirm: action
+    check: action
+  derive blocked = list.rows.filter(r => r.role != "Member").map(r => r.uid)
+  derive eligible = matches.rows.filter(r => not blocked.includes(r.uid))
+  derive panelTitle = invite ? "Invite members" : "People"
+  view
+    column navigationKey=eid navigationScroll=`people-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header
+        button id="back" press=close aria-label="Back" min-height=44
+          text "Back"
+        text panelTitle role="heading" aria-level=2
+        if not invite and owner
+          button press=openInvite disabled=(busy or status == "uncertain") min-height=44 testId="people-invite"
+            text "Invite"
+      list id=`people-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 keyboardDismissMode="on-drag"
+        if not ready
+          section
+            text "Loading…" role="status"
+        else if list.error != ""
+          section
+            text "Could not load people" role="alert" testId="people-error"
+            button "Try again" press=retryList min-height=44 testId="people-retry"
+        else if invite and owner
+          section
+            input type="search" value=query input=edit aria-label="Invite members" placeholder="Invite members" testId="invite-search"
+            if query.trim() != ""
+              if not found
+                text "Searching…" role="status"
+              else if matches.error != ""
+                text "Could not search people" role="alert"
+                button "Try again" press=retrySearch min-height=44 testId="invite-retry"
+              else if matches.invalid
+                text "Invalid account input" role="alert" testId="invite-invalid"
+              else if eligible.length == 0
+                text "No people found" role="status" testId="invite-empty"
+              else
+                for r in eligible key=r.uid
+                  button press=choose(r.uid, r.name) disabled=(busy or status == "uncertain") min-height=44 testId=`invite-${r.uid}`
+                    row align-items="center" gap=12
+                      Avatar(name=r.name, url=r.icon, size=40)
+                      column flex=1 min-width=0
+                        text r.name
+                        text r.uid font="-exact-footnote" overflow-wrap="anywhere" color="-exact-secondary-label"
+        else if not invite
+          if granted != ""
+            section
+              text "Writer access granted" role="status" testId="people-success"
+          section
+            for p in list.rows key=p.uid
+              button id=`people-row-${eid}-${p.uid}` press=profile(p.uid) min-height=44 aria-label=`${p.name}, ${p.role}` testId=`people-row-${p.uid}`
+                row align-items="center" gap=12
+                  Avatar(name=p.name, url=p.icon, size=40)
+                  column flex=1 min-width=0
+                    text p.name
+                    text p.role font="-exact-footnote" color="-exact-secondary-label" testId=`people-role-${p.uid}`
+                  if p.uid == granted and p.role == "Writer"
+                    text "Granted" font="-exact-footnote"
+              if owner and p.role == "Member"
+                button "Add as writer" aria-label=`Add ${p.name} as writer` press=choose(p.uid, p.name) disabled=(busy or status == "uncertain") min-height=44 testId=`people-promote-${p.uid}`
+          if list.count == 1
+            section testId="people-empty"
+              EmptyState(title="No collaborators yet", message="Add collaborators to share access to this document", symbol="symbol:person")
+          section
+            text "Current access for this document path, including when viewing a pinned version." font="-exact-footnote" color="-exact-secondary-label"
+        if active and busy and (status == "granting" or status == "checking")
+          section
+            text (status == "checking" ? "Checking access…" : "Granting…") role="status"
+        if active and owner and (status == "failed" or status == "uncertain" or status == "absent")
+          section
+            text (status == "absent" ? "Writer access not found" : "Failed to grant writer access") role="alert" testId="grant-error"
+            text selectedName
+            if status == "uncertain"
+              text "The outcome is uncertain. Check access before trying again."
+              button "Check access" press=check min-height=44 testId="grant-check"
+            else
+              button "Try again" press=choose(selectedUid, selectedName) min-height=44 testId="grant-retry"
+      if active
+        dialog id=`writer-confirm-${eid}` role="alertdialog" aria-label="Give write access?"
+          text `${selectedName} will be able to write this document and every document under it. This cannot be taken back.` testId="grant-warning"
+          text selectedUid overflow-wrap="anywhere" testId="grant-account"
+          text list.scope overflow-wrap="anywhere" testId="grant-scope"
+          button press=cancel commandfor=`writer-confirm-${eid}` command="close" testId="grant-cancel"
+            text "Cancel"
+          button press=confirm disabled=(not owner or busy or selectedUid == "") commandfor=`writer-confirm-${eid}` command="close" testId="grant-confirm"
+            text "Give write access"

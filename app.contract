@@ -8,6 +8,7 @@ use Avatar, StatusLine from "./ui.contract"
 use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, Interactions, BlockCites from "./read.contract"
 use ReadExportPackage, ReadExportOutcome from "./document-export.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
+use PeopleList, PeopleMatches, WriterResult, PeopleScreen from "./people.contract"
 use PageDetailsScreen, PageDetails from "./page-details.contract"
 use SearchGoScreen, SearchGo from "./search-go.contract"
 use ScopedActivityScreen, ScopedActivityPage, ScopedActivityRow from "./scoped-activity.contract"
@@ -307,6 +308,33 @@ component App
   derive readShownFailed = trail.kind == "seed" and not pending(docLoad) and readDisplayDocs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error != "").length > 0
   // Attribute aliases already have the requested revision. Do not enrich them with document counts or history.
   derive readDetailsRef = match first(readShownPages.filter(d => d.attributeMode == "")) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
+  // People is live access to a path, never authorship/authority from the displayed version.
+  // Reuse the Page details sheet route for local pushes. The sheet visit owns all async answers.
+  derive readPeoplePanel = top(nav).name == "page-details" ? searchParam(top(nav), "panel") : ""
+  derive readPeopleRoot = match first(stack(nav).filter(e => e.name == "page-details" and searchParam(e, "panel") == "")) { case some(e) => `${e.id}`, case none => "" }
+  derive readPeopleToken = top(nav).name == "page-details" and readDetailsRef != "" and readPeopleRoot != "" ? `${readPeopleRoot}|${trail.token}|${readLookupServer}|${readDetailsRef}` : ""
+  state readPeopleRevision = 0
+  resource peopleList = readPeopleList(readPeopleToken, readLookupServer, readDetailsRef, readPeopleRevision, currentAccount) as shape PeopleList else empty()
+  derive readPeopleReady = readPeopleToken != "" and peopleList.token == readPeopleToken and peopleList.activeUid == currentAccount and peopleList.revision == readPeopleRevision and not pending(peopleList)
+  derive readPeopleOwner = readPeopleReady and peopleList.error == "" and currentAccount != "" and currentAccount == peopleList.ownerUid
+  derive readPeopleVisit = readPeopleOwner ? `${readPeopleToken}|${top(nav).id}|${currentAccount}` : ""
+  state readPeopleQuery = ""
+  derive readInviteVisit = readPeoplePanel == "invite" ? readPeopleVisit : ""
+  resource peopleMatches = readPeopleSearch(readInviteVisit, readLookupServer, readDetailsRef, currentAccount, readPeopleQuery) as shape PeopleMatches else empty()
+  derive readPeopleFound = readInviteVisit != "" and peopleMatches.visit == readInviteVisit and peopleMatches.query == readPeopleQuery and not pending(peopleMatches)
+  state readWriterVisit = ""
+  state readWriterUid = ""
+  state readWriterName = ""
+  state readWriterStatus = ""
+  state readGrantedToken = ""
+  state readGrantedUid = ""
+  state readGrantedFocus = false
+  task readGrantFocus when readGrantedFocus and readPeopleReady and readPeoplePanel == "people" and readGrantedToken == `${readPeopleToken}|${currentAccount}` and peopleList.rows.filter(r => r.role == "Writer").map(r => r.uid).includes(readGrantedUid)
+    after(1, readFocusGranted)
+  derive readWriterCurrent = readPeopleVisit != "" and readWriterVisit == readPeopleVisit and readWriterUid != ""
+  mutation readWriterResult as shape WriterResult then readWriterFinished
+  task readGrantedBadge when readGrantedUid != "" key = `${readGrantedToken}|${readGrantedUid}`
+    after(4500, readHideGranted)
   derive readDetailsVersion = match first(readShownPages) { case some(d) => d.version, case none => "" }
   // The exact address the reader opened (with its block or text range, also from an HTTP gateway), which the pin link keeps.
   derive readDetailsAddress = match first(readShownPages) { case some(d) => d.exactUrl, case none => "" }
@@ -846,6 +874,74 @@ component App
       if trailVisible and not trailBusy
         trailParkFrame()
         nav = push(nav, path("page-details"))
+  action readOpenPeople
+    if readPeopleToken != "" and readPeoplePanel == ""
+      nav = push(nav, path("page-details") + "?panel=people")
+  action readOpenInvite
+    if readPeopleOwner and readPeoplePanel == "people" and not pending(readWriterResult) and not (readWriterCurrent and readWriterStatus == "uncertain")
+      readPeopleQuery = ""
+      nav = push(nav, path("page-details") + "?panel=invite")
+  action readPeopleProfile(uid: string)
+    if readPeopleReady and readPeoplePanel == "people" and peopleList.rows.map(r => r.uid).includes(uid)
+      nav = push(back(back(nav)), path("author", uid) + "?bookmarkServer=" + encodeURIComponent(readLookupServer))
+  action readPeopleEdit(value: string)
+    readPeopleQuery = value
+  action readPeopleRetry
+    readPeopleRevision = readPeopleRevision + 1
+  action readSearchPeopleRetry
+    refresh peopleMatches
+  action readChooseWriter(uid: string, name: string)
+    let member = peopleList.rows.filter(r => r.role == "Member").map(r => r.uid).includes(uid)
+    let blocked = peopleList.rows.filter(r => r.role != "Member").map(r => r.uid).includes(uid)
+    let candidate = readPeoplePanel == "invite" and readPeopleFound and peopleMatches.rows.map(r => r.uid).includes(uid)
+    let retrying = readWriterCurrent and uid == readWriterUid and (readWriterStatus == "failed" or readWriterStatus == "absent")
+    if readPeopleOwner and uid != "" and not blocked and not pending(readWriterResult) and (member or candidate or retrying) and not (readWriterCurrent and readWriterStatus == "uncertain")
+      readWriterVisit = readPeopleVisit
+      readWriterUid = uid
+      readWriterName = name
+      readWriterStatus = "confirm"
+      showModal(`writer-confirm-${top(nav).id}`)
+  action readWriterCancel
+    readWriterUid = ""
+    readWriterStatus = ""
+  action readWriterConfirm
+    if readPeopleOwner and readWriterCurrent and readWriterStatus == "confirm" and not pending(readWriterResult)
+      // Close before pending disables the native alert button (web default close would be skipped).
+      close(`writer-confirm-${top(nav).id}`)
+      readWriterStatus = "granting"
+      send readWriterResult = readWriterAccess(false, readPeopleToken, readPeopleVisit, readLookupServer, readDetailsRef, currentAccount, readWriterUid, time.epochAtZero + performanceNow())
+  action readWriterCheck
+    if readPeopleOwner and readWriterCurrent and readWriterStatus == "uncertain" and not pending(readWriterResult)
+      readWriterStatus = "checking"
+      send readWriterResult = readWriterAccess(true, readPeopleToken, readPeopleVisit, readLookupServer, readDetailsRef, currentAccount, readWriterUid, time.epochAtZero + performanceNow())
+  action readWriterFinished
+    match readWriterResult
+      case some(r)
+        if readWriterCurrent and r.visit == readPeopleVisit and r.uid == readWriterUid and (readWriterStatus == "checking" or readWriterStatus == "granting")
+          if r.status == "granted"
+            readGrantedToken = `${readPeopleToken}|${currentAccount}`
+            readGrantedUid = r.uid
+            readGrantedFocus = true
+            if readPeoplePanel == "invite"
+              nav = back(nav)
+            readWriterStatus = ""
+            readWriterUid = ""
+            readPeopleRevision = readPeopleRevision + 1
+            haptic("selection")
+          else
+            readWriterStatus = r.status
+        else if r.token == readPeopleToken and r.status == "granted"
+          // Back from Invite while publishing: refresh the same path, but don't navigate or announce a stale result.
+          readPeopleRevision = readPeopleRevision + 1
+      case none
+        if readWriterCurrent
+          readWriterStatus = "uncertain"
+  action readFocusGranted
+    focus(`people-row-${top(nav).id}-${readGrantedUid}`)
+    readGrantedFocus = false
+  action readHideGranted
+    readGrantedUid = ""
+    readGrantedFocus = false
   action readDetailsRetry
     refresh readDetails
   action readDetailsVersionOpen(url: string)
@@ -1685,8 +1781,10 @@ component App
                   text "Opening address…" role="status"
               if e.name == "trail-tabs"
                 TrailTabsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), close=back)
-              if e.name == "page-details"
-                PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownResources, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
+              if e.name == "page-details" and searchParam(e, "panel") != ""
+                PeopleScreen(eid=`${e.id}`, active=(e.id == top(nav).id), invite=(searchParam(e, "panel") == "invite"), list=peopleList, ready=readPeopleReady, owner=readPeopleOwner, query=readPeopleQuery, matches=peopleMatches, found=readPeopleFound, selectedUid=(readWriterCurrent ? readWriterUid : ""), selectedName=(readWriterCurrent ? readWriterName : ""), status=(readWriterCurrent ? readWriterStatus : ""), busy=pending(readWriterResult), granted=(readGrantedToken == `${readPeopleToken}|${currentAccount}` ? readGrantedUid : ""), close=back, openInvite=readOpenInvite, profile=readPeopleProfile, edit=readPeopleEdit, retryList=readPeopleRetry, retrySearch=readSearchPeopleRetry, choose=readChooseWriter, cancel=readWriterCancel, confirm=readWriterConfirm, check=readWriterCheck)
+              if e.name == "page-details" and searchParam(e, "panel") == ""
+                PageDetailsScreen(peopleLabel=(readPeopleToken == "" ? "" : (not readPeopleReady ? "Loading…" : (peopleList.error != "" ? "Could not load people" : `${peopleList.count} ${peopleList.count == 1 ? "person" : "people"}`))), openPeople=readOpenPeople, eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownResources, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"

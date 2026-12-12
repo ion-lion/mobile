@@ -1,0 +1,246 @@
+// US-SPACE-07: all capability attempts terminate at the isolated loopback fixture.
+
+test "People: nonowner sees distinct roles but not grant actions; Back restores the reader"
+  at "/me/server"
+  fail fetch "https:"
+  request POST "/people-fixture/start" {"mode":""}
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/writing"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect state readDisplayDocs.0 .error == ""
+  expect text "doc-title" == "Writing together"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-people-count" == "2 people"
+  tap "details-people"
+  clock settle
+  expect text "people-role-z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW" == "Publisher"
+  expect text "people-role-z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh" == "Member"
+  expect tree missing "people-invite"
+  expect tree missing "people-promote-z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh"
+  back
+  clock settle
+  expect text "details-title" == "Writing together"
+  back
+  clock settle
+  expect state readDisplayDocs.0 .error == ""
+  expect text "doc-title" == "Writing together"
+  request POST "/people-fixture/end" {"writes":0}
+
+test "People: owner can cancel both entry points, then explicitly confirm one recursive grant"
+  at "/me/server"
+  fail fetch "https:"
+  request POST "/people-fixture/start" {"mode":"search-error"}
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/writing"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect state readDisplayDocs.0 .error == ""
+  expect text "doc-title" == "Writing together"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-people-count" == "2 people"
+  tap "details-people"
+  clock settle
+  tap "people-promote-z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh"
+  expect text "grant-account" == "z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh"
+  expect text "grant-scope" == "/writing"
+  expect text "grant-warning" == "Ana will be able to write this document and every document under it. This cannot be taken back."
+  tap "grant-cancel"
+  expect text "people-role-z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh" == "Member"
+  tap "people-invite"
+  clock settle
+  type "invite-search" "hm://z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh/not-a-profile"
+  clock data
+  expect text "invite-invalid" == "Invalid account input"
+  type "invite-search" "Ana"
+  clock data
+  tap "invite-retry"
+  clock data
+  expect state readPeopleQuery == "Ana"
+  tap "invite-z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh"
+  tap "grant-cancel"
+  expect tree has "invite-z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh"
+  tap "invite-z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh"
+  tap "grant-confirm"
+  clock data
+  clock settle
+  clock data
+  expect text "people-success" == "Writer access granted"
+  expect text "people-role-z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh" == "Writer"
+  expect tree missing "people-promote-z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh"
+  back
+  clock settle
+  expect text "details-people-count" == "2 people"
+  request POST "/people-fixture/end" {"writes":1}
+
+test "People: failed lookup stays navigable and never reports zero people"
+  at "/me/server"
+  fail fetch "https:"
+  request POST "/people-fixture/start" {"mode":"list-error"}
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/writing"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect state readDisplayDocs.0 .error == ""
+  expect text "doc-title" == "Writing together"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-people-count" == "Could not load people"
+  tap "details-people"
+  clock settle
+  expect text "people-error" == "Could not load people"
+  tap "people-retry"
+  clock data
+  expect tree has "people-empty"
+  expect text "people-role-z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW" == "Publisher"
+  back
+  clock settle
+  expect text "details-people-count" == "1 person"
+  request POST "/people-fixture/end" {"writes":0}
+
+test "People: uncertain acknowledgement requires a read-only check and a new confirmation"
+  at "/me/server"
+  fail fetch "https:"
+  request POST "/people-fixture/start" {"mode":"uncertain"}
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/writing"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect state readDisplayDocs.0 .error == ""
+  expect text "doc-title" == "Writing together"
+  tap "trail-address"
+  clock settle
+  clock data
+  tap "details-people"
+  clock settle
+  tap "people-promote-z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh"
+  tap "grant-confirm"
+  clock data
+  expect text "grant-error" == "Failed to grant writer access"
+  expect tree missing "grant-retry"
+  tap "grant-check"
+  clock data
+  expect text "grant-error" == "Writer access not found"
+  tap "grant-retry"
+  tap "grant-cancel"
+  expect text "people-role-z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh" == "Member"
+  request POST "/people-fixture/end" {"writes":1}
+
+test "People: dismissed Invite ignores a delayed grant result but refreshes the same path"
+  at "/me/server"
+  fail fetch "https:"
+  request POST "/people-fixture/start" {"mode":"held"}
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/writing"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect state readDisplayDocs.0 .error == ""
+  expect text "doc-title" == "Writing together"
+  tap "trail-address"
+  clock settle
+  clock data
+  expect text "details-people-count" == "2 people"
+  tap "details-people"
+  clock settle
+  tap "people-invite"
+  clock settle
+  type "invite-search" "Ana"
+  clock data
+  tap "invite-z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh"
+  tap "grant-confirm"
+  back
+  request POST "/people-fixture/release" { }
+  clock data
+  clock settle
+  clock data
+  expect tree missing "people-success"
+  expect tree missing "invite-search"
+  expect text "people-role-z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh" == "Writer"
+  request POST "/people-fixture/end" {"writes":1}

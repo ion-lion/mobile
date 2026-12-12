@@ -8,6 +8,7 @@ import {openSite} from './open-site'
 import type {Sources} from '../../app.contract.d.ts'
 import {nativeViewHref} from './ids'
 import {fetchDocPage, forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadInteractions, type DocPage} from './load'
+import {loadPeople, searchPeople, grantWriter} from './people'
 import {loadPageDetails} from './page-details'
 import {loadSearchGo} from './search-go'
 
@@ -38,6 +39,9 @@ export function readBookmarkChanges([server, refs, _epoch]: [string, Bookmark[],
 // Once a new visit or epoch asks, neither a settled answer nor a late in-flight answer can fill it.
 let currentDoc: {token: string; server: string; ref: string; epoch: number; page: Promise<DocPage>} | undefined
 
+// readPeopleList observes currentAccount even when the sheet is closed. Rotating this ticket on
+// identity changes lets an in-flight grant abort *before* POST, including a switch away and back.
+let peopleActor = {uid: ''}
 const readSources: Partial<Sources> = {
   ...exportSources,
   readRecentVisits: (_args, store) => recentVisits(store),
@@ -76,6 +80,37 @@ const readSources: Partial<Sources> = {
   readAuthors: async ([server, uids, epoch]) => {
     epochSeen(server, epoch)
     return loadAuthors(server, uids)
+  },
+  readPeopleList: async ([token, server, ref, revision, activeUid]) => {
+    if (peopleActor.uid !== activeUid) peopleActor = {uid: activeUid}
+    const empty = {token, activeUid, revision, rows: [], count: -1, ownerUid: '', scope: '', error: ''}
+    if (!token) return empty
+    try { return {token, activeUid, revision, ...await loadPeople(server, ref), error: ''} }
+    catch { return {...empty, error: 'Could not load people'} }
+  },
+  readPeopleSearch: async ([visit, server, ref, activeUid, query]) => {
+    const empty = {visit, query, rows: [], invalid: false, error: ''}
+    if (!visit || !query.trim()) return empty
+    try { return {visit, query, ...await searchPeople(server, ref, activeUid, query), error: ''} }
+    catch { return {...empty, error: 'Could not search people'} }
+  },
+  readWriterAccess: async ([checkOnly, token, visit, server, ref, activeUid, uid, now], store) => {
+    // Echo the confirmed selection: closing the sheet or switching accounts invalidates presentation,
+    // even when the old publication itself has already reached the server.
+    const target = {token, visit, uid}
+    if (!checkOnly) {
+      const actor = peopleActor
+      const stillActive = () => peopleActor === actor && actor.uid === activeUid
+      return {...target, ...await grantWriter(store, server, ref, activeUid, uid, now, stillActive)}
+    }
+    try {
+      const list = await loadPeople(server, ref)
+      if (list.ownerUid !== activeUid) return {...target, status: 'failed', error: 'Owner changed'}
+      const granted = list.rows.some(row => row.uid === uid && row.role === 'Writer')
+      return {...target, status: granted ? 'granted' : 'absent', error: ''}
+    } catch {
+      return {...target, status: 'uncertain', error: 'Could not check access'}
+    }
   },
   readPageDetails: async ([server, ref, version, address, _epoch]) => loadPageDetails(server, ref, version, address),
   readInteractions: async ([server, ref, _epoch]) => loadInteractions(server, ref),
