@@ -128,9 +128,8 @@ test "search: Enter never searches the web; web search is a row that opens DuckD
   expect state trail.kind == "web"
   expect state trail.url == "https://duckduckgo.com/?q=zqxwv%20kkjjq"
 
-// Ion's review of mobile#3: a network hit opens on the gateway that was searched (the configured server), not on the
-// gateway of the page the sheet covers.
-test "search: a network hit opens on the searched server while the reader is on another gateway"
+// A network hit opens on the active reader gateway, not the configured default.
+test "search: a network hit opens on the active reader instead of the configured server"
   at "/me/server"
   fail fetch "https:"
   type "me-server-input" "http://localhost:4790"
@@ -161,8 +160,8 @@ test "search: a network hit opens on the searched server while the reader is on 
   clock settle
   clock data
   expect tree missing "search-title"
-  expect text "doc-title" == "Latest fixture"
-  expect state readLookupServer == "http://localhost:4790"
+  expect text "doc-title" == "Fixtures"
+  expect state readLookupServer == "http://127.0.0.1:4790"
 
 // Ion's second review of mobile#3: a schemeless link with a path, query or fragment is an address, not words, so
 // nothing of it reaches Search (the source sends no request for it); a bare hostname is still searched.

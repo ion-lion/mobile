@@ -68,6 +68,20 @@ test('results read as Document, Profile or Comment with their place, whole title
   ])
 })
 
+test('typed words never follow a gateway redirect or use credentials', async () => {
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async () =>
+    Response.redirect('https://other.test/api/Search?query=private+words', 307),
+  )
+  const answer = await loadSearchGo(server, 'private words')
+  expect(answer.hits).toEqual([])
+  expect(answer.error).not.toBe('')
+  expect(fetchSpy).toHaveBeenCalledTimes(1)
+  expect(fetchSpy).toHaveBeenCalledWith(
+    `${server}/api/Search?query=private+words`,
+    expect.objectContaining({credentials: 'omit', redirect: 'error'}),
+  )
+})
+
 test('typed words ask the Search API once and keep the query and server in the answer', async () => {
   const asked: string[] = []
   fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {

@@ -1,3 +1,4 @@
+use ExploreRow, ExploreScreen, ExploreFilters from "./explore.contract"
 use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contract"
 // Seed on Exact: the root. Routes, tabs, and every resource/mutation (Exact allows them only here).
 // OWNERSHIP: the lead owns this file. Each package edits ONLY inside its own `// >>> pkg:<name>` … `// <<< pkg:<name>`
@@ -5,7 +6,7 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 use BookmarkItem, BookmarkSiteMark, BookmarksScreen, bmMarked from "./bookmarks.contract"
 use StartPage from "./start.contract"
 use Avatar, StatusLine from "./ui.contract"
-use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, Interactions, BlockCites from "./read.contract"
+use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, ProfileListPage, Interactions, BlockCites from "./read.contract"
 use ReadExportPackage, ReadExportOutcome from "./document-export.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use PageDetailsScreen, PageDetails from "./page-details.contract"
@@ -15,7 +16,7 @@ use ContactsScreen, ContactsPage from "./contacts.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentPageContext from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply from "./discuss.contract"
-use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport from "./me.contract"
+use MeScreen, MeIdentityScreen, MeConnectedSpacesScreen, MeConnectedSpaces, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport from "./me.contract"
 
 
 // >>> pkg:profile imports
@@ -29,11 +30,45 @@ use VaultScreen, VaultConnectScreen, VaultStatus, VaultPage from "./vault.contra
 // Scope generated lookup refs only. Leave original addresses and already-scoped content refs alone.
 fn readScopedHref(url: string, server: string): string = url.startsWith("/d/") and not url.slice(3).toLowerCase().includes("%3a%2f%2f") and not url.slice(3).toLowerCase().startsWith("%40site%3a") and not url.slice(3).toLowerCase().startsWith("%40read%3a") ? `/d/${encodeURIComponent(`${server}/hm/`)}${url.slice(3)}` : url
 
+// Document/byline links inherit the reader's gateway unless the link already names one.
+fn profileScopedHref(url: string, origin: string): string = origin != "" and url.startsWith("/a/") and not url.includes("?bookmarkServer=") and not url.includes("&bookmarkServer=") ? `${url}${url.includes("?") ? "&" : "?"}bookmarkServer=${encodeURIComponent(origin)}` : url
+
 // Keep a comment detail's origin when opening it from another reader surface.
 // Bookmark/Open Site detail URLs already carry this same origin hint.
 fn discussScopedHref(url: string, origin: string): string = origin != "" and (url.startsWith("/c/") or url.startsWith("/comments/") or url.startsWith("/compose/")) and not url.includes("?bookmarkServer=") and not url.includes("&bookmarkServer=") ? `${url}${url.includes("?") ? "&" : "?"}bookmarkServer=${encodeURIComponent(origin)}` : url
 
 // Data crosses the Exact seam as a projection. Only the data module writes desktop-shaped records.
+shape ExploreVisit
+  entry: number
+  draft: string
+  query: string
+  scope: string
+  sort: string
+  authors: string[]
+  start: string
+  end: string
+  key: string
+  operator: string
+  value: string
+  revision: number
+
+shape ExploreReply
+  request: string
+  rows: ExploreRow[]
+  next: string
+  truncated: bool
+  error: string
+
+shape ExploreLoaded
+  key: string
+  rows: ExploreRow[]
+  cursor: string
+  next: string
+  truncated: bool
+
+fn blankExplore(entry: number, query: string): ExploreVisit = ExploreVisit(entry=entry, draft=query, query=query, scope="All", sort="Relevance", authors=[], start="", end="", key="", operator="Is", value="", revision=0)
+fn blankExplorePage(key: string): ExploreLoaded = ExploreLoaded(key=key, rows=[], cursor="", next="", truncated=false)
+
 shape ReadRecent
   kind: string
   url: string
@@ -98,6 +133,7 @@ routes nav
     doc "/d/:ref"
     // >>> pkg:read routes
     trail-tabs "/read/tabs"
+    explore-filters "/read/explore-filters"
     page-details "/read/details"
     bookmarks "/bookmarks"
     open-site "/open-site"
@@ -128,6 +164,7 @@ routes nav
       // <<< pkg:agents routes
     me "/me"
       // >>> pkg:me routes
+      connected-spaces "/me/id/:uid/connected-spaces"
       identity "/me/id/:uid"
       create "/me/create"
       import "/me/import"
@@ -146,7 +183,7 @@ routes nav
 // the scope, the title shown while it loads and the Seed server it reads from.
 fn scopedAddress(ref: string, scope: string): string = `hm://${ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:activity${scope == "space" ? "/space" : ""}`
 fn scopedQuery(scope: string, title: string, server: string): string = `?scope=${scope}&title=${encodeURIComponent(title)}&bookmarkServer=${encodeURIComponent(server)}`
-fn appSheetRoute(name: string): bool = ["activity", "activity-email", "agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test", "me", "identity", "create", "import", "server", "profile-edit", "vault", "vault-connect"].includes(name)
+fn appSheetRoute(name: string): bool = ["activity", "activity-email", "agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test", "me", "identity", "connected-spaces", "create", "import", "server", "profile-edit", "vault", "vault-connect"].includes(name)
 
 // >>> pkg:crypto shapes
 shape CryptoSelfTest
@@ -172,7 +209,7 @@ component App
   derive readExportCurrent = readExportOnReader and top(nav).name == "page-details" and readExportOpen == `${top(nav).id}`
   mutation readExportPrepared as shape ReadExportPackage then readExportAfterPrepare
   mutation readExportShared as shape ReadExportOutcome then readExportAfterShare
-  state trail = TrailView(frameId="", frameSrc="", liveBack="", liveForward="", token="", kind="", url="", server="", lookup="", title="", y=-1, tabs=[], selected=0, canBack=false, canForward=false, canUndo=false, error="")
+  state trail = TrailView(frameId="", frameSrc="", liveBack="", liveForward="", token="", entry=0, kind="", url="", server="", lookup="", title="", y=-1, tabs=[], selected=0, canBack=false, canForward=false, canUndo=false, error="")
   mutation trailReply as shape TrailView queue then trailApplied
   state trailLaunch = ""
   state trailRestoreY = -1
@@ -223,11 +260,51 @@ component App
   derive readSiteReplyCurrent = readSiteOwner == trail.token and readSiteTab == trail.selected and readSiteRoute == `${top(nav).id}` and top(nav).name == "open-site" and readSiteSubmittedRevision == readSiteRevision
   mutation readSiteOpened as shape ReadOpenReply then readSiteAfterOpen
   // Search and go: only the open sheet's text is searched. An address never reaches the Search API.
-  derive readSearchDraft = top(nav).name == "open-site" ? readSiteDraft : ""
-  resource readSearch = readSearchGo(server, readSearchDraft) as shape SearchGo else empty()
-  derive readSearchCurrent = readSearch.query == readSearchDraft and readSearch.server == server
+  // The quick sheet belongs to the browser entry it opened over, not the app-wide default server.
+  derive readSearchActive = top(nav).name == "open-site" and readSiteOwner == trail.token and readSiteTab == trail.selected
+  derive readSearchDraft = readSearchActive ? readSiteDraft : ""
+  derive readSearchServer = readSearchActive ? readLookupServer : ""
+  resource readSearch = readSearchGo(readSearchServer, readSearchDraft) as shape SearchGo else empty()
+  derive readSearchCurrent = readSearchActive and readSearch.query == readSearchDraft and readSearch.server == readSearchServer
   derive readSearchNeedle = readSearchDraft.trim().toLowerCase()
   derive readSearchBookmarks = readSearchNeedle.length < 2 ? [] : readShelfItems.filter(b => b.title.toLowerCase().includes(readSearchNeedle) or b.url.toLowerCase().includes(readSearchNeedle)).slice(0, 5)
+  // The journal persists only the local destination and its origin. Query/filter drafts stay in memory.
+  state exploreVisits: ExploreVisit[] = []
+  state explorePages: ExploreLoaded[] = []
+  state exploreLaunching = false
+  state exploreInitial = ""
+  state exploreRetryCount = 0
+  state exploreNoAuthors: string[] = []
+  state exploreAuthor = ""
+  state exploreAuthors: string[] = []
+  state exploreStartDate = ""
+  state exploreEndDate = ""
+  state exploreAttrKey = ""
+  state exploreAttrOperator = "Is"
+  state exploreAttrValue = ""
+  derive exploreActive = trailVisible and not trailLeaving and trail.kind == "explore"
+  derive exploreSheet = top(nav).name == "explore-filters" and trail.kind == "explore"
+  derive exploreVisit = match first(exploreVisits.filter(v => v.entry == trail.entry)) { case some(v) => v, case none => blankExplore(trail.entry, "") }
+  derive exploreKey = `${trail.entry}:${exploreVisit.revision}`
+  derive explorePage = match first(explorePages.filter(p => p.key == exploreKey)) { case some(p) => p, case none => blankExplorePage(exploreKey) }
+  derive exploreCount = exploreVisit.authors.length + (exploreVisit.start != "" or exploreVisit.end != "" ? 1 : 0) + (exploreVisit.key != "" ? 1 : 0)
+  derive exploreSummary = [exploreVisit.authors.length > 0 ? `${exploreVisit.authors.length} ${exploreVisit.authors.length == 1 ? "author" : "authors"}` : "", exploreVisit.start != "" or exploreVisit.end != "" ? `${exploreVisit.start} – ${exploreVisit.end}` : "", exploreVisit.key != "" ? `${exploreVisit.key} ${exploreVisit.operator} ${exploreVisit.value}` : ""].filter(v => v != "").join(" · ")
+  derive exploreHome = exploreVisit.query == "" and exploreVisit.scope == "All" and exploreVisit.sort == "Relevance" and exploreCount == 0
+  derive exploreLocal = exploreVisit.scope == "Your spaces"
+  // Your spaces comes from the device's saved Seed documents, not the public People/Spaces inventory.
+  derive explorePlaces = readShelfItems.filter(b => b.kind == "Doc" and b.siteId != "" and b.origin == trail.server and not b.example).map(b => ExploreRow(kind="Spaces", title=(b.site != "" ? b.site : (b.url == `hm://${b.siteId}` and b.title != "" ? b.title : b.siteId)), detail="", url=`hm://${b.siteId}`, href="", passageRuns=[]))
+  derive exploreLocalRows = explorePlaces.filter((r, i) => explorePlaces.map(p => p.url).indexOf(r.url) == i and (exploreVisit.query == "" or r.title.toLowerCase().includes(exploreVisit.query.toLowerCase())))
+  derive exploreRequest = `${exploreKey}:${explorePage.cursor}:${exploreRetryCount}`
+  derive exploreFetch = (exploreActive or exploreSheet) and not exploreHome and not exploreLocal
+  resource exploreResult = readExplore(exploreRequest, (exploreFetch ? trail.server : ""), exploreVisit.query, exploreVisit.scope, exploreVisit.sort, exploreVisit.authors, exploreVisit.start, exploreVisit.end, exploreVisit.key, exploreVisit.operator, exploreVisit.value, explorePage.cursor) as shape ExploreReply else empty()
+  resource exploreDocuments = readExplore(`${trail.entry}:docs:${exploreRetryCount}`, ((exploreActive or exploreSheet) and exploreHome ? trail.server : ""), "", "Documents", "Recently updated", exploreNoAuthors, "", "", "", "Is", "", "") as shape ExploreReply else empty()
+  resource explorePeople = readExplore(`${trail.entry}:people:${exploreRetryCount}`, ((exploreActive or exploreSheet) and exploreHome ? trail.server : ""), "", "People", "Relevance", exploreNoAuthors, "", "", "", "Is", "", "") as shape ExploreReply else empty()
+  resource exploreAuthorResults = readExplore(`${trail.entry}:author:${exploreAuthor}`, (exploreSheet and exploreAuthor.trim().length >= 2 ? trail.server : ""), exploreAuthor, "People", "Relevance", exploreNoAuthors, "", "", "", "Is", "", "") as shape ExploreReply else empty()
+  derive exploreSettled = not pending(exploreResult) and exploreResult.request == exploreRequest
+  derive exploreError = exploreHome ? (failed(exploreDocuments) or failed(explorePeople) ? "Search failed" : (exploreDocuments.error != "" ? exploreDocuments.error : explorePeople.error)) : (exploreLocal ? "" : (failed(exploreResult) ? "Search failed" : (exploreSettled ? exploreResult.error : "")))
+  derive exploreLoading = exploreHome ? pending(exploreDocuments) or pending(explorePeople) : (not exploreLocal and not failed(exploreResult) and not exploreSettled)
+  task explorePageReady when exploreFetch and exploreSettled and exploreResult.error == "" key = exploreRequest
+    after(1, exploreKeepPage)
   state contactsScope = "saved"
   state contactsQuery = ""
   state contactsRevision = 0
@@ -244,7 +321,7 @@ component App
   state dirOwner = ""
   state dirSearchTerm = ""
   derive readStack = appSheetAt < 0 ? stack(nav) : stack(nav).slice(0, appSheetAt)
-  derive readLookupServer = trail.kind == "seed" ? trail.server : server
+  derive readLookupServer = trail.kind == "seed" or trail.kind == "explore" ? trail.server : server
   derive readActivityContext = readStack.filter(e => e.name == "thread" and searchParam(e, "from") == "activity").length > 0
   derive readContextRef = readActivityContext ? "" : trailLaunch
   derive readDetailServer = match first(readStack.slice(-1).filter(e => e.name == "directory" or e.name == "author" or e.name == "comments" or e.name == "thread" or e.name == "compose" or e.name == "scoped-publication")) { case some(e) => searchParam(e, "bookmarkServer"), case none => "" }
@@ -279,6 +356,21 @@ component App
     after(250, readDirApplySearch)
   resource directory = readDirectory(readContextServer, dirUid, readEpoch, dirTerm, (dirOwner == dirVisit ? dirCursor : "")) as shape DirPage else empty()
   resource authors = readAuthors(readContextServer, authorUids, readEpoch) as shape AuthorPage[] else empty()
+  derive profileEntry = first(readVisible.filter(e => e.name == "author"))
+  derive authorListUid = match profileEntry { case some(e) => e.params.uid, case none => "" }
+  derive profileVisit = match profileEntry { case some(e) => `${e.id}`, case none => "" }
+  derive profileView = match profileEntry { case some(e) => searchParam(e, "view"), case none => "" }
+  derive profileListActive = profileView == "membership" or profileView == "followers" or profileView == "following"
+  state profileListEpoch = 0
+  resource profileList = readProfileList(readContextServer, (profileListActive ? authorListUid : ""), profileView, currentAccount, profileVisit, profileListEpoch, server) as shape ProfileListPage else empty()
+  derive profileListOwn = profileListActive and profileList.visit == profileVisit and profileList.uid == authorListUid and profileList.view == profileView and profileList.server == readContextServer and profileList.viewer == currentAccount and profileList.viewerServer == server
+  derive profileListFresh = profileListOwn and profileList.epoch == profileListEpoch and not pending(profileList) and not failed(profileList)
+  state profileListLast = ProfileListPage(visit="", uid="", view="", server="", viewer="", viewerServer="", epoch=0, rows=[], capped=false, error="")
+  derive profileListKeep = profileListLast.visit == profileVisit and profileListLast.uid == authorListUid and profileListLast.view == profileView and profileListLast.server == readContextServer and profileListLast.viewer == currentAccount and profileListLast.viewerServer == server
+  derive profileRows = profileListFresh and profileList.error == "" ? profileList.rows : (profileListKeep ? profileListLast.rows : [])
+  derive profileListError = profileListFresh ? profileList.error : (failed(profileList) ? "Couldn't load this list." : "")
+  task profileListSettled when profileListFresh and profileList.error == "" key = `${profileVisit}|${readContextServer}|${authorListUid}|${profileView}|${currentAccount}|${profileListEpoch}|${server}`
+    after(1, profileListRemember)
   state readBookmarkFilter = "All"
   state readBookmarkOpenedOwner = ""
   state readBookmarkAckEntry = ""
@@ -556,6 +648,18 @@ component App
   // Custom servers connected to before (RN's known_servers); the two presets are never in it.
   state meServers: string[] = [] persist
   resource meIds = meIdentities() as shape MeIdentity[] else empty()
+  derive meSpacesUid = top(nav).name == "connected-spaces" ? top(nav).params.uid : ""
+  derive meSpacesAvailable = meSpacesUid != "" and not vaultStatus.locked and meIds.filter(i => i.accountId == meSpacesUid).length > 0
+  // Store-reading resource answers can be kept on disk by Exact. Session rows must stay in memory.
+  mutation meSpacesLoaded as shape MeConnectedSpaces
+  state meSpacesRequest = ""
+  derive meSpacesKey = `${meSpacesUid}|${top(nav).id}|${vaultStatus.remoteVersion}`
+  derive meSpaces = match meSpacesLoaded { case some(r) => r, case none => MeConnectedSpaces(uid="", visit=0, rows=[]) }
+  derive meSpacesCurrent = meSpacesAvailable and meSpacesRequest == meSpacesKey
+  task meSpacesNeedsLoad when meSpacesAvailable and meSpacesRequest != meSpacesKey and not pending(meSpacesLoaded) key = meSpacesKey
+    after(1, meSpacesLoad)
+  task meSpacesUnavailable when meSpacesUid != "" and (vaultStatus.locked or (not pending(meIds) and not failed(meIds) and not meSpacesAvailable))
+    after(1, meSpacesReturn)
   resource meProfiles = meProfileNames(server, meIds.map(i => i.accountId)) as shape MeProfile[] else empty()
   resource meImportCheck = meCheckImport(meImportText) as shape MeCheck
   mutation meWords as shape MeWords
@@ -645,7 +749,7 @@ component App
     else
       if trailVisible
         trailParkFrame()
-      let href = discussScopedHref(readScopedHref(url, readContextServer), readContextServer)
+      let href = profileScopedHref(discussScopedHref(readScopedHref(url, readContextServer), readContextServer), readContextServer)
       nav = url.startsWith("/d/") and appSheetAt > 0 ? go(go(nav, appSheetUnder), href) : go(nav, href)
   action back
     if trailVisible and trail.canBack
@@ -698,6 +802,10 @@ component App
   action trailApplied
     match trailReply
       case some(r)
+        if exploreLaunching and r.kind == "explore" and r.entry != trail.entry
+          exploreSave(blankExplore(r.entry, exploreInitial))
+        exploreLaunching = false
+        exploreInitial = ""
         if r.token != trail.token or r.selected != trail.selected
           // Seed lookup and scroll restoration are frozen for this entry intent.
           // The web surface instead uses the independently owned frameId/frameSrc.
@@ -715,6 +823,8 @@ component App
         trailLeaving = false
         trail = r
       case none
+        exploreLaunching = false
+        exploreInitial = ""
         readBookmarkOpening = false
         trailLeaving = false
   action trailCancelNative
@@ -840,7 +950,7 @@ component App
     send readRecentSaved = readSaveRecent("clear", "", "", "")
   // The address pill: Start's opens Search (Open site); a Seed or web page's opens Page details.
   action readOpenAddress
-    if trail.kind == ""
+    if trail.kind == "" or trail.kind == "explore"
       readShowOpenSite()
     else
       if trailVisible and not trailBusy
@@ -901,7 +1011,7 @@ component App
             else
               let context = r.origin == "" ? server : r.origin
               if r.nativeHref != ""
-                nav = push(n, r.nativeHref + "&bookmarkServer=" + encodeURIComponent(context))
+                nav = push(n, r.nativeHref.includes("&bookmarkServer=") ? r.nativeHref : r.nativeHref + "&bookmarkServer=" + encodeURIComponent(context))
               else
                 nav = n
                 trailOpen("seed", r.url, context, "")
@@ -927,10 +1037,84 @@ component App
     if top(nav).name == "contacts" and contactsReady and not pending(contactsPage)
       let under = appSheetAt > 0 ? go(nav, appSheetUnder) : back(back(nav))
       nav = push(under, path("author", uid) + "?bookmarkServer=" + encodeURIComponent(server))
+  action exploreEnter(query: string)
+    if not trailBusy and (top(nav).name != "open-site" or readSearchActive)
+      exploreInitial = query
+      exploreLaunching = true
+      let context = readLookupServer
+      if top(nav).name == "open-site"
+        nav = back(nav)
+      trailOpen("explore", "/explore", context, "")
+  action exploreSave(v: ExploreVisit)
+    exploreVisits = exploreVisits.filter(e => e.entry != v.entry).concat([v]).slice(-288)
+  action exploreKeepPage
+    if exploreFetch and exploreSettled and exploreResult.error == ""
+      let seen = explorePage.rows.map(r => r.url)
+      let page = ExploreLoaded(key=exploreKey, rows=explorePage.rows.concat(exploreResult.rows.filter(r => not seen.includes(r.url))), cursor=explorePage.cursor, next=exploreResult.next, truncated=(explorePage.truncated or exploreResult.truncated))
+      explorePages = explorePages.filter(p => p.key != exploreKey).concat([page]).slice(-288)
+  action exploreMore
+    if exploreFetch and exploreSettled and exploreError == "" and explorePage.next != "" and explorePage.next != explorePage.cursor
+      let page = ExploreLoaded(key=exploreKey, rows=explorePage.rows, cursor=explorePage.next, next=explorePage.next, truncated=explorePage.truncated)
+      explorePages = explorePages.filter(p => p.key != exploreKey).concat([page]).slice(-288)
+  action exploreRetry
+    exploreRetryCount = exploreRetryCount + 1
+  action exploreOffset(y: number)
+    if exploreActive and y >= 0
+      trailLiveY = y
+  action exploreOpen(row: ExploreRow)
+    if exploreActive and not trailBusy
+      if row.kind == "People"
+        nav = push(nav, row.href)
+      else
+        trailOpen("seed", row.url, trail.server, "scoped")
+  action exploreShowFilters
+    exploreAuthor = ""
+    exploreAuthors = exploreVisit.authors
+    exploreStartDate = exploreVisit.start
+    exploreEndDate = exploreVisit.end
+    exploreAttrKey = exploreVisit.key
+    exploreAttrOperator = exploreVisit.operator
+    exploreAttrValue = exploreVisit.value
+    nav = push(nav, path("explore-filters"))
+  action exploreToggleAuthor(uid: string)
+    exploreAuthors = exploreAuthors.includes(uid) ? exploreAuthors.filter(a => a != uid) : exploreAuthors.concat([uid])
+  action exploreResetDraft
+    exploreAuthors = []
+    exploreStartDate = ""
+    exploreEndDate = ""
+    exploreAttrKey = ""
+    exploreAttrOperator = "Is"
+    exploreAttrValue = ""
+  action exploreEdit(value: string)
+    exploreSave(ExploreVisit(entry=exploreVisit.entry, draft=value, query=exploreVisit.query, scope=exploreVisit.scope, sort=exploreVisit.sort, authors=exploreVisit.authors, start=exploreVisit.start, end=exploreVisit.end, key=exploreVisit.key, operator=exploreVisit.operator, value=exploreVisit.value, revision=exploreVisit.revision))
+  action exploreSubmit
+    exploreSave(ExploreVisit(entry=exploreVisit.entry, draft=exploreVisit.draft, query=exploreVisit.draft.trim(), scope=exploreVisit.scope, sort=exploreVisit.sort, authors=exploreVisit.authors, start=exploreVisit.start, end=exploreVisit.end, key=exploreVisit.key, operator=exploreVisit.operator, value=exploreVisit.value, revision=exploreVisit.revision + 1))
+  action exploreChoose(scope: string)
+    exploreSave(ExploreVisit(entry=exploreVisit.entry, draft=exploreVisit.draft, query=exploreVisit.query, scope=scope, sort=exploreVisit.sort, authors=exploreVisit.authors, start=exploreVisit.start, end=exploreVisit.end, key=exploreVisit.key, operator=exploreVisit.operator, value=exploreVisit.value, revision=exploreVisit.revision + 1))
+  action exploreSort(sort: string)
+    exploreSave(ExploreVisit(entry=exploreVisit.entry, draft=exploreVisit.draft, query=exploreVisit.query, scope=exploreVisit.scope, sort=sort, authors=exploreVisit.authors, start=exploreVisit.start, end=exploreVisit.end, key=exploreVisit.key, operator=exploreVisit.operator, value=exploreVisit.value, revision=exploreVisit.revision + 1))
+  action exploreClear
+    exploreSave(ExploreVisit(entry=exploreVisit.entry, draft=exploreVisit.draft, query=exploreVisit.query, scope=exploreVisit.scope, sort=exploreVisit.sort, authors=[], start="", end="", key="", operator="Is", value="", revision=exploreVisit.revision + 1))
+  action exploreApply
+    exploreSave(ExploreVisit(entry=exploreVisit.entry, draft=exploreVisit.draft, query=exploreVisit.query, scope=exploreVisit.scope, sort=exploreVisit.sort, authors=exploreAuthors, start=exploreStartDate, end=exploreEndDate, key=exploreAttrKey.trim(), operator=exploreAttrOperator, value=exploreAttrValue, revision=exploreVisit.revision + 1))
+    nav = back(nav)
+  action exploreSetAuthor(value: string)
+    exploreAuthor = value
+  action exploreSetStart(value: string)
+    exploreStartDate = value
+  action exploreSetEnd(value: string)
+    exploreEndDate = value
+  action exploreSetKey(value: string)
+    exploreAttrKey = value
+  action exploreSetOperator(value: string)
+    exploreAttrOperator = value
+  action exploreSetValue(value: string)
+    exploreAttrValue = value
   action readSearchOpen(url: string)
-    if not trailBusy
+    if not trailBusy and readSearchCurrent
+      let context = readSearchServer
       nav = back(nav)
-      trailOpen("seed", url, server, "")
+      trailOpen("seed", url, context, "")
   action readSearchWeb(url: string)
     nav = push(back(nav), path("web-page", url))
   // A bookmark row opens exactly as the shelf does (its saved gateway, view and read acknowledgement), after the
@@ -966,6 +1150,22 @@ component App
     refresh directory
   action readAuthorRetry
     refresh authors
+  action profileListRemember
+    if profileListFresh and profileList.error == ""
+      profileListLast = profileList
+  action profileListRefresh
+    if profileListActive
+      profileListRemember()
+      profileListEpoch = profileListEpoch + 1
+  action profileSelect(view: string)
+    if top(nav).name == "author" and view != profileView
+      nav = replace(nav, path("author", authorListUid) + `?view=${view}&bookmarkServer=${encodeURIComponent(readContextServer)}`)
+  action profileOpenRow(uid: string, view: string)
+    if top(nav).name == "author"
+      if view == "membership"
+        nav = push(nav, path("scoped-publication", uid) + "?bookmarkServer=" + encodeURIComponent(readContextServer))
+      else
+        nav = push(nav, path("author", uid) + "?bookmarkServer=" + encodeURIComponent(readContextServer))
   action readOpenDir(uid: string)
     dirQuery = ""
     dirSearchTerm = ""
@@ -1420,6 +1620,19 @@ component App
         agentsProvider = agentsProvider
   // <<< pkg:agents actions
   // >>> pkg:me actions
+  action meSpacesReturn
+    if top(nav).name == "connected-spaces" and not meSpacesAvailable
+      back()
+  action meSpacesLoad
+    if meSpacesAvailable and not pending(meSpacesLoaded)
+      meSpacesRequest = meSpacesKey
+      send meSpacesLoaded = vaultConnectedSpaces(meSpacesUid, top(nav).id, time.epochAtZero + performanceNow())
+  action meSpacesRetry
+    if meSpacesUid != "" and not vaultStatus.locked
+      if failed(meIds)
+        refresh meIds
+      else
+        meSpacesLoad()
   action meOpenCreate
     meName = ""
     meConfirmed = false
@@ -1666,9 +1879,13 @@ component App
                 for surface in [(trail.kind == "web" ? trail.frameId : trail.token)] key=surface
                   if trail.kind == ""
                     column navigationKey=`${e.id}` position="absolute" inset=0 display="flex" flex-direction="column"
-                      StartPage(eid=`${e.id}`, active=(e.id == top(nav).id), name=discussAccountName, now=(time.epochAtZero + readTick), utc=time.utcOffset, busy=trailBusy, items=readShelfItems, changed=readChangedItems, checked=readChangesChecked, replies=startReplies, unread=(activityOnStart and activityReady ? activityData.unread : 0), openReply=activityOpenRow, tabs=trail.tabs, selected=trail.selected, openIdentity=browserOpen("me"), openInbox=browserOpen("activity"), search=readShowOpenSite, open=readOpenBookmark, remove=readRemoveBookmark, all=readAllBookmarks, step=trailStep, showTabs=trailShowTabs)
+                      StartPage(eid=`${e.id}`, active=(e.id == top(nav).id), name=discussAccountName, now=(time.epochAtZero + readTick), utc=time.utcOffset, busy=trailBusy, items=readShelfItems, changed=readChangedItems, checked=readChangesChecked, replies=startReplies, unread=(activityOnStart and activityReady ? activityData.unread : 0), openReply=activityOpenRow, tabs=trail.tabs, selected=trail.selected, openIdentity=browserOpen("me"), openInbox=browserOpen("activity"), search=readShowOpenSite, explore=exploreEnter(""), open=readOpenBookmark, remove=readRemoveBookmark, all=readAllBookmarks, step=trailStep, showTabs=trailShowTabs)
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), record="", canShare=false, share=readShowOpenSite, bookmarkSaved=false, canBookmark=false, bookmarkReason="Start has nothing to bookmark.", bookmark=readShowOpenSite, bookmarkId="trail-bookmark", mark="", site="", status="")
+                  if trail.kind == "explore"
+                    column navigationKey=`${e.id}` navigationScroll=`explore-list-${e.id}-${trail.entry}` position="absolute" inset=0 display="flex" flex-direction="column"
+                      ExploreScreen(eid=`${e.id}-${trail.entry}`, active=(e.id == top(nav).id), landing=exploreHome, query=exploreVisit.query, draft=exploreVisit.draft, scope=exploreVisit.scope, sort=exploreVisit.sort, rows=(exploreLocal ? exploreLocalRows : explorePage.rows), documents=exploreDocuments.rows.slice(0, 4), people=explorePeople.rows.slice(0, 4), places=exploreLocalRows.slice(0, 4), loading=exploreLoading, updating=(exploreLoading and exploreVisit.revision > 0 and explorePage.rows.length == 0), error=exploreError, truncated=explorePage.truncated, next=explorePage.next, filterCount=(exploreLocal ? 0 : exploreCount), filterSummary=(exploreLocal ? "" : exploreSummary), restoreY=trailRestoreY, edit=exploreEdit, submit=exploreSubmit, choose=exploreChoose, chooseSort=exploreSort, showFilters=exploreShowFilters, clear=exploreClear, open=exploreOpen, more=exploreMore, retry=exploreRetry, offset=exploreOffset)
+                      TrailBar(active=(e.id == top(nav).id), record="", canShare=false, share=readShowOpenSite, bookmarkSaved=false, canBookmark=false, bookmarkReason="Explore has nothing to bookmark.", bookmark=readShowOpenSite, bookmarkId="trail-bookmark", mark="", site="", status="")
                   if trail.kind == "seed"
                     DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, eventDestination=false, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
                   if trail.kind == "web"
@@ -1678,8 +1895,10 @@ component App
                 ContactsScreen(eid=`${e.id}`, scope=contactsScope, query=contactsQuery, rows=(contactsReady and not pending(contactsPage) ? contactsPage.rows : []), partial=(contactsReady and not pending(contactsPage) and contactsPage.partial), hasIdentity=(currentAccount != ""), loading=(pending(contactsPage) or not contactsReady), error=(failed(contactsPage) or (contactsReady and not pending(contactsPage) and contactsPage.error != "")), changeScope=contactsSetScope, edit=contactsEdit, retry=contactsRetry, openProfile=contactsOpenProfile, close=back)
               if e.name == "bookmarks"
                 BookmarksScreen(eid=`${e.id}`, active=(e.id == top(nav).id), items=readShelfItems, owner=discussAccountName, selectedFilter=readBookmarkFilter, setFilter=readSetBookmarkFilter, open=readOpenBookmark, remove=readRemoveBookmark, back=back, refresh=readRefresh)
+              if e.name == "explore-filters" and e.id == top(nav).id
+                ExploreFilters(eid=`${e.id}`, active=true, authorDraft=exploreAuthor, selectedAuthors=exploreAuthors, authorRows=(not pending(exploreAuthorResults) and exploreAuthorResults.request == `${trail.entry}:author:${exploreAuthor}` ? exploreAuthorResults.rows : []), start=exploreStartDate, end=exploreEndDate, key=exploreAttrKey, operator=exploreAttrOperator, value=exploreAttrValue, error=exploreAuthorResults.error, editAuthor=exploreSetAuthor, toggleAuthor=exploreToggleAuthor, setStart=exploreSetStart, setEnd=exploreSetEnd, setKey=exploreSetKey, setOperator=exploreSetOperator, setValue=exploreSetValue, clear=exploreResetDraft, apply=exploreApply, close=back)
               if e.name == "open-site"
-                SearchGoScreen(eid=`${e.id}`, active=(e.id == top(nav).id), draft=readSiteDraft, error=readSiteError, busy=pending(readSiteOpened), result=(readSearchCurrent ? readSearch : SearchGo(server="", query="", kind="", hits=[], error="")), loading=pending(readSearch), bookmarks=readSearchBookmarks, edit=readEditSite, submit=readSubmitSite, openHit=readSearchOpen, openBookmark=readSearchBookmark, ask=readSearchAsk, openWeb=readSearchWeb, openPeople=contactsOpen, close=back)
+                SearchGoScreen(eid=`${e.id}`, active=(e.id == top(nav).id), draft=readSiteDraft, error=readSiteError, busy=pending(readSiteOpened), result=(readSearchCurrent ? readSearch : SearchGo(server="", query="", kind="", hits=[], error="")), loading=pending(readSearch), bookmarks=readSearchBookmarks, edit=readEditSite, submit=readSubmitSite, openHit=readSearchOpen, openBookmark=readSearchBookmark, ask=readSearchAsk, openWeb=readSearchWeb, openPeople=contactsOpen, explore=exploreEnter, close=back)
               if e.name == "doc" or e.name == "web-page"
                 column navigationKey=`${e.id}` position="absolute" inset=0
                   text "Opening address…" role="status"
@@ -1690,7 +1909,7 @@ component App
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"
-                AuthorScreen(eid=`${e.id}`, uid=e.params.uid, active=(e.id == top(nav).id), authors=authors, loading=pending(authors), retry=readAuthorRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), open=readAuthorOpen)
+                AuthorScreen(eid=`${e.id}`, uid=e.params.uid, active=(e.id == top(nav).id), authors=authors, loading=pending(authors), retry=readAuthorRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), origin=readContextServer, shareSelection=readShareDoc, shelfReady=readShelfReady, open=readAuthorOpen, view=searchParam(e, "view"), select=profileSelect, rows=(profileVisit == `${e.id}` ? profileRows : []), listBusy=(profileVisit == `${e.id}` and not profileListFresh and not failed(profileList)), listReady=(profileVisit == `${e.id}` and (profileListFresh or profileListKeep)), listError=(profileVisit == `${e.id}` ? profileListError : ""), listCapped=(profileVisit == `${e.id}` and (profileListFresh and profileList.error == "" ? profileList.capped : (profileListKeep and profileListLast.capped))), listRefresh=profileListRefresh, openRow=profileOpenRow)
               // <<< pkg:read view
               // >>> pkg:discuss view
               if e.name == "thread"
@@ -1831,6 +2050,8 @@ component App
               // >>> pkg:me view
               if e.name == "identity"
                 MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport, syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope)
+              if e.name == "connected-spaces"
+                MeConnectedSpacesScreen(eid=`${e.id}`, active=(e.id == top(nav).id and not vaultStatus.locked), page=meSpaces, ready=(meSpacesCurrent and meSpaces.visit == e.id and meSpaces.uid == e.params.uid), loading=(pending(meIds) or pending(meSpacesLoaded)), failedLoad=(failed(meIds) or (meSpacesCurrent and failed(meSpacesLoaded))), retry=meSpacesRetry)
               if e.name == "create"
                 MeCreateScreen(eid=`${e.id}`, words=meWordList, name=meName, confirmed=meConfirmed, creating=pending(meCreated), error=(pending(meCreated) ? "" : meCreateError), editName=meEditName, confirm=meConfirm, copyWords=meCopyWords, create=meCreate, cancel=back)
               if e.name == "import"

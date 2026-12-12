@@ -1,3 +1,4 @@
+import {CID} from 'multiformats/cid'
 import {afterEach, beforeEach, expect, test} from 'bun:test'
 import {handle} from '../../../tools/mock-vault/routes'
 import {VaultStore, VAULT_FILE, VAULT_SECRET, type VaultStorage} from '../store'
@@ -13,6 +14,8 @@ import {
   setUnknownFields,
   createEmpty,
   accountIdFromSeed,
+  principalFromEd25519,
+  sealVaultState,
 } from '../../crypto'
 import {mergeStates, statesEqual} from '../merge'
 import {normalizeVaultOriginURL} from '../connect'
@@ -715,4 +718,53 @@ test('a deletion the disk could not record is never sent, retries included, unti
   const last = await new VaultStore(secrets, storage).read(now + 11)
   expect(last.syncedIds).not.toContain(phone)
   expect(last.syncedIds).toContain(alice)
+})
+
+
+test('connected spaces: retry reads only the requested account, newest first, and fails closed when locked', async () => {
+  const alice = new Uint8Array(32).fill(31)
+  const bob = new Uint8Array(32).fill(32)
+  const empty = new Uint8Array(32).fill(33)
+  const session = (clientId: string, createTime: number, nonce: number) => ({
+    clientId,
+    createTime,
+    capability: {
+      cid: CID.parse('bafkreigh2akiscaildcg2r5n4venb2e5nk6i342vc7tok3xiqk4c6qlp6i'),
+      delegate: principalFromEd25519(new Uint8Array(32).fill(nonce)),
+    },
+  })
+  const older = session('https://alice.example', now - 86400000, 1)
+  const newer = session('https://alice.example', now, 2)
+  newer.capability.cid = CID.parse('bafkreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')
+  const key = new Uint8Array(32).fill(44)
+  const {envelope} = await sealVaultState({version: 2, accounts: [
+    {seed: alice, createTime: now, delegations: [older, newer]},
+    {seed: bob, createTime: now, delegations: [session('https://bob.example', now, 3)]},
+    {seed: empty, createTime: now, delegations: []},
+  ]}, key)
+  secrets.set(VAULT_SECRET, JSON.stringify({local: b64std.encode(key)}))
+  files.set(VAULT_FILE, new TextEncoder().encode(serializeEnvelope(envelope)))
+  const readFile = storage.fs.readFile
+  let failOnce = true
+  const store = new VaultStore(secrets, {fs: {...storage.fs, readFile: async (path) => {
+    if (path === VAULT_FILE && failOnce) {
+      failOnce = false
+      throw new Error('temporary read failure')
+    }
+    return readFile(path)
+  }}})
+  const load = (seed: Uint8Array) => store.run(() => store.connectedSpaces(accountIdFromSeed(seed), now))
+  await expect(load(alice)).rejects.toThrow('temporary read failure')
+  const rows = await load(alice)
+  expect(rows.map((row) => row.id)).toEqual([String(newer.capability.cid), String(older.capability.cid)])
+  expect(rows[0]).toEqual({
+    id: String(newer.capability.cid),
+    host: 'alice.example',
+    label: 'Session key for https://alice.example',
+    date: new Intl.DateTimeFormat(undefined, {dateStyle: 'medium'}).format(now),
+  })
+  expect((await load(bob)).map((row) => row.host)).toEqual(['bob.example'])
+  expect(await load(empty)).toEqual([])
+  await store.run(() => store.lock(now))
+  await expect(load(alice)).rejects.toThrow('vault is unavailable')
 })
