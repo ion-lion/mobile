@@ -324,7 +324,7 @@ let readCount = 0
 let checkpoint = {subscriptions: 0, timestamp: 0, reads: 0}
 
 function handleAction(action: Record<string, any>, account: string, holdActive?: Promise<void>): Record<string, unknown> {
-  if (['ListAgents', 'GetAgent', 'GetSession', 'ListRuns'].includes(action._)) {
+  if (['ListAgents', 'GetAgent', 'GetSession', 'GetSessionEvent', 'ListRuns'].includes(action._)) {
     lastReadTimestamp = action.ts
     readCount++
   }
@@ -421,10 +421,15 @@ function handleAction(action: Record<string, any>, account: string, holdActive?:
       return {
         _: 'GetSessionResponse',
         session: session.info,
-        events: session.events,
+        events: session.events.map((e) => e.event.type === 'tool_result' && e.event.name === 'fixture inspection' ? {...e, truncated: true, event: {...e.event, output: 'Short preview'}} : e),
         triggerContext: session.triggerContext,
         systemPromptMarkdown: agentFor(account).definition.systemPrompt as string,
       }
+    }
+
+    case 'GetSessionEvent': {
+      const event = sessions.get(action.sessionId)?.events.find((e) => e.seq === action.seq)
+      return event ? {_: 'GetSessionEventResponse', event} : {_: 'Error', message: 'Session event not found'}
     }
 
     case 'UpdateSession': {
@@ -714,6 +719,11 @@ function seedParity() {
     contextLines: ['Document: Research notes', 42],
     attachments: [{id: 'fixture-attachment', name: 'Reference notes.txt', mimeType: 'text/plain', size: 42}],
   })
+  const inspection = makeSession('parity-inspection', 'Inspect recorded events')
+  append(inspection, {type: 'message', role: 'user', content: 'Rendered question', rawMarkdown: '**Original question**', contextLines: ['Page: Research notes'], actor: 'user', meta: {accountId: 'fixture-account', signerId: 'fixture-signer'}})
+  append(inspection, {type: 'tool_call', id: 'inspect-call', name: 'fixture inspection', input: {query: 'synthetic'}, actor: 'user'})
+  append(inspection, {type: 'tool_result', toolCallId: 'inspect-call', name: 'fixture inspection', output: 'Full recorded output\nLast line', actor: 'user'})
+  append(inspection, {type: 'message', role: 'assistant', content: 'Done.', meta: {model: 'fixture-model', provider: 'fixture-provider', durationMs: 0, usage: {input: 27, output: 0, cacheRead: 0, cacheWrite: 0, total: 27}}})
   const failed = makeSession('parity-failed', 'Retry a reply', {status: 'error'})
   append(failed, {type: 'message', role: 'user', content: 'Summarize the sources.'})
   append(failed, {type: 'error', actor: 'system', message: 'The provider interrupted this reply.'})

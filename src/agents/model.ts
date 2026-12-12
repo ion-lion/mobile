@@ -3,11 +3,14 @@ import {resolveToolRowSummary, toolCallAddress, toolRowSourceChip} from './tool-
 /** Wire records retain their protocol fields until converted at the presentation boundary. */
 export type Wire = Record<string, any>
 /** A durable session event, ordered by the server's sequence number. */
-export type SessionEvent = {id: string; seq: number; createdAt: number; event: Wire}
+export type SessionEvent = {id: string; seq: number; createdAt: number; event: Wire; truncated?: boolean}
 /** A transcript row shared by messages, errors, continuations, and tool disclosures. */
 export type ChatRow = {
   id: string
   at: number
+  account: string
+  eventId: string
+  eventPart: string
   kind: string
   text: string
   mine: boolean
@@ -126,6 +129,9 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
   const base = (id: string, at: number): ChatRow => ({
     id,
     at,
+    account: '',
+    eventId: '',
+    eventPart: '',
     kind: 'message',
     text: '',
     mine: false,
@@ -153,7 +159,7 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
     }
     rows.push(trigger)
   }
-  function tool(id: string, at: number, e: Wire, result?: Wire, spawn?: Wire) {
+  function tool(id: string, at: number, e: Wire, result?: Wire, spawn?: Wire, eventId = id, eventPart = '') {
     const name = e.name === 'execute_code' ? 'execute' : e.name || 'delegate'
     if (['plan', 'status'].includes(name)) return
     const input = e.input ?? e.args
@@ -175,6 +181,8 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
     rows.push({
       ...base(id, at),
       kind: 'tool',
+      eventId,
+      eventPart,
       title:
         summary?.verb ||
         (
@@ -204,7 +212,7 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
       childTitle: child?.title || 'Child conversation',
     })
   }
-  function textRow(id: string, at: number, text: string, e: Wire) {
+  function textRow(id: string, at: number, text: string, e: Wire, eventId = id) {
     const actor = e.actor ?? (e.role === 'user' ? 'user' : 'agent')
     if (actor === 'system' && text.trimStart().startsWith('<session_continuation>')) {
       const predecessor = /<predecessor\b[^>]*session="([^"]*)"/.exec(text)?.[1] || ''
@@ -236,7 +244,7 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
         .trimEnd()
     }
     if (text)
-      rows.push({...base(id, at), text, mine: actor === 'user', kind: actor === 'system' ? 'system' : 'message'})
+      rows.push({...base(id, at), eventId, account: typeof e.meta?.accountId === 'string' ? e.meta.accountId : '', text, mine: actor === 'user', kind: actor === 'system' ? 'system' : 'message'})
   }
   for (const {id, createdAt: at, event: e} of [...events].sort((a, b) => a.seq - b.seq)) {
     if (e.type === 'message') {
@@ -245,15 +253,15 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
       if (parts) {
         parts.forEach((p, i) => {
           const partId = i === 0 ? id : `${id}-part-${i}`
-          if (p.type === 'text') textRow(partId, at, typeof p.text === 'string' ? p.text : '', e)
+          if (p.type === 'text') textRow(partId, at, typeof p.text === 'string' ? p.text : '', e, id)
           else if (['tool', 'tool_call', 'tool-call', 'tool_use'].includes(p.type))
-            tool(partId, at, {...p, actor: p.actor ?? e.actor}, results.get(p.id), spawns.get(p.id))
+            tool(partId, at, {...p, actor: p.actor ?? e.actor}, results.get(p.id), spawns.get(p.id), id, `part:${i}`)
           else rows.push({...base(partId, at), kind: 'raw', title: p.type || 'Message part', detail: detail(p)})
         })
       } else {
         for (const [i, call] of (e.toolCalls ?? []).entries()) {
           const result = (e.toolResults ?? []).find((r: Wire) => (r.toolCallId ?? r.id) === call.id)
-          tool(`${id}-tool-${i}`, at, call, result && {output: result.result ?? result.output, error: result.error})
+          tool(`${id}-tool-${i}`, at, call, result && {output: result.result ?? result.output, error: result.error}, undefined, id, `call:${i}`)
         }
         textRow(id, at, messageText(e), e)
       }

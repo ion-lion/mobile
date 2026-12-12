@@ -1,3 +1,6 @@
+import {api} from '../read/client'
+import {mediaUrl} from '../read/ids'
+import {eventInfo} from './event-info'
 import {PROVIDER_METADATA, PROVIDER_TYPE_ORDER, providerLabel, isModelProviderType} from './provider-registry'
 import {curateProviderModels, pickDefaultProviderModel, modelLabel} from './model-utils'
 import {decode} from '../crypto/cbor'
@@ -357,6 +360,43 @@ export const sources: Partial<Sources> = {
       }
     } catch (error) {
       return {owner: identity, defaultId: '', models: [], error: message(error)}
+    }
+  },
+  agentsLoadAuthors: async ([server, owner, accounts]) => ({
+    owner,
+    rows: (await Promise.all([...new Set(accounts)].map(async (id) => {
+      try {
+        const a = await api(server, 'Account', {id})
+        return a?.metadata?.name ? {id, name: String(a.metadata.name), icon: mediaUrl(server, a.metadata.icon, 'S')} : null
+      } catch {
+        return null
+      }
+    }))).filter((a) => a !== null),
+  }),
+  agentsInspectEvent: async ([base, account, sessionId, selection, eventId, partKey, , now], store) => {
+    const empty = {selection, source: '', context: '', output: '', failed: false, actor: '', account: '', details: [], at: '', error: ''}
+    if (!selection || !eventId || !account || !sessionId) return empty
+    const events = sessionEvents.get(`${owner(base, account)}|${sessionId}`) ?? []
+    const found = events.find((entry) => entry.id === eventId)
+    if (!found) return {...empty, error: 'Message not available.'}
+    const full = async (entry: SessionEvent) => {
+      if (!entry.truncated) return entry.event
+      const reply = await request(store, base, account, {_: 'GetSessionEvent', sessionId, seq: entry.seq}, now)
+      if (reply.event?.id !== entry.id || reply.event.sessionId !== sessionId) throw new Error('Event mismatch')
+      return reply.event.event as Wire
+    }
+    try {
+      const event = await full(found)
+      const [kind, index] = partKey.split(':')
+      const part = kind === 'part' ? (event.parts ?? event.content)?.[Number(index)] : kind === 'call' ? event.toolCalls?.[Number(index)] : undefined
+      const call = part ?? event
+      const callId = event.type === 'tool_spawn' ? event.toolCallId : call.id
+      const result = callId && events.findLast(({event: e}) => e.type === 'tool_result' && e.toolCallId === callId)
+      const inline = callId && event.toolResults?.find((r: Wire) => (r.toolCallId ?? r.id) === callId)
+      const output = result ? await full(result) : inline ? {output: inline.result ?? inline.output, error: inline.error} : undefined
+      return {...empty, ...eventInfo(event, output, part), at: found.createdAt ? new Date(found.createdAt).toISOString() : ''}
+    } catch {
+      return {...empty, error: 'Couldn’t load details.'}
     }
   },
   agentsSession: async ([base, account, sessionId, enabled, now], store) => {
