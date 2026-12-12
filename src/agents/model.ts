@@ -1,3 +1,5 @@
+import {attachmentInfo, MAX_MESSAGE_ATTACHMENTS} from './attachments'
+import {formatAttachmentSize, attachmentPreviewKind} from './attachment-files'
 import {resolveToolRowSummary, toolCallAddress, toolRowSourceChip} from './tool-summary'
 
 /** Wire records retain their protocol fields until converted at the presentation boundary. */
@@ -20,6 +22,7 @@ export type ChatRow = {
   chip: string
   childSessionId: string
   childTitle: string
+  attachments: {id: string; name: string; sizeLabel: string; kind: string; size: number}[]
 }
 /** A descendant shown beneath its owning plan step, or beneath the plan when unassigned. */
 export type ChildRun = {id: string; title: string; label: string; sessionId: string; depth: number}
@@ -138,6 +141,7 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
     chip: '',
     childSessionId: '',
     childTitle: '',
+    attachments: [],
   })
   let triggerInstructionsRead = false
   let trigger: ChatRow | undefined
@@ -235,27 +239,46 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
         .replace(/<trigger_data_warning>[\s\S]*?<\/trigger_data_warning>\s*$/, '')
         .trimEnd()
     }
-    if (text)
-      rows.push({...base(id, at), text, mine: actor === 'user', kind: actor === 'system' ? 'system' : 'message'})
+    if (text) {
+      const row: ChatRow = {...base(id, at), text, mine: actor === 'user', kind: actor === 'system' ? 'system' : 'message'}
+      rows.push(row)
+      if (row.kind === 'message') return row
+    }
   }
   for (const {id, createdAt: at, event: e} of [...events].sort((a, b) => a.seq - b.seq)) {
     if (e.type === 'message') {
+      const attachments = new Map<string, ChatRow['attachments'][number]>()
+      const metadata: unknown[] = Array.isArray(e.attachments) ? e.attachments : []
+      for (const value of metadata) {
+        const info = attachmentInfo(value)
+        if (!info || attachments.has(info.id)) continue
+        attachments.set(info.id, {id: info.id, name: info.name, sizeLabel: formatAttachmentSize(info.size), kind: attachmentPreviewKind(info.mimeType || ''), size: info.size})
+        if (attachments.size === MAX_MESSAGE_ATTACHMENTS) break
+      }
+      let messageRow: ChatRow | undefined
       const parts: Wire[] | undefined =
         Array.isArray(e.parts) && e.parts.length ? e.parts : Array.isArray(e.content) ? e.content : undefined
       if (parts) {
         parts.forEach((p, i) => {
           const partId = i === 0 ? id : `${id}-part-${i}`
-          if (p.type === 'text') textRow(partId, at, typeof p.text === 'string' ? p.text : '', e)
-          else if (['tool', 'tool_call', 'tool-call', 'tool_use'].includes(p.type))
+          if (p.type === 'text') {
+            const row = textRow(partId, at, typeof p.text === 'string' ? p.text : '', e)
+            messageRow ??= row
+          } else if (['tool', 'tool_call', 'tool-call', 'tool_use'].includes(p.type))
             tool(partId, at, {...p, actor: p.actor ?? e.actor}, results.get(p.id), spawns.get(p.id))
-          else rows.push({...base(partId, at), kind: 'raw', title: p.type || 'Message part', detail: detail(p)})
+          else if (p.type !== 'attachment' || !attachments.has(p.id)) rows.push({...base(partId, at), kind: 'raw', title: p.type || 'Message part', detail: detail(p)})
         })
       } else {
         for (const [i, call] of (e.toolCalls ?? []).entries()) {
           const result = (e.toolResults ?? []).find((r: Wire) => (r.toolCallId ?? r.id) === call.id)
           tool(`${id}-tool-${i}`, at, call, result && {output: result.result ?? result.output, error: result.error})
         }
-        textRow(id, at, messageText(e), e)
+        messageRow = textRow(id, at, messageText(e), e)
+      }
+      if (attachments.size) {
+        const files = [...attachments.values()]
+        if (messageRow) messageRow.attachments = files
+        else rows.push({...base(`${id}-files`, at), kind: 'message', mine: (e.actor ?? e.role) === 'user', attachments: files})
       }
       if (e.errorMessage) rows.push({...base(`${id}-error`, at), kind: 'message-error', text: String(e.errorMessage)})
       if (Array.isArray(e.blocks) && e.blocks.length && !messageText(e))
@@ -268,7 +291,7 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
       if (context.length)
         rows.push({...base(`${id}-context`, at), kind: 'raw', title: 'Message context', detail: context.join('\n')})
       for (const attachment of Array.isArray(e.attachments) ? e.attachments : [])
-        rows.push({
+        if (attachment && typeof attachment === 'object' && !attachmentInfo(attachment)) rows.push({
           ...base(`${id}-attachment-${attachment.id}`, at),
           kind: 'raw',
           title: attachment.name || 'Attachment',

@@ -169,3 +169,19 @@ test('model choices retain chat aliases and the RN preferred defaults', () => {
   expect(curateProviderModels(models, 'openai').recommended.map((m) => m.id)).toEqual(['gpt-5-mini', 'gpt-4o'])
   expect(pickDefaultProviderModel(models, 'openai')?.id).toBe('gpt-5-mini')
 })
+
+test('confirmed attachments belong to their message without hiding other structured parts', () => {
+  const id = 'a'.repeat(64)
+  const info = {id, name: 'photo.png', size: 2048, mimeType: 'image/png'}
+  const entry = event(1, {
+    type: 'message', role: 'user',
+    parts: [{type: 'text', text: 'Look at this'}, {type: 'attachment', id}, {type: 'context', text: 'Other context'}],
+    attachments: [null, info, info],
+  })
+  const rows = chatRows(upsertEvent([entry], entry))
+  expect(rows.map((r) => r.kind)).toEqual(['message', 'raw'])
+  expect(rows[0]).toMatchObject({id: 'e1', mine: true, attachments: [{id, name: 'photo.png', size: 2048, sizeLabel: '2.0 KiB', kind: 'image'}]})
+  expect(rows[1]).toMatchObject({title: 'context', attachments: []})
+  expect(chatRows([event(2, {type: 'message', role: 'user', parts: [{type: 'attachment', id}], attachments: [info]})])[0])
+    .toMatchObject({id: 'e2-files', kind: 'message', mine: true, attachments: [{id}]})
+})
