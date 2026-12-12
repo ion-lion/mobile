@@ -132,7 +132,7 @@ component StartPage
         StartChanges(active=active, items=changed, checked=checked, open=open, replies=replies, openReply=openReply)
         if others.length > 0
           column gap=8 testId=startId(active, "start-tabs")
-            StartHeading(title="Open tabs", link=`All ${tabs.length}`, press=showTabs, testId=startId(active, "start-tabs-title"), linkTestId=startId(active, "start-tabs-all"))
+            StartHeading(title="Open tabs", link=`All ${tabs.length}`, press=showTabs, testId=startId(active, "start-tabs-title"), linkTestId=startId(active, "start-tabs-all"), headingId="")
             column border-radius=14 border-width=1 border-style="solid" border-color="-exact-separator" overflow="hidden"
               for t, i in others key=t.id
                 button press=step("select", t.id) disabled=busy

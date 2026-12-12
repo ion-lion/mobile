@@ -2,7 +2,7 @@ test "start-welcome: fresh Start welcomes a reader and reuses Search and go"
   clock data
   clock settle
   expect tree has "start-welcome"
-  expect tree has "bookmarks-title"
+  expect tree has "bookmarks-grid-title"
   tap "start-welcome-search"
   clock settle
   expect text "search-title" == "Search and go"
@@ -49,11 +49,11 @@ test "start-welcome: Just browse keeps bookmarks and survives a relaunch"
   clock data
   clock settle
   expect tree missing "start-welcome"
-  expect tree has "bookmarks-title"
+  expect tree has "bookmarks-grid-title"
   reload
   clock data
   clock settle
-  expect tree has "bookmarks-title"
+  expect tree has "bookmarks-grid-title"
   expect tree missing "start-welcome"
 
 test "start-welcome: an imported identity completes onboarding even in read-only mode"

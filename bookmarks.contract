@@ -147,9 +147,10 @@ component StartHeading
     press: action
     testId: string
     linkTestId: string
+    headingId: string
   view
     row align-items="center" justify-content="space-between" gap=8 min-height=32
-      text title role="heading"
+      text title id=headingId role="heading"
         aria-level=2
         font="-exact-footnote"
         font-weight=600
@@ -176,7 +177,7 @@ component BookmarksGrid
     aimed = url
   view
     column gap=8 testId=bmId(active, "bookmarks-grid")
-      StartHeading(title="Bookmarks", link="See all", press=all, testId=bmId(active, "bookmarks-grid-title"), linkTestId=bmId(active, "bookmarks-all"))
+      StartHeading(title="Bookmarks", link="See all", press=all, testId=bmId(active, "bookmarks-grid-title"), linkTestId=bmId(active, "bookmarks-all"), headingId=`start-bookmarks-${eid}`)
       if items.length == 0
         text "No bookmarks yet. Tap the star on any page to save it here." font="-exact-subheadline"
           color="-exact-secondary-label"
@@ -298,7 +299,7 @@ component BookmarksScreen
           min-height=44
           testId=bmId(active, "bookmarks-back")
           image "symbol:back"
-        text "Bookmarks" id=`start-bookmarks-${eid}` role="heading" aria-level=1 flex=1 testId=bmId(active, "bookmarks-title")
+        text "Bookmarks" role="heading" aria-level=1 flex=1 testId=bmId(active, "bookmarks-title")
       text (owner == "" ? "Saved on this device" : `Saved by ${owner} · on this device`) font="-exact-subheadline"
         color="-exact-secondary-label"
         padding="0 16px"

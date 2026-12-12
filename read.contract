@@ -298,7 +298,7 @@ component StartChanges
     // changed on bookmarks, then the replies and mentions on things you wrote.
     if checked or items.length > 0 or replies.length > 0
       column gap=8 testId=tid(active, "start-changes")
-        StartHeading(title="Changed since you looked", link="", press=open(""), testId=tid(active, "start-changes-title"), linkTestId="")
+        StartHeading(title="Changed since you looked", link="", press=open(""), testId=tid(active, "start-changes-title"), linkTestId="", headingId="")
         column border-radius=14 border-width=1 border-style="solid" border-color="-exact-separator" overflow="hidden"
           if items.length == 0 and replies.length == 0
             text "Nothing new since you looked." font="-exact-subheadline" color="-exact-secondary-label" padding="12px 14px" testId=tid(active, "start-changes-empty")

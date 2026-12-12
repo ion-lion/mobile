@@ -19,7 +19,7 @@ export default {
     await t.pending('Create an identity and continue to Create my space (US-SPACE-01)')
     await t.step('Just browse without an identity', async () => {
       await t.tap('start-welcome-dismiss')
-      await t.see('bookmarks-title')
+      await t.see('bookmarks-grid-title')
     })
   },
 }
