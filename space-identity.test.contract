@@ -36,6 +36,8 @@ test "space identity: an owner enters settings from their actual live root"
   expect tree has "profile-success"
   tap "profile-cancel"
   clock settle
+  tap "me-done"
+  clock settle
   clock data
   tap "open-site"
   clock settle
@@ -102,7 +104,7 @@ test "space identity: visitors cannot enter settings from a live home"
   clock settle
   tap "open-site"
   clock settle
-  type "site-url" "http://127.0.0.1:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
+  type "site-url" "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
   tap "site-url-open"
   clock settle
   clock data
@@ -116,7 +118,7 @@ test "space identity: a child page does not offer root identity settings"
   clock settle
   tap "open-site"
   clock settle
-  type "site-url" "http://127.0.0.1:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/glossary"
+  type "site-url" "http://localhost:4790/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/glossary"
   tap "site-url-open"
   clock settle
   clock data
@@ -134,7 +136,7 @@ test "space identity: a loaded pinned document does not offer root identity sett
   tap "site-url-open"
   clock settle
   clock data
-  expect tree has "doc-title"
+  expect text "doc-title" == "Archived fixture"
   expect tree missing "doc-error"
   tap "trail-address"
   clock settle
