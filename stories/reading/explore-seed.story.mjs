@@ -94,6 +94,11 @@ try {
   await see('explore-title', 'Explore')
   await see('explore-landing-Your spaces')
   await shot('explore-landing')
+  await tap('explore-see-all-Your spaces')
+  await see('explore-local-controls-note', 'Sort and filters aren’t available for saved spaces.')
+  assert.ok(!(await find('explore-sort')))
+  assert.ok(!(await find('explore-filters')))
+  await shot('explore-saved-spaces')
   await tap('trail-back')
 
   console.log('Open the second gateway; quick Search and go must open a result from that gateway')

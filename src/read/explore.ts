@@ -9,6 +9,21 @@ export type ExploreKind = 'All' | 'Documents' | 'Text blocks' | 'Conversations' 
 export type ExploreRow = {kind: Exclude<ExploreKind, 'All'>; title: string; detail: string; url: string; href: string; document: string}
 export type ExplorePage = {rows: ExploreRow[]; next: string}
 
+/** Split a literal passage into display runs without changing any of its text. */
+export function explorePassageRuns(passage: string, query: string): {offset: number; value: string; matched: boolean}[] {
+  const terms = [...new Set(query.trim().split(/\s+/u).filter(Boolean))].sort((a, b) => b.length - a.length)
+  if (!terms.length) return []
+  const escaped = terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  let offset = 0
+  return passage.split(new RegExp(`(${escaped.join('|')})`, 'giu'))
+    .map((value, index) => {
+      const run = {offset, value, matched: index % 2 === 1}
+      offset += value.length
+      return run
+    })
+    .filter(run => run.value !== '')
+}
+
 // Explore is deliberately independent of the signed-in identity, even on the app's own origin.
 async function exploreRead(server: string, endpoint: 'Search' | 'QueryDocuments' | 'ListAccounts', params: Record<string, unknown>) {
   const origin = new URL(server).origin

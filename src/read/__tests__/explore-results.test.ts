@@ -1,6 +1,6 @@
 import {expect, test} from 'bun:test'
 import {decode} from '../../crypto/cbor'
-import {loadExploreResults} from '../explore'
+import {explorePassageRuns, loadExploreResults} from '../explore'
 import {addressRouteOfRef} from '../ids'
 
 const server = 'https://reader.example'
@@ -238,4 +238,13 @@ test('bounds sorted Search reads and reports a continuation that exceeds the loc
     expect(result.rows).toHaveLength(5)
     expect(calls).toHaveLength(5)
   })
+})
+
+
+test('passage runs preserve text and mark all case-insensitive literal matches', () => {
+  const passage = 'Latest  block TEXT and latest [text].'
+  const runs = explorePassageRuns(passage, 'latest\t[text] text')
+  expect(runs.map(run => run.value).join('')).toBe(passage)
+  expect(runs.filter(run => run.matched).map(run => run.value)).toEqual(['Latest', 'TEXT', 'latest', '[text]'])
+  expect(explorePassageRuns(passage, '  ')).toEqual([])
 })

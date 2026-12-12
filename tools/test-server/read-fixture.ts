@@ -100,7 +100,18 @@ const directoryRows = new Map([
 
 export async function queryReadFixture(req: Request): Promise<Response> {
   try {
-    return Response.json(await directoryPage(req, directoryRows))
+    const {filter, sort} = decode(new Uint8Array(await req.clone().arrayBuffer())) as any
+    const attribute = sort?.[0]?.attribute
+    if (attribute === 'BUILTIN_SORT_ATTRIBUTE_PATH') return Response.json(await directoryPage(req, directoryRows))
+    const documents = [
+      {account: bookmarkUid, path: '/bookmark-fixture', metadata: {name: 'Latest fixture', Status: 'Draft'}},
+      {account: site, path: '/glossary', metadata: {name: 'Glossary', Status: 'Published'}},
+    ]
+    const rule = filter?.comparison
+    const matches = rule?.key === 'Status' && rule.operator === 'EQUAL'
+      ? documents.filter(doc => doc.metadata.Status === rule.value?.stringValue) : documents
+    if (attribute === 'BUILTIN_SORT_ATTRIBUTE_NAME' || attribute === 'BUILTIN_SORT_ATTRIBUTE_CREATE_TIME') matches.reverse()
+    return Response.json({documents: matches})
   } catch {
     return Response.json({error: 'Malformed fixture request'}, {status: 400})
   }
@@ -268,6 +279,8 @@ export function readFixture(url: URL): Response {
     case '/api/ListAccounts':
       return api({accounts: [{id: site, profile: {name: 'Fixture writer'}}]})
     case '/api/Search':
+      if (url.searchParams.get('query') === 'latest text')
+        return api({entities: [{type: 'document', id: {id: bookmarkRef, blockRef: 'wanted'}, title: 'latest block text'}]})
       if ((url.searchParams.get('query') ?? '').toLowerCase().includes('fixture'))
         return api({entities: [{type: 'document', id: {id: bookmarkRef}, title: 'Latest fixture', parentNames: ['Latest fixture']}]})
       return api({entities: []})

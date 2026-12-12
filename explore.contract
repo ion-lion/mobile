@@ -1,12 +1,18 @@
 // pkg:read — Explore is a browser destination. Its trail entry owns all query and result state.
 use Avatar, StatusLine from "./ui.contract"
 
+shape ExplorePassageRun
+  offset: number
+  value: string
+  matched: bool
+
 shape ExploreRow
   kind: string
   title: string
   detail: string
   url: string
   href: string
+  passageRuns: ExplorePassageRun[]
 
 shape ExplorePage
   rows: ExploreRow[]
@@ -17,17 +23,13 @@ shape ExplorePage
 fn exploreTid(active: bool, name: string): string = active ? name : ""
 fn exploreIcon(kind: string): string = kind == "Spaces" ? "symbol:globe" : kind == "Conversations" ? "symbol:messages" : kind == "Text blocks" ? "symbol:search" : "symbol:document"
 fn exploreAuthor(url: string): string = url.replaceAll("hm://", "").replaceAll("/:profile", "")
-fn exploreMatch(title: string, query: string): string = match first(query.trim().split(" ").filter(word => word != "" and title.toLowerCase().includes(word.toLowerCase()))) { case some(word) => word, case none => "" }
 
 component ExploreResultRow
   props
     item: ExploreRow
-    query: string
     open: action
     testId: string
   derive passage = item.kind == "Text blocks"
-  derive matched = passage ? exploreMatch(item.title, query) : ""
-  derive matchAt = item.title.toLowerCase().indexOf(matched.toLowerCase())
   view
     button press=open(item) min-height=44 testId=testId aria-label=`${item.title}${item.detail == "" ? "" : ", " + item.detail}, ${passage ? "Jump to source" : item.kind}`
       display="flex" align-items="center" gap=12 padding="8px 16px" text-align="start" width="100%"
@@ -36,9 +38,12 @@ component ExploreResultRow
       else
         image exploreIcon(item.kind) color="brand" aria-hidden=true flex-shrink=0
       column flex=1 min-width=0 gap=3
-        text item.title font="-exact-body" overflow-wrap="anywhere"
-        if matched != ""
-          text `Match: ${item.title.slice(matchAt, matchAt + matched.length)}` font="-exact-footnote" font-weight=700 aria-hidden=true
+        if passage and item.passageRuns.length > 0
+          text "" font="-exact-body" overflow-wrap="anywhere" white-space="pre-wrap"
+            for run in item.passageRuns key=run.offset
+              text run.value font-weight=(run.matched ? 700 : 400) testId=(run.matched and testId != "" ? `${testId}-match-${run.offset}` : "")
+        else
+          text item.title font="-exact-body" overflow-wrap="anywhere"
         if item.detail != ""
           text item.detail font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere"
         if passage
@@ -63,12 +68,13 @@ component ExploreLandingSection
         text empty font="-exact-subheadline" color="-exact-secondary-label" padding="0 16px"
       else
         for item, i in items key=`${item.kind}|${item.url}`
-          ExploreResultRow(item=item, query="", open=open, testId=exploreTid(active, `explore-landing-${scope}-${i}`))
+          ExploreResultRow(item=item, open=open, testId=exploreTid(active, `explore-landing-${scope}-${i}`))
 
 component ExploreScreen
   props
     eid: string
     active: bool
+    landing: bool
     query: string
     draft: string
     scope: string
@@ -95,7 +101,6 @@ component ExploreScreen
     more: action
     retry: action
     offset: action
-  derive landing = query.trim() == "" and scope == "All" and filterCount == 0
   derive paging = next != "" and rows.length > 0
   derive replacing = updating or (loading and not paging)
   action reached(entry: IntersectionObserverEntry)
@@ -117,16 +122,19 @@ component ExploreScreen
           button press=choose(name) min-height=44 flex-shrink=0 aria-pressed=(scope == name or (scope == "Your spaces" and name == "Spaces"))
             buttonStyle=(scope == name or (scope == "Your spaces" and name == "Spaces") ? "filled" : "bordered") testId=exploreTid(active, `explore-scope-${name}`)
             text name
-      row gap=8 align-items="center" flex-wrap="wrap" padding="4px 16px"
-        button id=`explore-filters-${eid}` press=showFilters min-height=44 testId=exploreTid(active, "explore-filters") aria-label=(filterCount == 0 ? "Filters" : `Filters, ${filterCount} applied`)
-          image "symbol:filter" aria-hidden=true
-          text (filterCount == 0 ? "Filters" : `Filters (${filterCount})`)
-        row align-items="center" gap=4 flex=1 min-width=0
-          text "Sort" font="-exact-subheadline" aria-hidden=true
-          select value=sort change=chooseSort min-height=44 flex=1 min-width=0 aria-label="Sort results" testId=exploreTid(active, "explore-sort")
-            for order in ["Relevance", "Recently updated", "Oldest first", "Title"] key=order
-              option value=order
-                text order
+      if scope == "Your spaces"
+        text "Sort and filters aren’t available for saved spaces." font="-exact-footnote" color="-exact-secondary-label" padding="4px 16px" testId=exploreTid(active, "explore-local-controls-note")
+      else
+        row gap=8 align-items="center" flex-wrap="wrap" padding="4px 16px"
+          button id=`explore-filters-${eid}` press=showFilters min-height=44 testId=exploreTid(active, "explore-filters") aria-label=(filterCount == 0 ? "Filters" : `Filters, ${filterCount} applied`)
+            image "symbol:filter" aria-hidden=true
+            text (filterCount == 0 ? "Filters" : `Filters (${filterCount})`)
+          row align-items="center" gap=4 flex=1 min-width=0
+            text "Sort" font="-exact-subheadline" aria-hidden=true
+            select value=sort change=chooseSort min-height=44 flex=1 min-width=0 aria-label="Sort results" testId=exploreTid(active, "explore-sort")
+              for order in ["Relevance", "Recently updated", "Oldest first", "Title"] key=order
+                option value=order
+                  text order
       if filterCount > 0
         button press=clear min-height=44 text-align="start" margin="0 16px" align-self="start"
           aria-label=`Clear all filters${filterSummary == "" ? "" : ": " + filterSummary}` testId=exploreTid(active, "explore-clear-filters")
@@ -149,7 +157,7 @@ component ExploreScreen
           if scope == "Your spaces"
             text "Your spaces" font="-exact-headline" role="heading" aria-level=2 padding="8px 16px"
           for item, i in rows key=`${item.kind}|${item.url}`
-            ExploreResultRow(item=item, query=query, open=open, testId=exploreTid(active, `explore-result-${i}`))
+            ExploreResultRow(item=item, open=open, testId=exploreTid(active, `explore-result-${i}`))
           if truncated
             text "Some matches may be omitted because the document intersection reached its limit." role="status" font="-exact-footnote" color="-exact-secondary-label" padding=16 testId=exploreTid(active, "explore-truncated")
           if error != ""
