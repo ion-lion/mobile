@@ -738,6 +738,9 @@ component AuthorScreen
     toggleBookmark: action
     savedUrls: string[]
     savedAddress: string
+    origin: string
+    shareSelection: action
+    shelfReady: bool
     // Opens a document href ("/d/…") in the reader, popping the profile.
     open: action
     view: string
@@ -751,15 +754,23 @@ component AuthorScreen
     openRow: action
   derive selectedTab = view == "membership" or view == "followers" or view == "following" ? view : "profile"
   derive isList = selectedTab != "profile"
-  derive profileUrl = savedAddress == "" ? `hm://${uid}/:profile` : savedAddress
+  // Like document bookmarks, store the Seed selector and save the lookup gateway separately.
+  derive profileUrl = `hm://${uid}/:${selectedTab}`
+  derive shareAddress = origin == "" ? profileUrl : `${origin}/hm/${uid}/:${selectedTab}`
+  derive tabLabel = selectedTab == "membership" ? "Spaces" : (selectedTab == "followers" ? "Followers" : "Following")
+  derive shelfTitle = isList ? `${p.name} · ${tabLabel}` : p.name
   action toggleProfile
-    toggleBookmark(profileUrl, p.name, "", 0, 0)
+    toggleBookmark(profileUrl, shelfTitle, "", 0, 0)
+  action shareProfile
+    shareSelection(shelfTitle, shareAddress, origin != "")
   derive p = match first(authors.filter(a => a.uid == uid)) { case some(a) => a, case none => AuthorPage(uid="", server="", name="", avatar="", shortId="", summary="", homeHref="", error="", docs=[]) }
   view
     column navigationKey=eid navigationScroll=`author-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
       header display="flex" align-items="center"
         text (p.name == "" ? "Profile" : p.name) role="heading" aria-level=2 flex=1 testId=tid(active, "author-title")
-        BookmarkStar(saved=savedUrls.includes(profileUrl), enabled=(not loading and p.uid == uid and p.error == ""), reason="No profile is loaded.", toggle=toggleProfile, testId=tid(active, "profile-bookmark-star"))
+        BookmarkStar(saved=savedUrls.includes(profileUrl), enabled=(shelfReady and not loading and p.uid == uid and p.error == ""), reason="No profile is loaded.", toggle=toggleProfile, testId=tid(active, "profile-bookmark-star"))
+        button press=shareProfile aria-label="Share" min-width=44 min-height=44 disabled=(uid == "") testId=tid(active, "profile-share")
+          image "symbol:share"
       list id=`author-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 refresh=listRefresh refreshing=(active and isList and listBusy and listReady)
         if p.uid == ""
           section
@@ -786,7 +797,10 @@ component AuthorScreen
           if isList
             section
               if listError != ""
-                StatusLine(message=listError, retry=listRefresh)
+                row gap=8 align-items="center" padding=16
+                  text listError flex=1 min-width=0 color="-exact-secondary-label" font="-exact-footnote" aria-live="polite" testId=tid(active, "author-list-error")
+                  button press=listRefresh min-height=44 testId=tid(active, "author-list-retry")
+                    text "Retry"
               if listBusy and not listReady
                 progress aria-label="Loading list" testId=tid(active, "author-list-loading")
               if listReady and rows.length == 0 and listError == "" and not listBusy and not listCapped

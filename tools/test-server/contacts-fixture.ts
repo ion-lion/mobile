@@ -14,12 +14,17 @@ const accounts = [
 ]
 const rpc = (json: unknown) => Response.json({json})
 let failNextList = false
+let failNextFollowers = false
 let fullNextPage = false
 
 /** Mount before the generic localhost read fixture in the combined test server. */
 export async function handleContactsFixture(req: Request, url: URL): Promise<Response | null> {
   if (req.method === 'POST' && url.pathname === '/contacts-fixture/fail-list-once') {
     failNextList = true
+    return Response.json({ok: true})
+  }
+  if (req.method === 'POST' && url.pathname === '/contacts-fixture/fail-followers-once') {
+    failNextFollowers = true
     return Response.json({ok: true})
   }
   // The next owner read returns a full page of 100 records (the API's only page): older contacts may be missing.
@@ -36,7 +41,12 @@ export async function handleContactsFixture(req: Request, url: URL): Promise<Res
     return rpc({type: 'error', id: {id, uid: owner, path: [tsid], latest: true}, message: 'Unable to get resource with kind: contact'})
   }
   if (req.method === 'GET' && url.pathname === '/api/SubjectContacts') {
-    return rpc(url.searchParams.get('__value') === profileSubject ? [{account: robin, subject: profileSubject}] : [])
+    if (url.searchParams.get('__value') !== profileSubject) return rpc([])
+    if (failNextFollowers) {
+      failNextFollowers = false
+      return new Response('Injected followers failure', {status: 503})
+    }
+    return rpc([{account: robin, subject: profileSubject}])
   }
   if (req.method === 'GET' && url.pathname === '/api/AccountContacts') {
     if (url.searchParams.get('__value') === profileSubject) return rpc([

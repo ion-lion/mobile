@@ -29,6 +29,9 @@ use VaultScreen, VaultConnectScreen, VaultStatus, VaultPage from "./vault.contra
 // Scope generated lookup refs only. Leave original addresses and already-scoped content refs alone.
 fn readScopedHref(url: string, server: string): string = url.startsWith("/d/") and not url.slice(3).toLowerCase().includes("%3a%2f%2f") and not url.slice(3).toLowerCase().startsWith("%40site%3a") and not url.slice(3).toLowerCase().startsWith("%40read%3a") ? `/d/${encodeURIComponent(`${server}/hm/`)}${url.slice(3)}` : url
 
+// Document/byline links inherit the reader's gateway unless the link already names one.
+fn profileScopedHref(url: string, origin: string): string = origin != "" and url.startsWith("/a/") and not url.includes("?bookmarkServer=") and not url.includes("&bookmarkServer=") ? `${url}${url.includes("?") ? "&" : "?"}bookmarkServer=${encodeURIComponent(origin)}` : url
+
 // Keep a comment detail's origin when opening it from another reader surface.
 // Bookmark/Open Site detail URLs already carry this same origin hint.
 fn discussScopedHref(url: string, origin: string): string = origin != "" and (url.startsWith("/c/") or url.startsWith("/comments/") or url.startsWith("/compose/")) and not url.includes("?bookmarkServer=") and not url.includes("&bookmarkServer=") ? `${url}${url.includes("?") ? "&" : "?"}bookmarkServer=${encodeURIComponent(origin)}` : url
@@ -673,7 +676,7 @@ component App
     else
       if trailVisible
         trailParkFrame()
-      let href = discussScopedHref(readScopedHref(url, readContextServer), readContextServer)
+      let href = profileScopedHref(discussScopedHref(readScopedHref(url, readContextServer), readContextServer), readContextServer)
       nav = url.startsWith("/d/") and appSheetAt > 0 ? go(go(nav, appSheetUnder), href) : go(nav, href)
   action back
     if trailVisible and trail.canBack
@@ -929,7 +932,7 @@ component App
             else
               let context = r.origin == "" ? server : r.origin
               if r.nativeHref != ""
-                nav = push(n, r.nativeHref + "&bookmarkServer=" + encodeURIComponent(context))
+                nav = push(n, r.nativeHref.includes("&bookmarkServer=") ? r.nativeHref : r.nativeHref + "&bookmarkServer=" + encodeURIComponent(context))
               else
                 nav = n
                 trailOpen("seed", r.url, context, "")
@@ -998,13 +1001,12 @@ component App
     if profileListFresh and profileList.error == ""
       profileListLast = profileList
   action profileListRefresh
-    profileListRemember()
-    profileListEpoch = profileListEpoch + 1
+    if profileListActive
+      profileListRemember()
+      profileListEpoch = profileListEpoch + 1
   action profileSelect(view: string)
     if top(nav).name == "author" and view != profileView
-      let old = searchParam(top(nav), "bookmark")
-      let target = old.startsWith("http://") or old.startsWith("https://") ? `${readContextServer}/hm/${authorListUid}/:${view}` : `hm://${authorListUid}/:${view}`
-      nav = replace(nav, path("author", authorListUid) + `?view=${view}&bookmark=${encodeURIComponent(target)}&bookmarkServer=${encodeURIComponent(readContextServer)}`)
+      nav = replace(nav, path("author", authorListUid) + `?view=${view}&bookmarkServer=${encodeURIComponent(readContextServer)}`)
   action profileOpenRow(uid: string, view: string)
     if top(nav).name == "author"
       if view == "membership"
@@ -1748,7 +1750,7 @@ component App
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"
-                AuthorScreen(eid=`${e.id}`, uid=e.params.uid, active=(e.id == top(nav).id), authors=authors, loading=pending(authors), retry=readAuthorRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), open=readAuthorOpen, view=searchParam(e, "view"), select=profileSelect, rows=(profileVisit == `${e.id}` ? profileRows : []), listBusy=(profileVisit == `${e.id}` and not profileListFresh and not failed(profileList)), listReady=(profileVisit == `${e.id}` and (profileListFresh or profileListKeep)), listError=(profileVisit == `${e.id}` ? profileListError : ""), listCapped=(profileVisit == `${e.id}` and (profileListFresh and profileList.error == "" ? profileList.capped : (profileListKeep and profileListLast.capped))), listRefresh=profileListRefresh, openRow=profileOpenRow)
+                AuthorScreen(eid=`${e.id}`, uid=e.params.uid, active=(e.id == top(nav).id), authors=authors, loading=pending(authors), retry=readAuthorRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), origin=readContextServer, shareSelection=readShareDoc, shelfReady=readShelfReady, open=readAuthorOpen, view=searchParam(e, "view"), select=profileSelect, rows=(profileVisit == `${e.id}` ? profileRows : []), listBusy=(profileVisit == `${e.id}` and not profileListFresh and not failed(profileList)), listReady=(profileVisit == `${e.id}` and (profileListFresh or profileListKeep)), listError=(profileVisit == `${e.id}` ? profileListError : ""), listCapped=(profileVisit == `${e.id}` and (profileListFresh and profileList.error == "" ? profileList.capped : (profileListKeep and profileListLast.capped))), listRefresh=profileListRefresh, openRow=profileOpenRow)
               // <<< pkg:read view
               // >>> pkg:discuss view
               if e.name == "thread"

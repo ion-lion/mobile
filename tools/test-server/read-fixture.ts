@@ -163,6 +163,13 @@ export function readFixture(url: URL): Response {
       if (id === discussionRef || id === encodedDiscussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
+      if (id === `${root}/profile-list-link`)
+        return api({type: 'document', document: {
+          account: site, path: '/profile-list-link', version: oldVersion, authors: [],
+          metadata: {name: 'Profile list link fixture'},
+          content: [{block: {id: 'profile-list', type: 'Button', text: 'Open Followers',
+            link: 'hm://z6MktvG6kqNn52qjFnQNpZp731QrrY5hhKHLNu238b7QzaPK/:followers'}}],
+        }})
       // Both bookmark spellings read one resource. A publication exposes its exact Share address on screen.
       if (id === `${root}/caf%C3%A9`)
         return api({type: 'document', document: {
