@@ -6,9 +6,10 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 use BookmarkItem, BookmarkSiteMark, BookmarksScreen, bmMarked from "./bookmarks.contract"
 use StartPage from "./start.contract"
 use Avatar, StatusLine from "./ui.contract"
-use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, ProfileListPage, Interactions, BlockCites from "./read.contract"
+use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, ProfileListPage, Interactions, BlockCites, docRef from "./read.contract"
 use ReadExportPackage, ReadExportOutcome from "./document-export.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
+use DraftScreen, RepublishScreen, DraftSummary, RepublishReply, RepublishSpaces, DuplicateAccess from "./document-actions.contract"
 use PageDetailsScreen, PageDetails from "./page-details.contract"
 use SearchGoScreen, SearchGo from "./search-go.contract"
 use ScopedActivityScreen, ScopedActivityPage, ScopedActivityRow from "./scoped-activity.contract"
@@ -135,6 +136,8 @@ routes nav
     trail-tabs "/read/tabs"
     explore-filters "/read/explore-filters"
     page-details "/read/details"
+    republish "/read/republish"
+    document-draft "/draft/:id"
     bookmarks "/bookmarks"
     open-site "/open-site"
     contacts "/contacts"
@@ -399,6 +402,33 @@ component App
   derive readShownFailed = trail.kind == "seed" and not pending(docLoad) and readDisplayDocs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.error != "").length > 0
   // Attribute aliases already have the requested revision. Do not enrich them with document counts or history.
   derive readDetailsRef = match first(readShownPages.filter(d => d.attributeMode == "")) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
+  derive docActionPage = match first(readShownPages.filter(d => d.attributeMode == "" and d.path != "" and d.version != "" and d.exactUrl != "")) { case some(d) => `hm://${docRef(d).split("/").map(part => encodeURIComponent(part)).join("/")}`, case none => "" }
+  derive docActionSegment = match first(readShownPages) { case some(d) => d.path.split("/").slice(-1).join(""), case none => "" }
+  derive docDetailsKey = `${top(nav).id}|${currentAccount}|${docActionPage}`
+  resource docAccess = docActionsAccess(readLookupServer, currentAccount, (top(nav).name == "page-details" ? docActionPage : "")) as shape DuplicateAccess else empty()
+  state duplicateVisit = ""
+  state duplicateError = ""
+  mutation duplicateReply as shape DraftSummary then docAfterDuplicate
+  resource draftRead = docDraft(currentAccount, (top(nav).name == "document-draft" ? top(nav).params.id : "")) as shape DraftSummary else empty()
+  state mirrorAccount = "" persist
+  state mirrorServer = "" persist
+  state mirrorSource = "" persist
+  state mirrorOwner = ""
+  state mirrorParent = "" persist
+  state mirrorSegment = "" persist
+  state mirrorState = "" persist
+  state mirrorError = ""
+  state mirrorAddress = "" persist
+  state mirrorRevision = 0
+  derive mirrorCurrent = currentAccount == mirrorAccount and (trail.token == mirrorOwner or (mirrorState == "published" and trail.url == mirrorAddress))
+  derive mirrorInFlight = mirrorState == "unconfirmed" or mirrorState == "published" or mirrorState == "opening"
+  derive mirrorMatchesPage = mirrorServer == readLookupServer and mirrorSource == docActionPage and mirrorAccount == currentAccount
+  derive profileFromRepublish = stack(nav).filter(e => e.name == "republish").length > 0
+  derive mirrorVisit = top(nav).name == "republish" and mirrorCurrent ? `${top(nav).id}|${mirrorAccount}|${mirrorRevision}` : ""
+  resource mirrorSpaces = docDestinations(mirrorServer, mirrorAccount, mirrorVisit) as shape RepublishSpaces else empty()
+  mutation mirrorReply as shape RepublishReply then docAfterRepublish
+  task mirrorOpened when mirrorState == "opening" and not pending(trailReply) and not trailLeaving key = `${mirrorAddress}|${trail.token}`
+    after(1, docAfterMirrorOpen)
   derive readDetailsVersion = match first(readShownPages) { case some(d) => d.version, case none => "" }
   // The exact address the reader opened (with its block or text range, also from an HTTP gateway), which the pin link keeps.
   derive readDetailsAddress = match first(readShownPages) { case some(d) => d.exactUrl, case none => "" }
@@ -685,10 +715,11 @@ component App
   // <<< pkg:me decl
   // >>> pkg:profile decl
   derive profileUid = top(nav).name == "profile-edit" ? top(nav).params.uid : ""
-  resource profileData = profileLoad(server, profileUid, top(nav).id) as shape ProfilePage else empty()
+  derive profileServer = profileFromRepublish ? mirrorServer : server
+  resource profileData = profileLoad(profileServer, profileUid, top(nav).id) as shape ProfilePage else empty()
   mutation profileSaved as shape ProfileReply refreshes meProfiles, authors, docLoad then profileAfterSave
-  derive profileReady = profileData.account == profileUid and profileData.server == server
-  derive profileError = match profileSaved { case some(r) => (r.account == profileUid and r.server == server and r.visit == top(nav).id ? r.error : ""), case none => "" }
+  derive profileReady = profileData.account == profileUid and profileData.server == profileServer
+  derive profileError = match profileSaved { case some(r) => (r.account == profileUid and r.server == profileServer and r.visit == top(nav).id ? r.error : ""), case none => "" }
   // <<< pkg:profile decl
   // >>> pkg:crypto decl
   resource cryptoCheck = cryptoSelfTest() as shape CryptoSelfTest
@@ -956,6 +987,84 @@ component App
       if trailVisible and not trailBusy
         trailParkFrame()
         nav = push(nav, path("page-details"))
+  action docStartDuplicate
+    if docAccess.canDuplicate and not pending(duplicateReply) and top(nav).name == "page-details" and docActionPage != ""
+      duplicateVisit = docDetailsKey
+      duplicateError = ""
+      send duplicateReply = docDuplicate(readLookupServer, currentAccount, docActionPage, readDetailsVersion)
+  action docAfterDuplicate
+    if top(nav).name == "page-details" and duplicateVisit == docDetailsKey
+      match duplicateReply
+        case some(r)
+          if r.id != "" and r.error == ""
+            nav = push(back(nav), path("document-draft", r.id))
+          else
+            duplicateError = r.error
+        case none
+          duplicateError = "Could not save the draft."
+  action docStartRepublish
+    if top(nav).name == "page-details" and currentAccount != "" and docActionPage != "" and not pending(mirrorReply) and (not mirrorInFlight or mirrorMatchesPage)
+      if mirrorInFlight and mirrorMatchesPage
+        mirrorOwner = trail.token
+        if mirrorState == "opening"
+          mirrorState = "published"
+      else
+        mirrorAccount = currentAccount
+        mirrorServer = readLookupServer
+        mirrorSource = docActionPage
+        mirrorOwner = trail.token
+        mirrorParent = ""
+        mirrorSegment = docActionSegment
+        mirrorError = ""
+        mirrorState = ""
+        mirrorAddress = ""
+      nav = push(back(nav), path("republish"))
+  action docChooseParent(value: string)
+    if mirrorState == "" and not pending(mirrorReply)
+      mirrorParent = value
+  action docEditSegment(value: string)
+    if mirrorState == "" and not pending(mirrorReply)
+      mirrorSegment = value
+  action docCreateSpace
+    if top(nav).name == "republish" and mirrorCurrent and mirrorState == "" and not pending(mirrorReply)
+      nav = push(nav, path("profile-edit", mirrorAccount))
+  action docRetrySpaces
+    mirrorRevision = mirrorRevision + 1
+  action docConfirmRepublish
+    if top(nav).name == "republish" and mirrorCurrent and not pending(mirrorReply) and not pending(trailReply) and not trailLeaving
+      if mirrorState == "published"
+        docOpenMirror()
+      else if mirrorState == "unconfirmed"
+        send mirrorReply = docRepublish(mirrorServer, mirrorAccount, mirrorSource, mirrorParent.trim(), mirrorSegment, "check", 0)
+      else if mirrorState == "" and mirrorParent.trim() != "" and mirrorSegment.trim() != ""
+        mirrorState = "unconfirmed"
+        mirrorError = ""
+        send mirrorReply = docRepublish(mirrorServer, mirrorAccount, mirrorSource, mirrorParent.trim(), mirrorSegment, "publish", time.epochAtZero + performanceNow())
+  action docAfterRepublish
+    match mirrorReply
+      case some(r)
+        mirrorError = r.error
+        if r.status == "published"
+          mirrorAddress = r.url
+          mirrorState = "published"
+          if top(nav).name == "republish" and mirrorCurrent and not trailBusy
+            docOpenMirror()
+        else if r.status == "failed"
+          mirrorState = ""
+      case none
+        mirrorError = "Could not confirm the result. Check the destination before trying another write."
+  action docOpenMirror
+    mirrorError = ""
+    mirrorState = "opening"
+    trailOpen("seed", mirrorAddress, mirrorServer, "scoped")
+  action docAfterMirrorOpen
+    if trail.kind == "seed" and trail.url == mirrorAddress and trail.error == "" and not failed(trailReply)
+      mirrorState = "opened"
+      if top(nav).name == "republish" and mirrorAccount == currentAccount
+        nav = back(nav)
+    else
+      mirrorState = "published"
+      mirrorError = "The address was published but could not open. Try opening it again."
   action readDetailsRetry
     refresh readDetails
   action readDetailsVersionOpen(url: string)
@@ -1761,17 +1870,21 @@ component App
   // <<< pkg:me actions
   // >>> pkg:profile actions
   action profileClose
-    nav = go(back(nav), path("me"))
+    if profileFromRepublish
+      nav = back(nav)
+      mirrorRevision = mirrorRevision + 1
+    else
+      nav = go(back(nav), path("me"))
   action profileRetry
     refresh profileData
   action profileSave(uid: string, name: string, summary: string)
     // Only the chosen identity signs: with No identity, or another identity chosen, nothing is sent.
     if profileReady and profileData.error == "" and name.trim() != "" and uid != "" and uid == currentAccount and not pending(profileSaved)
-      send profileSaved = profilePublish(server, uid, currentAccount, name, summary, time.epochAtZero + performanceNow(), top(nav).id)
+      send profileSaved = profilePublish(profileServer, uid, currentAccount, name, summary, time.epochAtZero + performanceNow(), top(nav).id)
   action profileAfterSave
     match profileSaved
       case some(r)
-        if r.ok and r.account == profileUid and r.server == server and r.visit == top(nav).id
+        if r.ok and r.account == profileUid and r.server == profileServer and r.visit == top(nav).id
           refresh profileData
           haptic("success")
       case none
@@ -1888,6 +2001,8 @@ component App
                       TrailBar(active=(e.id == top(nav).id), record="", canShare=false, share=readShowOpenSite, bookmarkSaved=false, canBookmark=false, bookmarkReason="Explore has nothing to bookmark.", bookmark=readShowOpenSite, bookmarkId="trail-bookmark", mark="", site="", status="")
                   if trail.kind == "seed"
                     DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, eventDestination=false, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
+                    if mirrorState == "opened" and trail.url == mirrorAddress and trailVisible
+                      text "Document republished" role="status" position="absolute" bottom=90 left=16 padding=8 testId="document-republished"
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view
@@ -1904,8 +2019,12 @@ component App
                   text "Opening address…" role="status"
               if e.name == "trail-tabs"
                 TrailTabsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), close=back)
+              if e.name == "republish" and e.id == top(nav).id
+                RepublishScreen(eid=`${e.id}`, account=mirrorAccount, current=mirrorCurrent, parent=mirrorParent, segment=mirrorSegment, replyState=mirrorState, error=mirrorError, places=mirrorSpaces, placesReady=(mirrorSpaces.visit == mirrorVisit and not pending(mirrorSpaces) and not failed(mirrorSpaces)), placesFailed=failed(mirrorSpaces), busy=(pending(mirrorReply) or mirrorState == "opening"), selectParent=docChooseParent, editSegment=docEditSegment, reload=docRetrySpaces, createSpace=docCreateSpace, submit=docConfirmRepublish, close=back)
+              if e.name == "document-draft" and e.id == top(nav).id
+                DraftScreen(eid=`${e.id}`, draft=draftRead, loading=pending(draftRead), close=back)
               if e.name == "page-details"
-                PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownResources, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
+                PageDetailsScreen(duplicate=(docActionPage != "" and docAccess.canDuplicate and not pending(docAccess)), republish=(docActionPage != "" and currentAccount != "" and (not mirrorInFlight or mirrorMatchesPage)), draftBusy=pending(duplicateReply), draftError=(duplicateVisit == docDetailsKey ? duplicateError : ""), startDuplicate=docStartDuplicate, startRepublish=docStartRepublish, eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownResources, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"
@@ -2068,7 +2187,7 @@ component App
                   loading=pending(profileData),
                   saving=pending(profileSaved),
                   error=(pending(profileSaved) ? "" : profileError),
-                  saved=(match profileSaved { case some(r) => r.ok and r.account == profileUid and r.server == server and r.visit == top(nav).id, case none => false }),
+                  saved=(match profileSaved { case some(r) => r.ok and r.account == profileUid and r.server == profileServer and r.visit == top(nav).id, case none => false }),
                   hasKey=(meIds.filter(i => i.accountId == profileUid).length > 0),
                   openImport=meOpenImport,
                   current=currentAccount,

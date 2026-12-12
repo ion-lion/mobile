@@ -93,6 +93,7 @@ test('checks delegated capability scope against the final path, not just its par
     expect(params.targetId).toBe(`hm://${source.uid}/scope/caf%C3%A9`)
     return {capabilities: [
       {id: 'exact-parent', account: source.uid, path: '/scope', noRecursive: true, delegate: writer, role: 'WRITER'},
+      {id: 'exact-wire-parent', account: source.uid, path: '/scope', isExact: true, delegate: writer, role: 'WRITER'},
       {id: 'different-writer', account: source.uid, path: '/scope', delegate: source.uid, role: 'WRITER'},
       {id: 'matching', account: source.uid, path: '/scope', delegate: writer, role: 'WRITER'},
     ]}

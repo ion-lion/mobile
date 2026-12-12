@@ -35,7 +35,7 @@ export async function writerCapability(server: string, signer: string, address: 
     if (typeof c.id !== 'string' || !c.id || c.delegate !== signer || (c.account && c.account !== address.uid) ||
         (c.role !== 'WRITER' && c.role !== 'AGENT')) return false
     const scope = c.path || ''
-    return scope === path || (!c.noRecursive && (scope === '' || path.startsWith(`${scope}/`)))
+    return scope === path || (!c.noRecursive && !c.isExact && (scope === '' || path.startsWith(`${scope}/`)))
   })
   if (!cap) throw new Error('This identity cannot write at that address.')
   return cap.id as string

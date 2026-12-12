@@ -36,6 +36,8 @@ export const grants = [
   'fs.write app:/tmp/document-export', // pkg:read; per-attempt export staging only
   'fs.read app:/data/read-trails.json',
   'fs.write app:/data/read-trails.json',
+  'fs.read app:/data/drafts',
+  'fs.write app:/data/drafts',
   `net.fetch ${AGENTS_MOCK}\nnet.fetch http:\nnet.websocket wss:\nnet.websocket ws:`, // pkg:agents (+ local daemons)
   'secret.keep seed-vault-kek',
   'fs.read app:/data/bookmarks-v1.json',

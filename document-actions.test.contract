@@ -1,0 +1,107 @@
+// Public BIP39 test vector; the fixture intercepts every Seed API request on the local server.
+test "Duplicate opens an unpublished draft of the displayed revision, not the latest revision"
+  at "/me/server"
+  epoch now
+  fail fetch "https:"
+  request POST "/doc04/start" { }
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  type "me-import-name" "doc04"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
+  expect state server == "http://127.0.0.1:4790"
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/notes/source?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Archived field notes"
+  tap "trail-address"
+  clock settle
+  clock data
+  tap "details-duplicate"
+  clock data
+  clock settle
+  clock data
+  expect text "document-draft-title" == "Archived field notes Copy"
+  expect text "document-draft-parent" == "hm://z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/notes"
+  request POST "/doc04/assert-draft" { }
+  request POST "/doc04/reset" { }
+
+test "Republish checks an uncertain write without resending it and opens the confirmed mirror"
+  at "/me/server"
+  epoch now
+  fail fetch "https:"
+  request POST "/doc04/start" { }
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  type "me-import-name" "doc04"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
+  expect state server == "http://127.0.0.1:4790"
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/notes/source?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Archived field notes"
+  tap "trail-address"
+  clock settle
+  clock data
+  tap "details-republish"
+  clock settle
+  clock data
+  expect disabled "republish-confirm"
+  tap "republish-space-z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
+  expect text "republish-address" == "hm://z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/source"
+  type "republish-segment" "field-mirror"
+  expect text "republish-address" == "hm://z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/field-mirror"
+  expect enabled "republish-confirm"
+  tap "republish-confirm"
+  clock data
+  clock settle
+  expect text "republish-confirm" == "Check address"
+  expect tree has "republish-error"
+  expect disabled "republish-parent"
+  expect disabled "republish-segment"
+  tap "republish-confirm"
+  clock data
+  expect text "republish-confirm" == "Check address"
+  // Reveal rejects a second POST or a check that never read the destination.
+  request POST "/doc04/reveal" { }
+  tap "republish-confirm"
+  clock data
+  clock settle
+  clock data
+  clock settle
+  expect tree missing "republish-confirm"
+  expect state trail.url == "hm://z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/field-mirror"
+  expect text "doc-title" == "Latest field notes"
+  expect text "block-0" == "Latest field notes body."
+  request POST "/doc04/assert-mirror" { }

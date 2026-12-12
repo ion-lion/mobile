@@ -1,4 +1,5 @@
 import {handleContactsFixture} from './contacts-fixture'
+import {handleDocActionsFixture} from './doc-actions-fixture'
 import {handleRead14Contact} from './read14-contact'
 import {handleProfileFixture} from './profile-fixture'
 import {startRead15Fixtures, read15, read15Secondary} from './read15'
@@ -47,6 +48,8 @@ let followLink = false
 
 async function route(req: Request): Promise<Response> {
   const url = new URL(req.url)
+  const docActions = await handleDocActionsFixture(req, url)
+  if (docActions) return docActions
   const directContact = await handleRead14Contact(req, url)
   if (directContact) return directContact
   const contacts = await handleContactsFixture(req, url)

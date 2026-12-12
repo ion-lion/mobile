@@ -45,6 +45,12 @@ component PageDetailsScreen
     pages: DocPage[]
     details: PageDetails
     loading: bool
+    duplicate: bool
+    republish: bool
+    draftBusy: bool
+    draftError: string
+    startDuplicate: action
+    startRepublish: action
     close: action
     retry: action
     toggleBookmark: action
@@ -275,6 +281,14 @@ component PageDetailsScreen
               text (exportStatus == "shared" ? `Exported “${readExportTitle}”` : `Couldn’t export “${readExportTitle}”. ${readExportError}`) role="status" testId=pdTid(active, "page-details-export-result")
             if readExportMissing > 0 and (exportStatus == "sharing" or exportStatus == "shared")
               text `${readExportMissing} ${readExportMissing == 1 ? "file missing" : "files missing"}` role="status" testId=pdTid(active, "page-details-export-missing")
+          if duplicate
+            button "Duplicate document" press=startDuplicate disabled=draftBusy min-height=44 testId=pdTid(active, "details-duplicate")
+          if draftBusy
+            progress aria-label="Saving draft"
+          if draftError != ""
+            text draftError role="status" testId=pdTid(active, "duplicate-error")
+          if republish
+            button "Republish" press=startRepublish disabled=draftBusy min-height=44 testId=pdTid(active, "details-republish")
           if kind == "seed" and page.dirHref != ""
             button press=openDir(uid) min-height=44 testId=pdTid(active, "details-directory")
               row align-items="center" gap=10

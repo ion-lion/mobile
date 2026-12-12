@@ -1,0 +1,110 @@
+shape DuplicateAccess
+  canDuplicate: bool
+
+shape DraftSummary
+  id: string
+  title: string
+  parent: string
+  visibility: string
+  error: string
+
+shape RepublishReply
+  status: string
+  url: string
+  error: string
+
+shape RepublishSpace
+  uid: string
+  title: string
+
+shape RepublishSpaces
+  visit: string
+  spaces: RepublishSpace[]
+  error: string
+
+component DraftScreen
+  props
+    eid: string
+    draft: DraftSummary
+    loading: bool
+    close: action
+  view
+    column navigationKey=eid position="absolute" inset=0
+      header
+        button id="back" press=close
+          text "Back"
+        text "Document draft" role="heading"
+      list appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        section
+          if loading
+            progress aria-label="Loading draft"
+          else if draft.id != ""
+            text draft.title role="heading" testId="document-draft-title"
+            text "Unpublished draft" role="status"
+            text draft.parent testId="document-draft-parent"
+            text (draft.visibility == "PRIVATE" ? "Private" : "Public when published")
+          else
+            text (draft.error != "" ? draft.error : "Could not open this draft.") role="status"
+
+component RepublishScreen
+  props
+    eid: string
+    account: string
+    current: bool
+    parent: string
+    segment: string
+    replyState: string
+    error: string
+    places: RepublishSpaces
+    placesReady: bool
+    placesFailed: bool
+    busy: bool
+    selectParent: action
+    editSegment: action
+    reload: action
+    createSpace: action
+    submit: action
+    close: action
+  derive editable = current and not busy and replyState == ""
+  view
+    column navigationKey=eid navigationPresentation="modal" navigationScroll=`republish-${eid}` position="absolute" inset=0
+      header
+        button id="back" press=close
+          text "Cancel"
+        text "Republish" role="heading"
+      list id=`republish-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        section
+          text "This creates a new address that follows the original."
+          text `Signing as ${account}`
+          if not current
+            text "The active identity or page changed. Close and reopen to choose a destination." role="status"
+        if current
+          section
+            text "Writable spaces" role="heading"
+            if placesReady
+              for space in places.spaces key=space.uid
+                button space.title press=selectParent(`hm://${space.uid}`) disabled=(not editable) min-height=44 testId=`republish-space-${space.uid}`
+              if places.spaces.length == 0 and places.error == ""
+                text "You need a space to republish into."
+                button "Create my space" press=createSpace disabled=(not editable) min-height=44 testId="republish-create-space"
+              if places.error != ""
+                text places.error role="status"
+                button "Reload spaces" press=reload min-height=44
+            else if placesFailed
+              text "Could not load writable spaces." role="status"
+              button "Reload spaces" press=reload min-height=44
+            else
+              progress aria-label="Checking writable spaces"
+          section
+            text "Parent document"
+            input value=parent input=selectParent disabled=(not editable) min-height=44 aria-label="Parent document" placeholder="hm://…" testId="republish-parent"
+            text "Final URL segment"
+            input value=segment input=editSegment disabled=(not editable) min-height=44 aria-label="Final URL segment" testId="republish-segment"
+            if parent.trim() != "" and segment != ""
+              text `${parent.trim()}/${encodeURIComponent(segment)}` testId="republish-address"
+          section
+            if error != ""
+              text error role="status" testId="republish-error"
+            if busy
+              progress aria-label="Checking republish"
+            button (replyState == "unconfirmed" ? "Check address" : (replyState == "published" ? "Open address" : "Republish")) press=submit disabled=(busy or (replyState == "" and (parent.trim() == "" or segment.trim() == ""))) min-height=44 testId="republish-confirm"
