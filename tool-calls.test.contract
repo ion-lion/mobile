@@ -19,7 +19,7 @@ test "a tool lists recorded calls and its run links back to the tool"
   clock data
   clock settle
   expect text "me-current-name" == "Calls-reader"
-  tap "tab-read"
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -58,7 +58,7 @@ test "a cold run address reports a runtime failure and retries without visiting 
   clock data
   clock settle
   expect text "me-current-name" == "Calls-reader"
-  tap "tab-read"
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -93,7 +93,7 @@ test "a different tool with no recorded calls shows the empty state"
   clock data
   clock settle
   expect text "me-current-name" == "Calls-reader"
-  tap "tab-read"
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"

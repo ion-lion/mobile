@@ -653,7 +653,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       publicationKind: '', ref: requested, server, uid, path: path.join('/'),
       title: `Run of ${titleOf(doc.metadata, path, uid)}`, summary: '', icon: '', error: '',
       authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', version: '',
-      ...shareFields(address), bookmarkUrl: address, exactUrl: address,
+      ...shareFields(address), bookmarkUrl: `${toolId}/:call/${encodeURIComponent(callId)}`, exactUrl: address,
       appPages: false, unlistedPages: [], siteName: '', siteIcon: '', toolId, callId, toolHref,
     }
   }
