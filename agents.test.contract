@@ -56,6 +56,8 @@ test "ordinary Agents filters account chats and only reads the foreground transc
   clock settle
   tap "agents-chat-panel-reply"
   clock until state agentsThread.connection == "Live" within 15000
+  clock +32
+  clock data
   clock until state agentsUnread.length == 1 within 15000
   back
   clock settle
@@ -65,6 +67,8 @@ test "ordinary Agents filters account chats and only reads the foreground transc
   clock settle
   tap "agents-chat-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
+  clock +32
+  clock data
   clock until state agentsHaveUnread == false within 15000
   back
   clock settle
