@@ -215,6 +215,8 @@ test "activity: switching identities scopes the inbox and email draft"
   expect text "activity-email-status" == "Pending verification: first@example.com"
   back
   clock settle
+  back
+  clock settle
   tap "activity-done"
   tap "trail-identity"
   clock settle
@@ -234,6 +236,8 @@ test "activity: switching identities scopes the inbox and email draft"
   clock settle
   expect text "activity-email-status" == "No email configured"
   expect text "activity-email-input" == ""
+  back
+  clock settle
   back
   clock settle
   expect text "activity-unread-count" == "2 unread"
@@ -362,6 +366,8 @@ test "activity: Email notifications opened from Identity shows the configured ad
   tap "activity-email-save"
   clock data
   expect text "activity-email-status" == "Pending verification: first@example.com"
+  back
+  clock settle
   back
   clock settle
   tap "activity-done"
