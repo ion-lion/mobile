@@ -1428,10 +1428,8 @@ component App
     if not pending(meDiagnosticsCopied)
       send meDiagnosticsCopied = meCopyDiagnostics(server, agentServer, meHere)
   action meDiagnosticsFeedback
-    match meDiagnosticsCopied
-      case some(r)
-        if r.ok and r.visit == meHere
-          haptic("selection")
+    if meDiagnosticsNotice == "Copied debug info"
+      haptic("selection")
   action meOpenCreate
     meName = ""
     meConfirmed = false
