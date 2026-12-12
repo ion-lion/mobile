@@ -71,7 +71,18 @@ test('groups effective people once by canonical account; writers outrank devices
       lookups.push(params.get('id')!)
       return {type: 'account', ...profile(device, 'Phone')}
     }
-    expect(params.get('targetId')).toBe(`hm://${ref}`)
+    const targetId = params.get('targetId')
+    if (targetId === `hm://${owner}`) {
+      expect(method).toBe('ListDocumentCollaborators')
+      return {
+        ...list(),
+        accounts: {...list().accounts, [member]: profile(member, 'Space member')},
+        grantedCapabilities: [{...cap(guest, []), isExact: true}],
+        grantedMembers: [{account: {uid: guest}, role: 'writer'}],
+        members: [memberRow(writer), memberRow(device), memberRow(member), memberRow(owner)],
+      }
+    }
+    expect(targetId).toBe(`hm://${ref}`)
     if (method === 'ListCapabilities')
       return {
         capabilities: [
@@ -98,7 +109,6 @@ test('groups effective people once by canonical account; writers outrank devices
       ],
       grantedCapabilities: [cap(writer, page), cap(owner, page)],
       grantedMembers: [{account: {uid: writer}, role: 'writer'}],
-      members: [memberRow(writer), memberRow(device), memberRow(member), memberRow(owner)],
     }
   })
   const result = await loadPeople(server, ref)
@@ -109,7 +119,7 @@ test('groups effective people once by canonical account; writers outrank devices
     [owner, 'Publisher', 'Publisher'],
     [writer, 'Writer', 'Ana'],
     [device, 'Device', 'Phone'],
-    [member, 'Member', shortId(member)],
+    [member, 'Member', 'Space member'],
   ])
   expect(result.rows[1]!.icon).toBe(server + '/hm/api/image/test-icon?size=S')
   expect(lookups).toEqual([oldAlias])
@@ -122,6 +132,15 @@ test('owner alone differs from incomplete or unavailable data', async () => {
     await expect(loadPeople(server, owner)).rejects.toThrow()
   }
 })
+test('a failed root membership lookup is not reported as an empty child People list', async () => {
+  mockApi((method, q) => {
+    if (method === 'ListCapabilities') return {capabilities: []}
+    if (q.get('targetId') === `hm://${owner}`) return new Response('', {status: 503})
+    return list()
+  })
+  await expect(loadPeople(server, ref)).rejects.toThrow()
+})
+
 test('accepts supported account principals and explicit hm root/profile only', async () => {
   const p256 = base58btc.encode(new Uint8Array([0x80, 0x24, 0x02, ...new Uint8Array(32).fill(3)]))
   for (const id of [member, p256])
@@ -182,12 +201,16 @@ for (const spaceWide of [false, true])
         return {cids: []}
       }
       if (method === 'Account') return {type: 'account-not-found', uid: member}
+      if (!spaceWide && q.get('targetId') === `hm://${owner}`) {
+        expect(method).toBe('ListDocumentCollaborators')
+        return {...list(), members: [memberRow(member)]}
+      }
       expect(q.get('targetId')).toBe(`hm://${current}`)
       if (method === 'ListCapabilities') return {capabilities: []}
       reads++
       return {
         ...list(),
-        members: [memberRow(member)],
+        members: spaceWide ? [memberRow(member)] : [],
         grantedCapabilities: sent.length ? [cap(member, spaceWide ? [] : page)] : [],
       }
     })
@@ -268,7 +291,8 @@ for (const scenario of ['lost-visible', 'lost-absent', 'server-error', 'read-err
   test(`refreshes without auto-retry after ${scenario}`, async () => {
     let posts = 0,
       reads = 0
-    mockApi((method) => {
+    mockApi((method, q) => {
+      if (q.get('targetId') === `hm://${owner}`) return list()
       if (method === 'Account') return {type: 'account-not-found', uid: member}
       if (method === 'ListCapabilities') return {capabilities: []}
       if (method === 'PublishBlobs') {

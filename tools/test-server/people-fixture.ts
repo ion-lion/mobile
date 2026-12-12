@@ -46,10 +46,13 @@ export async function handlePeopleFixture(req: Request, url: URL): Promise<Respo
     if (include?.space === owner && include.path === path) return rpc({results: []})
   }
   if (url.pathname === '/api/Account' && param('id') === member) return rpc(accounts[member])
+  if (url.pathname === '/api/ListDocumentCollaborators' && param('targetId') === `hm://${owner}`) {
+    const members = mode === 'alone' ? [] : [{account: {uid: member}, role: 'member'}]
+    return rpc({publisherUid: owner, accounts, grantedCapabilities: [], parentCapabilities: [], grantedMembers: [], members})
+  }
   if (url.pathname === '/api/ListDocumentCollaborators' && param('targetId') === id) {
     if (mode === 'list-error') { mode = 'alone'; return new Response(null, {status: 503}) }
-    const people = mode === 'alone' ? [] : [{account: {uid: member}, role: 'member'}]
-    return rpc({publisherUid: owner, accounts, grantedCapabilities: [], parentCapabilities: [], grantedMembers: people, members: people})
+    return rpc({publisherUid: owner, accounts: {[owner]: accounts[owner]}, grantedCapabilities: [], parentCapabilities: [], grantedMembers: [], members: []})
   }
   if (url.pathname === '/api/ListCapabilities' && param('targetId') === id) return rpc({capabilities: granted ? [{account: owner, delegate: member, role: 'WRITER', path}] : []})
   if (url.pathname === '/api/MentionCandidates' && param('siteUid') === owner) {

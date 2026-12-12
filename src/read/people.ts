@@ -60,9 +60,11 @@ function covers(scope: string, path: string, exact: boolean) {
  * from that projection, so read scoped ListCapabilities as well. Never treat a partial load as zero. */
 export async function loadPeople(server: string, ref: string): Promise<People> {
   const {uid, path, targetId} = target(ref)
-  const [doc, raw] = await Promise.all([
+  const [doc, raw, root] = await Promise.all([
     api(server, 'ListDocumentCollaborators', {targetId}),
     api(server, 'ListCapabilities', {targetId}),
+    // Site subscriptions are projected only at the root. Do not use root grants for a child.
+    path ? api(server, 'ListDocumentCollaborators', {targetId: `hm://${uid}`}) : null,
   ])
   if (
     doc?.publisherUid !== uid ||
@@ -71,10 +73,11 @@ export async function loadPeople(server: string, ref: string): Promise<People> {
     !Array.isArray(doc.grantedCapabilities) ||
     !Array.isArray(doc.grantedMembers) ||
     !Array.isArray(doc.members) ||
-    !Array.isArray(raw?.capabilities)
+    !Array.isArray(raw?.capabilities) ||
+    (path && (root?.publisherUid !== uid || !root.accounts?.[uid] || !Array.isArray(root.members)))
   )
     throw new Error('Could not load people.')
-  const profiles = {...doc.accounts}
+  const profiles = {...root?.accounts, ...doc.accounts}
   const effective = raw.capabilities.filter(
     (c: any) =>
       c?.account === uid &&
@@ -114,7 +117,7 @@ export async function loadPeople(server: string, ref: string): Promise<People> {
     if (c.role === 'writer' || c.role === 'agent') add(c.accountUid, c.role === 'writer' ? 'Writer' : 'Device')
   }
   for (const c of effective) add(c.delegate, c.role === 'WRITER' ? 'Writer' : 'Device')
-  for (const m of [...doc.grantedMembers, ...doc.members]) {
+  for (const m of [...doc.grantedMembers, ...(path ? root.members : doc.members)]) {
     // Writer entries in grantedMembers are projections of the capabilities above, not independent grants.
     if (m.role === 'member') add(m.account.uid, 'Member')
   }
