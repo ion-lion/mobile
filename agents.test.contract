@@ -108,6 +108,8 @@ test "a reply below the transcript viewport stays unread until scrolled into vie
   clock until state agentsUnread.length == 2 within 15000
   tap "agents-transcript" wheel 0 10000
   clock settle
+  clock +32
+  clock data
   clock until state agentsUnread.length == 1 within 15000
 
 test "a displayed transcript error acknowledges that unread reply"
@@ -120,6 +122,8 @@ test "a displayed transcript error acknowledges that unread reply"
   tap "agents-chat-panel-reply"
   clock until state agentsThread.connection == "Live" within 15000
   clock settle
+  clock +32
+  clock data
   clock until state agentsUnread.length == 1 within 15000
 
 test "agents list, configuration, providers and validated creation"
