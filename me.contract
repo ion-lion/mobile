@@ -494,6 +494,5 @@ component MeAboutScreen
         section
           button press=copy disabled=copying testId="me-about-copy"
             text "Copy debug info"
-          if notice != ""
-            footer
-              text notice role="status" testId="me-about-copy-notice"
+          footer
+            text notice role="status" testId="me-about-copy-notice"
