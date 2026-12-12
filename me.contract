@@ -216,7 +216,7 @@ shape MeConnectedSpaces
 component MeConnectedSpacesScreen
   props
     eid: string
-    available: bool
+    active: bool
     page: MeConnectedSpaces
     ready: bool
     loading: bool
@@ -227,15 +227,15 @@ component MeConnectedSpacesScreen
       header
         text "Connected spaces" role="heading" testId="me-spaces-title"
       list id=`content-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
-        if available
-          if loading or (not ready and not failedLoad)
-            section
-              text "Loading connected spaces…" role="status"
-          else if failedLoad
+        if active
+          if failedLoad and not loading
             section
               text "Couldn't load connected spaces." role="alert" testId="me-spaces-error"
               button press=retry testId="me-spaces-retry"
                 text "Retry"
+          else if loading or not ready
+            section
+              text "Loading connected spaces…" role="status"
           else if page.rows.length == 0
             section
               text "No spaces connected" testId="me-spaces-empty"

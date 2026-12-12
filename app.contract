@@ -559,7 +559,14 @@ component App
   resource meIds = meIdentities() as shape MeIdentity[] else empty()
   derive meSpacesUid = top(nav).name == "connected-spaces" ? top(nav).params.uid : ""
   derive meSpacesAvailable = meSpacesUid != "" and not vaultStatus.locked and meIds.filter(i => i.accountId == meSpacesUid).length > 0
-  resource meSpaces = vaultConnectedSpaces((meSpacesAvailable ? meSpacesUid : ""), top(nav).id, vaultStatus.remoteVersion) with time.epochAtZero as shape MeConnectedSpaces else empty()
+  // Store-reading resource answers can be kept on disk by Exact. Session rows must stay in memory.
+  mutation meSpacesLoaded as shape MeConnectedSpaces
+  state meSpacesRequest = ""
+  derive meSpacesKey = `${meSpacesUid}|${top(nav).id}|${vaultStatus.remoteVersion}`
+  derive meSpaces = match meSpacesLoaded { case some(r) => r, case none => MeConnectedSpaces(uid="", visit=0, rows=[]) }
+  derive meSpacesCurrent = meSpacesAvailable and meSpacesRequest == meSpacesKey
+  task meSpacesNeedsLoad when meSpacesAvailable and meSpacesRequest != meSpacesKey and not pending(meSpacesLoaded) key = meSpacesKey
+    after(1, meSpacesLoad)
   task meSpacesUnavailable when meSpacesUid != "" and (vaultStatus.locked or (not pending(meIds) and not failed(meIds) and not meSpacesAvailable))
     after(1, meSpacesReturn)
   resource meProfiles = meProfileNames(server, meIds.map(i => i.accountId)) as shape MeProfile[] else empty()
@@ -1429,9 +1436,16 @@ component App
   action meSpacesReturn
     if top(nav).name == "connected-spaces" and not meSpacesAvailable
       back()
+  action meSpacesLoad
+    if meSpacesAvailable and not pending(meSpacesLoaded)
+      meSpacesRequest = meSpacesKey
+      send meSpacesLoaded = vaultConnectedSpaces(meSpacesUid, top(nav).id, time.epochAtZero + performanceNow())
   action meSpacesRetry
-    if meSpacesAvailable and not pending(meSpaces)
-      refresh meSpaces
+    if meSpacesUid != "" and not vaultStatus.locked
+      if failed(meIds)
+        refresh meIds
+      else
+        meSpacesLoad()
   action meOpenCreate
     meName = ""
     meConfirmed = false
@@ -1844,7 +1858,7 @@ component App
               if e.name == "identity"
                 MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport, syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope)
               if e.name == "connected-spaces"
-                MeConnectedSpacesScreen(eid=`${e.id}`, available=(e.id == top(nav).id and meSpacesAvailable), page=meSpaces, ready=(meSpaces.visit == e.id and meSpaces.uid == e.params.uid), loading=pending(meSpaces), failedLoad=failed(meSpaces), retry=meSpacesRetry)
+                MeConnectedSpacesScreen(eid=`${e.id}`, active=(e.id == top(nav).id and not vaultStatus.locked), page=meSpaces, ready=(meSpacesCurrent and meSpaces.visit == e.id and meSpaces.uid == e.params.uid), loading=(pending(meIds) or pending(meSpacesLoaded)), failedLoad=(failed(meIds) or (meSpacesCurrent and failed(meSpacesLoaded))), retry=meSpacesRetry)
               if e.name == "create"
                 MeCreateScreen(eid=`${e.id}`, words=meWordList, name=meName, confirmed=meConfirmed, creating=pending(meCreated), error=(pending(meCreated) ? "" : meCreateError), editName=meEditName, confirm=meConfirm, copyWords=meCopyWords, create=meCreate, cancel=back)
               if e.name == "import"
