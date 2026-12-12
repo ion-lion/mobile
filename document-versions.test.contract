@@ -1,4 +1,4 @@
-test "versions: browse as a reader, go back to details, and page without duplicates, and open an exact version"
+test "versions: browse without an identity, page without duplicates, and open an exact version"
   at "/me/server"
   fail fetch "https:"
   type "me-server-input" "http://localhost:4790"
@@ -21,6 +21,7 @@ test "versions: browse as a reader, go back to details, and page without duplica
   clock data
   tap "details-all-versions"
   clock settle
+  clock +25
   clock data
   expect text "versions-title" == "Versions"
   expect disabled "versions-row-bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn7xk5ku"
@@ -29,6 +30,7 @@ test "versions: browse as a reader, go back to details, and page without duplica
   expect text "details-title" == "Latest history fixture"
   tap "details-all-versions"
   clock settle
+  clock +25
   clock data
   tap "versions-more"
   clock data
