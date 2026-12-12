@@ -1,6 +1,6 @@
 import {decode} from '@ipld/dag-cbor'
 import {describe, expect, test} from 'bun:test'
-import {principalToString, signerFromKeyPair, verifyBlob} from '../../crypto/index'
+import {cidFromBytes, principalToString, signerFromKeyPair, verifyBlob} from '../../crypto/index'
 import {
   commitSpaceAttempt,
   newSpaceDraft,
@@ -67,14 +67,15 @@ describe('space setup', () => {
     const prepared = await prepareSpaceAttempt(target, draft, {}, now, signer)
     const [genesis, change, ref] = prepared.blobs
     expect(prepared.blobs.every(({data}) => verifyBlob(data))).toBe(true)
-    expect(prepared.version).toBe(change.cid!)
+    expect(prepared.version).toBe(change.cid)
+    expect(prepared.blobs.every(({cid, data}) => cidFromBytes(data).toString() === cid)).toBe(true)
     expect(decode<any>(genesis.data)).toMatchObject({type: 'Change', ts: 0})
     expect(decode<any>(change.data).body.ops.map((op: {type: string}) => op.type)).toEqual(['SetAttributes'])
     const claim = decode<any>(ref.data)
     expect(claim.path ?? '').toBe('')
     expect(principalToString(claim.signer)).toBe(target.account)
     expect(claim.space).toBeUndefined()
-    expect(claim.genesisBlob.toString()).toBe(genesis.cid!)
+    expect(claim.genesisBlob.toString()).toBe(genesis.cid)
     expect(claim.heads.map(String)).toEqual([prepared.version])
     expect(claim.generation).toBe(1)
   })

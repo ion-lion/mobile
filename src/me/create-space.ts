@@ -1,4 +1,5 @@
 import {
+  cidFromBytes,
   createChange,
   createChangeOps,
   createHomeGenesisChange,
@@ -7,7 +8,6 @@ import {
   toHMSigner,
   yieldCryptoTurn,
   type AnySigner,
-  type HMPublishBlobsInput,
 } from '../crypto/index'
 
 export type SpaceDraft = {
@@ -50,7 +50,7 @@ export type SpaceTarget = Readonly<{server: string; account: string}>
 export type SpaceAttempt = {
   target: SpaceTarget
   version: string
-  blobs: HMPublishBlobsInput['blobs']
+  blobs: Array<{cid: string; data: Uint8Array}>
 }
 
 /** Sign a metadata-only first home Change. Preparing it has no network side effects. */
@@ -86,12 +86,12 @@ export async function prepareSpaceAttempt(
     blobs: [
       {cid: genesis.cid.toString(), data: genesis.bytes},
       {cid: version, data: change.bytes},
-      ...ref.blobs,
+      ...ref.blobs.map(({data}) => ({cid: cidFromBytes(data).toString(), data})),
     ],
   }
 }
 
-export type SpaceRoot = {kind: 'absent'} | {kind: 'redirect'} | {kind: 'document'; version: string}
+export type SpaceRoot = {kind: 'absent'} | {kind: 'redirect' | 'tombstone'} | {kind: 'document'; version: string}
 
 type SpaceCommitPorts = {
   currentTarget(): SpaceTarget | null
