@@ -496,3 +496,24 @@ component MeAboutScreen
             text "Copy debug info"
           footer
             text notice role="status" testId="me-about-copy-notice"
+
+component ReaderRecoveryScreen
+  props
+    eid: string
+    retry: action
+    copy: action
+    copying: bool
+    notice: string
+  view
+    column navigationKey=eid position="absolute" inset=0 display="flex" flex-direction="column" testId="reader-recovery"
+      header display="flex" align-items="center"
+        text "Something went wrong" role="heading" aria-level=2
+      list appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        section
+          text "Try again or copy the details below when asking for help."
+          button press=retry testId="reader-recovery-retry"
+            text "Try again"
+          button press=copy disabled=copying testId="reader-recovery-copy"
+            text "Copy details"
+          footer
+            text notice role="status" testId="reader-recovery-notice"

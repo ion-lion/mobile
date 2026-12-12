@@ -15,7 +15,7 @@ use ContactsScreen, ContactsPage from "./contacts.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentPageContext from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply from "./discuss.contract"
-use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport, MeAboutScreen, MeAboutFacts, MeDiagnosticsCopy from "./me.contract"
+use ReaderRecoveryScreen, MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport, MeAboutScreen, MeAboutFacts, MeDiagnosticsCopy from "./me.contract"
 
 
 // >>> pkg:profile imports
@@ -256,6 +256,7 @@ component App
   derive authorUids = readVisible.filter(e => e.name == "author").map(e => e.params.uid)
   derive readCurrent = match first(readDisplayDocs.filter(d => d.ref == readContextRef and d.server == readContextServer)) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
   resource docLoad = readDocs(trail.token, readLookupServer, (trailVisible and not trailLeaving and trail.kind == "seed" ? trailLaunch : ""), readEpoch) with trail.token as shape ReadDocLoad else empty()
+  derive readNeedsRecovery = trailVisible and not trailLeaving and trail.kind == "seed" and not pending(docLoad) and (match failure(docLoad) { case some(f) => f.code == "READER_UNEXPECTED", case none => false })
   derive readDocOwner = trail.token != "" and docLoad.token == trail.token and docLoad.ref == trailLaunch and docLoad.server == readLookupServer
   derive readDocFresh = trailVisible and not trailLeaving and readDocOwner and docLoad.epoch == readEpoch and not pending(docLoad) and not failed(docLoad)
   derive docs = readDocFresh ? docLoad.pages.filter(d => d.ref == trailLaunch and d.server == readLookupServer) : []
@@ -548,7 +549,8 @@ component App
   // >>> pkg:me decl
   resource meAbout = meReadAbout(server, agentServer, top(nav).name == "about") as shape MeAboutFacts else empty()
   mutation meDiagnosticsCopied as shape MeDiagnosticsCopy then meDiagnosticsFeedback
-  derive meDiagnosticsNotice = match meDiagnosticsCopied { case some(r) => (r.visit != meHere ? "" : r.ok ? "Copied debug info" : "Could not copy diagnostics"), case none => "" }
+  derive meDiagnosticsOwner = readNeedsRecovery ? `reader:${trail.token}` : meHere
+  derive meDiagnosticsNotice = match meDiagnosticsCopied { case some(r) => (r.visit != meDiagnosticsOwner ? "" : r.ok ? "Copied debug info" : "Could not copy diagnostics"), case none => "" }
   state meName = ""
   state meConfirmed = false
   state meImportText = ""
@@ -961,6 +963,12 @@ component App
   action readKeepDoc
     if docs.length > 0
       readSettledDoc = docLoad
+  action readRecover
+    if readNeedsRecovery
+      refresh docLoad
+  action readCopyRecovery
+    if readNeedsRecovery and not pending(meDiagnosticsCopied)
+      send meDiagnosticsCopied = meCopyDiagnostics(readLookupServer, agentServer, meDiagnosticsOwner)
   action readRetry
     readRefresh()
   action readRefresh
@@ -1680,7 +1688,10 @@ component App
                       // Start has nothing to share: the toolbar shows Share disabled, so its action never runs.
                       TrailBar(active=(e.id == top(nav).id), record="", canShare=false, share=readShowOpenSite, bookmarkSaved=false, canBookmark=false, bookmarkReason="Start has nothing to bookmark.", bookmark=readShowOpenSite, bookmarkId="trail-bookmark", mark="", site="", status="")
                   if trail.kind == "seed"
-                    DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, eventDestination=false, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
+                    if readNeedsRecovery and e.id == top(nav).id
+                      ReaderRecoveryScreen(eid=`${e.id}`, retry=readRecover, copy=readCopyRecovery, copying=pending(meDiagnosticsCopied), notice=(pending(meDiagnosticsCopied) ? "" : meDiagnosticsNotice))
+                    else
+                      DocScreen(eid=`${e.id}`, token=surface, restoreY=trailRestoreY, ref=trailLaunch, home=false, active=(e.id == top(nav).id), origin=readLookupServer, docs=readDisplayDocs, loading=pending(docLoad), retry=readRetry, refresh=readRefresh, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, eventDestination=false, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=(pending(discussPanes) or not trailVisible))
                   if trail.kind == "web"
                     WebPageScreen(eid=`${e.id}`, owner=surface, address=trail.frameSrc, active=(trailVisible and e.id == top(nav).id and not trailLeaving and surface != trailParkedFrame), close=back, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, shelfReady=readShelfReady)
               // >>> pkg:read view

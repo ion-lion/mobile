@@ -11,7 +11,7 @@ import {
   type BookmarkSnapshot,
 } from './bookmarks'
 import {hmAddressOf, parseSeedAddress, planSeedRead, type Fragment, type ReadPlan, type Version} from './address'
-import {api, queryDocuments, siteConfig} from './client'
+import {api, queryDocuments, SeedError, siteConfig} from './client'
 import {selectedContact} from './contact-resource'
 import {parseRevisionCid} from './revision-cid'
 import {
@@ -204,7 +204,7 @@ export async function siteHomeUid(server: string): Promise<string> {
   const started = generation(server)
   const cfg = await siteConfig(server)
   const uid = cfg?.registeredAccountUid
-  if (!uid) throw new Error('This server has no registered site.')
+  if (!uid) throw new SeedError('This server has no registered site.')
   if (generation(server) === started) {
     homeCache.set(server, uid)
     observeNotifyConfig(server, cfg)
@@ -342,14 +342,14 @@ export async function fetchDocument(
   answer?: {resource: any},
 ): Promise<{ref: string; doc: any}> {
   if (visited.has(ref) || visited.size >= 10)
-    throw new Error('This document has a redirect loop or too many redirects.')
+    throw new SeedError('This document has a redirect loop or too many redirects.')
   visited.add(ref)
   const res = answer ? answer.resource : await fetchResource(server, ref, version)
   if (res?.type === 'redirect') {
     // A move is not proof that another document is the requested revision.
     const republish = res.republish === true
-    if (exact && !republish) throw new Error('The saved address redirects to another document.')
-    if (version && !republish) throw new Error('The pinned document was redirected.')
+    if (exact && !republish) throw new SeedError('The saved address redirects to another document.')
+    if (version && !republish) throw new SeedError('The pinned document was redirected.')
     const target = res.redirectTarget
     const url = typeof target === 'string' ? target : target?.id
     const next = typeof url === 'string' ? planSeedRead(parseSeedAddress(url)) : null
@@ -363,7 +363,7 @@ export async function fetchDocument(
       target?.blockRef ||
       Object.keys(target?.pageParams ?? {}).length
     )
-      throw new Error('This redirect target is not a plain document.')
+      throw new SeedError('This redirect target is not a plain document.')
     const resolved = await fetchDocument(server, refOf(next.uid, next.address.target.path), version, visited, exact)
     // Display a republished body at the mirror. The target identity and version were checked at its own hop.
     return republish ? {ref, doc: resolved.doc} : resolved
@@ -373,16 +373,16 @@ export async function fetchDocument(
       res?.type === 'not-found'
         ? "This document doesn't exist on this server."
         : `This document is unavailable (${res?.type ?? 'unknown'}).`
-    throw new Error(what)
+    throw new SeedError(what)
   }
   const {uid, path} = parseRef(ref)
   if (
     (res.document?.account !== undefined && res.document.account !== uid) ||
     (res.document?.path !== undefined && res.document.path !== (path.length ? `/${path.join('/')}` : ''))
   )
-    throw new Error('The server returned a different document.')
+    throw new SeedError('The server returned a different document.')
   if (version && !sameVersion(version, res.document?.version))
-    throw new Error('The server did not return the requested document version.')
+    throw new SeedError('The server did not return the requested document version.')
   return {ref, doc: res.document}
 }
 
@@ -453,7 +453,7 @@ async function resolveAddress(link: string): Promise<ReadPlan> {
 function rangeBlock(block: HMBlock, start: number, end: number): HMBlock {
   const text = Array.from(block.text ?? '')
   if (start >= end || end > text.length)
-    throw new Error('This reader cannot find the requested text range in this document version.')
+    throw new SeedError('This reader cannot find the requested text range in this document version.')
   const annotations = block.annotations?.flatMap((annotation) => {
     const starts: number[] = []
     const ends: number[] = []
@@ -511,18 +511,18 @@ function checkedComment(resource: any, id: string, version?: string): {comment: 
   const c = resource?.comment
   if (resource?.type !== 'comment' || resource.error || c?.id !== id || c.author !== id.split('/')[0] ||
       !isPublic(c) || String(c.visibility ?? '').toUpperCase().includes('PRIVATE') || !Array.isArray(c.content))
-    throw new Error('This comment is unavailable.')
+    throw new SeedError('This comment is unavailable.')
   if (version && !sameVersion(version, c.version))
-    throw new Error('The server did not return the requested comment version.')
+    throw new SeedError('The server did not return the requested comment version.')
   const path = c.targetPath ?? ''
   if (typeof c.targetAccount !== 'string' || !c.targetAccount || typeof path !== 'string' || (path && !path.startsWith('/')))
-    throw new Error('The server returned an invalid comment target.')
+    throw new SeedError('The server returned an invalid comment target.')
   const target = c.targetAccount + path
   const address = parseSeedAddress(hmUrl(target))
   if (address.kind !== 'seed' || address.source.kind !== 'account' ||
       (address.target.kind !== 'publication' && address.target.kind !== 'resource') ||
       address.source.uid !== c.targetAccount || refOf(address.source.uid, address.target.path) !== target)
-    throw new Error('The server returned an invalid comment target.')
+    throw new SeedError('The server returned an invalid comment target.')
   return {comment: c, target}
 }
 
@@ -530,12 +530,12 @@ async function buildCommentPage(
   server: string, requested: string, link: string, resource: any, id: string, version: Version,
   fragment: Fragment | null, expectedTarget?: string,
 ): Promise<DocPage> {
-  if (fragment) throw new Error('This reader cannot display a comment fragment.')
+  if (fragment) throw new SeedError('This reader cannot display a comment fragment.')
   if (version.kind === 'latest-with-citation' || (version.kind === 'pinned' && version.heads.length !== 1))
-    throw new Error('This reader cannot display that comment version selector.')
+    throw new SeedError('This reader cannot display that comment version selector.')
   const {comment, target} = checkedComment(resource, id, version.kind === 'pinned' ? version.value : undefined)
   if (expectedTarget !== undefined && expectedTarget !== target)
-    throw new Error('This comment is on a different document.')
+    throw new SeedError('This comment is on a different document.')
 
   // Always render the exact lookup, never the listing's (potentially newer or missing) copy. For a reply, read at most
   // its named root at the cited root version, if available. Losing context must not hide the selected reply.
@@ -577,13 +577,13 @@ async function buildPage(server: string, requested: string, link: string | undef
   if (link !== undefined) {
     const plan = await resolveAddress(link)
     if (plan.kind !== 'read') {
-      if (plan.kind === 'unsupported') throw new Error(`This reader cannot open the requested ${plan.reason}.`)
-      throw new Error('This link is not a Hypermedia document.')
+      if (plan.kind === 'unsupported') throw new SeedError(`This reader cannot open the requested ${plan.reason}.`)
+      throw new SeedError('This link is not a Hypermedia document.')
     }
     const {target, fragment} = plan.address
     server = plan.origin ?? server
     if (target.kind === 'record') {
-      if (fragment) throw new Error('This reader cannot display a comment fragment.')
+      if (fragment) throw new SeedError('This reader cannot display a comment fragment.')
       const id = `${target.record.author}/${target.record.tsid}`
       const pin = target.version.kind === 'pinned' ? target.version.value : undefined
       return buildCommentPage(server, requested, link, await fetchResource(server, id, pin), id, target.version,
@@ -596,7 +596,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       attributeMode = target.version.kind === 'pinned' ? 'Pinned version' : 'Latest version'
     }
     if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages && !attributeMode)
-      throw new Error(`This reader cannot display the requested ${target.kind}.`)
+      throw new SeedError(`This reader cannot display the requested ${target.kind}.`)
     focus = fragment
     requestedRef = refOf(plan.uid, target.path)
     version = target.version.kind === 'pinned' ? target.version.value : undefined
@@ -605,9 +605,9 @@ async function buildPage(server: string, requested: string, link: string | undef
       if (resource?.type === 'comment')
         return buildCommentPage(server, requested, link, resource, requestedRef, target.version, fragment)
       if (resource?.type === 'contact') {
-        if (fragment) throw new Error('This reader cannot display a contact fragment.')
+        if (fragment) throw new SeedError('This reader cannot display a contact fragment.')
         if (target.version.kind === 'pinned' && target.version.heads.length !== 1)
-          throw new Error('This reader cannot display that contact version selector.')
+          throw new SeedError('This reader cannot display that contact version selector.')
         const contact = selectedContact(resource, plan.uid, target.path[0]!, version)
         // A contact is not a document: no uid/path for document-only loaders and no list or metadata lookups.
         return {
@@ -620,7 +620,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       // This is a refusal, not a contact body. Do not substitute an account's current contacts for this read.
       if (resource?.type === 'error' && resource.message === 'Unable to get resource with kind: contact' &&
           resource.id?.uid === plan.uid && resource.id?.path?.length === 1 && resource.id.path[0] === target.path[0])
-        throw new Error('This server cannot display the requested contact record.')
+        throw new SeedError('This server cannot display the requested contact record.')
       answer = {resource} // A TSID-shaped path may instead be a document. Reuse its Resource answer.
     }
     exactUrl = hmAddressOf(plan.uid, plan.address)
@@ -628,7 +628,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   } else {
     const {uid, path} = parseRef(requested)
     requestedRef = requested === '' ? await siteHomeUid(server) : refOf(uid, path)
-    if (!requestedRef) throw new Error('This link is not a document.')
+    if (!requestedRef) throw new SeedError('This link is not a document.')
     exactUrl = hmUrl(requestedRef)
   }
   const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || !!attributeMode || requested.startsWith('bookmark:'), answer)
@@ -639,7 +639,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   const allContent: HMBlockNode[] = doc.content ?? []
   if (attributeMode) {
     const metadata = doc.metadata ?? {}
-    if (typeof metadata !== 'object' || Array.isArray(metadata)) throw new Error('The server returned unreadable attributes.')
+    if (typeof metadata !== 'object' || Array.isArray(metadata)) throw new SeedError('The server returned unreadable attributes.')
     const attributeRows = Object.entries(metadata).map(([key, value]) => ({
       key, value: typeof value === 'string' ? value : JSON.stringify(value),
     }))
@@ -651,7 +651,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     }
   }
   if (appPages) {
-    if (doc.metadata?.type !== 'hm://hyper.media/app') throw new Error('This address does not point to an app.')
+    if (doc.metadata?.type !== 'hm://hyper.media/app') throw new SeedError('This address does not point to an app.')
     const {listed, unlisted} = await loadAppPages(server, uid, path, allContent)
     const name = titleOf(doc.metadata, path, uid)
     return {
@@ -672,7 +672,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       const children = node.children ?? []
       for (let i = children.length - 1; i >= 0; i--) pending.push(children[i]!)
     }
-    if (!match) throw new Error('This reader cannot find the requested block in this document version.')
+    if (!match) throw new SeedError('This reader cannot find the requested block in this document version.')
     const block = focus.kind === 'range' ? rangeBlock(match.block, focus.start, focus.end) : match.block
     content = focus.kind === 'subtree' ? [match] : [{block}]
   }
@@ -872,11 +872,14 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
 }
 
 /** Fetch this visit's own page instead of adopting another visit's cached answer. */
-export function fetchDocPage(server: string, ref: string): Promise<DocPage> {
+export function fetchDocPage(server: string, ref: string, unexpected?: () => never): Promise<DocPage> {
   // Use the original link for parsing and Share, but retain the full scoped ref as the page identity.
   const route = ref.startsWith('bookmark:') ? {link: ref.slice(9), contextOrigin: null} : addressRouteOfRef(ref)
   const readServer = route?.contextOrigin ?? server
-  return buildPage(readServer, ref, route?.link).catch((e) => failedPage(readServer, ref, route?.link, e))
+  return buildPage(readServer, ref, route?.link).catch((e) => {
+    if (unexpected && !(e instanceof SeedError)) return unexpected()
+    return failedPage(readServer, ref, route?.link, e)
+  })
 }
 
 export async function loadDoc(server: string, ref: string): Promise<DocPage> {

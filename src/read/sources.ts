@@ -1,3 +1,4 @@
+import {diagnosticHistory} from '../diagnostics/sources'
 import {recentVisits, saveRecent} from './recents'
 // pkg:read — the sources app.contract's read resources ask. `epoch` is bumped by pull to refresh: a new epoch drops
 // the module caches for that server, so the next answer is fresh (the old one stays on screen while it loads).
@@ -62,8 +63,22 @@ const readSources: Partial<Sources> = {
     if (currentDoc?.token !== token || currentDoc.server !== server || currentDoc.epoch !== epoch) currentDoc = undefined
     if (!token || !ref || !server) return {token, server, ref, epoch, pages: []}
     epochSeen(server, epoch)
-    if (currentDoc?.ref !== ref) currentDoc = {token, server, ref, epoch, page: fetchDocPage(server, ref)}
-    return {token, server, ref, epoch, pages: [await currentDoc.page]}
+    if (currentDoc?.ref !== ref) {
+      const page = fetchDocPage(server, ref, () => {
+        diagnosticHistory.record('screen-unexpected')
+        // Exact exposes `reason` as failure(docLoad).code. Never forward the original exception.
+        throw Object.assign(new Error('Unexpected reader load failure'), {reason: 'READER_UNEXPECTED'})
+      })
+      currentDoc = {token, server, ref, epoch, page}
+    }
+    const request = currentDoc
+    try {
+      return {token, server, ref, epoch, pages: [await request.page]}
+    } catch (error) {
+      // Allow Exact to refresh the same resource arguments, without touching other reads or sends.
+      if (currentDoc === request) currentDoc = undefined
+      throw error
+    }
   },
   // Event destinations own their load independently of the reader trail snapshot.
   readScopedPublication: async ([token, server, ref, epoch]) => ({

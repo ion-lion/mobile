@@ -231,3 +231,45 @@ test('a document is readable while its interaction summary is still pending', as
     summary.resolve(json({}))
   }
 })
+
+test('reader retries the same unexpected load without replaying a write or leaking the exception', async () => {
+  const args = ['reader-recovery', 'https://reader-recovery.test', 'alice/page', 0]
+  const read = sources.readDocs as any
+  const methods: string[] = []
+  let reads = 0
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    methods.push(init?.method ?? 'GET')
+    if (new URL(String(input)).pathname !== '/api/Resource') return json({results: []})
+    if (++reads > 2) return json(document('Recovered'))
+    // Simulate a fault in reader processing after a successful transport and envelope decode.
+    const broken = document('Broken')
+    Object.defineProperty(broken.document, 'content', {get() { throw new Error('private fixture text') }})
+    const response = json(null)
+    response.json = async () => ({json: broken})
+    return response
+  })
+  for (let i = 0; i < 2; i++) {
+    await expect(read(args)).rejects.toMatchObject({
+      reason: 'READER_UNEXPECTED', message: 'Unexpected reader load failure',
+    })
+  }
+  expect(await read(args)).toMatchObject({
+    token: args[0], server: args[1], ref: args[2], epoch: 0, pages: [{title: 'Recovered'}],
+  })
+  expect(reads).toBe(3)
+  expect(methods.every((m) => m === 'GET')).toBe(true)
+})
+
+test('reader keeps expected transport, HTTP and document validation errors in the normal page answer', async () => {
+  const read = sources.readDocs as any
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const {hostname} = new URL(String(input))
+    if (hostname === 'offline-reader.test') throw new Error('offline fixture')
+    if (hostname === 'http-reader.test') return new Response('', {status: 404})
+    return json({type: 'not-found'})
+  })
+  for (const [host, expected] of [['offline', "Couldn't reach the server."], ['http', 'The server answered 404.'], ['invalid', 'document']]) {
+    const reply = await read([host, `https://${host}-reader.test`, 'alice/page', 0])
+    expect(reply.pages[0].error).toContain(expected)
+  }
+})
