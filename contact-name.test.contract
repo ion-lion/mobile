@@ -7,7 +7,9 @@ test "contact name: signed out has no edit action"
   type "me-server-input" "http://localhost:4794"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   type "app" "/d/hm%3A%2F%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Fglossary"
   clock settle
@@ -28,7 +30,7 @@ test "contact name: save, rename failure and retry, cancel, remove and signer is
   type "me-server-input" "http://localhost:4794"
   tap "me-server-connect"
   clock data
-  tap "tab-me"
+  back
   clock settle
   tap "me-import"
   clock settle
@@ -38,7 +40,7 @@ test "contact name: save, rename failure and retry, cancel, remove and signer is
   tap "me-import-save"
   clock data
   clock settle
-  tap "tab-read"
+  tap "me-done"
   clock settle
   type "app" "/d/hm%3A%2F%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Fglossary"
   clock settle
@@ -64,6 +66,8 @@ test "contact name: save, rename failure and retry, cancel, remove and signer is
   clock data
   expect text "doc-authors" == "Exact friend"
   tap "trail-address"
+  clock settle
+  tap "details-search"
   clock settle
   type "site-url" "Exact friend"
   clock data
@@ -102,7 +106,9 @@ test "contact name: save, rename failure and retry, cancel, remove and signer is
   expect text "author-name" == "Exact renamed"
   request POST "/contact-fixture/assert" { "writes": 2, "name": "Exact renamed" }
   // Another imported signer cannot inherit Alice's label.
-  tap "tab-me"
+  back
+  clock settle
+  tap "trail-identity"
   clock settle
   tap "me-import"
   clock settle
@@ -112,7 +118,11 @@ test "contact name: save, rename failure and retry, cancel, remove and signer is
   tap "me-import-save"
   clock data
   clock settle
-  tap "tab-read"
+  tap "me-done"
+  clock settle
+  clock data
+  expect text "doc-authors" == "Hypermedia"
+  tap "doc-author-0"
   clock settle
   clock data
   expect text "author-name" == "Hypermedia"
@@ -121,11 +131,17 @@ test "contact name: save, rename failure and retry, cancel, remove and signer is
   expect text "contact-name-input" == ""
   tap "contact-name-cancel"
   clock settle
-  tap "tab-me"
+  back
+  clock settle
+  tap "trail-identity"
   clock settle
   tap "me-id-alice"
   clock settle
-  tap "tab-read"
+  tap "me-done"
+  clock settle
+  clock data
+  expect text "doc-authors" == "Exact renamed"
+  tap "doc-author-0"
   clock settle
   clock data
   expect text "author-name" == "Exact renamed"
@@ -154,11 +170,12 @@ test "contact name: lookup retry and Saved preserve an existing follow"
   epoch now
   request POST "/contact-fixture/reset" { }
   request POST "/contact-fixture/follow" { }
+  request POST "/contact-fixture/lookup" { "unavailable": true }
   fail fetch "https:"
   type "me-server-input" "http://localhost:4794"
   tap "me-server-connect"
   clock data
-  tap "tab-me"
+  back
   clock settle
   tap "me-import"
   clock settle
@@ -168,8 +185,7 @@ test "contact name: lookup retry and Saved preserve an existing follow"
   tap "me-import-save"
   clock data
   clock settle
-  request POST "/contact-fixture/lookup" { "unavailable": true }
-  tap "tab-read"
+  tap "me-done"
   clock settle
   type "app" "/d/hm%3A%2F%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Fglossary"
   clock settle
@@ -194,9 +210,7 @@ test "contact name: lookup retry and Saved preserve an existing follow"
   clock data
   expect text "author-name" == "Saved friend"
   request POST "/contact-fixture/assert" { "writes": 1, "name": "Saved friend", "follows": true }
-  tap "tab-me"
-  clock settle
-  tap "me-done"
+  back
   clock settle
   tap "trail-identity"
   clock settle
@@ -217,6 +231,8 @@ test "contact name: lookup retry and Saved preserve an existing follow"
   clock data
   expect text "author-name" == "Hypermedia"
   request POST "/contact-fixture/assert" { "writes": 2, "name": "", "follows": true }
+  back
+  clock settle
   tap "trail-identity"
   clock settle
   tap "me-contacts"

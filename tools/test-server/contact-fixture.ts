@@ -82,7 +82,8 @@ export async function handleContactFixture(req: Request, url: URL): Promise<Resp
     if (blob.subject !== undefined && base58btc.encode(blob.subject) !== contactSubject) return reject('Unexpected subject')
     if (blob.name !== undefined && (typeof blob.name !== 'string' || !blob.name || blob.name.trim() !== blob.name)) return reject('Expected trimmed nonempty name')
     if (blob.subject === undefined && (blob.name !== undefined || !previous || blob.subscribe !== undefined)) return reject('Invalid tombstone')
-    if (previous?.subscribe && JSON.stringify(blob.subscribe) !== JSON.stringify(previous.subscribe)) return reject('Must preserve following')
+    if (previous?.subscribe && (blob.subscribe?.site !== previous.subscribe.site || blob.subscribe?.profile !== previous.subscribe.profile))
+      return reject('Must preserve following')
     if (failNext) { failNext = false; return Response.json({error: 'Injected contact publish failure'}, {status: 503}) }
     if (blob.subject === undefined) records.delete(owner)
     else {

@@ -11,7 +11,7 @@ export default {
     await t.step('Open a person’s profile with a throwaway identity', async () => {
       const reset = await fetch(`${fixture}/contact-fixture/reset`, {method: 'POST'})
       if (!reset.ok) throw new Error('Could not reset the local contact fixture')
-      await t.tap('tab-me')
+      await t.tap('trail-identity')
       await t.tap('me-import')
       await t.type('me-import-text', phrase)
       await t.type('me-import-name', 'alice')
@@ -19,7 +19,8 @@ export default {
       await t.type('app', '/me/server')
       await t.type('me-server-input', fixture)
       await t.tap('me-server-connect')
-      await t.tap('tab-read')
+      await t.back()
+      await t.tap('me-done')
       await t.type('app', doc)
       await t.tap('doc-author-0')
       await t.expectText('author-name', 'Hypermedia')
