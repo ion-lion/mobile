@@ -42,6 +42,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.2'
+      - name: Check out the pinned Exact browser interface
+        run: |
+          git clone --no-checkout --filter=blob:none https://github.com/expo/exact.git ../exact
+          git -C ../exact checkout --detach "$(cat exact.rev)"
       - run: bun install --frozen-lockfile
       - run: bun run test
       - name: Verify remote vault compatibility

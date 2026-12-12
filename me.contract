@@ -165,6 +165,9 @@ component MeScreen
             image "symbol:lock"
             text "Vault" flex=1
             image "symbol:forward-chevron"
+          link href=path("privacy") testId="me-privacy"
+            text "Privacy" flex=1
+            image "symbol:forward-chevron"
           link href=path("server") testId="me-server"
             image "symbol:link"
             text "Server" flex=1
@@ -497,3 +500,47 @@ component MeServerScreen
               text (checking ? "Checking…" : "Connect")
           footer
             text (error != "" ? error : "The server is checked before it is used.") color=(error != "" ? "-exact-system-red" : "-exact-secondary-label") testId="me-server-status"
+
+fn meRecentScope(): string = "Removes your recent visits from Start and Search and go."
+fn meWebsiteScope(): string = "Clears website storage, cookies and cache, and signs you out of websites."
+
+component MePrivacyScreen
+  props
+    eid: string
+    busy: string
+    savingVisits: bool
+    receipt: string
+    clearRecent: action
+    clearWebsite: action
+  view
+    column navigationKey=eid navigationScroll=`privacy-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header
+        text "Privacy" role="heading" aria-level=1 testId="privacy-title"
+      list id=`privacy-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        section
+          button commandfor="privacy-recent-confirm" command="show-modal" disabled=(busy != "" or savingVisits) testId="privacy-recent"
+            column gap=2 flex=1 min-width=0
+              text "Clear recent visits"
+              text meRecentScope() color="-exact-secondary-label" font="-exact-subheadline"
+          button commandfor="privacy-web-confirm" command="show-modal" disabled=(busy != "") testId="privacy-web"
+            column gap=2 flex=1 min-width=0
+              text "Clear browsing data"
+              text meWebsiteScope() color="-exact-secondary-label" font="-exact-subheadline"
+          if busy != ""
+            row gap=8
+              progress aria-label="Clearing data"
+              text "Clearing…"
+          if receipt != ""
+            text receipt role="status" testId="privacy-receipt"
+      dialog id="privacy-recent-confirm" role="alertdialog" aria-label="Clear recent visits?"
+        text `${meRecentScope()} This cannot be undone.` testId="privacy-recent-warning"
+        button commandfor="privacy-recent-confirm" command="close" testId="privacy-recent-cancel"
+          text "Cancel"
+        button press=clearRecent destructive=true commandfor="privacy-recent-confirm" command="close" testId="privacy-recent-clear"
+          text "Clear"
+      dialog id="privacy-web-confirm" role="alertdialog" aria-label="Clear browsing data?"
+        text `${meWebsiteScope()} This cannot be undone.` testId="privacy-web-warning"
+        button commandfor="privacy-web-confirm" command="close" testId="privacy-web-cancel"
+          text "Cancel"
+        button press=clearWebsite destructive=true commandfor="privacy-web-confirm" command="close" testId="privacy-web-clear"
+          text "Clear"

@@ -1,0 +1,88 @@
+test "Privacy clears visits only after confirmation, preserving bookmarks, tabs and identity"
+  clock data
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect tree has "me-current"
+  tap "me-done"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/protocol/documents"
+  tap "site-url-open"
+  clock data
+  clock settle
+  clock data
+  clock settle
+  expect text "doc-title" == "Documents"
+  tap "bookmark-star"
+  clock data
+  tap "trail-tabs"
+  clock settle
+  tap "trail-new"
+  clock data
+  clock settle
+  expect state trail.tabs.length == 2
+  expect state readRecents.length == 1
+  tap "trail-identity"
+  clock settle
+  tap "me-privacy"
+  clock settle
+  expect text "privacy-title" == "Privacy"
+  tap "privacy-recent"
+  expect text "privacy-recent-warning" == "Removes your recent visits from Start and Search and go. This cannot be undone."
+  tap "privacy-recent-cancel"
+  expect tree missing "privacy-receipt"
+  expect state readRecents.length == 1
+  tap "privacy-web"
+  expect text "privacy-web-warning" == "Clears website storage, cookies and cache, and signs you out of websites. This cannot be undone."
+  tap "privacy-web-cancel"
+  expect state readRecents.length == 1
+  tap "privacy-web"
+  tap "privacy-web-clear"
+  expect text "privacy-receipt" == "Browsing data cleared"
+  expect state readRecents.length == 1
+  tap "privacy-recent"
+  tap "privacy-recent-clear"
+  clock data
+  clock +5
+  clock data
+  clock settle
+  expect text "privacy-receipt" == "Recent visits cleared"
+  expect state readRecents.length == 0
+  expect state trail.tabs.length == 2
+  back
+  clock settle
+  expect tree has "me-current"
+  tap "me-done"
+  clock settle
+  expect tree has "start-title"
+  expect tree missing "start-recent-visits"
+  expect tree has "bookmark-tile-0"
+  reload
+  clock data
+  clock settle
+  expect state readRecents.length == 0
+  expect state trail.tabs.length == 2
+  expect tree has "bookmark-tile-0"
+  tap "trail-identity"
+  clock settle
+  expect tree has "me-current"
+  tap "me-done"
+  clock settle
+  tap "open-site"
+  clock settle
+  expect state readRecents.length == 0
+  type "site-url" "https://hyper.media/protocol/documents"
+  tap "site-url-open"
+  clock data
+  clock settle
+  clock data
+  expect state readRecents.length == 1

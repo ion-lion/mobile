@@ -1,6 +1,8 @@
 use TrailBar, TrailView from "./trail-browser.contract"
 use tid from "./read.contract"
 
+fn ordinaryWebPartition(): string = "ordinary-web"
+
 // Launch URLs are serialized by the data source; committed URLs come from the native frame,
 // not the guest. Display their complete ASCII authority (including IPv6 brackets and port).
 // Refuse userinfo or ambiguous characters rather than showing only a friendly part of a host.
@@ -186,7 +188,7 @@ component WebPageScreen
           button press=webNoticeDismiss(noticeSite) aria-label="Dismiss" min-width=44 min-height=44 flex-shrink=0 testId=tid(active, "web-notice-dismiss")
             image "symbol:close" width=13 height=13 color="-exact-secondary-label"
       if mounted
-        iframe id=frameId src=address partition="ordinary-web" apple.allowsBackForwardNavigationGestures=false navigate=started currententrychange=moved navigatesuccess=finished navigateerror=failed aria-label="Web content" testId=tid(active, "web-frame") width="100%" flex=1 min-height=0
+        iframe id=frameId src=address partition=ordinaryWebPartition() apple.allowsBackForwardNavigationGestures=false navigate=started currententrychange=moved navigatesuccess=finished navigateerror=failed aria-label="Web content" testId=tid(active, "web-frame") width="100%" flex=1 min-height=0
       else
         column flex=1 justify-content="center" padding=16 gap=12
           text "This address can’t be shown in this browser. Go back to continue." font="-exact-body"
