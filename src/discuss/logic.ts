@@ -9,13 +9,17 @@ export type RawComment = {
   author: string
   targetAccount: string
   targetPath?: string
+  targetVersion?: string
   replyParent?: string
   replyParentVersion?: string
   threadRoot?: string
   threadRootVersion?: string
   content: HMBlockNode[]
   createTime: unknown
+  updateTime?: unknown
   visibility?: string
+  /** Only set for a confirmed deletion, never inferred from a missing or empty body. */
+  deleted?: boolean
 }
 
 export type Authors = Record<string, {metadata?: {name?: string; icon?: string} | null} | undefined>
@@ -28,6 +32,9 @@ export type CommentRow = {
   avatar: string
   authorHref: string
   at: number
+  deleted: boolean
+  edited: boolean
+  version: string
   md: string
   depth: number
   replies: number
@@ -99,7 +106,9 @@ export function timeMs(t: unknown): number {
   if (typeof t === 'string') ms = Date.parse(t)
   else if (t instanceof Date) ms = t.getTime()
   else if (typeof t === 'number') ms = t
-  else if (t && typeof t === 'object' && 'seconds' in (t as any)) ms = Number((t as any).seconds) * 1000
+  else if (t && typeof t === 'object' && 'seconds' in t) {
+    ms = Number(t.seconds) * 1000 + Number('nanos' in t ? t.nanos : 0) / 1e6
+  }
   return Number.isFinite(ms) && ms > 0 ? ms : 0
 }
 
@@ -162,7 +171,10 @@ export function rowOf(
     avatar: mediaUrl(server, authors[c.author]?.metadata?.icon, 'S'),
     authorHref: authorHref(c.author),
     at: timeMs(c.createTime),
-    md: commentMarkdown(c.content, server),
+    deleted: c.deleted === true,
+    edited: !c.deleted && timeMs(c.createTime) > 0 && timeMs(c.updateTime) > timeMs(c.createTime),
+    version: c.version,
+    md: c.deleted ? 'Comment deleted' : commentMarkdown(c.content, server),
     depth,
     replies,
     parentName,

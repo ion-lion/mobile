@@ -82,6 +82,15 @@ describe('thread', () => {
     expect(rows[0]!.name).toBe('Ana')
   })
 
+  test('rows expose original time and current version, with no history or stale excerpts for tombstones', () => {
+    const original = c('root', 2000, 'Secret')
+    const edited = {...original, updateTime: {seconds: 2, nanos: 1000000}}
+    expect(threadRows(original.id, [edited], {}, SERVER)[0]).toMatchObject({at: 2000, deleted: false, edited: true, version: 'v-root'})
+    expect(threadRows(original.id, [{...original, updateTime: original.createTime}], {}, SERVER)[0]?.edited).toBe(false)
+    const [deleted] = summarize('k', HOME, [{...edited, deleted: true, version: ''}], {}, SERVER).threads
+    expect(deleted).toMatchObject({at: 2000, deleted: true, edited: false, md: 'Comment deleted', href: '/c/zAuthor/root'})
+  })
+
   test('a reply targets the tapped comment, the root stays the thread root (RN bug fix)', () => {
     expect(replyVersions(c('a1', 4, 'a1', 'a', 'root'))).toEqual({
       replyCommentVersion: 'v-a1',

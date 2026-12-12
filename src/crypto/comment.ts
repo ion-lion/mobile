@@ -499,6 +499,45 @@ export async function createComment(input: CreateCommentInput, signer: AnySigner
   return toPublishInput(comment, blobs)
 }
 
+type ReviseCommentInput = {
+  commentId: string
+  docId: UnpackedHypermediaId
+  docVersion: string
+  timestampMs: number
+  visibility?: 'Private' | ''
+} & (
+  | {kind: 'edit'; content: HMBlockNode[]; replyParentVersion?: string; threadRootVersion?: string}
+  | {kind: 'delete'}
+)
+
+/** Publish a new version of the same record. Only an explicit delete may sign an empty body. */
+export async function reviseComment(input: ReviseCommentInput, signer: AnySigner): Promise<HMPublishBlobsInput> {
+  const [authority, tsid, extra] = input.commentId.split('/')
+  if (!authority || !tsid || extra !== undefined || !/^z[1-9A-HJ-NP-Za-km-z]+$/.test(tsid) || base58btc.decode(tsid).length !== 10) {
+    throw new Error('Invalid comment address.')
+  }
+  const signerKey = await signerPublicKey(signer)
+  if (base58btc.encode(signerKey) !== authority) throw new Error('Only the original author can change this comment.')
+  const body = input.kind === 'edit' ? blocksToPublishable(trimTrailingEmptyBlocks(input.content)) : []
+  if (input.kind === 'edit' && !body.length) throw new Error('Write something first.')
+  const comment = deepStripUndefined({
+    type: 'Comment',
+    id: tsid,
+    body,
+    space: new Uint8Array(base58btc.decode(input.docId.uid)),
+    path: hmIdPathToEntityQueryPath(input.docId.path),
+    version: input.docVersion.split('.').map((v) => CID.parse(v)),
+    signer: new Uint8Array(signerKey),
+    ts: BigInt(wireTimestamp(input.timestampMs)),
+    sig: new Uint8Array(64) as Uint8Array | ArrayBuffer,
+    ...(input.visibility ? {visibility: input.visibility} : {}),
+    ...(input.kind === 'edit' && input.replyParentVersion ? {replyParent: CID.parse(input.replyParentVersion)} : {}),
+    ...(input.kind === 'edit' && input.threadRootVersion ? {threadRoot: CID.parse(input.threadRootVersion)} : {}),
+  })
+  comment.sig = await signObject(signer, comment)
+  return toPublishInput(cborEncode(comment), [])
+}
+
 export async function commentRecordIdFromBlob(blobData: Uint8Array): Promise<string> {
   const decoded = cborDecode(blobData) as Record<string, unknown>
   if (decoded.type !== 'Comment') {
@@ -507,6 +546,8 @@ export async function commentRecordIdFromBlob(blobData: Uint8Array): Promise<str
   const signerBytes = decoded.signer as Uint8Array
   const ts = BigInt(decoded.ts as bigint | number)
   const authority = base58btc.encode(new Uint8Array(signerBytes))
+
+  if (typeof decoded.id === 'string' && decoded.id) return `${authority}/${decoded.id}`
 
   // 6 bytes for timestamp (lower 48 bits of ms, big-endian)
   const buf = new ArrayBuffer(8)
