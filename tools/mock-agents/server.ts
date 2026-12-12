@@ -783,6 +783,10 @@ function reset() {
     actor: 'agent',
   })
 }
+let listsReceived = 0
+let emptyList = false
+let heldList: Promise<void> | undefined
+let releaseHeldList: (() => void) | undefined
 let offline = false
 reset()
 
@@ -793,9 +797,25 @@ const server = Bun.serve({
   async fetch(request, server) {
     const url = new URL(request.url)
 
+    if (url.pathname === '/dev/discovery' && request.method === 'POST') {
+      const {hold, release, empty, expected} = await request.json() as {hold?: boolean; release?: boolean; empty?: boolean; expected?: number}
+      if (hold && !heldList) heldList = new Promise<void>(resolve => { releaseHeldList = resolve })
+      if (release) {
+        releaseHeldList?.()
+        releaseHeldList = undefined
+        heldList = undefined
+      }
+      if (typeof empty === 'boolean') emptyList = empty
+      return Response.json({listsReceived}, {status: expected === undefined || expected === listsReceived ? 200 : 409})
+    }
     if (url.pathname === '/dev/reset' && request.method === 'POST') {
       reset()
       offline = false
+      emptyList = false
+      listsReceived = 0
+      releaseHeldList?.()
+      releaseHeldList = undefined
+      heldList = undefined
       return Response.json({ok: true}, {headers: CORS_HEADERS})
     }
     if (url.pathname === '/dev/offline' && request.method === 'POST') {
@@ -971,6 +991,14 @@ const server = Bun.serve({
         const hold = envelope.action?._ === 'MessageSession' ? heldMessage : undefined
         if (hold) heldMessage = undefined
         const action = envelope.action
+        if (action?._ === 'ListAgents') {
+          listsReceived++
+          const gate = heldList
+          if (gate) await gate
+          if (emptyList) return new Response(cbor.encode({_: 'ListAgentsResponse', agents: []}) as BodyInit, {
+            headers: {'Content-Type': 'application/cbor', ...CORS_HEADERS},
+          })
+        }
         if (action?._ === 'StopSession' && holdStop) {
           const gate = holdStop
           holdStop = undefined

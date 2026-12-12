@@ -15,7 +15,7 @@ use ScopedActivityScreen, ScopedActivityPage, ScopedActivityRow from "./scoped-a
 use ContactsScreen, ContactsPage from "./contacts.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 // >>> pkg:agents imports
-use RuntimeServerPicker, AgentDiscovery, AgentSpaceMounts, AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentPageContext from "./agents.contract"
+use RuntimeServerPicker, AgentDiscovery, AgentDiscoveryTitle, AgentDiscoveryServer, AgentDiscoveryCheck, AgentHostRetry, AgentSpaceMounts, AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentPageContext from "./agents.contract"
 // <<< pkg:agents imports
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeConnectedSpacesScreen, MeConnectedSpaces, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport from "./me.contract"
@@ -158,6 +158,8 @@ routes nav
 fn scopedAddress(ref: string, scope: string): string = `hm://${ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:activity${scope == "space" ? "/space" : ""}`
 fn scopedQuery(scope: string, title: string, server: string): string = `?scope=${scope}&title=${encodeURIComponent(title)}&bookmarkServer=${encodeURIComponent(server)}`
 fn appSheetRoute(name: string): bool = ["new-app", "app-target", "app-target-url", "activity", "activity-email", "agents", "new-agent", "agent-target", "agent-target-url", "remote-agent", "remote-session", "agent-server", "agent", "session", "providers", "agents-test", "me", "identity", "connected-spaces", "create", "import", "server", "profile-edit", "vault", "vault-connect"].includes(name)
+
+fn agentCheckStamp(retries: AgentHostRetry[], host: string, stamp: number): number = match first(retries.filter(r => r.host == host)) { case some(r) => r.stamp, case none => stamp }
 
 // >>> pkg:crypto shapes
 shape CryptoSelfTest
@@ -460,10 +462,13 @@ component App
   state agentsTarget = ""
   state agentsTargetExplicit = false
   state agentsTargetDraft = ""
-  state agentsRetryHost = ""
+  state agentsHostRetries: AgentHostRetry[] = []
+  state agentsSettledServers: AgentDiscoveryServer[] = []
+  state agentsStopFocus = ""
   state agentsDiscoveryTime = 0
   state agentsTestAccount = ""
   state agentsTestBrowser = false
+  state agentsHeldFixture = ""
   state agentsDraft = ""
   // Search and go's Ask with no identity yet: the question waits in the composer of the next conversation.
   state agentsAsk = ""
@@ -524,8 +529,23 @@ component App
   derive agentsSuggested = agentsRemembered.concat(agentsMountHosts.filter(host => not agentsRemembered.includes(host)))
   derive agentsCandidates = agentsSuggested.concat(agentsSuggested.includes(agentServer) ? [] : [agentServer])
   derive agentsDiscoveryHosts = agentsCandidates.filter(host => not agentsStopped.includes(host))
-  resource agentsDiscovery = agentsDiscover(agentsDiscoveryHosts, agentsOwnedHosts, agentsMountRows, agentsAccount, agentsSpaceScope, top(nav).name == "agents") with agentsRetryHost, time.epochAtZero + agentsDiscoveryTime as shape AgentDiscovery else empty()
-  derive agentsDiscoveryReady = agentsDiscovery.account == agentsAccount and agentsDiscovery.scope == agentsSpaceScope
+  // Give each host its own cancellable resource. Retire completed requests before
+  // admitting the next waiting host, so the panel has at most four in flight.
+  derive agentsDiscoveryChecks = agentsAccount != "" and top(nav).name == "agents" ? agentsDiscoveryHosts.map(host => AgentDiscoveryCheck(host=host, account=agentsAccount, scope=agentsSpaceScope, owned=agentsOwnedHosts.includes(host), mounts=agentsMountRows.filter(m => m.host == host).map(m => m.id), stamp=time.epochAtZero + agentCheckStamp(agentsHostRetries, host, agentsDiscoveryTime), heldFixture=agentsHeldFixture)) : []
+  derive agentsSettled = agentsSettledServers.filter(r => agentsDiscoveryChecks.filter(c => c == r.check).length > 0)
+  derive agentsAwaiting = agentsDiscoveryChecks.filter(c => agentsSettled.filter(r => r.check == c).length == 0)
+  resource agentsChecking = agentsDiscoverServer(check) for check in agentsAwaiting.slice(0, 4) key=check.host as shape AgentDiscoveryServer
+  derive agentsCompleted = agentsChecking.filter(r => r.host != "" and agentsAwaiting.filter(c => c == r.check).length > 0)
+  task agentsPublishServer when agentsCompleted.length > 0 key = agentsCompleted.length
+    after(1, agentsPublishServers)
+  derive agentsServerResults = agentsSettled.concat(agentsCompleted)
+  derive agentsHealthyCount = agentsServerResults.filter(r => r.agents.length > 0).length
+  resource agentsDiscovery = agentsGroupDiscovery(agentsServerResults, agentsSpace, agentsAccount, agentsSpaceScope) as shape AgentDiscovery else empty()
+  derive agentsDiscoverySpaces = agentsDiscovery.groups.map(g => g.space).filter(uid => uid != "")
+  resource agentsDiscoveryTitles = agentsDiscoveryTitle(readLookupServer, uid) for uid in agentsDiscoverySpaces as shape AgentDiscoveryTitle
+  derive agentsCheckingPanel = agentsAwaiting.length > 0 or pending(agentsMounts)
+  task agentsMoveStopFocus when agentsStopFocus != "" and top(nav).name == "agents"
+    after(1, agentsRestoreStopFocus)
   derive agentsTargetError = match agentsTargetSetting { case some(r) => r.error, case none => "" }
   derive agentsOnAgent = top(nav).name == "agent" or top(nav).name == "remote-agent"
   derive agentsOnSession = top(nav).name == "session" or top(nav).name == "remote-session"
@@ -560,7 +580,7 @@ component App
   derive agentsDestinations = agentsReady and agentsData.error == "" ? agentsData.agents.filter(a => a.id.startsWith("hm://") and a.id == agentsLastAgentId).concat(agentsData.agents.filter(a => a.id.startsWith("hm://") and a.id != agentsLastAgentId)) : []
   derive agentsDestination = agentsDestinations.filter(a => a.id == agentsAskAgent).length > 0 ? agentsAskAgent : ""
   derive agentsDestinationsState = agentsReady ? (agentsData.error != "" ? "failed" : "ready") : (pending(agentsData) ? "loading" : (failed(agentsData) ? "failed" : "loading"))
-  resource agentsData = agentsOverview(agentsBase, agentsAccount, agentsAgentId, agentsActive and (top(nav).name != "agents" or not agentsStopped.includes(agentServer)), agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentsOverview else empty()
+  resource agentsData = agentsOverview(agentsBase, agentsAccount, agentsAgentId, agentsActive and (top(nav).name != "agents" or not agentsStopped.includes(agentServer)), agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0), top(nav).name == "agents") as shape AgentsOverview else empty()
   resource agentsModelData = agentsModels(agentsBase, agentsAccount, agentsProvider, top(nav).name == "new-agent", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentModels else empty()
   resource agentsThreadData = agentsSession(agentsBase, agentsAccount, agentsSessionId, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentThread else empty()
   resource agentsThread = agentsSessionStream(agentsBase, agentsAccount, agentsSessionId, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsRequestTime : 0), agentsThreadData) as shape AgentThread else empty()
@@ -1419,12 +1439,19 @@ component App
       agentsNavigate(path("agent", id))
     else
       agentsNavigate(path("remote-agent", host, id))
+  action agentsPublishServers
+    agentsSettledServers = agentsSettled.concat(agentsCompleted)
   action agentsRetryServer(host: string)
-    agentsRetryHost = host
-    agentsDiscoveryTime = performanceNow()
+    agentsHostRetries = agentsHostRetries.filter(r => r.host != host).concat([AgentHostRetry(host=host, stamp=performanceNow())])
+    if host == agentServer
+      agentsReadTime = performanceNow()
   action agentsStopServer(host: string)
-    agentsRetryHost = host
     agentsStopped = agentsStopped.includes(host) ? agentsStopped : agentsStopped.concat([host])
+    agentsSettledServers = agentsSettledServers.filter(r => r.host != host)
+    agentsStopFocus = `${top(nav).id}`
+  action agentsRestoreStopFocus
+    focus(`agents-heading-${agentsStopFocus}`)
+    agentsStopFocus = ""
   action agentsOpenTargets
     agentsTargetDraft = ""
     agentsTargetSetting = none
@@ -1463,7 +1490,7 @@ component App
     agentsLiveTick = performanceNow()
   action agentsStampVisit
     if top(nav).name == "agents"
-      agentsRetryHost = ""
+      agentsHostRetries = []
       agentsDiscoveryTime = performanceNow()
     agentsLiveTick = performanceNow()
     agentsRequestTime = performanceNow()
@@ -1471,7 +1498,7 @@ component App
     agentsReconnectDelay = 1000
     agentsReconnectAttempt = 0
   action agentsRefreshReads
-    agentsRetryHost = ""
+    agentsHostRetries = []
     agentsDiscoveryTime = performanceNow()
     agentsReadTime = performanceNow()
   action agentsRefreshList
@@ -1490,7 +1517,7 @@ component App
     agentsReconnectDelay = min(10000, agentsReconnectDelay * 2)
     agentsRefresh()
   action agentsRefresh
-    agentsRetryHost = ""
+    agentsHostRetries = []
     agentsDiscoveryTime = performanceNow()
     agentsRequestTime = performanceNow()
     agentsReadTime = performanceNow()
@@ -1519,6 +1546,7 @@ component App
         agentsServerDraft = agentsServerDraft
   action agentsSetupTest(browser: bool)
     agentsTestBrowser = browser
+    agentsHeldFixture = searchParam(top(nav), "holdDiscovery")
     agentsSettingFrom = `${top(nav).id}`
     send agentsTestKey = agentsUseTestKey()
   action agentsAfterTestKey
@@ -1616,7 +1644,7 @@ component App
             agentsRemembered = agentsRemembered.includes(agentsBase) ? agentsRemembered : agentsRemembered.concat([agentsBase])
             if agentsTargetExplicit
               agentsStopped = agentsStopped.filter(host => host != agentsBase)
-            agentsRetryHost = ""
+            agentsHostRetries = []
             nav = replace(nav, agentsBase == agentServer ? path("agent", r.id) : path("remote-agent", agentsBase, r.id))
           if r.command == "create-session"
             nav = go(nav, agentsRouteHost == "" ? path("session", r.id) : path("remote-session", agentsRouteHost, r.id))
@@ -1959,9 +1987,10 @@ component App
                   ready=agentsReady,
                   loading=pending(agentsData),
                   server=agentServer,
-                  discovery=agentsDiscovery,
-                  discoveryReady=agentsDiscoveryReady,
-                  checking=pending(agentsDiscovery),
+                  discovery=(agentsDiscovery.account == agentsAccount and agentsDiscovery.scope == agentsSpaceScope ? agentsDiscovery : AgentDiscovery(account="", scope="", groups=[])),
+                  servers=agentsServerResults,
+                  titles=agentsDiscoveryTitles,
+                  checking=agentsCheckingPanel,
                   hosts=agentsDiscoveryHosts,
                   space=agentsSpace,
                   openAgent=agentsOpenOn,

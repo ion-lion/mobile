@@ -1,5 +1,5 @@
 import {expect, test} from 'bun:test'
-import {agentSpace, groupDiscoveredAgents, mapServers, mountedAgents} from '../discovery'
+import {agentSpace, groupDiscoveredAgents, mountedAgents} from '../discovery'
 import {normalizeAgentServerUrl} from '../envelope'
 
 test('the same origin can name different runtime paths', () => {
@@ -19,20 +19,6 @@ test('only public agent mounts in the resolved space supply exact server and doc
   expect(agentSpace('hm://site/agents/one')).toBe('site')
   expect(agentSpace('local-id')).toBe('')
 })
-
-test('discovery is bounded and preserves input order', async () => {
-  let active = 0
-  let peak = 0
-  const result = await mapServers(Array.from({length: 10}, (_, i) => i), async (i) => {
-    peak = Math.max(peak, ++active)
-    await Promise.resolve()
-    active--
-    return i * 2
-  })
-  expect(peak).toBe(4)
-  expect(result).toEqual([0, 2, 4, 6, 8, 10, 12, 14, 16, 18])
-})
-
 
 test('grouping puts the current space first and shared rows last without collapsing runtime IDs', () => {
   const groups = groupDiscoveredAgents([

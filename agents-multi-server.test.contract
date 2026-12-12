@@ -1,5 +1,5 @@
 epoch now
-at "/agents-test"
+at "/agents-test?holdDiscovery=alternate"
 
 test "creation keeps the draft, remembers the chosen endpoint, and isolates a failed endpoint"
   request POST "/dev/reset" { }
@@ -38,7 +38,15 @@ test "creation keeps the draft, remembers the chosen endpoint, and isolates a fa
   expect text "agent-title" == "Alternate assistant"
   expect state agentServer == "http://127.0.0.1:3068"
   expect state agentsRemembered.0 == "http://127.0.0.1:3069"
+  request POST "/dev/alternate/discovery" { "hold": true }
   back
+  clock +10
+  clock until state agentsHealthyCount == 1 within 6000
+  expect tree has "agent-hm://fixture/mock-agent-1"
+  expect tree missing "agent-http://127.0.0.1:3069-hm://fixture/mock-agent-1"
+  expect tree missing "agents-empty"
+  request POST "/dev/alternate/discovery" { "release": true }
+  clock held
   clock settle
   expect tree has "agent-http://127.0.0.1:3069-hm://fixture/mock-agent-1"
   tap "agent-http://127.0.0.1:3069-hm://fixture/mock-agent-1"
@@ -52,10 +60,40 @@ test "creation keeps the draft, remembers the chosen endpoint, and isolates a fa
   clock settle
   back
   clock settle
+  clock held
+  clock settle
   expect tree has "agent-hm://fixture/mock-agent-1"
   tap "agents-retry-http://127.0.0.1:3069"
+  clock settle
+  clock held
   clock settle
   tap "agents-stop-http://127.0.0.1:3069"
   clock settle
   expect tree has "agent-hm://fixture/mock-agent-1"
   expect state agentsStopped.0 == "http://127.0.0.1:3069"
+
+
+test "empty discovery waits for the first signed list and never flashes no agents"
+  at "/agents-test?holdDiscovery=primary"
+  request POST "/dev/reset" { }
+  request POST "/dev/discovery" { "hold": true, "empty": true }
+  tap "agents-test-key"
+  clock +10
+  clock until state agentsData.health == "Online" within 6000
+  expect state agentsCheckingPanel == true
+  expect state agentsServerResults.length == 0
+  expect tree has "agents-loading"
+  expect tree missing "agents-empty"
+  request POST "/dev/discovery" { "release": true }
+  clock held
+  clock settle
+  expect tree missing "agents-loading"
+  expect tree has "agents-empty"
+
+test "no selected identity makes no signed discovery requests"
+  at "/agents"
+  request POST "/dev/reset" { }
+  clock settle
+  expect tree has "agents-no-identity"
+  expect tree missing "agents-empty"
+  request POST "/dev/discovery" { "expected": 0 }

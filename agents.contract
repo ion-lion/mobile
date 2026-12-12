@@ -21,7 +21,19 @@ shape AgentListRow
   provider: string
   updated: string
   space: string
+shape AgentDiscoveryCheck
+  host: string
+  account: string
+  scope: string
+  owned: bool
+  mounts: string[]
+  stamp: number
+  heldFixture: string
+shape AgentHostRetry
+  host: string
+  stamp: number
 shape AgentDiscoveryServer
+  check: AgentDiscoveryCheck
   host: string
   error: string
   agents: AgentListRow[]
@@ -38,13 +50,14 @@ shape DiscoveredAgent
   agent: AgentListRow
 shape AgentSpaceGroup
   space: string
-  title: string
   rows: DiscoveredAgent[]
 shape AgentDiscovery
-  scope: string
   account: string
-  servers: AgentDiscoveryServer[]
+  scope: string
   groups: AgentSpaceGroup[]
+shape AgentDiscoveryTitle
+  space: string
+  title: string
 
 shape AgentProvider
   id: string
@@ -206,7 +219,8 @@ component AgentsScreen
     server: string
     account: string
     discovery: AgentDiscovery
-    discoveryReady: bool
+    servers: AgentDiscoveryServer[]
+    titles: AgentDiscoveryTitle[]
     space: string
     checking: bool
     hosts: string[]
@@ -229,7 +243,7 @@ component AgentsScreen
         if sheet
           button id="back" press=close testId="agents-done"
             text "Done"
-        text "Agents" role="heading" aria-level=1 flex=1
+        text "Agents" id=`agents-heading-${eid}` role="heading" aria-level=1 tabindex=-1 flex=1
         button press=follow("/agents/new")
           disabled=(account == "")
           aria-label="New agent"
@@ -258,7 +272,7 @@ component AgentsScreen
           button press=follow("/agents/server") testId="agents-server"
             column flex=1 min-width=0 gap=4
               text server overflow-wrap="break-word" font="-exact-subheadline"
-              text (account == "" ? "Choose an identity to connect" : loading ? "Connecting…" : data.health) color="-exact-secondary-label"
+              text (account == "" ? "Choose an identity to connect" : not hosts.includes(server) ? "Not checked" : loading ? "Connecting…" : data.health) color="-exact-secondary-label"
                 font="-exact-footnote"
             image "symbol:forward-chevron" color="-exact-secondary-label"
           button press=follow("/providers") disabled=(account == "") testId="agents-providers"
@@ -278,32 +292,34 @@ component AgentsScreen
             section
               text "No servers are being checked. To check one again, save it in Agent server."
           else
-            if checking and not discoveryReady
+            if checking and servers.filter(s => s.error != "" or s.agents.length > 0).length == 0
               section
                 text "Loading agents…" color="-exact-secondary-label" testId="agents-loading"
-            if discoveryReady
-              for source in discovery.servers.filter(s => hosts.includes(s.host) and s.error != "") key = source.host
-                section
-                  text source.host overflow-wrap="break-word"
-                  text "Not reachable" role="status"
-                  text source.error color="-exact-secondary-label"
-                  button press=retryHost(source.host) testId=`agents-retry-${source.host}`
-                    text "Retry"
-                  button press=stopHost(source.host) testId=`agents-stop-${source.host}`
-                    text "Stop checking this server"
-              for group in discovery.groups.filter(g => g.rows.filter(r => hosts.includes(r.host)).length > 0) key = group.space
-                section
-                  header
-                    text (group.space == "" ? "Shared with you" : group.space == space ? `This space · ${group.title}` : group.title)
-                  for row in group.rows.filter(r => hosts.includes(r.host)) key = row.key
-                    AgentDiscoveryRow(agent=row.agent, host=row.host, configured=server, openAgent=openAgent)
-              if not checking and discovery.servers.filter(s => hosts.includes(s.host) and (s.agents.length > 0 or s.error != "")).length == 0
-                section
-                  column testId="agents-empty"
-                    text "No agents yet" font="-exact-headline"
-                    text "Configure a model provider, then create an agent to start a conversation." color="-exact-secondary-label"
-                  button press=follow("/agents/new")
-                    text "Create an agent"
+            for source in servers.filter(s => s.error != "") key = source.host
+              section
+                text source.host overflow-wrap="break-word"
+                text "Not reachable" role="status"
+                text source.error color="-exact-secondary-label"
+                button press=retryHost(source.host) testId=`agents-retry-${source.host}`
+                  text "Retry"
+                button press=stopHost(source.host) testId=`agents-stop-${source.host}`
+                  text "Stop checking this server"
+            for group in discovery.groups.filter(g => g.rows.filter(r => agentRowIsCurrent(servers, r)).length > 0) key = group.space
+              section
+                header
+                  text (group.space == "" ? "Shared with you" : group.space == space ? `This space · ${agentGroupTitle(titles, group.space)}` : agentGroupTitle(titles, group.space))
+                for row in group.rows.filter(r => agentRowIsCurrent(servers, r)) key = row.key
+                  AgentDiscoveryRow(agent=row.agent, host=row.host, configured=server, openAgent=openAgent)
+            if not checking and servers.length == hosts.length and servers.filter(s => s.agents.length > 0 or s.error != "").length == 0
+              section
+                column testId="agents-empty"
+                  text "No agents yet" font="-exact-headline"
+                  text "Configure a model provider, then create an agent to start a conversation." color="-exact-secondary-label"
+                button press=follow("/agents/new")
+                  text "Create an agent"
+
+fn agentRowIsCurrent(servers: AgentDiscoveryServer[], row: DiscoveredAgent): bool = servers.filter(s => s.host == row.host and s.agents.filter(a => a == row.agent).length > 0).length > 0
+fn agentGroupTitle(titles: AgentDiscoveryTitle[], space: string): string = match first(titles.filter(t => t.space == space)) { case some(t) => t.title, case none => space }
 
 component AgentDiscoveryRow
   props

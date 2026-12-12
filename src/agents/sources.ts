@@ -1,7 +1,7 @@
 import {PROVIDER_METADATA, PROVIDER_TYPE_ORDER, providerLabel, isModelProviderType} from './provider-registry'
 import {curateProviderModels, pickDefaultProviderModel, modelLabel} from './model-utils'
 import {decode} from '../crypto/cbor'
-import {agentSpace, groupDiscoveredAgents, mapServers, mountedAgents} from './discovery'
+import {agentSpace, groupDiscoveredAgents, mountedAgents} from './discovery'
 import {api} from '../read/client'
 import type {Sources} from '../../app.contract.d.ts'
 import {signerFor} from '../identity/index'
@@ -162,23 +162,25 @@ async function request(
   account: string,
   action: Wire,
   now: number,
-  kind: 'read' | 'command' | 'interactive-send' = 'read',
-  signal?: AbortSignal,
+  kind: 'read' | 'discovery' | 'command' | 'interactive-send' = 'read',
+  exactHeld = false,
 ): Promise<Wire> {
   if (!base) throw new Error('Choose an agent server first.')
   // An interactive send can be accepted and start a live run before its small acknowledgement
   // returns. Keep that exchange out of Exact's native write FIFO so Stop/Cancel/Answer can
   // reach the live run; keep the run controls themselves ordered. Ask sends are unchanged.
-  const init: RequestInit & {exactIndependentHttp?: {maxResponseBytes: number}} = {
-    ...(kind === 'interactive-send' ? {exactIndependentHttp: {maxResponseBytes: 64 * 1024}} : {}),
+  const init: RequestInit & {exactIndependentHttp?: {maxResponseBytes: number}; exactHeld?: true} = {
+    ...(exactHeld ? {exactHeld: true} : {}),
+    ...(kind === 'discovery' ? {exactIndependentHttp: {maxResponseBytes: 4 * 1024 * 1024}} :
+      kind === 'interactive-send' ? {exactIndependentHttp: {maxResponseBytes: 64 * 1024}} : {}),
     method: 'POST',
     redirect: 'error',
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(kind === 'discovery' ? 10000 : 15000),
     headers: {'Content-Type': 'application/cbor', Accept: 'application/cbor'},
     body: encodeAgentEnvelope(
       signer(store, base, account),
       action,
-      kind === 'read' ? readTime(base, account, now) : now,
+      (kind === 'read' || kind === 'discovery') ? readTime(base, account, now) : now,
     ) as BodyInit,
   }
   const response = await fetch(agentEndpoint(base, 'message'), init)
@@ -252,10 +254,6 @@ function listRow(a: Wire, now: number) {
   }
 }
 
-type DiscoveryServer = {host: string; error: string; agents: ReturnType<typeof listRow>[]}
-let activeScan: AbortController | undefined
-let lastScan = {account: '', scope: '', servers: [] as DiscoveryServer[]}
-
 /** Agents sources own the protocol boundary; components receive shaped, presentation-ready records. */
 export const sources: Partial<Sources> = {
   // Pinned Exact omits reserved facts during its build-time Markdown render. Actual hosts
@@ -282,64 +280,52 @@ export const sources: Partial<Sources> = {
       return {server, uid, mounts: []}
     }
   },
-  agentsDiscover: async ([hosts, owned, mounts, account, scope, enabled, retryHost, now], store) => {
-    activeScan?.abort()
-    if (!enabled || !account) return {account: '', scope: '', servers: [], groups: []}
-    const scan = activeScan = new AbortController()
-    const cached = lastScan.account === account && lastScan.scope === scope ? lastScan.servers : []
-    const servers = await mapServers(hosts, async (host): Promise<DiscoveryServer> => {
-      if (scan.signal.aborted) return {host, error: '', agents: []}
-      const previous = retryHost && host !== retryHost && cached.find(row => row.host === host)
-      if (previous) return previous
-      const rows = new Map<string, ReturnType<typeof listRow>>()
-      let failure = ''
-      if (owned.includes(host)) {
-        try {
-          const reply = await request(store, host, account, {_: 'ListAgents'}, now, 'read', scan.signal)
-          if (reply._ !== 'ListAgentsResponse' || !Array.isArray(reply.agents)) throw new Error('Unexpected agent list.')
-          for (const row of reply.agents) rows.set(row.id, listRow(row, now))
-        } catch (error) {
-          failure = message(error)
-        }
+  agentsDiscoverServer: async ([check], store) => {
+    const {host, owned, mounts, account, stamp} = check
+    const rows = new Map<string, ReturnType<typeof listRow>>()
+    let failure = ''
+    const held = account === testSigner?.accountId && (
+      (check.heldFixture === 'primary' && host === fixtureOrigins.agentsMock) ||
+      (check.heldFixture === 'alternate' && host === fixtureOrigins.agentsMockAlt)
+    )
+    if (owned) {
+      try {
+        const reply = await request(store, host, account, {_: 'ListAgents'}, stamp, 'discovery', held)
+        if (reply._ !== 'ListAgentsResponse' || !Array.isArray(reply.agents)) throw new Error('Unexpected agent list.')
+        for (const row of reply.agents) rows.set(row.id, listRow(row, stamp))
+      } catch (error) {
+        failure = message(error)
       }
-      // A space can name a public/shared agent absent from the account's ListAgents.
-      // Use only the exact IDs named by public agent documents, not an account-wide scan.
-      for (const mount of mounts) {
-        if (scan.signal.aborted || (failure && rows.size === 0) || mount.host !== host || rows.has(mount.id)) continue
-        try {
-          const reply = await request(store, host, account, {_: 'GetAgent', agentId: mount.id}, now, 'read', scan.signal)
-          if (reply._ === 'GetAgentResponse' && reply.agent?.id === mount.id) rows.set(mount.id, listRow(reply.agent, now))
-        } catch (error) {
-          failure = message(error)
-        }
+    }
+    // Only exact IDs named in public agent documents can supplement account discovery.
+    for (const id of mounts) {
+      if (failure || rows.has(id)) continue
+      try {
+        const reply = await request(store, host, account, {_: 'GetAgent', agentId: id}, stamp, 'discovery')
+        if (reply._ === 'GetAgentResponse' && reply.agent?.id === id) rows.set(id, listRow(reply.agent, stamp))
+      } catch (error) {
+        failure = message(error)
       }
-      return {host, error: rows.size ? '' : failure, agents: [...rows.values()]}
-    })
-    if (scan.signal.aborted) return {account: '', scope: '', servers: [], groups: []}
-    lastScan = {account, scope, servers}
-    const separator = scope.lastIndexOf('|')
-    const gateway = scope.slice(0, separator)
-    const currentSpace = scope.slice(separator + 1)
-    const groups = await mapServers(groupDiscoveredAgents(servers, currentSpace), async (group) => {
-      let title = group.space
-      if (group.space && gateway && !scan.signal.aborted) {
-        try {
-          const metadata = await api(gateway, 'ResourceMetadata', {id: `hm://${group.space}`})
-          title = String(metadata?.metadata?.name || group.space)
-        } catch { /* Unavailable names must not hide the agent rows. */ }
-      }
-      return {...group, title}
-    })
-    if (scan.signal.aborted) return {account: '', scope: '', servers: [], groups: []}
-    return {account, scope, servers, groups}
+    }
+    return {check, host, error: rows.size ? '' : failure, agents: [...rows.values()]}
   },
-  agentsOverview: async ([base, account, agentId, enabled, pages, now], store) => {
+  agentsGroupDiscovery: ([servers, currentSpace, account, scope]) => ({account, scope, groups: groupDiscoveredAgents(servers, currentSpace)}),
+  agentsDiscoveryTitle: async ([gateway, space]) => {
+    try {
+      const metadata = await api(gateway, 'ResourceMetadata', {id: `hm://${space}`})
+      return {space, title: String(metadata?.metadata?.name || space)}
+    } catch {
+      return {space, title: space}
+    }
+  },
+  agentsOverview: async ([base, account, agentId, enabled, pages, now, healthOnly], store) => {
     const empty = emptyOverview(owner(base, account), agentId)
     if (!enabled || !account || !base) return empty
     try {
       signer(store, base, account)
       const healthResponse = await fetch(agentEndpoint(base, 'health'), {signal: AbortSignal.timeout(10000)})
       if (!healthResponse.ok) throw new Error(`Agent server health failed: HTTP ${healthResponse.status}`)
+      if (healthOnly) return {...empty, health: 'Online'}
       const [list, providers, detail, sessions] = await Promise.all([
         agentId ? Promise.resolve({agents: []}) : request(store, base, account, {_: 'ListAgents'}, now),
         agentId ? Promise.resolve({providers: []}) : request(store, base, account, {_: 'ListModelProviders'}, now),
