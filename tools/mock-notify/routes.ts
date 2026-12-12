@@ -8,6 +8,8 @@ let testNow: number | null = null
 let scenario = 'inbox'
 // Signed POSTs to the notifications endpoint since the last reset (B7: tests bound how often the app signs).
 let posts = 0
+let holdNextRead = false
+let releaseRead: (() => void) | undefined
 const states = new Map<string, Snapshot>()
 const now = () => testNow ?? Date.now()
 const json = (value: unknown, status = 200) => Response.json(value, {status})
@@ -103,6 +105,10 @@ async function request(req: Request): Promise<Response> {
   if (body.action === 'apply-notification-actions') {
     for (const action of body.actions ?? []) {
       if (action.type === 'mark-event-read') {
+        if (action.eventId === 'today' && holdNextRead) {
+          holdNextRead = false
+          await new Promise<void>((resolve) => { releaseRead = resolve })
+        }
         if (!state.readState.readEvents.some((e) => e.eventId === action.eventId))
           state.readState.readEvents.push({eventId: action.eventId, eventAtMs: action.eventAtMs})
       } else if (action.type === 'mark-all-read') {
@@ -164,12 +170,25 @@ export function handle(req: Request): Response | Promise<Response> | null {
   if (!url.pathname.startsWith('/activity/')) return null
   if (req.method === 'POST' && url.pathname === '/activity/reset')
     return req.json().then((body: any) => {
+      releaseRead?.()
+      releaseRead = undefined
+      holdNextRead = false
       states.clear()
       posts = 0
       testNow = typeof body.now === 'number' ? body.now : null
       scenario = body.scenario || 'inbox'
       return json({ok: true})
     })
+  if (req.method === 'POST' && url.pathname === '/activity/hold-read') {
+    holdNextRead = true
+    return json({ok: true})
+  }
+  if (req.method === 'POST' && url.pathname === '/activity/release-read') {
+    if (!releaseRead) return json({error: 'No write reached the gate'}, 409)
+    releaseRead()
+    releaseRead = undefined
+    return json({ok: true})
+  }
   if (req.method === 'POST' && url.pathname === '/activity/time')
     return req.json().then((body: any) => {
       testNow = body.now

@@ -86,6 +86,10 @@ shape ReadDocLoad
   epoch: number
   pages: DocPage[]
 
+shape ActivityReadIntent
+  id: string
+  at: number
+
 shape Time
   epochAtZero: number
   utcOffset: number
@@ -376,6 +380,8 @@ component App
   state activityServerNotice = ""
   state activityServerEditScope = ""
   state activityActionScope = ""
+  state activityReadQueueScope = ""
+  state activityReadQueue: ActivityReadIntent[] = []
   derive activityActive = appSheetAt >= 0 and ["activity", "activity-email", "activity-settings", "activity-server"].includes(top(nav).name)
   resource activityConfig = activityServerConfig(server, currentAccount, activityGeneration, activityConfigRetry) as shape ActivityServerConfig else empty()
   derive activityConfigReady = activityConfig.account == currentAccount and activityConfig.server == server and activityConfig.generation == activityGeneration and not pending(activityConfig)
@@ -390,7 +396,14 @@ component App
   derive activityDraft = activityEmailScope == activityScope ? activityEmail : (activityReady ? activityData.email : "")
   derive activityError = activityConfigReady and activityUrl == "" ? activityConfig.error : (activityAskCurrent ? (match failure(activityData) { case some(f) => f.message, case none => "" }) : "")
   derive activitySaveError = match activityChanged { case some(r) => (r.page.account == currentAccount and r.page.server == server and r.page.generation == activityGeneration and r.page.notifyUrl == activityUrl ? r.error : ""), case none => "" }
-  derive activitySaving = activityActionScope == activityScope and pending(activityChanged)
+  derive activityWritePending = activityActionScope == activityScope and pending(activityChanged)
+  derive activityReadsQueued = activityReadQueueScope == activityScope and activityReadQueue.length > 0
+  derive activitySaving = activityWritePending or activityReadsQueued
+  // A row leaves the Inbox immediately. Drain against the same Notify scope even after navigation parks its data.
+  task activityReadDrain when activityReadsQueued and not activityWritePending
+    after(1, activityDrainReads)
+  task activityReadDiscard when activityReadQueue.length > 0 and activityReadQueueScope != activityScope
+    after(1, activityDiscardReads)
   derive activityServerVisit = `${top(nav).id}`
   derive activityServerScope = `${activityServerVisit}|${activityGeneration}|${server}|${currentAccount}`
   derive activityServerOwnEdit = activityServerEditScope == activityServerScope
@@ -1151,7 +1164,8 @@ component App
   action activityOpenEmail
     activityEmailScope = ""
     activityEmail = ""
-    activityChanged = none
+    if not pending(activityChanged)
+      activityChanged = none
     nav = push(nav, path("activity-email"))
   action activityOpenServer
     activityServerEditScope = ""
@@ -1195,10 +1209,12 @@ component App
   action activityEditEmail(value: string)
     activityEmailScope = activityScope
     activityEmail = value
+  action activitySendAction(kind: string, value: string, at: number)
+    activityActionScope = activityScope
+    send activityChanged = activityApply(server, currentAccount, kind, value, at, time.epochAtZero + performanceNow(), time.utcOffset, activityUrl, activityGeneration)
   action activityApplyAction(kind: string, value: string, at: number)
     if activityReady and not activitySaving
-      activityActionScope = activityScope
-      send activityChanged = activityApply(server, currentAccount, kind, value, at, time.epochAtZero + performanceNow(), time.utcOffset, activityUrl, activityGeneration)
+      activitySendAction(kind, value, at)
   action activitySetEmail
     activityApplyAction("set-config", activityDraft, 0)
   action activityResend
@@ -1207,8 +1223,26 @@ component App
     activityApplyAction("remove-config", "", 0)
   action activityMarkAll
     activityApplyAction("mark-all-read", "", 0)
+  action activityDrainReads
+    if activityReadsQueued and not activityWritePending
+      match first(activityReadQueue)
+        case some(row)
+          activityReadQueue = activityReadQueue.slice(1)
+          activitySendAction("mark-event-read", row.id, row.at)
+        case none
+          activityReadQueue = []
+  action activityDiscardReads
+    if activityReadQueueScope != activityScope
+      activityReadQueue = []
   action activityOpenRow(id: string, at: number, href: string)
-    activityApplyAction("mark-event-read", id, at)
+    if activityReady
+      if activitySaving
+        let queued = activityReadQueueScope == activityScope ? activityReadQueue : []
+        if not queued.map(row => row.id).includes(id)
+          activityReadQueueScope = activityScope
+          activityReadQueue = queued.concat([ActivityReadIntent(id=id, at=at)])
+      else
+        activitySendAction("mark-event-read", id, at)
     let readNav = appSheetAt > 0 ? go(nav, appSheetUnder) : nav
     nav = go(readNav, href.startsWith("/c/") ? `${href}?from=activity` : href)
   action activityAfterChange
