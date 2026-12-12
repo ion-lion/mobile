@@ -14,6 +14,8 @@ import {
 import {chatRows, relativeTime, runRow, upsertEvent, type SessionEvent, type Wire} from './model'
 import {parseSeedAddress} from '../read/address'
 import {pinAddress} from '../read/page-details'
+import {fetchDocument} from '../read/load'
+import {agentSpace, groupPanelAgents, chatActivity, recordSeen, seenKey} from './panel'
 
 /** Ask's message: the page snapshot (when attached) as its own `context` part, then the question. */
 function askMessage(sessionId: string, text: string, context: string): Wire {
@@ -117,8 +119,26 @@ const runSnapshots = new Map<string, Map<string, Wire>>()
 const sessionPlans = new Map<string, Wire>()
 const serverTimes = new Map<string, number>()
 const providerTypes = new Map<string, string>()
+const panelChatCache = new Map<string, {now: number; rows: {id: string; agentId: string; agentName: string; title: string; preview: string; updated: string; activity: string; replyAt: number}[]}>()
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const owner = (base: string, account: string) => `${base}|${account}`
+const seenStorageKey = 'seed-agent-replies-seen-v1'
+function allSeen(store: {get(key: string): unknown}) {
+  const raw = store.get(seenStorageKey)
+  try {
+    return raw && typeof raw === 'string' ? new Map<string, [string, number][]>(JSON.parse(raw)) : new Map()
+  } catch { return new Map<string, [string, number][]>() }
+}
+function loadSeen(catalog: Map<string, [string, number][]>, scope: string) {
+  const value = new Map<string, number>()
+  try {
+    for (const [id, at] of catalog.get(scope) ?? []) if (typeof id === 'string') recordSeen(value, id, at)
+  } catch { /* Ignore unusable local data. */ }
+  return value
+}
+const seenRows = (base: string, account: string, entries: Map<string, number>) => ({
+  owner: owner(base, account), rows: [...entries].map(([id, at]) => ({id, at})),
+})
 function signer(store: any, base: string, account: string): AgentSigner {
   // A fixture identity is never eligible for a real endpoint, even if settings change mid-test.
   if (testSigner?.accountId === account) {
@@ -196,6 +216,7 @@ function emptyOverview(identity: string, agentId: string) {
     agentId,
     resolvedAgentId: '',
     agents: [],
+    groups: [],
     providerOptions: PROVIDER_TYPE_ORDER.map((type) => ({
       type,
       label: PROVIDER_METADATA[type].label,
@@ -231,6 +252,7 @@ function emptyThread(identity: string, sessionId: string) {
     revision: 0,
   }
 }
+
 function streamOptions(map: (event: any, socket: any) => unknown): RequestInit {
   return {exactStream: map} as RequestInit
 }
@@ -252,16 +274,18 @@ export const sources: Partial<Sources> = {
       return {id: '', url: '', error: message(error)}
     }
   },
-  agentsOverview: async ([base, account, agentId, enabled, pages, now], store) => {
+  agentsOverview: async ([base, account, agentId, enabled, pages, now, seedServer, currentSpace, panel], store) => {
     const empty = emptyOverview(owner(base, account), agentId)
     if (!enabled || !account || !base) return empty
     try {
       signer(store, base, account)
-      const healthResponse = await fetch(agentEndpoint(base, 'health'))
-      if (!healthResponse.ok) throw new Error(`Agent server health failed: HTTP ${healthResponse.status}`)
+      const health = fetch(agentEndpoint(base, 'health')).then(r => r.ok ? 'Online' : 'Offline', () => 'Offline')
       const [list, providers, detail, sessions] = await Promise.all([
         request(store, base, account, {_: 'ListAgents'}, now),
-        request(store, base, account, {_: 'ListModelProviders'}, now),
+        request(store, base, account, {_: 'ListModelProviders'}, now).catch(error => {
+          if (!panel) throw error
+          return {providers: []}
+        }),
         agentId ? request(store, base, account, {_: 'GetAgent', agentId}, now) : Promise.resolve({}),
         agentId
           ? request(store, base, account, {_: 'ListSessions', agentId, includeChildren: false, limit: 50}, now)
@@ -284,17 +308,38 @@ export const sources: Partial<Sources> = {
         cursor = next.nextCursor
       }
       const d = (detail as Wire).agent?.definition
+      const agents = list.agents.map((a: Wire) => ({
+        id: String(a.id),
+        name: String(a.definition.name || 'Untitled agent'),
+        model: String(a.definition.model || ''),
+        provider: String(a.definition.modelProvider || ''),
+        updated: relativeTime(a.updatedAt, now),
+        server: base,
+      })) as {id: string; name: string; model: string; provider: string; updated: string; server: string}[]
+      const titles = new Map<string, string>()
+      if (seedServer) {
+        const spaces = [...new Set(agents.map(a => agentSpace(a.id)).filter(Boolean))]
+        // Bound concurrent network work; multiple agents in one space share its home lookup.
+        for (let i = 0; i < spaces.length; i += 6) {
+          await Promise.all(spaces.slice(i, i + 6).map(async uid => {
+            const address = parseSeedAddress(`hm://${uid}`)
+            if (address.kind !== 'seed' || address.source.kind !== 'account') return
+            try {
+              const {doc} = await fetchDocument(seedServer, uid, undefined, undefined, true)
+              if (typeof doc?.metadata?.name === 'string') titles.set(uid, doc.metadata.name)
+            } catch {
+              // Unavailable homes keep their own group, with the fallback label.
+            }
+          }))
+        }
+      }
+      const withoutServer = ({server: _, ...row}: typeof agents[number]) => row
       return {
         ...empty,
-        health: 'Online',
+        health: await health,
         resolvedAgentId: (detail as Wire).agent?.id || '',
-        agents: list.agents.map((a: Wire) => ({
-          id: a.id,
-          name: a.definition.name || 'Untitled agent',
-          model: a.definition.model || '',
-          provider: a.definition.modelProvider || '',
-          updated: relativeTime(a.updatedAt, now),
-        })),
+        agents: agents.map(withoutServer),
+        groups: groupPanelAgents(agents, currentSpace, titles).map(group => ({...group, rows: group.rows.map(withoutServer)})),
         providers: providers.providers.map((p: Wire) => ({
           id: p.id,
           name: p.name,
@@ -317,6 +362,62 @@ export const sources: Partial<Sources> = {
       }
     } catch (error) {
       return {...empty, health: 'Offline', error: message(error)}
+    }
+  },
+  agentsLoadSeen: ([base, account], store) => seenRows(base, account,
+    account ? loadSeen(allSeen(store), seenKey(account, base, '')) : new Map()),
+  agentsSaveSeen: ([base, account, id, at], store) => {
+    const catalog = allSeen(store)
+    const scope = seenKey(account, base, '')
+    const seen = loadSeen(catalog, scope)
+    if (account && id && recordSeen(seen, id, at)) {
+      catalog.set(scope, [...seen])
+      store.set(seenStorageKey, JSON.stringify([...catalog]))
+    }
+    return seenRows(base, account, seen)
+  },
+  agentsPanelChats: async ([base, account, enabled, now], store) => {
+    const empty = {owner: owner(base, account), rows: [], error: ''}
+    if (!enabled || !account || !base) return empty
+    try {
+      const rows = new Map<string, Wire>()
+      const agents = new Map<string, Wire>()
+      const visited = new Set<string>()
+      let cursor: Wire | undefined
+      do {
+        const page = await request(store, base, account, {
+          _: 'ListSessions', includeChildren: false, limit: 50, ...(cursor ? {cursor} : {}),
+        }, now)
+        for (const agent of page.agents ?? []) agents.set(agent.id, agent)
+        for (const session of page.sessions ?? [])
+          if (!session.parentSessionId && !rows.has(session.id)) rows.set(session.id, session)
+        cursor = page.nextCursor
+        if (cursor) {
+          const key = JSON.stringify(cursor)
+          if (visited.has(key)) throw new Error('Session pagination did not advance')
+          visited.add(key)
+        }
+      } while (cursor)
+      const mapped = [...rows.values()].map(session => {
+        const agent = agents.get(session.agentId)
+        return {
+          id: session.id,
+          agentId: session.agentId,
+          agentName: agent?.definition?.name || 'Agent',
+          title: session.title || 'Untitled conversation',
+          preview: session.description || '',
+          updated: relativeTime(session.updatedAt ?? session.createdAt, now),
+          // The agent rollup gives the session of its last message, not of its latest tool.
+          activity: chatActivity(session.status),
+          replyAt: session.activity?.messageFrom === 'agent' && Number.isFinite(session.activity.messageAt)
+            ? session.activity.messageAt : 0,
+        }
+      })
+      if ((panelChatCache.get(empty.owner)?.now ?? -1) <= now) panelChatCache.set(empty.owner, {now, rows: mapped})
+      return {...empty, rows: panelChatCache.get(empty.owner)?.rows ?? mapped}
+    } catch (error) {
+      const cached = panelChatCache.get(empty.owner)
+      return {...empty, rows: cached?.rows ?? [], error: (cached?.now ?? -1) > now ? '' : message(error)}
     }
   },
   agentsAgentStream: ([base, account, agentId, enabled, now], store) => {
@@ -367,13 +468,14 @@ export const sources: Partial<Sources> = {
       sessionEvents.set(`${state.owner}|${sessionId}`, result.events)
       sessionTriggers.set(`${state.owner}|${sessionId}`, result.triggerContext)
       sessionPlans.set(`${state.owner}|${sessionId}`, result.session.plan)
+      const rows = chatRows(result.events, result.triggerContext)
       return {
         ...state,
         title: result.session.title || 'Conversation',
         agentId: result.session.agentId,
         parentId: result.session.parentSessionId || '',
         status: result.session.status,
-        rows: chatRows(result.events, result.triggerContext),
+        rows,
         connection: 'Loaded',
       }
     } catch (error) {
@@ -423,9 +525,10 @@ export const sources: Partial<Sources> = {
           if (frame._ === 'append') {
             events = upsertEvent(events, frame.event)
             sessionEvents.set(`${state.owner}|${sessionId}`, events)
+            const rows = chatRows(events, sessionTriggers.get(`${state.owner}|${sessionId}`))
             state = {
               ...state,
-              rows: chatRows(events, sessionTriggers.get(`${state.owner}|${sessionId}`)),
+              rows,
               revision: state.revision + 1,
               text: frame.event.event.role === 'assistant' ? '' : state.text,
             }

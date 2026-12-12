@@ -135,16 +135,21 @@ export function directoryHref(uid: string): string {
 /** Use a native destination only when it can represent every selector at the current origin. */
 export function nativeViewHref(url: string): string | null {
   const parsed = parseSeedAddress(url)
-  if (parsed.kind !== 'seed' || parsed.source.kind !== 'account' || parsed.rawQuery !== null || parsed.fragment)
+  if (parsed.kind !== 'seed' || (parsed.source.kind !== 'account' && parsed.source.kind !== 'gateway') || parsed.rawQuery !== null || parsed.fragment)
     return null
   const {target, source} = parsed
   if (target.kind !== 'view' || target.version.kind !== 'latest') return null
+  if (!target.path.length && ['profile', 'membership', 'followers', 'following'].includes(target.view.name) && !target.view.args.length) {
+    const context = source.origin ? `&bookmarkServer=${encodeURIComponent(source.origin)}` : ''
+    const view = target.view.name === 'profile' && !source.origin ? '' : `&view=${target.view.name}`
+    return `${authorHref(source.uid)}?bookmark=${encodeURIComponent(url)}${view}${context}`
+  }
+  if (source.kind !== 'account') return null
   if (target.view.name === 'activity' && (!target.view.args.length || (!target.path.length && target.view.args.join('/') === 'space')))
     return `/scoped-activity/${encodeURIComponent(url)}?scope=${target.view.args[0] === 'space' ? 'space' : 'document'}`
   if (target.view.args.length) return null
   let route: string
-  if (target.view.name === 'profile' && !target.path.length) route = authorHref(source.uid)
-  else if (target.view.name === 'directory' && !target.path.length) route = directoryHref(source.uid)
+  if (target.view.name === 'directory' && !target.path.length) route = directoryHref(source.uid)
   else if (target.view.name === 'comments') route = `/comments/${encodeURIComponent(refOf(source.uid, target.path))}`
   else return null
   return `${route}?bookmark=${encodeURIComponent(url)}`

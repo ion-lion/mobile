@@ -45,7 +45,7 @@ function fixture() {
 test('flat view restores exact committed context, independent cursors and outgoing Seed offset', async () => {
   const f = fixture()
   const first = await f.cmd('resume')
-  expect(first).toEqual({frameId: '', frameSrc: '', liveBack: '', liveForward: '', token: '', kind: '', url: '', server: '', lookup: '', title: '', y: -1, tabs: [{id: 1, label: 'New tab', kind: '', site: ''}], selected: 1,
+  expect(first).toEqual({frameId: '', frameSrc: '', liveBack: '', liveForward: '', token: '', entry: 0, kind: '', url: '', server: '', lookup: '', title: '', y: -1, tabs: [{id: 1, label: 'New tab', kind: '', site: ''}], selected: 1,
     canBack: false, canForward: false, canUndo: false, error: ''})
   expect(f.writes).toHaveLength(0)
   const a = await f.cmd('navigate', '', ...seed)
@@ -379,4 +379,20 @@ test('Browse still sends a canonical web URL; invalid bare targets never enter a
   expect(opened).toEqual({url, error: '', nativeHref: '', origin: ''})
   expect(await f.cmd('navigate', '', 'web', opened.url)).toMatchObject({kind: 'web', url, frameSrc: url, lookup: '', server: '', error: ''})
   expect(f.writes.at(-1)!.tabs[0]!.entries[0]!.requested).toEqual({kind: 'web', url, server: ''})
+})
+
+
+test('Explore is a local trail entry with a stable owner and restored scroll, without writing its query', async () => {
+  const f = fixture()
+  const start = await f.cmd('resume')
+  const explore = await f.cmd('navigate', start.token, 'explore', '/explore', 'https://service.example:8443', '', start.selected)
+  expect(explore).toMatchObject({kind: 'explore', url: '/explore', title: 'Explore', canBack: true})
+  expect(explore.entry).toBeGreaterThan(0)
+  const destination = await f.cmd('navigate', explore.token, ...seed, '', explore.selected, 230)
+  const back = await f.cmd('back', destination.token, '', '', '', '', destination.selected)
+  expect(back).toMatchObject({kind: 'explore', entry: explore.entry, y: 230, canForward: true})
+  expect(back.token).not.toBe(explore.token)
+  const invalid = await f.cmd('navigate', back.token, 'explore', '/explore?q=private', 'https://service.example:8443')
+  expect(invalid.error).toBe('Unsupported or unsafe address.')
+  expect(JSON.stringify(f.writes)).not.toContain('private')
 })

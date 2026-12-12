@@ -38,6 +38,7 @@ const routes = new Set([
   '/hm/api/config',
   '/api/Account',
   '/api/Resource',
+  '/api/Search',
   '/api/ResourceMetadata',
   '/api/Query',
   '/api/QueryDocuments',
@@ -164,6 +165,14 @@ export function createRead15Fixture(label = 'primary', large = false) {
         return new Response(exportFile, {headers: {...CORS, 'Content-Type': 'text/plain'}})
       case '/hm/api/config':
         return json({registeredAccountUid: data.uid})
+      case '/api/Search': {
+        const query = q.get('query')
+        const path = query === 'origin fixture quick' || query === 'origin fixture explore' ? 'ion' : ''
+        return json({entities: path ? [{
+          type: 'document', id: {id: `hm://${data.uid}/${path}`},
+          title: label === 'secondary' ? 'Second site search match' : 'First site search match',
+        }] : []})
+      }
       case '/api/Account': {
         const example = exampleSites.get(q.get('id') ?? '')
         if (example) return envelope({type: 'account', id: {uid: q.get('id')}, metadata: example})

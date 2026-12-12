@@ -17,12 +17,13 @@ export class ConnectivityError extends SeedError {
 
 const TIMEOUT = 15000
 
-async function getJson(url: string, body?: Uint8Array): Promise<any> {
+async function getJson(url: string, body?: Uint8Array, isolated = false): Promise<any> {
   let res: Response
   try {
     res = await fetch(url, {
       headers: {Accept: 'application/json', ...(body ? {'Content-Type': 'application/cbor'} : {})},
       ...(body ? {method: 'POST', body} : {}),
+      ...(isolated ? {credentials: 'omit', redirect: 'error'} : {}),
       exactTimeout: TIMEOUT,
     } as any)
   } catch {
@@ -48,6 +49,11 @@ export function apiUrl(server: string, key: string, params: Record<string, unkno
 
 export async function api(server: string, key: string, params: Record<string, unknown>): Promise<any> {
   return unpack(await getJson(apiUrl(server, key, params)))
+}
+
+// Do not follow redirects or send credentials when the request contains typed search words.
+export async function searchAnonymously(server: string, query: string): Promise<any> {
+  return unpack(await getJson(apiUrl(server, 'Search', {query}), undefined, true))
 }
 
 // QueryDocuments is a public, read-only API that takes CBOR in a POST.

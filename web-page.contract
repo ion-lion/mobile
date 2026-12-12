@@ -204,4 +204,4 @@ component WebPageScreen
             button "Reload" press=refreshPage disabled=(not hasPage) min-height=44 min-width=44 testId=tid(active, "web-reload")
       if outsideTrail
         text `This page changed address outside its saved trail: ${committed}` role="status" font="-exact-footnote" padding="0 16px 4px 16px"
-      TrailBar(active=active, record="", canShare=(hasPage and not loading), share=sharePage, bookmarkSaved=savedUrls.includes(committed), canBookmark=(shelfReady and hasPage and not loading and origin.startsWith("https://")), bookmarkReason="No HTTPS page is committed.", bookmark=toggleCurrent, bookmarkId="web-bookmark-star", mark="", site="", status=(failure != "" ? "failed" : ""))
+      TrailBar(pageTitle="", active=active, record="", canShare=(hasPage and not loading), share=sharePage, bookmarkSaved=savedUrls.includes(committed), canBookmark=(shelfReady and hasPage and not loading and origin.startsWith("https://")), bookmarkReason="No HTTPS page is committed.", bookmark=toggleCurrent, bookmarkId="web-bookmark-star", mark="", site="", status=(failure != "" ? "failed" : ""))

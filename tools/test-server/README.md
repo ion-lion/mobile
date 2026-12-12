@@ -40,3 +40,15 @@ Set `CHROME` to the Chromium executable if Playwright’s default is not install
 PNG destination. The Share driver’s last boundary is `navigator.share`; it does not test the system share sheet.
 
 [read14]: https://github.com/ion-lion/seed/tree/4447f8f4363213fc48eadcb572064bf4d360852c/evidence/read14-contact/wire
+
+## Profile list Share (PEOPLE-02)
+
+```sh
+./dev tools/test-ports.mjs web profile-lists.test.contract
+./dev tools/test-profile-list-share.ts
+```
+
+The Chromium check uses an ephemeral fixture port and two distinct origins (`127.0.0.1` and `localhost`). It
+opens a document at the supplied gateway, follows its profile link, switches from Followers to Following and
+clicks Share. It compares the complete `navigator.share` payload; it does not drive the OS share sheet. Set
+`CHROME` only if Playwright’s default Chromium executable is unavailable.

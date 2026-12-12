@@ -1,11 +1,13 @@
 import {directoryPage} from './directory-pages'
+import {publishSettingsFixture} from './app-settings-fixture'
 import {decode} from '../../src/crypto/cbor'
 import {PORT} from './ports'
 
 // Fixed API responses for the local reader and bookmark Contracts.
 // routes.ts reserves localhost for this site; it never proxies to a live server.
 // A well-formed but unowned account id (every key byte 0x42): only this fixture serves it.
-const site = 'z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53'
+export const readerFixtureSite = 'z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53'
+const site = readerFixtureSite
 const root = `hm://${site}`
 const bookmarkUid = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
 const bookmarkRef = `hm://${bookmarkUid}/bookmark-fixture`
@@ -47,16 +49,17 @@ const encodedRoot = {...discussionRoot, id: `${bookmarkUid}/z6A3zqSiLpTfq7`, tar
 export async function publishReadFixture(req: Request): Promise<Response> {
   try {
     const envelope = decode(new Uint8Array(await req.arrayBuffer())) as {blobs?: {data: Uint8Array}[]}
+    if (Array.isArray(envelope.blobs) && envelope.blobs.length > 1) return publishSettingsFixture(envelope.blobs)
     if (envelope.blobs?.length !== 1) return Response.json({error: 'Expected one reply blob'}, {status: 400})
     const signed = decode(envelope.blobs[0]!.data) as Record<string, unknown>
     if (
-      signed.path === discussionPath &&
+      signed.type === 'Comment' && signed.path === discussionPath &&
       String(signed.version) === discussionVersion &&
       String(signed.replyParent) === replyVersion &&
       String(signed.threadRoot) === discussionVersion
     ) return api({})
   } catch {
-    return Response.json({error: 'Invalid reply blob'}, {status: 400})
+    return Response.json({error: 'Invalid fixture publication'}, {status: 400})
   }
   return Response.json({error: 'Reply was not addressed to the saved comment'}, {status: 422})
 }
@@ -100,7 +103,18 @@ const directoryRows = new Map([
 
 export async function queryReadFixture(req: Request): Promise<Response> {
   try {
-    return Response.json(await directoryPage(req, directoryRows))
+    const {filter, sort} = decode(new Uint8Array(await req.clone().arrayBuffer())) as any
+    const attribute = sort?.[0]?.attribute
+    if (attribute === 'BUILTIN_SORT_ATTRIBUTE_PATH') return Response.json(await directoryPage(req, directoryRows))
+    const documents = [
+      {account: bookmarkUid, path: '/bookmark-fixture', metadata: {name: 'Latest fixture', Status: 'Draft'}},
+      {account: site, path: '/glossary', metadata: {name: 'Glossary', Status: 'Published'}},
+    ]
+    const rule = filter?.comparison
+    const matches = rule?.key === 'Status' && rule.operator === 'EQUAL'
+      ? documents.filter(doc => doc.metadata.Status === rule.value?.stringValue) : documents
+    if (attribute === 'BUILTIN_SORT_ATTRIBUTE_NAME' || attribute === 'BUILTIN_SORT_ATTRIBUTE_CREATE_TIME') matches.reverse()
+    return Response.json({documents: matches})
   } catch {
     return Response.json({error: 'Malformed fixture request'}, {status: 400})
   }
@@ -163,6 +177,13 @@ export function readFixture(url: URL): Response {
       if (id === discussionRef || id === encodedDiscussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
+      if (id === `${root}/profile-list-link`)
+        return api({type: 'document', document: {
+          account: site, path: '/profile-list-link', version: oldVersion, authors: [],
+          metadata: {name: 'Profile list link fixture'},
+          content: [{block: {id: 'profile-list', type: 'Button', text: 'Open Followers',
+            link: 'hm://z6MktvG6kqNn52qjFnQNpZp731QrrY5hhKHLNu238b7QzaPK/:followers'}}],
+        }})
       // Both bookmark spellings read one resource. A publication exposes its exact Share address on screen.
       if (id === `${root}/caf%C3%A9`)
         return api({type: 'document', document: {
@@ -265,7 +286,11 @@ export function readFixture(url: URL): Response {
       break
     }
     // Search and go on this fixture server finds only the bookmark fixture, so a hit is known in advance.
+    case '/api/ListAccounts':
+      return api({accounts: [{id: site, profile: {name: 'Fixture writer'}}]})
     case '/api/Search':
+      if (url.searchParams.get('query') === 'latest text')
+        return api({entities: [{type: 'document', id: {id: bookmarkRef, blockRef: 'wanted'}, title: 'latest block text'}]})
       if ((url.searchParams.get('query') ?? '').toLowerCase().includes('fixture'))
         return api({entities: [{type: 'document', id: {id: bookmarkRef}, title: 'Latest fixture', parentNames: ['Latest fixture']}]})
       return api({entities: []})

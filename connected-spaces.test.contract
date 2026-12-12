@@ -1,0 +1,21 @@
+test "connected spaces: identity detail opens the empty state and Back returns to that identity"
+  clock data
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "me-current"
+  clock settle
+  tap "me-connected-spaces"
+  clock settle
+  clock data
+  expect text "me-spaces-empty" == "No spaces connected"
+  expect tree missing "me-spaces-retry"
+  back
+  clock settle
+  expect tree has "me-identity-id"
