@@ -448,6 +448,9 @@ test "a late new-conversation reply does not move a screen the person left"
   clock data
   clock settle
   expect tree missing "agents-composer"
+  expect tree has "agents-placeholder"
+  clock until state agentsHealthyCount == 1 within 15000
+  clock settle
   expect tree has "agent-hm://fixture/mock-agent-1"
 
 // Ion's review of #13: a send clears only the text it sent; a newer draft typed while it was in flight stays.
