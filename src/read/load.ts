@@ -10,6 +10,7 @@ import {
   type BookmarkSnapshot,
 } from './bookmarks'
 import {hmAddressOf, parseSeedAddress, planSeedRead, type Fragment, type ReadPlan, type Version} from './address'
+import {agentCards, type AgentCard} from './agent-document'
 import {api, queryDocuments, siteConfig} from './client'
 import {selectedContact} from './contact-resource'
 import {parseRevisionCid} from './revision-cid'
@@ -45,8 +46,9 @@ export type {Person} from './markdown'
 type PublicationKind = 'App' | 'Agent'
 const noAttributes = {attributeMode: '', attributeRows: [] as {key: string; value: string}[]}
 const noComment = {commentId: '', commentTarget: '', commentTargetHref: '', commentRows: [] as CommentRow[]}
+const noAgent = {agentCards: [] as AgentCard[]}
 const noContact = {contactRows: [] as {key: string; value: string}[]}
-export type DocPage = typeof noComment & typeof noAttributes & typeof noContact & {
+export type DocPage = typeof noComment & typeof noAttributes & typeof noContact & typeof noAgent & {
   publicationKind: PublicationKind | ''
   ref: string
   server: string
@@ -424,11 +426,11 @@ async function queryItems(server: string, query: any): Promise<DocItem[]> {
   return results.slice(0, limit).map((r) => itemOf(server, r, names, counts[String(r?.id?.id ?? '')]?.comments))
 }
 
-async function childItems(server: string, uid: string, path: string[], content: HMBlockNode[]): Promise<DocItem[]> {
+async function childItems(server: string, uid: string, path: string[], content: HMBlockNode[], listing?: Promise<any>): Promise<DocItem[]> {
   if (hasQueryTargetingSelf(content, uid, path)) return []
-  const res = await api(server, 'Query', {
+  const res = await (listing ?? api(server, 'Query', {
     includes: [{space: uid, path: path.length ? `/${path.join('/')}` : '', mode: 'Children'}],
-  })
+  }))
   const refd = referencedRefs(content)
   const results: any[] = (res?.results ?? []).filter(isPublic)
   const names = await lookupNames(server, results)
@@ -551,7 +553,7 @@ async function buildCommentPage(
     }
   }
   return {
-    ...noAttributes, ...noComment, ...noContact, ...shareFields(link),
+    ...noAttributes, ...noComment, ...noContact, ...noAgent, ...shareFields(link),
     commentId: id, commentTarget: hmUrl(target), commentTargetHref: docHref(`@read:${server}|${hmUrl(target)}`),
     commentRows: rows, ref: requested, server, uid: '', path: '',
     title: comment.replyParent || comment.threadRoot ? 'Reply' : 'Comment', summary: plainText(comment.content), icon: '', error: '',
@@ -607,7 +609,7 @@ async function buildPage(server: string, requested: string, link: string | undef
         const contact = selectedContact(resource, plan.uid, target.path[0]!, version)
         // A contact is not a document: no uid/path for document-only loaders and no list or metadata lookups.
         return {
-          ...noAttributes, ...noComment, ...contact, ...shareFields(link), ref: requested, server, uid: '', path: '',
+          ...noAttributes, ...noComment, ...noAgent, ...contact, ...shareFields(link), ref: requested, server, uid: '', path: '',
           summary: '', icon: '', error: '', authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '',
           publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: hmAddressOf(plan.uid, plan.address),
         }
@@ -640,7 +642,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       key, value: typeof value === 'string' ? value : JSON.stringify(value),
     }))
     return {
-      ...noComment, ...noContact, siteName: '', siteIcon: '', exactUrl, ref: requested, server, uid, path: path.join('/'), title: 'Attributes', summary: '', icon: '', error: '',
+      ...noComment, ...noContact, ...noAgent, siteName: '', siteIcon: '', exactUrl, ref: requested, server, uid, path: path.join('/'), title: 'Attributes', summary: '', icon: '', error: '',
       authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '', attributeMode, attributeRows,
       version: typeof doc.version === 'string' ? doc.version : '', shareUrl: link!, shareAsUrl: false,
       publicationKind: '', appPages: false, unlistedPages: [],
@@ -651,7 +653,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     const {listed, unlisted} = await loadAppPages(server, uid, path, allContent)
     const name = titleOf(doc.metadata, path, uid)
     return {
-      ...noAttributes, ...noComment, ...noContact, ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
+      ...noAttributes, ...noComment, ...noContact, ...noAgent, ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', ...shareFields(link!),
@@ -673,9 +675,16 @@ async function buildPage(server: string, requested: string, link: string | undef
     content = focus.kind === 'subtree' ? [match] : [{block}]
   }
 
+  const agentListing = !focus && publicationKind(doc.metadata?.type) === 'Agent' &&
+      content.some(({block}) => block.type === 'Embed' && block.attributes?.view === 'Card')
+    ? api(server, 'Query', {includes: [{space: uid, path: path.length ? `/${path.join('/')}` : '', mode: 'Children'}]})
+        .catch(() => ({results: []}))
+    : undefined
+  const resources = agentListing ? agentCards(server, uid, path, content, (await agentListing)?.results) : undefined
+  const body = resources?.blocks.size ? content.filter(({block}) => !resources.blocks.has(block.id)) : content
   const names: Record<string, string> = {}
   await Promise.all(
-    mentionLinks(content).map(async (link) => {
+    mentionLinks(body).map(async (link) => {
       const r = refFromUrl(link)
       if (!r) return
       const p = parseRef(r)
@@ -689,7 +698,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   )
 
   const pending: Pending = {embeds: new Map(), queries: new Map()}
-  const blocks = blocksToRows(content, {server, names}, pending)
+  const blocks = blocksToRows(body, {server, names}, pending)
   const byId = new Map(blocks.map((b) => [b.id, b]))
   const work: Promise<unknown>[] = []
   for (const [id, link] of pending.embeds) {
@@ -719,7 +728,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   // resource, loads them beside it and is shared with Page details).
   const authorUids: string[] = Array.isArray(doc.authors) ? [...new Set<string>(doc.authors)] : []
   const [children, authors, site] = await Promise.all([
-    focus ? Promise.resolve([]) : childItems(server, uid, path, content),
+    focus ? Promise.resolve([]) : childItems(server, uid, path, content, agentListing),
     Promise.all(authorUids.slice(0, 5).map((a) => person(server, a))),
     focus ? Promise.resolve({name: '', icon: ''}) : siteMeta(server, uid).catch(() => ({name: '', icon: ''})),
     Promise.all(work),
@@ -730,8 +739,9 @@ async function buildPage(server: string, requested: string, link: string | undef
     ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
     : canonicalBookmarkUrl(hmUrl(requestedRef))
   return {
-    ...noAttributes, ...noComment, ...noContact,
+    ...noAttributes, ...noComment, ...noContact, ...noAgent,
     publicationKind: publicationKind(doc.metadata?.type),
+    agentCards: resources?.cards ?? [],
     ref: requested,
     server,
     uid,
@@ -840,7 +850,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
   }
   const {uid, path} = link === undefined ? parseRef(ref) : {uid: '', path: [] as string[]}
   return {
-    ...noAttributes, ...noComment, ...noContact,
+    ...noAttributes, ...noComment, ...noContact, ...noAgent,
     publicationKind: '',
     ref,
     server,

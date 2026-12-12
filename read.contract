@@ -67,6 +67,12 @@ shape AttributeRow
   key: string
   value: string
 
+shape AgentCard
+  id: string
+  title: string
+  href: string
+  kind: string
+
 shape DocPage
   attributeMode: string
   attributeRows: AttributeRow[]
@@ -76,6 +82,7 @@ shape DocPage
   commentRows: DiscussComment[]
   contactRows: AttributeRow[]
   publicationKind: string
+  agentCards: AgentCard[]
   ref: string
   server: string
   uid: string
@@ -452,7 +459,7 @@ component DocScreen
     eventDestination: bool
     close: action
     follow: action
-  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], contactRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
+  derive page = match first(docs.filter(d => d.ref == ref and d.server == origin)) { case some(d) => d, case none => DocPage(attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], contactRows=[], publicationKind="", agentCards=[], ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
   derive isComment = page.commentId != ""
   derive isContact = page.contactRows.length > 0
   derive isRecord = isComment or isContact
@@ -620,6 +627,14 @@ component DocScreen
               if blockThreads.filter(t => t.block == b.id).length > 0
                 column padding-top=8
                   MarginNote(threads=blockThreads.filter(t => t.block == b.id), kind=b.kind, testId=tid(active, `block-note-${i}`))
+          if page.agentCards.length > 0
+            column padding="24px 20px 0 20px" gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+              for kind in ["Tool", "Page", "Trigger", "App"] key=kind
+                if page.agentCards.filter(c => c.kind == kind).length > 0
+                  text `${kind}s` role="heading" aria-level=2 font="-exact-headline"
+                  for card in page.agentCards.filter(c => c.kind == kind) key=card.id
+                    button press=follow(card.href) min-height=44 aria-label=`${card.kind}: ${card.title}`
+                      text card.title
           if page.children.length > 0
             column padding="24px 20px 0 20px" gap=4 max-width="40rem" width="100%" box-sizing="border-box" align-self="center" testId=tid(active, "doc-children")
               text "In this space" font="-exact-footnote" color="-exact-secondary-label" text-transform="uppercase"
