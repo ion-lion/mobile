@@ -1,6 +1,7 @@
 test "connected spaces: identity detail opens the empty state and Back returns to that identity"
   clock data
   tap "trail-identity"
+  clock settle
   tap "me-import"
   clock settle
   type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
