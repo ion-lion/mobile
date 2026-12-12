@@ -88,6 +88,7 @@ test "activity: email validation, pending, poll verified, change and turn off"
   clock data
   clock settle
   tap "activity-settings"
+  tap "activity-settings-email"
   clock settle
   expect text "activity-email-status" == "No email configured"
   type "activity-email-input" "invalid"
@@ -139,6 +140,7 @@ test "activity: expired verification can be resent"
   clock data
   clock settle
   tap "activity-settings"
+  tap "activity-settings-email"
   clock settle
   expect text "activity-email-status" == "Pending verification: reader@example.com (link expired)"
   tap "activity-email-resend"
@@ -205,6 +207,7 @@ test "activity: switching identities scopes the inbox and email draft"
   tap "activity-mark-all"
   clock data
   tap "activity-settings"
+  tap "activity-settings-email"
   clock settle
   type "activity-email-input" "first@example.com"
   tap "activity-email-save"
@@ -227,6 +230,7 @@ test "activity: switching identities scopes the inbox and email draft"
   clock data
   clock settle
   tap "activity-settings"
+  tap "activity-settings-email"
   clock settle
   expect text "activity-email-status" == "No email configured"
   expect text "activity-email-input" == ""
@@ -352,6 +356,7 @@ test "activity: Email notifications opened from Identity shows the configured ad
   clock data
   clock settle
   tap "activity-settings"
+  tap "activity-settings-email"
   clock settle
   type "activity-email-input" "first@example.com"
   tap "activity-email-save"
@@ -401,3 +406,58 @@ test "activity: Start lists replies and mentions out of newer unrelated events, 
   expect text "start-reply-0-what" == "Ana replied to you in"
   expect text "start-reply-1-what" == "Mo mentioned you in"
   expect tree missing "start-reply-2"
+
+test "notification server: invalid URL keeps the draft and Back discards it"
+  fail fetch "https://hyper.media/hm/api/notify"
+  epoch "2026-01-01T12:00:00Z"
+  request POST "/activity/reset" {"now":1767268800000} as fixture
+  tap "trail-identity"
+  clock settle
+  tap "me-server"
+  clock settle
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "me-done"
+  tap "start-inbox"
+  clock settle
+  clock data
+  tap "activity-settings"
+  clock settle
+  expect tree has "activity-settings-email"
+  expect tree has "activity-settings-host"
+  tap "activity-settings-server"
+  clock settle
+  clock data
+  expect tree has "activity-server-default"
+  expect tree has "activity-server-current"
+  type "activity-server-input" "http://example.com"
+  tap "activity-server-save"
+  clock data
+  clock settle
+  expect tree has "activity-server-error"
+  expect state activityServerDraft == "http://example.com"
+  expect state activityServerError == "Use an https:// server URL."
+  back
+  clock settle
+  tap "activity-settings-server"
+  clock settle
+  expect state activityServerDraft == ""
+  expect tree missing "activity-server-error"
+  fail fetch "https://dev.hyper.media/hm/api/notify/health"
+  type "activity-server-input" "https://dev.hyper.media/hm/api/notify"
+  tap "activity-server-save"
+  clock data
+  clock settle
+  expect tree has "activity-server-error"
+  expect state activityServerDraft == "https://dev.hyper.media/hm/api/notify"
+  expect state activityConfig.overrideUrl == ""

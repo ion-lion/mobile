@@ -12,7 +12,7 @@ use PageDetailsScreen, PageDetails from "./page-details.contract"
 use SearchGoScreen, SearchGo from "./search-go.contract"
 use ScopedActivityScreen, ScopedActivityPage, ScopedActivityRow from "./scoped-activity.contract"
 use ContactsScreen, ContactsPage from "./contacts.contract"
-use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
+use ActivityScreen, ActivityEmailScreen, ActivitySettingsScreen, ActivityServerScreen, ActivityServerConfig, ActivityServerCheck, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentPageContext from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport from "./me.contract"
@@ -116,6 +116,8 @@ routes nav
     activity "/activity"
       // >>> pkg:activity routes
       activity-email "/activity/email"
+      activity-settings "/activity/settings"
+      activity-server "/activity/server"
       // <<< pkg:activity routes
     agents "/agents"
       // >>> pkg:agents routes
@@ -146,7 +148,7 @@ routes nav
 // the scope, the title shown while it loads and the Seed server it reads from.
 fn scopedAddress(ref: string, scope: string): string = `hm://${ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:activity${scope == "space" ? "/space" : ""}`
 fn scopedQuery(scope: string, title: string, server: string): string = `?scope=${scope}&title=${encodeURIComponent(title)}&bookmarkServer=${encodeURIComponent(server)}`
-fn appSheetRoute(name: string): bool = ["activity", "activity-email", "agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test", "me", "identity", "create", "import", "server", "profile-edit", "vault", "vault-connect"].includes(name)
+fn appSheetRoute(name: string): bool = ["activity", "activity-email", "activity-settings", "activity-server", "agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test", "me", "identity", "create", "import", "server", "profile-edit", "vault", "vault-connect"].includes(name)
 
 // >>> pkg:crypto shapes
 shape CryptoSelfTest
@@ -358,31 +360,48 @@ component App
   // <<< pkg:discuss decl
   // >>> pkg:activity decl
   state activityEmail = ""
-  state activityEmailOwner = ""
-  state activityEmailServer = ""
+  state activityEmailScope = ""
   state activityTick = 0
-  // B7: the inbox is asked with a signed time, so its arguments are a stamp one action writes (activityAsk), never a
-  // clock read per frame. activityAskAt == 0 means "not asking" (another tab). Server and account are copied in the same
-  // action, so an argument change always arrives with a fresh time inside notify's ±20 s window.
+  state activityGeneration = 0
+  state activityConfigRetry = 0
   state activityAskServer = ""
   state activityAskAccount = ""
+  state activityAskUrl = ""
+  state activityAskGeneration = 0
   state activityAskAt = 0
-  // Inbox reads are signed, so they run only while an Inbox screen is the visible one, not while another screen (such as
-  // Identity, where the person may choose another identity) covers it.
-  derive activityActive = appSheetAt >= 0 and ["activity", "activity-email"].includes(top(nav).name)
-  resource activityData = activityLoad(activityAskServer, activityAskAccount, activityAskAt > 0, time.utcOffset) with activityAskAt as shape ActivityPage else empty()
+  state activityServerEdited = false
+  state activityServerInput = ""
+  state activityServerError = ""
+  state activityServerNotice = ""
+  state activityServerEditScope = ""
+  state activityActionScope = ""
+  derive activityActive = appSheetAt >= 0 and ["activity", "activity-email", "activity-settings", "activity-server"].includes(top(nav).name)
+  resource activityConfig = activityServerConfig(server, currentAccount, activityGeneration, activityConfigRetry) as shape ActivityServerConfig else empty()
+  derive activityConfigReady = activityConfig.account == currentAccount and activityConfig.server == server and activityConfig.generation == activityGeneration and not pending(activityConfig)
+  derive activityUrl = activityConfigReady ? activityConfig.effectiveUrl : ""
+  derive activityScope = `${activityGeneration}|${server}|${currentAccount}|${activityUrl}`
+  derive activityAskCurrent = activityAskAccount == currentAccount and activityAskServer == server and activityAskGeneration == activityGeneration and activityAskUrl == activityUrl
+  resource activityData = activityLoad(activityAskServer, activityAskAccount, activityAskAt > 0, time.utcOffset, activityAskUrl, activityAskGeneration) with activityAskAt as shape ActivityPage else empty()
   mutation activityChanged as shape ActivityReply refreshes activityData then activityAfterChange
-  derive activityReady = activityData.account == currentAccount and activityData.server == server
-  derive activityDraft = activityEmailOwner == currentAccount and activityEmailServer == server ? activityEmail : (activityReady ? activityData.email : "")
-  derive activityError = match failure(activityData) { case some(f) => f.message, case none => "" }
-  derive activitySaveError = match activityChanged { case some(r) => (r.page.account == currentAccount and r.page.server == server ? r.error : ""), case none => "" }
+  mutation activityChecked as shape ActivityServerCheck then activityAfterCheck
+  mutation activityCommitted as shape ActivityServerCheck then activityAfterCommit
+  derive activityReady = activityUrl != "" and activityData.account == currentAccount and activityData.server == server and activityData.generation == activityGeneration and activityData.notifyUrl == activityUrl
+  derive activityDraft = activityEmailScope == activityScope ? activityEmail : (activityReady ? activityData.email : "")
+  derive activityError = activityConfigReady and activityUrl == "" ? activityConfig.error : (activityAskCurrent ? (match failure(activityData) { case some(f) => f.message, case none => "" }) : "")
+  derive activitySaveError = match activityChanged { case some(r) => (r.page.account == currentAccount and r.page.server == server and r.page.generation == activityGeneration and r.page.notifyUrl == activityUrl ? r.error : ""), case none => "" }
+  derive activitySaving = activityActionScope == activityScope and pending(activityChanged)
+  derive activityServerVisit = `${top(nav).id}`
+  derive activityServerScope = `${activityServerVisit}|${activityGeneration}|${server}|${currentAccount}`
+  derive activityServerOwnEdit = activityServerEditScope == activityServerScope
+  derive activityServerDraft = activityServerOwnEdit and activityServerEdited ? activityServerInput : (activityConfigReady ? activityConfig.overrideUrl : "")
+  derive activityServerBusy = activityServerOwnEdit and (pending(activityChecked) or pending(activityCommitted))
   task activityVerification when activityActive and activityReady and (activityData.emailState == "pending" or activityData.emailState == "expired")
     every(3000, activityPoll)
   // Start shows the unread replies and mentions and the bell's count (seed-browser.md, Start), so the Inbox is
   // asked while an identity is on Start too, on the same minute clock.
   derive activityOnStart = currentAccount != "" and trailVisible and trail.kind == ""
   derive startReplies = activityOnStart and activityReady and activityData.available ? activityData.days.map(d => d.rows).flat().filter(r => r.unread and (r.reason == "reply" or r.reason == "mention")).slice(0, 3) : []
-  task activityWake when activityActive or activityOnStart key = `${server}|${currentAccount}|${activityActive}`
+  task activityWake when activityActive or activityOnStart key = `${activityScope}|${activityActive}`
     after(1, activityAsk)
   task activitySleep when not activityActive and not activityOnStart and activityAskAt > 0
     after(1, activityPark)
@@ -1092,48 +1111,98 @@ component App
     activityTick = at
     activityAskServer = server
     activityAskAccount = currentAccount
+    activityAskUrl = activityUrl
+    activityAskGeneration = activityGeneration
     // Always a new value, so Retry at the same instant still asks again (+1 ms is far inside notify's window).
     let next = time.epochAtZero + at
-    activityAskAt = next > activityAskAt ? next : activityAskAt + 1
+    activityAskAt = activityUrl == "" ? 0 : (next > activityAskAt ? next : activityAskAt + 1)
   action activityPark
     activityAskAt = 0
   action activityPoll
     if not pending(activityData) and not pending(activityChanged)
       activityAsk()
   action activityRefresh
-    activityAsk()
+    if activityUrl == ""
+      activityRetryConfig()
+    else
+      activityAsk()
+  action activityRetryConfig
+    activityConfigRetry = activityConfigRetry + 1
   action activityMe
     nav = push(nav, path("me"))
   // Opening the editor claims no draft: until the person edits, it shows the address the Inbox read loaded (which may
   // still be on its way, as when Identity opens the editor directly), never a blank copied before the read arrived.
   action activitySettings
-    activityEmailOwner = ""
-    activityEmailServer = ""
+    activityServerNotice = ""
+    nav = push(nav, path("activity-settings"))
+  action activityOpenEmail
+    activityEmailScope = ""
     activityEmail = ""
     activityChanged = none
     nav = push(nav, path("activity-email"))
+  action activityOpenServer
+    activityServerEditScope = ""
+    nav = push(nav, path("activity-server"))
+  action activityEditServer(value: string)
+    if top(nav).name == "activity-server" and not activityServerBusy
+      activityServerEditScope = activityServerScope
+      activityServerEdited = true
+      activityServerInput = value
+      activityServerError = ""
+  action activitySaveServer
+    if top(nav).name == "activity-server" and currentAccount != "" and activityConfigReady and not activityServerBusy and activityServerDraft.trim() != activityConfig.overrideUrl
+      let value = activityServerDraft
+      activityServerEditScope = activityServerScope
+      activityServerError = ""
+      send activityChecked = activityCheckServer(activityServerVisit, currentAccount, server, activityGeneration, value)
+  action activityAfterCheck
+    match activityChecked
+      case some(r)
+        if top(nav).name == "activity-server" and activityServerOwnEdit and r.visit == activityServerVisit and r.account == currentAccount and r.server == server and r.generation == activityGeneration and r.input == activityServerDraft
+          if r.error != ""
+            activityServerError = r.error
+          else
+            send activityCommitted = activityCommitServer(r.visit, r.account, r.server, r.generation, r.input, r.candidate)
+      case none
+        activityServerError = activityServerError
+  action activityAfterCommit
+    match activityCommitted
+      case some(r)
+        if r.generation == activityGeneration and r.error == ""
+          activityGeneration = activityGeneration + 1
+          activityEmailScope = ""
+          activityChanged = none
+          if top(nav).name == "activity-server" and r.visit == activityServerVisit and r.account == currentAccount and r.server == server
+            activityServerNotice = "Notification server saved"
+            nav = back(back(nav))
+        else if top(nav).name == "activity-server" and activityServerOwnEdit and r.visit == activityServerVisit and r.account == currentAccount and r.server == server and r.generation == activityGeneration
+          activityServerError = r.error
+      case none
+        activityServerError = activityServerError
   action activityEditEmail(value: string)
-    activityEmailOwner = currentAccount
-    activityEmailServer = server
+    activityEmailScope = activityScope
     activityEmail = value
+  action activityApplyAction(kind: string, value: string, at: number)
+    if activityReady and not activitySaving
+      activityActionScope = activityScope
+      send activityChanged = activityApply(server, currentAccount, kind, value, at, time.epochAtZero + performanceNow(), time.utcOffset, activityUrl, activityGeneration)
   action activitySetEmail
-    send activityChanged = activityApply(server, currentAccount, "set-config", activityDraft, 0, time.epochAtZero + performanceNow(), time.utcOffset)
+    activityApplyAction("set-config", activityDraft, 0)
   action activityResend
-    send activityChanged = activityApply(server, currentAccount, "resend-config-verification", "", 0, time.epochAtZero + performanceNow(), time.utcOffset)
+    activityApplyAction("resend-config-verification", "", 0)
   action activityRemoveEmail
-    send activityChanged = activityApply(server, currentAccount, "remove-config", "", 0, time.epochAtZero + performanceNow(), time.utcOffset)
+    activityApplyAction("remove-config", "", 0)
   action activityMarkAll
-    send activityChanged = activityApply(server, currentAccount, "mark-all-read", "", 0, time.epochAtZero + performanceNow(), time.utcOffset)
+    activityApplyAction("mark-all-read", "", 0)
   action activityOpenRow(id: string, at: number, href: string)
-    send activityChanged = activityApply(server, currentAccount, "mark-event-read", id, at, time.epochAtZero + performanceNow(), time.utcOffset)
+    activityApplyAction("mark-event-read", id, at)
     let readNav = appSheetAt > 0 ? go(nav, appSheetUnder) : nav
     nav = go(readNav, href.startsWith("/c/") ? `${href}?from=activity` : href)
   action activityAfterChange
     match activityChanged
       case some(r)
-        if r.ok and r.page.account == currentAccount and r.page.server == server
-          activityEmailOwner = currentAccount
-          activityEmailServer = server
+        if r.ok and r.page.account == currentAccount and r.page.server == server and r.page.generation == activityGeneration and r.page.notifyUrl == activityUrl
+          activityEmailScope = activityScope
           activityEmail = r.page.email
       case none
         activityEmail = activityEmail
@@ -1440,6 +1509,9 @@ component App
         if r.ok
           // The key is saved either way; it becomes the signer only from its own form, with the signer unchanged.
           if r.visit == meHere and r.signer == currentAccount
+            if currentAccount != r.value
+              activityGeneration = activityGeneration + 1
+              activityServerNotice = ""
             currentAccount = r.value
           meWords = none
           meName = ""
@@ -1464,6 +1536,9 @@ component App
       case some(r)
         if r.ok
           if r.visit == meHere and r.signer == currentAccount
+            if currentAccount != r.value
+              activityGeneration = activityGeneration + 1
+              activityServerNotice = ""
             currentAccount = r.value
           meImportText = ""
           meImportName = ""
@@ -1472,6 +1547,9 @@ component App
       case none
         meImportName = meImportName
   action meSwitch(id: string)
+    if currentAccount != id
+      activityGeneration = activityGeneration + 1
+      activityServerNotice = ""
     currentAccount = id
     meExported = none
     meExportFor = ""
@@ -1491,6 +1569,9 @@ component App
       case some(r)
         if r.ok
           send readBookmarkChanged = readBookmarkWrite(server, readBookmarkRemovedOwner, "forget-owner", "", "", "", 0, 0, "", "", "")
+          if currentAccount != r.value
+            activityGeneration = activityGeneration + 1
+            activityServerNotice = ""
           currentAccount = r.value
           meExported = none
           if top(nav).name == "identity" and meSentFrom == meHere
@@ -1521,6 +1602,9 @@ component App
     if top(nav).name == "identity" and top(nav).params.uid == meExportFor
       share(title="Seed key", text=meExportText)
   action mePickServer(url: string)
+    if server != url
+      activityGeneration = activityGeneration + 1
+      activityServerNotice = ""
     server = url
     haptic("selection")
   action meEditServer(v: string)
@@ -1533,6 +1617,9 @@ component App
     match meServerChecked
       case some(r)
         if r.ok
+          if server != r.value
+            activityGeneration = activityGeneration + 1
+            activityServerNotice = ""
           server = r.value
           meServerDraft = ""
           if r.value != "https://hyper.media" and r.value != "https://dev.hyper.media" and not meServers.includes(r.value)
@@ -1542,6 +1629,9 @@ component App
   action meForgetServer(url: string)
     meServers = meServers.filter(u => u != url)
     if url == server
+      if server != "https://hyper.media"
+        activityGeneration = activityGeneration + 1
+        activityServerNotice = ""
       server = "https://hyper.media"
   action meRetry
     refresh meIds
@@ -1606,6 +1696,9 @@ component App
     refresh meIds
     // "No identity" is a choice the vault keeps: only an identity the vault no longer has is replaced.
     if vaultStatus.error == "" and currentAccount != "" and not vaultStatus.ids.includes(currentAccount) and not vaultStatus.locked
+      if currentAccount != vaultStatus.ids.slice(0, 1).join("")
+        activityGeneration = activityGeneration + 1
+        activityServerNotice = ""
       currentAccount = vaultStatus.ids.slice(0, 1).join("")
   action vaultCancel
     send vaultChanged = vaultCommand("cancel", time.epochAtZero + performanceNow())
@@ -1706,9 +1799,13 @@ component App
               if e.name == "scoped-publication"
                 DocScreen(eid=`${e.id}`, token="", restoreY=0, ref=e.params.ref, home=false, active=(e.id == top(nav).id), origin=readContextServer, docs=(scopedDocument.token == `${e.id}` and scopedDocument.ref == e.params.ref and scopedDocument.server == readContextServer ? scopedDocument.pages : []), loading=pending(scopedDocument), retry=scopedPublicationRetry, refresh=scopedPublicationRetry, openDir=readOpenDir, follow=follow, openSite=readShowOpenSite, eventDestination=true, close=back, toggleBookmark=readToggleBookmark, openBookmark=readOpenBookmark, allBookmarks=readAllBookmarks, removeBookmark=readRemoveBookmark, busyComments=pending(discussPanes))
               if e.name == "activity"
-                ActivityScreen(eid=`${e.id}`, title="Inbox", ready=activityReady, hasIdentity=(currentAccount != ""), page=activityData, loading=pending(activityData), error=activityError, saving=pending(activityChanged), saveError=(pending(activityChanged) ? "" : activitySaveError), now=(time.epochAtZero + activityTick), offset=time.utcOffset, retry=activityRefresh, openMe=activityMe, settings=activitySettings, markAll=activityMarkAll, openRow=activityOpenRow, sheet=(appSheetKey == `${e.id}`), close=browserClose)
+                ActivityScreen(eid=`${e.id}`, title="Inbox", ready=activityReady, hasIdentity=(currentAccount != ""), page=activityData, loading=pending(activityData), error=activityError, saving=activitySaving, saveError=(activitySaving ? "" : activitySaveError), notice=activityServerNotice, now=(time.epochAtZero + activityTick), offset=time.utcOffset, retry=activityRefresh, openMe=activityMe, settings=activitySettings, markAll=activityMarkAll, openRow=activityOpenRow, sheet=(appSheetKey == `${e.id}`), close=browserClose)
+              if e.name == "activity-settings"
+                ActivitySettingsScreen(eid=`${e.id}`, host=(activityUrl == "" ? "—" : activityUrl.split("//").slice(1).join("//").split("/").slice(0, 1).join("")), email=activityOpenEmail, server=activityOpenServer)
+              if e.name == "activity-server"
+                ActivityServerScreen(eid=`${e.id}`, ready=activityConfigReady, current=activityUrl, fallback=(activityConfigReady ? activityConfig.defaultUrl : ""), draft=activityServerDraft, changed=(activityConfigReady and activityServerDraft.trim() != activityConfig.overrideUrl), busy=activityServerBusy, discoveryError=(activityConfigReady ? activityConfig.error : ""), error=(activityServerOwnEdit ? activityServerError : ""), edit=activityEditServer, save=activitySaveServer, retry=activityRetryConfig)
               if e.name == "activity-email"
-                ActivityEmailScreen(eid=`${e.id}`, ready=activityReady, hasIdentity=(currentAccount != ""), page=activityData, draft=activityDraft, saving=pending(activityChanged), error=(pending(activityChanged) ? "" : activitySaveError), loadError=activityError, edit=activityEditEmail, save=activitySetEmail, resend=activityResend, remove=activityRemoveEmail, retry=activityRefresh, openMe=activityMe)
+                ActivityEmailScreen(eid=`${e.id}`, ready=activityReady, hasIdentity=(currentAccount != ""), page=activityData, draft=activityDraft, saving=activitySaving, error=(activitySaving ? "" : activitySaveError), loadError=activityError, edit=activityEditEmail, save=activitySetEmail, resend=activityResend, remove=activityRemoveEmail, retry=activityRefresh, openMe=activityMe)
               // <<< pkg:activity view
               // >>> pkg:agents view
               if e.name == "agents"
@@ -1827,7 +1924,7 @@ component App
                     text "Use mock agents over the browser"
               // <<< pkg:agents view
               if e.name == "me"
-                MeScreen(eid=`${e.id}`, title="Identity", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, vaultIds=(vaultStatus.connection == "connected" ? vaultStatus.ids : []), syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope, sheet=(appSheetKey == `${e.id}`), loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry, close=browserClose, openAgents=browserAgents, openInbox=browserInbox, openEmail=activitySettings, openContacts=contactsOpen)
+                MeScreen(eid=`${e.id}`, title="Identity", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, vaultIds=(vaultStatus.connection == "connected" ? vaultStatus.ids : []), syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope, sheet=(appSheetKey == `${e.id}`), loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry, close=browserClose, openAgents=browserAgents, openInbox=browserInbox, openEmail=activityOpenEmail, openContacts=contactsOpen)
               // >>> pkg:me view
               if e.name == "identity"
                 MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport, syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope)

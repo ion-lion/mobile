@@ -107,6 +107,8 @@ export type ActivityDay = {id: string; at: number; rows: ActivityRow[]}
 export type ActivityPage = {
   account: string
   server: string
+  notifyUrl: string
+  generation: number
   available: boolean
   days: ActivityDay[]
   unread: number
@@ -124,10 +126,12 @@ const reasons: Record<string, string> = {
   'user-comment': 'commented in',
 }
 /** Empty screen data, including the missing-local-key case. */
-export function emptyPage(server: string, account: string): ActivityPage {
+export function emptyPage(server: string, account: string, notifyUrl: string, generation: number): ActivityPage {
   return {
     account,
     server,
+    notifyUrl,
+    generation,
     available: false,
     days: [],
     unread: 0,
@@ -151,7 +155,7 @@ export function notificationHref(event: NotificationEvent): string {
   return docHref(refOf(event.target.uid, event.target.path ?? []))
 }
 /** Build day groups using Exact's current local UTC offset (minutes east of UTC). */
-export function present(snapshot: Snapshot, server: string, offset: number): ActivityPage {
+export function present(snapshot: Snapshot, server: string, offset: number, notifyUrl: string, generation: number): ActivityPage {
   const groups = new Map<string, ActivityDay>()
   let unread = 0
   for (const event of [...snapshot.inbox.notifications].sort(
@@ -184,7 +188,7 @@ export function present(snapshot: Snapshot, server: string, offset: number): Act
         ? `Verified: ${c.email}`
         : `Pending verification: ${c.email}${emailState === 'expired' ? ' (link expired)' : ''}`
   return {
-    ...emptyPage(server, snapshot.accountId),
+    ...emptyPage(server, snapshot.accountId, notifyUrl, generation),
     available: true,
     days: [...groups.values()],
     unread,

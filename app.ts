@@ -32,6 +32,8 @@ export const grants = [
   'net.fetch https://dev.hyper.media', // pkg:profile live dev tests
   `net.fetch ${TEST_SERVER}`, // pkg:activity local notify test server
   'secret.keep seed-keys',
+  'secret.keep seed-notification-servers', // pkg:activity per-identity overrides
+
   'secret.keep seed-read-recents',
   'fs.write app:/tmp/document-export', // pkg:read; per-attempt export staging only
   'fs.read app:/data/read-trails.json',

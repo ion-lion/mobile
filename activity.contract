@@ -20,6 +20,8 @@ shape ActivityDay
 shape ActivityPage
   account: string
   server: string
+  notifyUrl: string
+  generation: number
   available: bool
   days: ActivityDay[]
   unread: number
@@ -33,6 +35,24 @@ shape ActivityReply
   error: string
   page: ActivityPage
 
+shape ActivityServerConfig
+  server: string
+  account: string
+  generation: number
+  defaultUrl: string
+  overrideUrl: string
+  effectiveUrl: string
+  error: string
+
+shape ActivityServerCheck
+  visit: string
+  account: string
+  server: string
+  generation: number
+  input: string
+  candidate: string
+  error: string
+
 component ActivityScreen
   props
     eid: string
@@ -44,6 +64,7 @@ component ActivityScreen
     error: string
     saving: bool
     saveError: string
+    notice: string
     now: number
     offset: number
     retry: action
@@ -64,10 +85,12 @@ component ActivityScreen
             text "Done"
         text title role="heading" aria-level=1 flex=1 testId="activity-title"
         if hasIdentity
-          button press=settings aria-label="Email notifications" testId="activity-settings"
+          button press=settings aria-label="Inbox settings" testId="activity-settings"
             image "symbol:settings"
           button press=retry aria-label="Refresh activity" testId="activity-refresh" disabled=loading
             image "symbol:refresh"
+      if notice != ""
+        text notice role="status" padding=8 testId="activity-server-saved"
       if not hasIdentity or (ready and not page.available)
         scroll id=`activity-list-${eid}` flex=1 min-height=0
           column testId="activity-placeholder" padding=24
@@ -175,3 +198,64 @@ component ActivityEmailScreen
           if error != ""
             section
               text error color="-exact-system-red" testId="activity-email-error"
+
+component ActivitySettingsScreen
+  props
+    eid: string
+    host: string
+    email: action
+    server: action
+  view
+    column navigationKey=eid navigationScroll=`activity-settings-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header
+        text "Inbox settings" role="heading" aria-level=2
+      list id=`activity-settings-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        section
+          button press=email testId="activity-settings-email"
+            text "Email notifications"
+          button press=server testId="activity-settings-server"
+            row gap=8
+              text "Notification server" flex=1
+              text host color="-exact-secondary-label" overflow-wrap="break-word" testId="activity-settings-host"
+
+component ActivityServerScreen
+  props
+    eid: string
+    ready: bool
+    current: string
+    fallback: string
+    draft: string
+    changed: bool
+    busy: bool
+    discoveryError: string
+    error: string
+    edit: action
+    save: action
+    retry: action
+  view
+    column navigationKey=eid navigationScroll=`activity-server-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header
+        text "Notification server" role="heading" aria-level=2
+      list id=`activity-server-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+        section
+          text `Current URL: ${current == "" ? "—" : current}` overflow-wrap="break-word" testId="activity-server-current"
+          text `Server default: ${fallback == "" ? "—" : fallback}` overflow-wrap="break-word" testId="activity-server-default"
+        if not ready
+          section
+            text "Loading notification server…" role="status"
+        else
+          section
+            input type="url" value=draft input=edit disabled=busy aria-label="Server URL" autocapitalize="none" autocorrect="off" testId="activity-server-input"
+            text "Leave empty to use the server default" color="-exact-secondary-label" font="-exact-footnote"
+            button press=save disabled=(busy or not changed) testId="activity-server-save"
+              text (busy ? "Checking…" : "Save")
+            if busy
+              text "Checking notification server…" role="status"
+        if error != ""
+          section
+            text error color="-exact-system-red" role="alert" testId="activity-server-error"
+        if discoveryError != ""
+          section
+            text discoveryError role="alert" testId="activity-server-discovery-error"
+            button press=retry disabled=busy testId="activity-server-retry"
+              text "Retry"

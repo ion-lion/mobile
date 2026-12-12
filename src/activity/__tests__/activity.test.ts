@@ -1,4 +1,4 @@
-import {afterAll, beforeEach, describe, expect, test} from 'bun:test'
+import {afterAll, beforeEach, describe, expect, spyOn, test} from 'bun:test'
 import {createNotifyEnvelope, keyPairFromPrivateKey, principalFromEd25519, sign} from '../../crypto'
 import {decode, encode} from '../../crypto/cbor'
 import {signerFor, saveKey} from '../../identity'
@@ -6,6 +6,7 @@ import {emailInput, isRead, notificationHref, parseSnapshot, present, type Snaps
 import {HOSTED_NOTIFY, normalizeNotifyUrl, notificationRequest, notifyEndpoint, resolveNotifyUrl} from '../client'
 import {handle} from '../../../tools/mock-notify/routes'
 import {sources} from '../sources'
+import {getNotificationServerOverride, NOTIFICATION_SERVER_SETTINGS} from '../server-settings'
 
 const NOW = Date.parse('2026-01-01T12:00:00Z')
 const pair = keyPairFromPrivateKey(new Uint8Array(32).fill(7))
@@ -76,7 +77,7 @@ describe('notify protocol and identity adapter', () => {
   })
   test('missing local identity returns the Me empty state without fetching', async () => {
     const load = sources.activityLoad as Function
-    const page = await load(['https://not-a-real-server.invalid', 'missing-key', true, 0, NOW], store)
+    const page = await load(['https://not-a-real-server.invalid', 'missing-key', true, 0, base, 1, NOW], store)
     expect(page.available).toBe(false)
     expect(page.days).toEqual([])
   })
@@ -141,7 +142,7 @@ describe('notify protocol and identity adapter', () => {
 describe('inbox presentation and read states', () => {
   test('groups newest-first by the local calendar day, with author and unread dots', async () => {
     const state = await load()
-    const page = present(state, origin, 0)
+    const page = present(state, origin, 0, base, 1)
     expect(page.days.map((d) => d.id)).toEqual(['2026-01-01', '2025-12-31'])
     expect(page.days[0]!.rows.map((r) => r.id)).toEqual(['today', 'earlier'])
     expect(page.days[0]!.rows[0]!.label).toBe('Ana replied to you in')
@@ -149,16 +150,16 @@ describe('inbox presentation and read states', () => {
     expect(page.days[0]!.rows[1]!.unread).toBe(false)
     expect(page.unread).toBe(2)
     state.inbox.notifications[0]!.eventAtMs = Date.parse('2026-01-01T23:30:00Z')
-    expect(present(state, origin, 60).days[0]!.id).toBe('2026-01-02')
-    expect(present(state, origin, -120).days[0]!.id).toBe('2026-01-01')
+    expect(present(state, origin, 60, base, 1).days[0]!.id).toBe('2026-01-02')
+    expect(present(state, origin, -120, base, 1).days[0]!.id).toBe('2026-01-01')
   })
   test('mark-event-read and mark-all-read return canonical snapshots', async () => {
     let state = await notificationRequest(base, signer, NOW, [
       {type: 'mark-event-read', eventId: 'today', eventAtMs: NOW - 3600000},
     ])
-    expect(present(state, origin, 0).unread).toBe(1)
+    expect(present(state, origin, 0, base, 1).unread).toBe(1)
     state = await notificationRequest(base, signer, NOW, [{type: 'mark-all-read', markAllReadAtMs: NOW}])
-    expect(present(state, origin, 0).unread).toBe(0)
+    expect(present(state, origin, 0, base, 1).unread).toBe(0)
     expect(state.readState.readEvents).toEqual([])
     expect(isRead(state.readState, 'newer', NOW + 1)).toBe(false)
     expect(isRead(null, 'today', NOW)).toBe(false)
@@ -176,13 +177,13 @@ describe('inbox presentation and read states', () => {
   })
   test('empty inbox is successful and missing names get readable labels', async () => {
     await reset('empty')
-    expect(present(await load(), origin, 0).days).toEqual([])
+    expect(present(await load(), origin, 0, base, 1).days).toEqual([])
     await reset()
     const state = await load()
     state.inbox.notifications[0]!.author.name = null
     state.inbox.notifications[0]!.target.name = null
-    expect(present(state, origin, 0).days[0]!.rows[0]!.title).toBe('Untitled document')
-    expect(present(state, origin, 0).days[0]!.rows[0]!.author).toBe('Someone')
+    expect(present(state, origin, 0, base, 1).days[0]!.rows[0]!.title).toBe('Untitled document')
+    expect(present(state, origin, 0, base, 1).days[0]!.rows[0]!.author).toBe('Someone')
   })
 })
 
@@ -191,41 +192,116 @@ describe('email verification', () => {
     const apply = sources.activityApply as Function
     const read = sources.activityLoad as Function
     const site = `${origin}/activity`
-    const reply = await apply([site, pair.accountId, 'set-config', 'reader@example.com', 0, NOW, 0], store)
+    const reply = await apply([site, pair.accountId, 'set-config', 'reader@example.com', 0, NOW, 0, base, 1], store)
     expect(reply.ok).toBe(true)
     await reset('failure')
-    const page = await read([site, pair.accountId, true, 0, NOW], store)
+    await read([site, pair.accountId, false, 0, base, 1, NOW], store)
+    for (const [readingServer, url, generation] of [[site, base, 2], [site, `${base}/other`, 1], [`${site}/other`, base, 1]]) {
+      await expect(read([readingServer, pair.accountId, true, 0, url, generation, NOW], store)).rejects.toThrow()
+    }
+    const page = await read([site, pair.accountId, true, 0, base, 1, NOW], store)
+    expect(page).toMatchObject({server: site, account: pair.accountId, notifyUrl: base, generation: 1})
     expect(page.emailState).toBe('pending')
     expect(page.email).toBe('reader@example.com')
-    await expect(read([site, pair.accountId, true, 0, NOW], store)).rejects.toThrow('temporarily unavailable')
+    await expect(read([site, pair.accountId, true, 0, base, 1, NOW], store)).rejects.toThrow('temporarily unavailable')
   })
   test('normalizes input only at the input boundary', () => {
     expect(emailInput(' Reader@EXAMPLE.com ')).toBe('reader@example.com')
     expect(() => emailInput('not an email')).toThrow('valid email')
   })
   test('off → pending → verified → off and changing address resets verification', async () => {
-    expect(present(await load(), origin, 0).emailState).toBe('off')
+    expect(present(await load(), origin, 0, base, 1).emailState).toBe('off')
     let state = await notificationRequest(base, signer, NOW, [
       {type: 'set-config', email: 'reader@example.com', createdAtMs: NOW},
     ])
-    expect(present(state, origin, 0).emailState).toBe('pending')
+    expect(present(state, origin, 0, base, 1).emailState).toBe('pending')
     await fetch(`${origin}/activity/verify`, {method: 'POST'})
-    expect(present(await load(), origin, 0).emailState).toBe('verified')
+    expect(present(await load(), origin, 0, base, 1).emailState).toBe('verified')
     state = await notificationRequest(base, signer, NOW, [
       {type: 'set-config', email: 'new@example.com', createdAtMs: NOW},
     ])
-    expect(present(state, origin, 0).emailState).toBe('pending')
+    expect(present(state, origin, 0, base, 1).emailState).toBe('pending')
     state = await notificationRequest(base, signer, NOW, [{type: 'remove-config'}])
-    expect(present(state, origin, 0).emailStatus).toBe('No email configured')
+    expect(present(state, origin, 0, base, 1).emailStatus).toBe('No email configured')
   })
   test('expired links can be resent, pending links are unchanged', async () => {
     await reset('expired')
-    expect(present(await load(), origin, 0).emailStatus).toBe('Pending verification: reader@example.com (link expired)')
+    expect(present(await load(), origin, 0, base, 1).emailStatus).toBe('Pending verification: reader@example.com (link expired)')
     const state = await notificationRequest(base, signer, NOW, [{type: 'resend-config-verification', createdAtMs: NOW}])
-    expect(present(state, origin, 0).emailState).toBe('pending')
+    expect(present(state, origin, 0, base, 1).emailState).toBe('pending')
     const resent = await notificationRequest(base, signer, NOW + 1, [
       {type: 'resend-config-verification', createdAtMs: NOW + 1},
     ])
     expect(resent.config.verificationSendTime).toBe(state.config.verificationSendTime)
+  })
+})
+
+
+describe('notification server sources', () => {
+  const config = sources.activityServerConfig as Function
+  const check = sources.activityCheckServer as Function
+  const commit = sources.activityCommitServer as Function
+  const site = `${origin}/activity`
+  const scope = ['visit', pair.accountId, site, 7]
+
+  test('checks without saving; commit persists synchronously; reset survives failed discovery', async () => {
+    const url = 'https://notify.example'
+    const args = [...scope, `${url}/`]
+    const net = spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({service: 'notify', status: 'ok'}))
+    try {
+      expect(await check(args, store)).toEqual({visit: 'visit', account: pair.accountId, server: site, generation: 7, input: `${url}/`, candidate: url, error: ''})
+      expect(getNotificationServerOverride(store, pair.accountId)).toBeNull()
+      const saving = commit([...args, url], store)
+      expect(getNotificationServerOverride(store, pair.accountId)).toBe(url)
+      expect((await saving).error).toBe('')
+      expect((await commit([...args, ''], store)).error).not.toBe('')
+      net.mockRejectedValue(new Error('offline'))
+      const owner = [site, pair.accountId, 7]
+      expect(await config(owner, store)).toMatchObject({defaultUrl: '', overrideUrl: url, effectiveUrl: url, error: expect.any(String)})
+      expect((await config(owner, store)).error).not.toBe('')
+      expect(await check([...scope, '  '], store)).toMatchObject({candidate: '', error: ''})
+      expect((await commit([...scope, '  ', ''], store)).error).toBe('')
+      expect(await config(owner, store)).toMatchObject({defaultUrl: '', overrideUrl: '', effectiveUrl: ''})
+    } finally {
+      net.mockRestore()
+      store.forget(NOTIFICATION_SERVER_SETTINGS)
+    }
+  })
+
+  test('unavailable endpoint neither signs nor fetches; failed writes retain scope', async () => {
+    const net = spyOn(globalThis, 'fetch')
+    try {
+      const load = sources.activityLoad as Function, apply = sources.activityApply as Function
+      await expect(load([site, pair.accountId, true, 0, '', 7, NOW], store)).rejects.toThrow('No notification server')
+      expect(await apply([site, pair.accountId, 'mark-all-read', '', 0, NOW, 0, '', 7], store)).toMatchObject({
+        ok: false, page: {server: site, account: pair.accountId, notifyUrl: '', generation: 7},
+      })
+      expect(net).not.toHaveBeenCalled()
+    } finally { net.mockRestore() }
+  })
+
+  test('a late mutation response cannot replace the newer one-time snapshot', async () => {
+    const apply = (email: string) => (sources.activityApply as Function)([site, pair.accountId, 'set-config', email, 0, NOW, 0, base, 9], store)
+    const original = fetch
+    let resume!: () => void, signal!: () => void
+    const paused = new Promise<void>(r => { signal = r })
+    const gate = new Promise<void>(r => { resume = r })
+    const net = spyOn(globalThis, 'fetch').mockImplementationOnce(async (...args) => {
+      const response = await original(...args)
+      signal()
+      await gate
+      return response
+    })
+    try {
+      const older = apply('older@example.com')
+      await paused
+      expect((await apply('newer@example.com')).ok).toBe(true)
+      resume()
+      expect((await older).ok).toBe(true)
+      net.mockRejectedValue(new Error('offline'))
+      const read = () => (sources.activityLoad as Function)([site, pair.accountId, true, 0, base, 9, NOW], store)
+      expect((await read()).email).toBe('newer@example.com')
+      await expect(read()).rejects.toThrow('not responding')
+    } finally { resume(); net.mockRestore() }
   })
 })
