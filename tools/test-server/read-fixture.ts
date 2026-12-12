@@ -5,7 +5,8 @@ import {PORT} from './ports'
 // Fixed API responses for the local reader and bookmark Contracts.
 // routes.ts reserves localhost for this site; it never proxies to a live server.
 // A well-formed but unowned account id (every key byte 0x42): only this fixture serves it.
-const site = 'z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53'
+export const readerFixtureSite = 'z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53'
+const site = readerFixtureSite
 const root = `hm://${site}`
 const bookmarkUid = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
 const bookmarkRef = `hm://${bookmarkUid}/bookmark-fixture`
@@ -174,6 +175,13 @@ export function readFixture(url: URL): Response {
       if (id === discussionRef || id === encodedDiscussionRef) return api({metadata: {name: 'Bookmark discussion fixture'}})
       break
     case '/api/Resource': {
+      if (id === `${root}/profile-list-link`)
+        return api({type: 'document', document: {
+          account: site, path: '/profile-list-link', version: oldVersion, authors: [],
+          metadata: {name: 'Profile list link fixture'},
+          content: [{block: {id: 'profile-list', type: 'Button', text: 'Open Followers',
+            link: 'hm://z6MktvG6kqNn52qjFnQNpZp731QrrY5hhKHLNu238b7QzaPK/:followers'}}],
+        }})
       // Both bookmark spellings read one resource. A publication exposes its exact Share address on screen.
       if (id === `${root}/caf%C3%A9`)
         return api({type: 'document', document: {
