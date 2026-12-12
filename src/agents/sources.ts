@@ -194,7 +194,7 @@ async function request(
       kind === 'interactive-send' ? {exactIndependentHttp: {maxResponseBytes: 64 * 1024}} : {}),
     method: 'POST',
     redirect: 'error',
-    signal: AbortSignal.timeout(kind === 'discovery' ? 10000 : 15000),
+    ...(kind === 'discovery' ? {signal: AbortSignal.timeout(10000)} : {}),
     headers: {'Content-Type': 'application/cbor', Accept: 'application/cbor'},
     body: encodeAgentEnvelope(
       signer(store, base, account),

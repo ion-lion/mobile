@@ -46,6 +46,7 @@ export default {
         await t.tap('details-new')
         await t.tap('details-new-app')
         await t.type('new-app-name', 'Details app')
+        await t.type('new-app-description', 'Fixture description')
         await t.tap('new-app-change')
         await t.tap('runtime-server-another')
         await t.type('runtime-server-url', 'not a URL')
