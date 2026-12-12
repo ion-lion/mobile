@@ -1,6 +1,6 @@
 // App settings publication scenarios use only the disposable loopback fixture.
 // Keep requests relative: the Exact runner sends them to 127.0.0.1:4790.
-// The synthetic owner is the standard disposable Me fixture identity.
+// The synthetic app uses a dedicated owner, separate from the shared Me and bookmark fixtures.
 // Expected controls: reset clears state/faults; fault toggles one mode without resetting
 // the document; assert returns 200 only when the accepted publish count matches.
 
@@ -17,18 +17,18 @@ test "App Settings publishes declarations and updates Home only after Save"
   clock settle
   tap "me-import"
   clock settle
-  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-text" "crop heart hover knee metal lucky tackle stone castle defense step bulk"
   type "me-import-name" "fixture-owner"
   clock data
   tap "me-import-save"
   clock data
   clock settle
-  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  expect state currentAccount == "z6MkuAE3yZYpN1dg2rYdPQq4DLPiZowqcSVGwYGh3mHExUoM"
   tap "me-done"
   clock settle
   tap "open-site"
   clock settle
-  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/settings-app"
+  type "site-url" "hm://z6MkuAE3yZYpN1dg2rYdPQq4DLPiZowqcSVGwYGh3mHExUoM/settings-app"
   tap "site-url-open"
   clock settle
   clock data
@@ -37,6 +37,13 @@ test "App Settings publishes declarations and updates Home only after Save"
   clock settle
   clock data
   expect enabled "app-settings-name"
+  expect disabled "app-settings-save"
+  type "app-settings-summary" ""
+  expect text "app-settings-summary-hint" == "Add a description"
+  expect enabled "app-settings-summary"
+  expect enabled "app-settings-save"
+  type "app-settings-summary" "Forecasts"
+  expect tree missing "app-settings-summary-hint"
   expect disabled "app-settings-save"
   type "app-settings-name" "Edited fixture app"
   type "app-settings-summary" "Edited fixture description"
@@ -84,18 +91,18 @@ test "App Settings validates field names and separates Cancel, Keep editing and 
   clock settle
   tap "me-import"
   clock settle
-  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-text" "crop heart hover knee metal lucky tackle stone castle defense step bulk"
   type "me-import-name" "fixture-owner"
   clock data
   tap "me-import-save"
   clock data
   clock settle
-  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  expect state currentAccount == "z6MkuAE3yZYpN1dg2rYdPQq4DLPiZowqcSVGwYGh3mHExUoM"
   tap "me-done"
   clock settle
   tap "open-site"
   clock settle
-  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/settings-app"
+  type "site-url" "hm://z6MkuAE3yZYpN1dg2rYdPQq4DLPiZowqcSVGwYGh3mHExUoM/settings-app"
   tap "site-url-open"
   clock settle
   clock data
@@ -161,18 +168,18 @@ test "App Settings keeps the draft on publish failure and Retry sends it"
   clock settle
   tap "me-import"
   clock settle
-  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-text" "crop heart hover knee metal lucky tackle stone castle defense step bulk"
   type "me-import-name" "fixture-owner"
   clock data
   tap "me-import-save"
   clock data
   clock settle
-  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  expect state currentAccount == "z6MkuAE3yZYpN1dg2rYdPQq4DLPiZowqcSVGwYGh3mHExUoM"
   tap "me-done"
   clock settle
   tap "open-site"
   clock settle
-  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/settings-app"
+  type "site-url" "hm://z6MkuAE3yZYpN1dg2rYdPQq4DLPiZowqcSVGwYGh3mHExUoM/settings-app"
   tap "site-url-open"
   clock settle
   clock data
@@ -215,7 +222,7 @@ test "An unsigned reader can see App Settings but cannot edit"
   clock settle
   tap "open-site"
   clock settle
-  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/settings-app"
+  type "site-url" "hm://z6MkuAE3yZYpN1dg2rYdPQq4DLPiZowqcSVGwYGh3mHExUoM/settings-app"
   tap "site-url-open"
   clock settle
   clock data
@@ -240,23 +247,25 @@ test "App Settings does not turn an unreadable schema into an empty draft"
   clock settle
   tap "me-import"
   clock settle
-  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-text" "crop heart hover knee metal lucky tackle stone castle defense step bulk"
   type "me-import-name" "fixture-owner"
   clock data
   tap "me-import-save"
   clock data
   clock settle
-  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  expect state currentAccount == "z6MkuAE3yZYpN1dg2rYdPQq4DLPiZowqcSVGwYGh3mHExUoM"
   request POST "/app-settings-fixture/fault" {"schema":true} expect 200
   tap "me-done"
   clock settle
   tap "open-site"
   clock settle
-  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/settings-app"
+  type "site-url" "hm://z6MkuAE3yZYpN1dg2rYdPQq4DLPiZowqcSVGwYGh3mHExUoM/settings-app"
   tap "site-url-open"
   clock settle
   clock data
-  expect tree has "app-settings-read-retry"
+  expect text "app-home-summary" == "Forecasts"
+  expect enabled "app-settings-read-retry"
+  expect tree missing "app-settings-open"
   expect tree missing "app-settings-name"
   expect tree missing "app-settings-save"
   request POST "/app-settings-fixture/fault" {"schema":false} expect 200
@@ -285,18 +294,18 @@ test "App Settings refreshes an acknowledged Save without publishing again"
   clock settle
   tap "me-import"
   clock settle
-  type "me-import-text" "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+  type "me-import-text" "crop heart hover knee metal lucky tackle stone castle defense step bulk"
   type "me-import-name" "fixture-owner"
   clock data
   tap "me-import-save"
   clock data
   clock settle
-  expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
+  expect state currentAccount == "z6MkuAE3yZYpN1dg2rYdPQq4DLPiZowqcSVGwYGh3mHExUoM"
   tap "me-done"
   clock settle
   tap "open-site"
   clock settle
-  type "site-url" "hm://z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f/settings-app"
+  type "site-url" "hm://z6MkuAE3yZYpN1dg2rYdPQq4DLPiZowqcSVGwYGh3mHExUoM/settings-app"
   tap "site-url-open"
   clock settle
   clock data

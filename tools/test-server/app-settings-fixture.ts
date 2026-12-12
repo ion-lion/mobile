@@ -4,7 +4,8 @@ import {base58btc} from 'multiformats/bases/base58'
 import {cidFromBytes, verifyBlob} from '../../src/crypto/blob'
 import {decode, encode} from '../../src/crypto/cbor'
 
-const owner = 'z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f'
+// Dedicated public test identity: do not shadow the shared Me fixture in /api/Account.
+const owner = 'z6MkuAE3yZYpN1dg2rYdPQq4DLPiZowqcSVGwYGh3mHExUoM'
 const path = '/settings-app'
 const appId = `hm://${owner}${path}`
 const type = (name: string) => `hm://hyper.media/${name}`

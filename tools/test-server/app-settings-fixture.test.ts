@@ -1,6 +1,7 @@
 import {afterAll, beforeEach, expect, test} from 'bun:test'
 import {CID} from 'multiformats/cid'
 import {handle} from './routes'
+import {readSettingsFixture} from './app-settings-fixture'
 import {decode, encode} from '../../src/crypto/cbor'
 import {
   cidFromBytes,
@@ -22,7 +23,7 @@ const control = (action: string, body: object) =>
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify(body),
   })
-const key = keyPairFromMnemonic('abandon '.repeat(11) + 'about')
+const key = keyPairFromMnemonic('crop heart hover knee metal lucky tackle stone castle defense step bulk')
 const appId = `hm://${key.accountId}/settings-app`
 const resource = async () =>
   (await (await fetch(`${base}/api/Resource?id=${encodeURIComponent(appId)}`)).json()).json.document
@@ -42,6 +43,11 @@ beforeEach(async () => {
   expect((await control('reset', {})).ok).toBe(true)
 })
 afterAll(() => server.stop(true))
+
+test('App Settings leaves the shared Me and bookmark account profile alone', () => {
+  const shared = keyPairFromMnemonic('abandon '.repeat(11) + 'about').accountId
+  expect(readSettingsFixture(new URL(`/api/Account?id=${shared}`, base))).toBeNull()
+})
 
 test('reader sees the synthetic app and owner without a signing identity', async () => {
   const doc = await loadDoc(base, appId.slice('hm://'.length))

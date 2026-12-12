@@ -45,6 +45,7 @@ component AppSettingsPanel
     target: string
     active: bool
     initialSettings: bool
+    publishedSummary: string
     load: action
     save: action
     refreshDoc: action
@@ -69,6 +70,8 @@ component AppSettingsPanel
         match page
           case some(p)
             if p.error != ""
+              if not settings and publishedSummary != ""
+                text publishedSummary font="-exact-callout" testId="app-home-summary"
               text p.error role="alert" testId="app-settings-read-error"
               button press=load(target) disabled=appSettingsBusy testId="app-settings-read-retry"
                 text "Retry"
@@ -202,7 +205,10 @@ component AppSettingsForm
         input value=name input=editName disabled=busy aria-label="Name" placeholder="App name" testId="app-settings-name"
       column gap=4
         text "Description" font="-exact-subheadline"
-        textarea value=summary input=editSummary disabled=busy aria-label="Description" placeholder="Add a description" min-height=80 testId="app-settings-summary"
+        // The native multiline control does not render a placeholder. Keep the hint separate from the draft.
+        if summary == ""
+          text "Add a description" font="-exact-footnote" color="-exact-secondary-label" testId="app-settings-summary-hint"
+        textarea value=summary input=editSummary disabled=busy aria-label="Description" min-height=80 testId="app-settings-summary"
       button press=openFields disabled=busy testId="app-settings-fields"
         text "Config fields"
       text `Signing as ${page.signer}` font="-exact-footnote"

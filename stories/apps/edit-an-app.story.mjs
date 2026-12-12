@@ -1,5 +1,5 @@
 // US-APPS-14: edit declarations on a disposable, signature-verifying loopback app.
-const owner = 'z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f'
+const owner = 'z6MkuAE3yZYpN1dg2rYdPQq4DLPiZowqcSVGwYGh3mHExUoM'
 const origin = `http://localhost:${process.env.PORT ?? '4790'}`
 
 export default {
@@ -16,7 +16,7 @@ export default {
       await t.tap('me-server-connect')
       await t.back()
       await t.tap('me-import')
-      await t.type('me-import-text', 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about')
+      await t.type('me-import-text', 'crop heart hover knee metal lucky tackle stone castle defense step bulk')
       await t.type('me-import-name', 'fixture-owner')
       await t.tap('me-import-save')
       await t.tap('me-done')
