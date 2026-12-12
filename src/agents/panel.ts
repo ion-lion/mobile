@@ -42,9 +42,8 @@ export function replyUnread(reply: Reply | undefined, seenAt: number) {
     Number.isFinite(reply.messageAt) && reply.messageAt > seenAt
 }
 
-export function chatActivity(status: string, toolBusy: boolean, unread: boolean) {
-  if (toolBusy) return 'Running a tool'
+export function chatActivity(status: string) {
   if (status === 'streaming' || status === 'running' || status === 'queued') return 'Working'
   if (status === 'error' || status === 'failed') return 'Error'
-  return unread ? 'New reply' : ''
+  return ''
 }

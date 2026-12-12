@@ -249,14 +249,8 @@ function emptyThread(identity: string, sessionId: string) {
     status: 'idle',
     connection: '',
     error: '',
-    visibleReplyAt: 0,
     revision: 0,
   }
-}
-
-// Use the server clock of the reply actually present in the rendered transcript, not the list timestamp.
-function latestVisibleReply(rows: ReturnType<typeof chatRows>) {
-  return rows.reduce((at, row) => row.kind === 'message' && !row.mine ? Math.max(at, row.at) : at, 0)
 }
 
 function streamOptions(map: (event: any, socket: any) => unknown): RequestInit {
@@ -406,7 +400,6 @@ export const sources: Partial<Sources> = {
       } while (cursor)
       const mapped = [...rows.values()].map(session => {
         const agent = agents.get(session.agentId)
-        const activity = agent?.activity
         return {
           id: session.id,
           agentId: session.agentId,
@@ -414,7 +407,8 @@ export const sources: Partial<Sources> = {
           title: session.title || 'Untitled conversation',
           preview: session.description || '',
           updated: relativeTime(session.updatedAt ?? session.createdAt, now),
-          activity: chatActivity(session.status, !!(activity?.sessionId === session.id && activity.busy && activity.kind === 'tool'), false),
+          // The agent rollup gives the session of its last message, not of its latest tool.
+          activity: chatActivity(session.status),
           replyAt: session.activity?.messageFrom === 'agent' && Number.isFinite(session.activity.messageAt)
             ? session.activity.messageAt : 0,
         }
@@ -482,7 +476,6 @@ export const sources: Partial<Sources> = {
         parentId: result.session.parentSessionId || '',
         status: result.session.status,
         rows,
-        visibleReplyAt: latestVisibleReply(rows),
         connection: 'Loaded',
       }
     } catch (error) {
@@ -536,7 +529,6 @@ export const sources: Partial<Sources> = {
             state = {
               ...state,
               rows,
-              visibleReplyAt: latestVisibleReply(rows),
               revision: state.revision + 1,
               text: frame.event.event.role === 'assistant' ? '' : state.text,
             }

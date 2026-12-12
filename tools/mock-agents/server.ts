@@ -90,8 +90,8 @@ function append(session: MockSession, payload: SessionEventPayload): SessionEven
   }
   session.events.push(event)
   session.info.updatedAt = event.createdAt
-  if (payload.type === 'message' && (payload.role === 'assistant' || payload.role === 'user'))
-    session.info.activity = {messageAt: event.createdAt, messageFrom: payload.role === 'assistant' ? 'agent' : 'user'}
+  if (payload.type === 'error' || (payload.type === 'message' && (payload.role === 'assistant' || payload.role === 'user')))
+    session.info.activity = {messageAt: event.createdAt, messageFrom: payload.role === 'user' ? 'user' : 'agent'}
   broadcast(`agents/${session.info.agentId}`, {
     _: 'change',
     key: `agents/${session.info.agentId}`,
@@ -927,7 +927,21 @@ const server = Bun.serve({
         sessions.set(id, session)
         if (id === 'panel-reply') append(session, {type: 'message', role: 'assistant', actor: 'agent', content: 'Your reading notes are ready.'})
       }
-      agents.get(PANEL_AGENT_ID)!.activity = {sessionId: 'panel-tool', kind: 'tool', busy: true}
+      // Tool work in panel-tool does not change the agent rollup's last-message session.
+      agents.get(PANEL_AGENT_ID)!.activity = {sessionId: 'panel-reply', kind: 'tool', busy: true}
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/panel-viewport' && request.method === 'POST') {
+      const session = sessions.get('panel-reply')!
+      const {initial, error} = await request.json()
+      if (initial) {
+        for (let i = 0; i < 40; i++) append(session, {type: 'message', role: 'user', content: `History line ${i}`})
+      } else if (error) {
+        session.info.status = 'error'
+        append(session, {type: 'error', message: 'This reply failed.'})
+      } else {
+        append(session, {type: 'message', role: 'assistant', content: 'Only read after scrolling to this reply.'})
+      }
       return Response.json({ok: true}, {headers: CORS_HEADERS})
     }
     if (url.pathname === '/dev/panel-reply' && request.method === 'POST') {

@@ -37,9 +37,8 @@ test('an older rendered reply cannot clear a later reply or roll back a seen pos
 })
 
 test('labels active work and failures separately from the unread flag', () => {
-  expect(chatActivity('streaming', true, true)).toBe('Running a tool')
-  expect(chatActivity('streaming', false, true)).toBe('Working')
-  expect(chatActivity('error', false, true)).toBe('Error')
-  expect(chatActivity('idle', false, true)).toBe('New reply')
-  expect(chatActivity('idle', false, false)).toBe('')
+  expect(chatActivity('streaming')).toBe('Working')
+  expect(chatActivity('queued')).toBe('Working')
+  expect(chatActivity('error')).toBe('Error')
+  expect(chatActivity('idle')).toBe('')
 })

@@ -560,7 +560,7 @@ component App
   // "/s/draft-<n>" is a conversation not started yet: nothing to load until its first message creates it.
   derive agentsDrafting = agentsSessionId.startsWith("draft-")
   derive agentsLiveSession = agentsActive and top(nav).name == "session" and not agentsDrafting
-  derive agentsNewThread = AgentThread(owner=agentsOwner, sessionId=agentsSessionId, agentId="", title="New conversation", parentId="", rows=[], text="", phase="", status="idle", connection="", error="", visibleReplyAt=0, revision=0)
+  derive agentsNewThread = AgentThread(owner=agentsOwner, sessionId=agentsSessionId, agentId="", title="New conversation", parentId="", rows=[], text="", phase="", status="idle", connection="", error="", revision=0)
   derive agentsSigner = agentsTestAccount != "" ? "Test identity" : discussAccountName
   // What Ask may attach about the page on view (agentsPageContext): the reader's exact Seed address (exactUrl) pinned to
   // the version it rendered (as Page details pins it), or, only once the web frame reports a loaded page, that page's origin and path.
@@ -640,8 +640,12 @@ component App
     every(5000, agentsRefreshChats)
   task agentsChatsVisit when agentsChatsActive and (agentsPanelVisible or trailVisible) key = top(nav).id
     after(1, agentsRefreshChats)
-  derive agentsCanMarkSeen = vaultPage.visibilityState == "visible" and agentsLiveSession and agentsThreadReady and agentsSeenReady and not pending(agentsSavedSeen) and agentsThread.visibleReplyAt > 0 and agentsSeenHere.filter(r => r.id == agentsSessionId and r.at >= agentsThread.visibleReplyAt).length == 0
-  task agentsSeenVisit when agentsCanMarkSeen key = `${agentsHere}|${agentsThread.visibleReplyAt}`
+  // A timestamp is eligible only after an actual transcript row intersects on this route visit.
+  state agentsSeenVisitKey = ""
+  state agentsVisibleReplyAt = 0
+  derive agentsVisitKey = `${top(nav).id}|${agentsHere}`
+  derive agentsCanMarkSeen = vaultPage.visibilityState == "visible" and agentsLiveSession and agentsThreadReady and agentsSeenReady and not pending(agentsSavedSeen) and agentsSeenVisitKey == agentsVisitKey and agentsVisibleReplyAt > 0 and agentsSeenHere.filter(r => r.id == agentsSessionId and r.at >= agentsVisibleReplyAt).length == 0
+  task agentsSeenVisit when agentsCanMarkSeen key = `${agentsVisitKey}|${agentsVisibleReplyAt}`
     after(16, agentsMarkSeen)
   task agentsFilterRemoved when agentsPanelVisible and agentsReady and agentsData.error == "" and agentsSelected != "" and agentsData.agents.filter(a => a.id == agentsSelected).length == 0
     after(1, agentsClearMissingFilter)
@@ -1469,9 +1473,14 @@ component App
   action agentsClearMissingFilter
     if agentsPanelVisible and agentsReady and agentsData.error == "" and agentsData.agents.filter(a => a.id == agentsSelected).length == 0
       agentsChooseFilter("")
+  action agentsObserveReply(eid: string, owner: string, sid: string, at: number)
+    if vaultPage.visibilityState == "visible" and agentsLiveSession and agentsThreadReady and eid == `${top(nav).id}` and owner == agentsOwner and sid == agentsSessionId
+      if agentsSeenVisitKey != agentsVisitKey or at > agentsVisibleReplyAt
+        agentsVisibleReplyAt = at
+        agentsSeenVisitKey = agentsVisitKey
   action agentsMarkSeen
     if agentsCanMarkSeen
-      send agentsSavedSeen = agentsSaveSeen(agentServer, agentsAccount, agentsSessionId, agentsThread.visibleReplyAt)
+      send agentsSavedSeen = agentsSaveSeen(agentServer, agentsAccount, agentsSessionId, agentsVisibleReplyAt)
   action agentsRefreshReads
     agentsReadTime = performanceNow()
   action agentsRefreshList
@@ -1986,6 +1995,7 @@ component App
                   now=time.epochAtZero + agentsLiveTick,
                   eid=`${e.id}`,
                   thread=(agentsDrafting ? agentsNewThread : agentsThread),
+                  seeReply=agentsObserveReply,
                   canChat=(agentsDrafting or agentsSessionCanChat),
                   pageMissing=(not agentsDrafting and agentsSessionPageMissing),
                   ready=(agentsDrafting or agentsThreadReady),

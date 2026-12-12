@@ -80,6 +80,48 @@ test "ordinary Agents filters account chats and only reads the foreground transc
   clock settle
   expect tree has "agents-filter"
 
+test "account activity does not label a different chat as running a tool"
+  request POST "/dev/reset" { }
+  request POST "/dev/seed-panel" { }
+  tap "agents-test-key-browser"
+  clock until state agentsUnread.length == 2 within 15000
+  clock settle
+  expect text "agents-chat-status-panel-reply" == "New reply"
+  expect text "agents-chat-status-panel-tool" == "Working"
+
+test "a reply below the transcript viewport stays unread until scrolled into view"
+  request POST "/dev/reset" { }
+  request POST "/dev/seed-panel" { }
+  request POST "/dev/panel-viewport" { "initial": true }
+  tap "agents-test-key-browser"
+  clock until state agentsUnread.length == 1 within 15000
+  clock settle
+  tap "agents-chat-panel-reply"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock settle
+  tap "agents-transcript" wheel 0 -10000
+  clock settle
+  request POST "/dev/panel-viewport" { }
+  clock until state agentsThread.rows.41 .text == "Only read after scrolling to this reply." within 15000
+  clock +5000
+  clock data
+  clock until state agentsUnread.length == 2 within 15000
+  tap "agents-transcript" wheel 0 10000
+  clock settle
+  clock until state agentsUnread.length == 1 within 15000
+
+test "a displayed transcript error acknowledges that unread reply"
+  request POST "/dev/reset" { }
+  request POST "/dev/seed-panel" { }
+  request POST "/dev/panel-viewport" { "error": true }
+  tap "agents-test-key-browser"
+  clock until state agentsUnread.length == 2 within 15000
+  clock settle
+  tap "agents-chat-panel-reply"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock settle
+  clock until state agentsUnread.length == 1 within 15000
+
 test "agents list, configuration, providers and validated creation"
   request POST "/dev/reset" { }
   tap "agents-test-key"

@@ -111,7 +111,6 @@ shape AgentThread
   status: string
   connection: string
   error: string
-  visibleReplyAt: number
   revision: number
 shape AgentChildRun
   id: string
@@ -653,6 +652,7 @@ component AgentSessionScreen
     pickDestination: action
     retryDestinations: action
     setupAgent: action
+    seeReply: action
   state composerFocused = false
   action focusComposer
     composerFocused = true
@@ -660,6 +660,9 @@ component AgentSessionScreen
     composerFocused = false
   action openDocument(e: AtomEvent)
     follow(e.href)
+  action replyIntersection(m: AgentChatRow, e: IntersectionObserverEntry)
+    if e.isIntersecting and e.intersectionRatio > 0 and m.at > 0 and m.id != "streaming" and not m.mine
+      seeReply(eid, thread.owner, thread.sessionId, m.at)
   derive retryableId = match thread.rows.at(-1) { case some(lastRow) => lastRow.id, case none => "" }
   derive messageRows = thread.rows.map(m => AgentTimeline(id=m.id, at=m.at, message=some(m), run=none))
   derive pendingRows = optimistic == "" ? [] : [AgentTimeline(id="optimistic", at=9007199254740990, message=some(AgentChatRow(id="optimistic", at=9007199254740990, kind="message", text=optimistic, mine=true, title="", status="", detail="", toolInput="", toolOutput="", url="", chip="", childSessionId="", childTitle="")), run=none)]
@@ -770,7 +773,7 @@ component AgentSessionScreen
                           color="-exact-secondary-label"
                       else if m.kind == "error" or m.kind == "message-error"
                         column padding=16 gap=8
-                          text m.text color="-exact-system-red"
+                          text m.text color="-exact-system-red" intersect=replyIntersection(m)
                           if canChat and m.kind == "error" and m.id == retryableId and thread.status != "streaming"
                             button press=retryTurn disabled=turnBlocked testId="agents-retry-turn"
                               text "Retry reply"
@@ -785,7 +788,7 @@ component AgentSessionScreen
                             overflow-wrap="break-word"
                             background-color=(m.mine ? "brand.fill" : "-exact-secondary-background")
                             color=(m.mine ? "ink.on-brand" : "-exact-label")
-                            testId=`message-${m.id}`
+                            testId=`message-${m.id}` intersect=replyIntersection(m)
                     case none
                       match item.run
                         case some(r)
