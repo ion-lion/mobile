@@ -53,8 +53,8 @@ test "Page details and Directory publish signed apps without writing to the sele
   tap "details-directory"
   clock settle
   clock data
-  expect text "dir-title-1" == "Details app"
-  expect text "dir-kind-1" == "App"
+  expect text "dir-title-2" == "Details app"
+  expect text "dir-kind-2" == "App"
   tap "directory-new"
   clock settle
   tap "directory-new-app"
@@ -76,6 +76,6 @@ test "Page details and Directory publish signed apps without writing to the sele
   tap "details-directory"
   clock settle
   clock data
-  expect text "dir-title-0" == "Directory app"
-  expect text "dir-kind-0" == "App"
+  expect text "dir-title-1" == "Directory app"
+  expect text "dir-kind-1" == "App"
   request POST "/app-publication-fixture/stop" { }
