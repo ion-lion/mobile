@@ -1,6 +1,53 @@
 epoch now
 at "/agents-test"
 
+test "ordinary Agents filters account chats and only reads the foreground transcript"
+  request POST "/dev/reset" { }
+  request POST "/dev/seed-panel" { }
+  tap "agents-test-key-browser"
+  clock until state agentsData.health == "Online" within 15000
+  clock until state agentsHaveUnread == true within 15000
+  clock settle
+  expect tree has "agents-space-fixture"
+  expect tree has "agents-space-z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB"
+  expect tree has "agents-space-shared"
+  expect text "agents-filter" == "All agents"
+  tap "agents-filter"
+  clock settle
+  tap "agents-filter-hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/panel-agent"
+  clock settle
+  expect state agentsSelected == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/panel-agent"
+  expect tree missing "agents-chat-mock-session"
+  request POST "/dev/panel-failure" { "region": "thread" }
+  tap "agents-chat-panel-reply"
+  clock until state agentsThread.connection == "Disconnected" within 15000
+  back
+  clock settle
+  expect state agentsUnread.length == 2
+  request POST "/dev/panel-failure" { "region": "" }
+  tap "agents-chat-panel-reply"
+  clock until state agentsThread.connection == "Live" within 15000
+  clock until state agentsUnread.length == 1 within 15000
+  back
+  clock settle
+  request POST "/dev/panel-reply" { }
+  clock until state agentsUnread.length == 2 within 15000
+  expect tree has "agents-chat-panel-reply"
+  expect tree missing "agents-composer"
+  request POST "/dev/panel-failure" { "region": "chats" }
+  clock +5000
+  clock data
+  expect tree has "agents-chats-retry"
+  expect state agentsUnread.length == 2
+  request POST "/dev/panel-failure" { "region": "" }
+  tap "agents-chats-retry"
+  clock data
+  expect tree missing "agents-chats-retry"
+  expect state agentsSelected == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/panel-agent"
+  tap "agents-done"
+  clock settle
+  expect state agentsHaveUnread == true
+
 test "agents list, configuration, providers and validated creation"
   request POST "/dev/reset" { }
   tap "agents-test-key"

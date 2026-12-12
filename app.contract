@@ -13,7 +13,7 @@ use SearchGoScreen, SearchGo from "./search-go.contract"
 use ScopedActivityScreen, ScopedActivityPage, ScopedActivityRow from "./scoped-activity.contract"
 use ContactsScreen, ContactsPage from "./contacts.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
-use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentPageContext from "./agents.contract"
+use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentPageContext, AgentPanelChats from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport from "./me.contract"
 
@@ -34,6 +34,13 @@ fn readScopedHref(url: string, server: string): string = url.startsWith("/d/") a
 fn discussScopedHref(url: string, origin: string): string = origin != "" and (url.startsWith("/c/") or url.startsWith("/comments/") or url.startsWith("/compose/")) and not url.includes("?bookmarkServer=") and not url.includes("&bookmarkServer=") ? `${url}${url.includes("?") ? "&" : "?"}bookmarkServer=${encodeURIComponent(origin)}` : url
 
 // Data crosses the Exact seam as a projection. Only the data module writes desktop-shaped records.
+shape AgentSeenReply
+  id: string
+  at: number
+shape AgentSeenReplies
+  owner: string
+  rows: AgentSeenReply[]
+
 shape ReadRecent
   kind: string
   url: string
@@ -451,6 +458,9 @@ component App
   state agentsServerDraft = ""
   state agentsRequestTime = 0
   state agentsReadTime = 0
+  state agentsChatTime = 0
+  state agentsFilter = ""
+  state agentsFilterScope = ""
   state agentsLiveTick = 0
   state agentsSessionPages = 1
   state agentsReconnectAttempt = 0
@@ -477,7 +487,7 @@ component App
   // "/s/draft-<n>" is a conversation not started yet: nothing to load until its first message creates it.
   derive agentsDrafting = agentsSessionId.startsWith("draft-")
   derive agentsLiveSession = agentsActive and top(nav).name == "session" and not agentsDrafting
-  derive agentsNewThread = AgentThread(owner=agentsOwner, sessionId=agentsSessionId, agentId="", title="New conversation", parentId="", rows=[], text="", phase="", status="idle", connection="", error="", revision=0)
+  derive agentsNewThread = AgentThread(owner=agentsOwner, sessionId=agentsSessionId, agentId="", title="New conversation", parentId="", rows=[], text="", phase="", status="idle", connection="", error="", visibleReplyAt=0, revision=0)
   derive agentsSigner = agentsTestAccount != "" ? "Test identity" : discussAccountName
   // What Ask may attach about the page on view (agentsPageContext): the reader's exact Seed address (exactUrl) pinned to
   // the version it rendered (as Page details pins it), or, only once the web frame reports a loaded page, that page's origin and path.
@@ -492,7 +502,19 @@ component App
   derive agentsDestinationsState = agentsReady ? (agentsData.error != "" ? "failed" : "ready") : (pending(agentsData) ? "loading" : (failed(agentsData) ? "failed" : "loading"))
   derive agentsPanelVisible = agentsActive and top(nav).name == "agents"
   derive agentsPageSpace = trail.kind == "seed" ? (match first(readShownPages) { case some(d) => (d.error == "" ? d.uid : ""), case none => "" }) : ""
-  resource agentsData = agentsOverview(agentServer, agentsAccount, agentsAgentId, agentsActive, agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0), (agentsPanelVisible ? readContextServer : ""), (agentsPanelVisible ? agentsPageSpace : "")) as shape AgentsOverview else empty()
+  resource agentsData = agentsOverview(agentServer, agentsAccount, agentsAgentId, agentsActive, agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0), (agentsPanelVisible ? readContextServer : ""), (agentsPanelVisible ? agentsPageSpace : ""), agentsPanelVisible) as shape AgentsOverview else empty()
+  // The browser toolbar and ordinary panel share account-wide summaries, not agent detail or transcripts.
+  derive agentsChatsActive = vaultPage.visibilityState == "visible" and (trailVisible or agentsActive) and agentsAccount != ""
+  resource agentsChats = agentsPanelChats(agentServer, agentsAccount, agentsChatsActive, (agentsChatsActive ? time.epochAtZero + agentsChatTime : 0)) as shape AgentPanelChats else empty()
+  derive agentsChatsReady = agentsChats.owner == agentsOwner
+  derive agentsPanelScope = `${agentsOwner}|${match stack(nav).filter(e => e.name == "agents").at(-1) { case some(e) => e.id, case none => 0 }}`
+  derive agentsSelected = agentsFilterScope == agentsPanelScope ? agentsFilter : ""
+  resource agentsSeenReplies = agentsLoadSeen(agentServer, agentsAccount) as shape AgentSeenReplies else empty()
+  mutation agentsSavedSeen as shape AgentSeenReplies queue refreshes agentsSeenReplies
+  derive agentsSeenReady = agentsSeenReplies.owner == agentsOwner
+  derive agentsSeenHere = agentsSeenReady ? agentsSeenReplies.rows : []
+  derive agentsUnread = agentsChatsReady and agentsSeenReady ? agentsChats.rows.filter(c => c.replyAt > 0 and agentsSeenHere.filter(r => r.id == c.id and r.at >= c.replyAt).length == 0) : []
+  derive agentsHaveUnread = agentsUnread.length > 0
   resource agentsModelData = agentsModels(agentServer, agentsAccount, agentsProvider, top(nav).name == "new-agent", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentModels else empty()
   resource agentsThreadData = agentsSession(agentServer, agentsAccount, agentsSessionId, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentThread else empty()
   resource agentsThread = agentsSessionStream(agentServer, agentsAccount, agentsSessionId, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsRequestTime : 0), agentsThreadData) as shape AgentThread else empty()
@@ -520,10 +542,10 @@ component App
   derive agentsRunError = agentsLiveRuns.owner == agentsOwner and agentsLiveRuns.error != "" ? agentsLiveRuns.error : agentsRunData.owner == agentsOwner ? agentsRunData.error : ""
   derive agentsSettingError = agentsSettingFrom != `${top(nav).id}` ? "" : match agentsSetting { case some(r) => r.error, case none => "" }
   derive agentsProviderError = agentsProviderFrom != agentsHere ? "" : match agentsProviderSaved { case some(r) => r.error, case none => "" }
-  mutation agentsChanged as shape AgentReply refreshes agentsData, agentsRunData then agentsAfterChange
+  mutation agentsChanged as shape AgentReply refreshes agentsData, agentsRunData, agentsChats then agentsAfterChange
   // Run controls must reach the server even while MessageSession is waiting for its reply.
-  mutation agentsControlled as shape AgentReply refreshes agentsData, agentsRunData
-  mutation agentsStopped as shape AgentReply refreshes agentsData, agentsRunData
+  mutation agentsControlled as shape AgentReply refreshes agentsData, agentsRunData, agentsChats
+  mutation agentsStopped as shape AgentReply refreshes agentsData, agentsRunData, agentsChats
   mutation agentsSetting as shape AgentSettingReply then agentsAfterSetting
   mutation agentsTestKey as shape AgentSettingReply then agentsAfterTestKey
   mutation agentsProviderSaved as shape AgentReply refreshes agentsData then agentsAfterProvider
@@ -541,6 +563,15 @@ component App
     after(1, agentsNoteAgent)
   task agentsAgentChanged when agentsActive and top(nav).name == "agent" and agentsAgentLive.revision > 0 key = agentsAgentLive.revision
     after(1, agentsRefreshList)
+  task agentsChatsPoll when agentsChatsActive
+    every(5000, agentsRefreshChats)
+  task agentsChatsVisit when agentsChatsActive and (agentsPanelVisible or trailVisible) key = top(nav).id
+    after(1, agentsRefreshChats)
+  derive agentsCanMarkSeen = vaultPage.visibilityState == "visible" and agentsLiveSession and agentsThreadReady and agentsSeenReady and not pending(agentsSavedSeen) and agentsThread.visibleReplyAt > 0 and agentsSeenHere.filter(r => r.id == agentsSessionId and r.at >= agentsThread.visibleReplyAt).length == 0
+  task agentsSeenVisit when agentsCanMarkSeen key = `${agentsHere}|${agentsThread.visibleReplyAt}`
+    after(16, agentsMarkSeen)
+  task agentsFilterRemoved when agentsPanelVisible and agentsReady and agentsData.error == "" and agentsSelected != "" and agentsData.agents.filter(a => a.id == agentsSelected).length == 0
+    after(1, agentsClearMissingFilter)
   task agentsHealth when agentsActive
     every(60000, agentsRefreshReads)
   task agentsReconnect when agentsActive and ((agentsLiveSession and (agentsThread.connection == "Disconnected" or agentsLiveRuns.error != "")) or (top(nav).name == "agent" and agentsAgentLive.error != "")) key = agentsReconnectAttempt
@@ -1261,6 +1292,21 @@ component App
     agentsReadTime = performanceNow()
     agentsReconnectDelay = 1000
     agentsReconnectAttempt = 0
+  action agentsRefreshChats
+    agentsChatTime = performanceNow()
+  action agentsPanelRefresh
+    agentsRefreshList()
+    agentsRefreshChats()
+  action agentsChooseFilter(id: string)
+    if agentsPanelVisible
+      agentsFilterScope = agentsPanelScope
+      agentsFilter = id
+  action agentsClearMissingFilter
+    if agentsPanelVisible and agentsReady and agentsData.error == "" and agentsData.agents.filter(a => a.id == agentsSelected).length == 0
+      agentsChooseFilter("")
+  action agentsMarkSeen
+    if agentsCanMarkSeen
+      send agentsSavedSeen = agentsSaveSeen(agentServer, agentsAccount, agentsSessionId, agentsThread.visibleReplyAt)
   action agentsRefreshReads
     agentsReadTime = performanceNow()
   action agentsRefreshList
@@ -1641,6 +1687,7 @@ component App
     trailVersion
     browserOpen
     browserAccountName = discussAccountName
+    agentsHaveUnread
     trailCompact
     trailWebSettled
     trailFrameHistory
@@ -1721,7 +1768,15 @@ component App
                   loading=pending(agentsData),
                   server=agentServer,
                   account=agentsAccount,
-                  retry=agentsRefresh,
+                  retry=agentsPanelRefresh,
+                  retryAgents=agentsRefreshList,
+                  retryChats=agentsRefreshChats,
+                  chats=agentsChats,
+                  chatsReady=agentsChatsReady,
+                  chatsLoading=pending(agentsChats),
+                  unread=agentsUnread,
+                  selected=agentsSelected,
+                  choose=agentsChooseFilter,
                   follow=agentsNavigate,
                   sheet=(appSheetKey == `${e.id}`),
                   close=browserClose,

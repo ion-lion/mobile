@@ -42,6 +42,19 @@ shape AgentSessionRow
   title: string
   preview: string
   updated: string
+shape AgentPanelChat
+  id: string
+  agentId: string
+  agentName: string
+  title: string
+  preview: string
+  updated: string
+  activity: string
+  replyAt: number
+shape AgentPanelChats
+  owner: string
+  rows: AgentPanelChat[]
+  error: string
 shape AgentLive
   revision: number
   error: string
@@ -98,6 +111,7 @@ shape AgentThread
   status: string
   connection: string
   error: string
+  visibleReplyAt: number
   revision: number
 shape AgentChildRun
   id: string
@@ -167,6 +181,7 @@ component AgentError
   props
     message: string
     retry: action
+    region: string
   view
     if message != ""
       row padding=16 gap=8 align-items="center"
@@ -174,9 +189,15 @@ component AgentError
           min-width=0
           font="-exact-footnote"
           color="-exact-system-red"
-          testId="agents-error"
-        button press=retry testId="agents-retry"
+          testId=`${region}-error`
+        button press=retry testId=`${region}-retry`
           text "Retry"
+
+component AgentUnreadDot
+  props
+    testId: string
+  view
+    row width=8 height=8 border-radius="50%" background-color="brand.fill" aria-hidden=true testId=testId
 
 component AgentsScreen
   props
@@ -186,6 +207,14 @@ component AgentsScreen
     loading: bool
     server: string
     account: string
+    chats: AgentPanelChats
+    chatsReady: bool
+    chatsLoading: bool
+    unread: AgentPanelChat[]
+    selected: string
+    choose: action
+    retryAgents: action
+    retryChats: action
     retry: action
     follow: action
     // Seed Browser: Agents is a sheet opened from Ask, closed by Done or a swipe down. `sheet` is false when the
@@ -195,6 +224,9 @@ component AgentsScreen
     // A question from Search and go's Ask, waiting in the composer of the next conversation opened ("" when none).
     ask: string
     clearAsk: action
+  derive menuId = `agent-filter-${eid}`
+  derive shownChats = chatsReady ? chats.rows.filter(c => selected == "" or c.agentId == selected) : []
+  derive filterName = selected == "" ? "All agents" : (match first(data.agents.filter(a => a.id == selected)) { case some(a) => a.name, case none => "Selected agent" })
   view
     column navigationKey=eid navigationPresentation=(sheet ? "modal" : "push") navigationDetent="medium large" navigationInitialDetent="large" navigationGrabber="visible"
       navigationScroll=`agents-${eid}` position="absolute" inset=0
@@ -202,7 +234,24 @@ component AgentsScreen
         if sheet
           button id="back" press=close testId="agents-done"
             text "Done"
-        text "Agents" role="heading" aria-level=1 flex=1
+        button popovertarget=menuId disabled=(not ready or data.error != "" or account == "") flex=1 testId="agents-filter"
+          text filterName role="heading" aria-level=1
+          image "symbol:sf/chevron.down" aria-hidden=true
+        column id=menuId popover="auto" role="menu"
+          button press=choose("") popovertarget=menuId popovertargetaction="hide" testId="agents-filter-all" aria-selected=(selected == "")
+            text "All agents"
+          for group in data.groups key = group.key
+            text (group.current ? `${group.title} · This space` : group.title) role="heading"
+            for a in group.rows key = a.id
+              button press=choose(a.id) popovertarget=menuId popovertargetaction="hide" testId=`agents-filter-${a.id}` aria-selected=(selected == a.id)
+                text a.name
+                if group.shared
+                  text server font="-exact-footnote" color="-exact-secondary-label"
+                if unread.filter(c => c.agentId == a.id).length > 0
+                  AgentUnreadDot(testId=`agents-filter-unread-${a.id}`)
+                  text "New replies" font="-exact-caption1" color="-exact-secondary-label"
+          button popovertarget=menuId popovertargetaction="hide" testId="agents-filter-cancel"
+            text "Cancel"
         button press=follow("/agents/new")
           disabled=(account == "")
           aria-label="New agent"
@@ -252,7 +301,7 @@ component AgentsScreen
         else if ready
           if data.error != ""
             section
-              AgentError(message=data.error, retry=retry)
+              AgentError(region="agents", message="Couldn't load agents", retry=retryAgents)
           else
             if data.agents.length == 0
               section
@@ -275,7 +324,45 @@ component AgentsScreen
                       text a.name font="-exact-headline"
                       text (group.shared ? server : `${a.model} · ${a.provider}`) font="-exact-footnote"
                         color="-exact-secondary-label"
+                    if unread.filter(c => c.agentId == a.id).length > 0
+                      AgentUnreadDot(testId=`agent-unread-${a.id}`)
+                      text "New replies" font="-exact-caption1" color="-exact-secondary-label"
                     text a.updated font="-exact-caption1" color="-exact-secondary-label"
+        if account != ""
+          section testId="agents-chats"
+            header
+              text "Recent chats"
+            if chatsReady and chats.error != ""
+              AgentError(message="Couldn't load chats", retry=retryChats, region="agents-chats")
+            else if not chatsReady or (chatsLoading and chats.rows.length == 0)
+              text "Loading chats…" color="-exact-secondary-label" testId="agents-chats-loading"
+            else if shownChats.length == 0
+              text "No chats yet." color="-exact-secondary-label" testId="agents-chats-empty"
+            for c in shownChats key = c.id
+              AgentPanelChatRow(c=c, isUnread=(unread.filter(r => r.id == c.id).length > 0), showAgent=(selected == ""), follow=follow)
+
+component AgentPanelChatRow
+  props
+    c: AgentPanelChat
+    isUnread: bool
+    showAgent: bool
+    follow: action
+  derive activity = c.activity != "" ? c.activity : (isUnread ? "New reply" : "")
+  view
+    button press=follow(`/s/${encodeURIComponent(c.id)}`) testId=`agents-chat-${c.id}`
+      column flex=1 min-width=0 gap=4
+        text c.title font="-exact-headline"
+        if showAgent
+          text c.agentName font="-exact-footnote" color="-exact-secondary-label" testId=`agents-chat-agent-${c.id}`
+        if c.preview != ""
+          text c.preview font="-exact-footnote" color="-exact-secondary-label"
+        if activity != ""
+          text activity font="-exact-caption1" color="-exact-secondary-label" testId=`agents-chat-status-${c.id}`
+        if isUnread and activity != "New reply"
+          text "New reply" font="-exact-caption1" color="-exact-secondary-label"
+      if isUnread
+        AgentUnreadDot(testId=`agents-chat-unread-${c.id}`)
+      text c.updated font="-exact-caption1" color="-exact-secondary-label"
 
 component AgentDetailScreen
   props
@@ -307,7 +394,7 @@ component AgentDetailScreen
         section
           if loading
             text "Loading agent…" color="-exact-secondary-label"
-          AgentError(message=(error != "" ? error : data.error), retry=retry)
+          AgentError(region="agents", message=(error != "" ? error : data.error), retry=retry)
         if ready
           section
             header display="flex" align-items="center" gap=8
@@ -647,7 +734,7 @@ component AgentSessionScreen
                   match item.message
                     case some(m)
                       if m.kind == "tail-error"
-                        AgentError(message=m.text, retry=retry)
+                        AgentError(region="agents", message=m.text, retry=retry)
                       else if m.kind == "tail-status"
                         row padding="4px 16px" gap=8 align-items="center"
                           text m.text font="-exact-footnote"

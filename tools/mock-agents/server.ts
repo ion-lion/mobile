@@ -42,6 +42,7 @@ type MockSession = {
 }
 
 const AGENT_ID = 'hm://fixture/mock-agent-1'
+const PANEL_AGENT_ID = 'hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/panel-agent'
 const LEGACY_AGENT_ID = 'legacy-agent'
 const sessions = new Map<string, MockSession>()
 const runs = new Map<string, RunInfo>()
@@ -89,6 +90,8 @@ function append(session: MockSession, payload: SessionEventPayload): SessionEven
   }
   session.events.push(event)
   session.info.updatedAt = event.createdAt
+  if (payload.type === 'message' && (payload.role === 'assistant' || payload.role === 'user'))
+    session.info.activity = {messageAt: event.createdAt, messageFrom: payload.role === 'assistant' ? 'agent' : 'user'}
   broadcast(`agents/${session.info.agentId}`, {
     _: 'change',
     key: `agents/${session.info.agentId}`,
@@ -312,6 +315,7 @@ let releaseStop: (() => void) | undefined
 let stopEntered = false
 let holdStop: Promise<void> | undefined
 let rejectNextMessage = false
+let panelFailure = ""
 let heldMessage: {mode: 'streaming' | 'waiting'; promise: Promise<void>} | undefined
 let releaseHeldMessage: (() => void) | undefined
 let heldControls: {action: string; target: string}[] = []
@@ -330,6 +334,7 @@ function handleAction(action: Record<string, any>, account: string, holdActive?:
   }
   switch (action._) {
     case 'ListAgents':
+      if (panelFailure === 'agents') return {_: 'Error', message: 'Fixture agents failure'}
       return {_: 'ListAgentsResponse', agents: [agentFor(account), ...agents.values()]}
 
     case 'GetAgent':
@@ -378,6 +383,7 @@ function handleAction(action: Record<string, any>, account: string, holdActive?:
       return {_: 'ListProviderModelsResponse', models: [{id: 'mock-1', name: 'Mock 1'}]}
 
     case 'ListSessions': {
+      if (panelFailure === 'chats' && !action.agentId) return {_: 'Error', message: 'Fixture chats failure'}
       const all = [...sessions.values()]
         .map((s) => s.info)
         .filter((info) => !info.parentSessionId && (!action.agentId || info.agentId === action.agentId))
@@ -393,7 +399,7 @@ function handleAction(action: Record<string, any>, account: string, holdActive?:
       return {
         _: 'ListSessionsResponse',
         sessions: page,
-        agents: [agentFor(account)],
+        agents: [agentFor(account), ...agents.values()],
         ...(page.length < all.length && last ? {nextCursor: {updatedBefore: last.updatedAt, idBefore: last.id}} : {}),
       }
     }
@@ -416,6 +422,7 @@ function handleAction(action: Record<string, any>, account: string, holdActive?:
     }
 
     case 'GetSession': {
+      if (panelFailure === 'thread') return {_: 'Error', message: 'Fixture transcript failure'}
       const session = sessions.get(action.sessionId)
       if (!session) return {_: 'Error', message: `No such session: ${action.sessionId}`}
       return {
@@ -742,6 +749,7 @@ function reset() {
   heldMessage = undefined
   heldControls = []
   rejectNextMessage = false
+  panelFailure = ""
   messagesReceived = 0
   lastMessage = null
   subscriptionCount = 0
@@ -902,6 +910,33 @@ const server = Bun.serve({
       agents.set(LEGACY_AGENT_ID, agent)
       const history = sessions.get('mock-session')!
       history.info.agentId = LEGACY_AGENT_ID
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/seed-panel' && request.method === 'POST') {
+      for (const [id, name] of [[PANEL_AGENT_ID, 'Reader'], [LEGACY_AGENT_ID, 'Shared helper']]) {
+        const agent = agentFor('fixture', id)
+        agents.set(id, {...agent, definition: {...agent.definition, name}})
+      }
+      for (const [id, title, status, agentId] of [
+        ['panel-reply', 'Reading notes', 'idle', PANEL_AGENT_ID],
+        ['panel-working', 'Working chat', 'streaming', LEGACY_AGENT_ID],
+        ['panel-tool', 'Tool chat', 'streaming', PANEL_AGENT_ID],
+        ['panel-error', 'Failed chat', 'error', LEGACY_AGENT_ID],
+      ]) {
+        const session: MockSession = {info: {id, title, status, agentId, account: 'fixture', createdAt: Date.now(), updatedAt: Date.now()}, seq: 0, events: []}
+        sessions.set(id, session)
+        if (id === 'panel-reply') append(session, {type: 'message', role: 'assistant', actor: 'agent', content: 'Your reading notes are ready.'})
+      }
+      agents.get(PANEL_AGENT_ID)!.activity = {sessionId: 'panel-tool', kind: 'tool', busy: true}
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/panel-reply' && request.method === 'POST') {
+      const session = sessions.get('panel-reply')!
+      append(session, {type: 'message', role: 'assistant', actor: 'agent', content: 'One more reading note.'})
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/panel-failure' && request.method === 'POST') {
+      panelFailure = (await request.json() as {region: string}).region
       return Response.json({ok: true}, {headers: CORS_HEADERS})
     }
     if (url.pathname === '/dev/seed-sessions' && request.method === 'POST') {
