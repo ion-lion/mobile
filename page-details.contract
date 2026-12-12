@@ -80,7 +80,7 @@ component PageDetailsScreen
     readUtc: number
   state copied = false
   derive kind = trail.kind
-  derive page = match first(pages) { case some(d) => d, case none => DocPage(attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], contactRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
+  derive page = match first(pages) { case some(d) => d, case none => DocPage(appId="", appPinned=false, appSettings=false, attributeMode="", attributeRows=[], commentId="", commentTarget="", commentTargetHref="", commentRows=[], contactRows=[], publicationKind="", ref="", server="", uid="", path="", title="", summary="", icon="", error="", authors=[], date="", at=0, blocks=[], children=[], dirHref="", bookmarkUrl="", exactUrl="", version="", shareUrl="", shareAsUrl=false, appPages=false, unlistedPages=[], siteName="", siteIcon="") }
   derive url = trail.url
   derive webLoaded = kind == "web" and webState == "loaded" and webCommitted != ""
   // A web page that has not loaded is named by the address its frame tried, not the trail's last committed visit.
