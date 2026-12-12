@@ -9,6 +9,11 @@ function manager(store: SecretStore, storage: VaultStorage): VaultStore {
 
 /** Exact seam: clocks are arguments, all mutations use the same serialized manager. */
 export const sources: Partial<Sources> = {
+  vaultConnectedSpaces: ([uid, visit, now], store, storage) => {
+    if (!uid) return {uid, visit, rows: []}
+    const vault = manager(store, storage)
+    return vault.run(async () => ({uid, visit, rows: await vault.connectedSpaces(uid, now)}))
+  },
   vaultRead: ([_ids, now], store, storage) => {
     const vault = manager(store, storage)
     return vault.run(() => vault.inspect(now))

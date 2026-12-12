@@ -15,7 +15,7 @@ use ContactsScreen, ContactsPage from "./contacts.contract"
 use ActivityScreen, ActivityEmailScreen, ActivitySettingsScreen, ActivityServerScreen, ActivityServerConfig, ActivityServerCheck, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentPageContext from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply from "./discuss.contract"
-use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport from "./me.contract"
+use MeScreen, MeIdentityScreen, MeConnectedSpacesScreen, MeConnectedSpaces, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport from "./me.contract"
 
 
 // >>> pkg:profile imports
@@ -130,6 +130,7 @@ routes nav
       // <<< pkg:agents routes
     me "/me"
       // >>> pkg:me routes
+      connected-spaces "/me/id/:uid/connected-spaces"
       identity "/me/id/:uid"
       create "/me/create"
       import "/me/import"
@@ -148,7 +149,7 @@ routes nav
 // the scope, the title shown while it loads and the Seed server it reads from.
 fn scopedAddress(ref: string, scope: string): string = `hm://${ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:activity${scope == "space" ? "/space" : ""}`
 fn scopedQuery(scope: string, title: string, server: string): string = `?scope=${scope}&title=${encodeURIComponent(title)}&bookmarkServer=${encodeURIComponent(server)}`
-fn appSheetRoute(name: string): bool = ["activity", "activity-email", "activity-settings", "activity-server", "agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test", "me", "identity", "create", "import", "server", "profile-edit", "vault", "vault-connect"].includes(name)
+fn appSheetRoute(name: string): bool = ["activity", "activity-email", "activity-settings", "activity-server", "agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test", "me", "identity", "connected-spaces", "create", "import", "server", "profile-edit", "vault", "vault-connect"].includes(name)
 
 // >>> pkg:crypto shapes
 shape CryptoSelfTest
@@ -575,6 +576,18 @@ component App
   // Custom servers connected to before (RN's known_servers); the two presets are never in it.
   state meServers: string[] = [] persist
   resource meIds = meIdentities() as shape MeIdentity[] else empty()
+  derive meSpacesUid = top(nav).name == "connected-spaces" ? top(nav).params.uid : ""
+  derive meSpacesAvailable = meSpacesUid != "" and not vaultStatus.locked and meIds.filter(i => i.accountId == meSpacesUid).length > 0
+  // Store-reading resource answers can be kept on disk by Exact. Session rows must stay in memory.
+  mutation meSpacesLoaded as shape MeConnectedSpaces
+  state meSpacesRequest = ""
+  derive meSpacesKey = `${meSpacesUid}|${top(nav).id}|${vaultStatus.remoteVersion}`
+  derive meSpaces = match meSpacesLoaded { case some(r) => r, case none => MeConnectedSpaces(uid="", visit=0, rows=[]) }
+  derive meSpacesCurrent = meSpacesAvailable and meSpacesRequest == meSpacesKey
+  task meSpacesNeedsLoad when meSpacesAvailable and meSpacesRequest != meSpacesKey and not pending(meSpacesLoaded) key = meSpacesKey
+    after(1, meSpacesLoad)
+  task meSpacesUnavailable when meSpacesUid != "" and (vaultStatus.locked or (not pending(meIds) and not failed(meIds) and not meSpacesAvailable))
+    after(1, meSpacesReturn)
   resource meProfiles = meProfileNames(server, meIds.map(i => i.accountId)) as shape MeProfile[] else empty()
   resource meImportCheck = meCheckImport(meImportText) as shape MeCheck
   mutation meWords as shape MeWords
@@ -1489,6 +1502,19 @@ component App
         agentsProvider = agentsProvider
   // <<< pkg:agents actions
   // >>> pkg:me actions
+  action meSpacesReturn
+    if top(nav).name == "connected-spaces" and not meSpacesAvailable
+      back()
+  action meSpacesLoad
+    if meSpacesAvailable and not pending(meSpacesLoaded)
+      meSpacesRequest = meSpacesKey
+      send meSpacesLoaded = vaultConnectedSpaces(meSpacesUid, top(nav).id, time.epochAtZero + performanceNow())
+  action meSpacesRetry
+    if meSpacesUid != "" and not vaultStatus.locked
+      if failed(meIds)
+        refresh meIds
+      else
+        meSpacesLoad()
   action meOpenCreate
     meName = ""
     meConfirmed = false
@@ -1928,6 +1954,8 @@ component App
               // >>> pkg:me view
               if e.name == "identity"
                 MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport, syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope)
+              if e.name == "connected-spaces"
+                MeConnectedSpacesScreen(eid=`${e.id}`, active=(e.id == top(nav).id and not vaultStatus.locked), page=meSpaces, ready=(meSpacesCurrent and meSpaces.visit == e.id and meSpaces.uid == e.params.uid), loading=(pending(meIds) or pending(meSpacesLoaded)), failedLoad=(failed(meIds) or (meSpacesCurrent and failed(meSpacesLoaded))), retry=meSpacesRetry)
               if e.name == "create"
                 MeCreateScreen(eid=`${e.id}`, words=meWordList, name=meName, confirmed=meConfirmed, creating=pending(meCreated), error=(pending(meCreated) ? "" : meCreateError), editName=meEditName, confirm=meConfirm, copyWords=meCopyWords, create=meCreate, cancel=back)
               if e.name == "import"
