@@ -42,12 +42,12 @@ export async function handleContactsFixture(req: Request, url: URL): Promise<Res
     return rpc([newest, ...Array.from({length: 99}, (_, i) => ({...newest, name: `Earlier name ${i}`}))])
   }
   if (req.method === 'POST' && url.pathname === '/api/ListAccounts') {
+    const body = decode<{pageSize?: number}>(new Uint8Array(await req.clone().arrayBuffer()))
+    if (body?.pageSize !== 100) return null // Explore uses the reader fixture's smaller page size.
     if (failNextList) {
       failNextList = false
       return new Response('Injected directory failure', {status: 503})
     }
-    const body = decode<{pageSize?: number}>(new Uint8Array(await req.arrayBuffer()))
-    if (body?.pageSize !== 100) return new Response('Expected a ListAccounts CBOR request', {status: 400})
     return Response.json({accounts})
   }
   if (req.method === 'GET' && url.pathname === '/api/Account') {
