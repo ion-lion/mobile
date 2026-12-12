@@ -14,6 +14,8 @@ const discussionVersion = 'bafyreigdr56o6vhyt6wveb4bdnadzbfcs7hjymr4gsgbk6dpodkn
 const replyVersion = 'bafyreifzfjxxmf4t5crvuvkpufpm4argcbv6wmjheun6xqojfukhbrwltq'
 const appPath = '/bookmark-app'
 const appRef = `hm://${bookmarkUid}${appPath}`
+const agentPath = '/tools-agent'
+const agentRef = `hm://${bookmarkUid}${agentPath}`
 const appPage = {id: {uid: bookmarkUid, path: ['bookmark-app', 'forecast']}, metadata: {type: 'hm://hyper.media/page', name: 'Forecast dashboard'}}
 const appTool = {id: {uid: bookmarkUid, path: ['bookmark-app', 'lookup']}, metadata: {type: 'hm://hyper.media/tool', name: 'Forecast tool'}}
 const spareTool = {id: {uid: bookmarkUid, path: ['bookmark-app', 'spare']}, metadata: {type: 'hm://hyper.media/tool', name: 'Spare tool'}}
@@ -115,7 +117,7 @@ const api = (json: unknown) => Response.json({json})
 export function isBookmarkDocumentFixture(url: URL): boolean {
   if (url.pathname === '/api/Query') {
     const [include] = JSON.parse(url.searchParams.get('includes') ?? '[]')
-    return include?.space === bookmarkUid && include.path === appPath && include.mode === 'Children'
+    return include?.space === bookmarkUid && [appPath, agentPath].includes(include.path) && include.mode === 'Children'
   }
   const idParam = url.searchParams.get('id')
   if (url.pathname === '/api/ListComments')
@@ -124,7 +126,7 @@ export function isBookmarkDocumentFixture(url: URL): boolean {
   if (url.pathname === '/api/Resource' && idParam === `hm://${rootId}`) return true
   if (url.pathname !== '/api/Resource' && url.pathname !== '/api/DocumentInfo') return false
   const id = url.searchParams.get('id')
-  return id === appRef || id === `${appRef}?v=${oldVersion}` || id?.startsWith(`${appRef}/`) === true || id === bookmarkRef || id === `${bookmarkRef}?v=${oldVersion}`
+  return id === agentRef || id === appRef || id === `${appRef}?v=${oldVersion}` || id?.startsWith(`${appRef}/`) === true || id === bookmarkRef || id === `${bookmarkRef}?v=${oldVersion}`
 }
 
 export function readFixture(url: URL): Response {
@@ -185,6 +187,15 @@ export function readFixture(url: URL): Response {
           content: [
             {block: {id: 'other', type: 'Paragraph', text: 'Not the saved block.'}},
             {block: {id: 'wanted', type: 'Code', text: 'moved block text'}},
+          ],
+        }})
+      if (id === agentRef)
+        return api({type: 'document', document: {
+          account: bookmarkUid, path: agentPath, version: oldVersion, authors: [],
+          metadata: {type: 'hm://hyper.media/agent', name: 'Forecast agent'},
+          content: [
+            {block: {id: 'tool-card', type: 'Embed', attributes: {view: 'Card'}, link: `${appRef}/lookup?v=${oldVersion}`}},
+            {block: {id: 'recover-card', type: 'Embed', attributes: {view: 'Card'}, link: recoveringTool}},
           ],
         }})
       if (id === appRef || id === `${appRef}?v=${oldVersion}`)
@@ -273,6 +284,8 @@ export function readFixture(url: URL): Response {
       const [include] = JSON.parse(url.searchParams.get('includes') ?? '[]')
       if (include?.space === bookmarkUid && include.path === '' && include.mode === 'AllDescendants')
         return api({results: [bookmarkRow]})
+      if (include?.space === bookmarkUid && include.path === agentPath && include.mode === 'Children')
+        return api({results: []})
       if (include?.space === bookmarkUid && include.path === appPath && include.mode === 'Children')
         return api({results: [appTool, appPage, spareTool]})
       if (include?.space === bookmarkUid && [discussionPath, encodedDiscussionPath, '/bookmark-fixture'].includes(include.path) && include.mode === 'Children')

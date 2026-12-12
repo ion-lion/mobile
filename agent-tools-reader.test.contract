@@ -1,0 +1,22 @@
+test "Agent Settings keeps the pinned tool and retries one unavailable row"
+  at "/agents/settings/host/http%3A%2F%2F127.0.0.1%3A4790%2Fhm%2Fz6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB%2Ftools-agent"
+  request POST "/app-tools-fixture/recover" {"recovered":false}
+  clock until state toolListLoading == false within 15000
+  expect tree has "agent-tool-names"
+  expect text "agent-view-tools" == "View tools"
+  tap "agent-view-tools"
+  clock settle
+  expect tree has "host-tool-error"
+  tap "host-tool-open"
+  clock data
+  expect text "agent-tool-title" == "Forecast tool (original)"
+  back
+  clock settle
+  expect tree has "host-tool-error"
+  request POST "/app-tools-fixture/recover" {"recovered":true}
+  tap "host-tool-retry"
+  clock data
+  expect tree missing "host-tool-error"
+  back
+  clock settle
+  expect tree has "agent-tool-names"
