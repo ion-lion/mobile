@@ -7,7 +7,7 @@ export default {
   title: "Change an app's name, description and config fields",
   story: 'mobile/user-workflows/apps/edit-an-app',
   async run(t) {
-    const reset = await fetch(`${origin}/app-settings-fixture/reset`, {method: 'POST'})
+    const reset = await fetch(`${origin}/app-settings-fixture/reset`, {method: 'POST', headers: {'content-type': 'application/json'}, body: '{}'})
     if (!reset.ok) throw new Error('Could not reset the disposable app fixture')
     await t.step('Open the original app', async () => {
       await t.tap('trail-identity')
