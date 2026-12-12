@@ -58,7 +58,7 @@ export default {
       await t.tap('app-settings-home')
       await t.expectText('app-home-summary', 'Forecasts for my regions')
       const address = await t.session.find('trail-address')
-      const label = address.props['aria-label'] ?? address.props.label
+      const label = address.props.accessibilityLabel
       t.check(label?.startsWith('Address: Forecast studio, Signed · '), `Unexpected address label: ${label}`)
       await t.expectText('app-missing-public', 'Missing public fields: city, region')
       await t.expectText('app-missing-private', 'Missing private fields: token, providerToken')
