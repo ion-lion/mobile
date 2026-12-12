@@ -27,9 +27,9 @@ test "space settings: live owner discards a draft then retries the same signed e
   clock settle
   tap "me-import"
   clock settle
-  type "me-import-text" "{\"keyB64\":\"VjRjQ12aRZX2BNZ368qdny2/0GfhrTk3FoGhjPmHWmM=\"}"
+  type "me-import-text" "{\"keyB64\":\"VjRjQ12aRZX2BNZ368qdny2_0GfhrTk3FoGhjPmHWmM\"}"
   clock data
-  type "me-import-name" "Fixture Owner"
+  type "me-import-name" "Fixture-Owner"
   tap "me-import-save"
   clock data
   clock settle

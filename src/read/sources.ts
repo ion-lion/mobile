@@ -71,9 +71,10 @@ const readSources: Partial<Sources> = {
     const section = edit.section
     const reply = {visit, section, ok: false, error: 'Unknown settings section.'}
     if (section === 'general') {
-      return {...reply, ...await publishSpaceSettings(store, server, account, owner, {
+      const {ok, error} = await publishSpaceSettings(store, server, account, owner, {
         section, base: edit.baseGeneral, draft: edit.draftGeneral,
-      }, now)}
+      }, now)
+      return {visit, section, ok, error}
     }
     if (section !== 'navigation') return reply
     const navigation = (value: typeof edit.baseNavigation): SpaceNavigation => ({
@@ -81,9 +82,10 @@ const readSources: Partial<Sources> = {
       headerLayout: value.headerLayout === 'Center' ? 'Center' : '',
       contentWidth: value.contentWidth === 'S' || value.contentWidth === 'L' ? value.contentWidth : 'M',
     })
-    return {...reply, ...await publishSpaceSettings(store, server, account, owner, {
+    const {ok, error} = await publishSpaceSettings(store, server, account, owner, {
       section, base: navigation(edit.baseNavigation), draft: navigation(edit.draftNavigation),
-    }, now)}
+    }, now)
+    return {visit, section, ok, error}
   },
   readAppSettingsData: async ([target, signer, _epoch, now], store) => {
     if (!target) return settingsView('', '')

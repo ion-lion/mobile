@@ -346,9 +346,11 @@ component App
   derive dirUid = match first(readVisible.filter(e => e.name == "directory")) { case some(e) => e.params.uid, case none => "" }
   derive authorUids = readVisible.filter(e => e.name == "author").map(e => e.params.uid)
   derive readCurrent = match first(readDisplayDocs.filter(d => d.ref == readContextRef and d.server == readContextServer)) { case some(d) => (d.path == "" ? d.uid : `${d.uid}/${d.path}`), case none => "" }
-  resource docLoad = readDocs(trail.token, readLookupServer, (trailVisible and not trailLeaving and trail.kind == "seed" ? trailLaunch : ""), readEpoch) with trail.token as shape ReadDocLoad else empty()
+  // A confirmed settings save returns to Page details, whose rows also depend on the new Home metadata.
+  derive readNeedsDoc = trailVisible or (top(nav).name == "page-details" and settingsMessage != "")
+  resource docLoad = readDocs(trail.token, readLookupServer, (readNeedsDoc and not trailLeaving and trail.kind == "seed" ? trailLaunch : ""), readEpoch) with trail.token as shape ReadDocLoad else empty()
   derive readDocOwner = trail.token != "" and docLoad.token == trail.token and docLoad.ref == trailLaunch and docLoad.server == readLookupServer
-  derive readDocFresh = trailVisible and not trailLeaving and readDocOwner and docLoad.epoch == readEpoch and not pending(docLoad) and not failed(docLoad)
+  derive readDocFresh = readNeedsDoc and not trailLeaving and readDocOwner and docLoad.epoch == readEpoch and not pending(docLoad) and not failed(docLoad)
   derive docs = readDocFresh ? docLoad.pages.filter(d => d.ref == trailLaunch and d.server == readLookupServer) : []
   // One in-memory display snapshot for this visit, including a settled error.
   // Never feed it into acknowledgement, commit, or another visit's presentation.
@@ -357,7 +359,7 @@ component App
   task readDocSettled when docs.length > 0 key = `${trail.token}|${readLookupServer}|${readEpoch}`
     after(1, readKeepDoc)
   // Record only the visible, completed Seed load, never validation or covered responses.
-  derive readRecentPages = docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and (d.uid != "" or d.commentId != "" or d.contactRows.length > 0) and d.error == "")
+  derive readRecentPages = (trailVisible ? docs : []).filter(d => d.ref == trailLaunch and d.server == readLookupServer and (d.uid != "" or d.commentId != "" or d.contactRows.length > 0) and d.error == "")
   derive appSettingsTarget = match first(docs.filter(d => d.ref == trailLaunch and d.server == readLookupServer and d.appId != "" and d.version != "" and d.error == "")) { case some(d) => trailVisible and not trailLeaving ? `${d.server}|${d.appId}|${d.version}|${d.appPinned ? "pinned" : "live"}|${currentAccount}|${trail.token}|${readEpoch}` : "", case none => "" }
   state appSettingsEpoch = 0
   state appSettingsAt = 0
