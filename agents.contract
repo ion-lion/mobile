@@ -59,12 +59,6 @@ shape AgentDiscoveryTitle
   space: string
   title: string
 
-shape AgentGroup
-  key: string
-  title: string
-  current: bool
-  shared: bool
-  rows: AgentListRow[]
 shape AgentProvider
   id: string
   name: string
@@ -103,7 +97,6 @@ shape AgentsOverview
   agentId: string
   resolvedAgentId: string
   agents: AgentListRow[]
-  groups: AgentGroup[]
   providers: AgentProvider[]
   providerOptions: AgentProviderOption[]
   safeSecrets: bool
@@ -251,7 +244,6 @@ component AgentsScreen
     unread: AgentPanelChat[]
     selected: string
     choose: action
-    retryAgents: action
     retryChats: action
     discovery: AgentDiscovery
     servers: AgentDiscoveryServer[]
@@ -273,7 +265,7 @@ component AgentsScreen
     clearAsk: action
   derive menuId = `agent-filter-${eid}`
   derive shownChats = chatsReady ? chats.rows.filter(c => selected == "" or c.agentId == selected) : []
-  derive filterName = selected == "" ? "All agents" : (match first(servers.filter(s => s.host == server).flatMap(s => s.agents).filter(a => a.id == selected)) { case some(a) => a.name, case none => "Selected agent" })
+  derive filterName = selected == "" ? "All agents" : (match first(servers.filter(s => s.host == server).map(s => s.agents).flat().filter(a => a.id == selected)) { case some(a) => a.name, case none => "Selected agent" })
   view
     column navigationKey=eid navigationPresentation=(sheet ? "modal" : "push") navigationDetent="medium large" navigationInitialDetent="large" navigationGrabber="visible"
       navigationScroll=`agents-${eid}` position="absolute" inset=0
@@ -360,9 +352,6 @@ component AgentsScreen
                 button press=follow("/agents/new")
                   text "Create an agent"
 
-fn agentRowIsCurrent(servers: AgentDiscoveryServer[], row: DiscoveredAgent): bool = servers.filter(s => s.host == row.host and s.agents.filter(a => a == row.agent).length > 0).length > 0
-fn agentGroupTitle(titles: AgentDiscoveryTitle[], space: string): string = match first(titles.filter(t => t.space == space)) { case some(t) => t.title, case none => space }
-
         if account != ""
           section testId="agents-chats"
             header
@@ -391,6 +380,9 @@ fn agentGroupTitle(titles: AgentDiscoveryTitle[], space: string): string = match
                 text "New replies" font="-exact-caption1" color="-exact-secondary-label"
         button popovertarget=menuId popovertargetaction="hide" testId="agents-filter-cancel"
           text "Cancel"
+
+fn agentRowIsCurrent(servers: AgentDiscoveryServer[], row: DiscoveredAgent): bool = servers.filter(s => s.host == row.host and s.agents.filter(a => a == row.agent).length > 0).length > 0
+fn agentGroupTitle(titles: AgentDiscoveryTitle[], space: string): string = match first(titles.filter(t => t.space == space)) { case some(t) => t.title, case none => space }
 
 component AgentDiscoveryRow
   props
@@ -1015,7 +1007,7 @@ component AgentCreateScreen
             text "Loading model providers…"
         else if providerError != ""
           section
-            AgentError(message=providerError, retry=retry)
+            AgentError(message=providerError, retry=retry, region="agent-create")
         else if providers.length == 0
           section
             text "Configure a model provider first — an agent needs one to run." color="-exact-secondary-label"

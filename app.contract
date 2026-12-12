@@ -655,7 +655,8 @@ component App
   derive agentsHealthyCount = agentsServerResults.filter(r => r.agents.length > 0).length
   resource agentsDiscovery = agentsGroupDiscovery(agentsServerResults, agentsSpace, agentsAccount, agentsSpaceScope) as shape AgentDiscovery else empty()
   derive agentsDiscoverySpaces = agentsDiscovery.groups.map(g => g.space).filter(uid => uid != "")
-  resource agentsDiscoveryTitles = agentsDiscoveryTitle(readLookupServer, uid) for uid in agentsDiscoverySpaces as shape AgentDiscoveryTitle
+  resource agentsDiscoveryTitles = agentsDiscoveryTitle(readLookupServer, uid) for uid in agentsDiscoverySpaces key=uid as shape AgentDiscoveryTitle
+  derive agentsTitleRows = agentsDiscoveryTitles.filter(t => t.space != "")
   derive agentsCheckingPanel = agentsAwaiting.length > 0 or pending(agentsMounts)
   task agentsMoveStopFocus when agentsStopFocus != "" and top(nav).name == "agents"
     after(1, agentsRestoreStopFocus)
@@ -2269,7 +2270,7 @@ component App
                   server=agentServer,
                   discovery=(agentsDiscovery.account == agentsAccount and agentsDiscovery.scope == agentsSpaceScope ? agentsDiscovery : AgentDiscovery(account="", scope="", groups=[])),
                   servers=agentsServerResults,
-                  titles=agentsDiscoveryTitles,
+                  titles=agentsTitleRows,
                   checking=agentsCheckingPanel,
                   hosts=agentsDiscoveryHosts,
                   space=agentsSpace,
@@ -2278,7 +2279,6 @@ component App
                   stopHost=agentsStopServer,
                   account=agentsAccount,
                   retry=agentsPanelRefresh,
-                  retryAgents=agentsRefreshList,
                   retryChats=agentsRefreshChats,
                   chats=agentsChats,
                   chatsReady=agentsChatsReady,

@@ -223,7 +223,6 @@ function emptyOverview(identity: string, agentId: string) {
     agentId,
     resolvedAgentId: '',
     agents: [],
-    groups: [],
     providerOptions: PROVIDER_TYPE_ORDER.map((type) => ({
       type,
       label: PROVIDER_METADATA[type].label,
