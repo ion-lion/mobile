@@ -20,6 +20,12 @@ shape AgentListRow
   model: string
   provider: string
   updated: string
+shape AgentGroup
+  key: string
+  title: string
+  current: bool
+  shared: bool
+  rows: AgentListRow[]
 shape AgentProvider
   id: string
   name: string
@@ -45,6 +51,7 @@ shape AgentsOverview
   agentId: string
   resolvedAgentId: string
   agents: AgentListRow[]
+  groups: AgentGroup[]
   providers: AgentProvider[]
   providerOptions: AgentProviderOption[]
   safeSecrets: bool
@@ -247,25 +254,28 @@ component AgentsScreen
             section
               AgentError(message=data.error, retry=retry)
           else
-            section
-              header display="flex" align-items="center" gap=8
-                text "Your agents"
-              for a in data.agents key = a.id
-                button press=follow(`/agents/${encodeURIComponent(a.id)}`) testId=`agent-${a.id}`
-                  AgentMark(size=28)
-                  column flex=1 min-width=0 gap=4
-                    text a.name font="-exact-headline"
-                    text `${a.model} · ${a.provider}` font="-exact-footnote"
-                      color="-exact-secondary-label"
-                  text a.updated font="-exact-caption1" color="-exact-secondary-label"
-              if data.agents.length == 0
+            if data.agents.length == 0
+              section
                 column gap=2 padding-top=4 padding-bottom=4 testId="agents-empty"
-                  text "No agents yet" font="-exact-headline"
+                  text "No agents yet." font="-exact-headline"
                   text "Configure a model provider, then create an agent to start a conversation." font="-exact-subheadline"
                     color="-exact-secondary-label"
                 button press=follow("/agents/new")
                   image "symbol:add"
                   text "Create an agent" flex=1
+
+            for group in data.groups key = group.key
+              section testId=`agents-space-${group.key}`
+                header
+                  text (group.current ? `${group.title} · This space` : group.title)
+                for a in group.rows key = a.id
+                  button press=follow(`/agents/${encodeURIComponent(a.id)}`) testId=`agent-${a.id}`
+                    AgentMark(size=28)
+                    column flex=1 min-width=0 gap=4
+                      text a.name font="-exact-headline"
+                      text (group.shared ? server : `${a.model} · ${a.provider}`) font="-exact-footnote"
+                        color="-exact-secondary-label"
+                    text a.updated font="-exact-caption1" color="-exact-secondary-label"
 
 component AgentDetailScreen
   props

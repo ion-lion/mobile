@@ -490,7 +490,9 @@ component App
   derive agentsDestinations = agentsReady and agentsData.error == "" ? agentsData.agents.filter(a => a.id.startsWith("hm://") and a.id == agentsLastAgentId).concat(agentsData.agents.filter(a => a.id.startsWith("hm://") and a.id != agentsLastAgentId)) : []
   derive agentsDestination = agentsDestinations.filter(a => a.id == agentsAskAgent).length > 0 ? agentsAskAgent : ""
   derive agentsDestinationsState = agentsReady ? (agentsData.error != "" ? "failed" : "ready") : (pending(agentsData) ? "loading" : (failed(agentsData) ? "failed" : "loading"))
-  resource agentsData = agentsOverview(agentServer, agentsAccount, agentsAgentId, agentsActive, agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentsOverview else empty()
+  derive agentsPanelVisible = agentsActive and top(nav).name == "agents"
+  derive agentsPageSpace = trail.kind == "seed" ? (match first(readShownPages) { case some(d) => (d.error == "" ? d.uid : ""), case none => "" }) : ""
+  resource agentsData = agentsOverview(agentServer, agentsAccount, agentsAgentId, agentsActive, agentsSessionPages, (agentsActive ? time.epochAtZero + agentsReadTime : 0), (agentsPanelVisible ? readContextServer : ""), (agentsPanelVisible ? agentsPageSpace : "")) as shape AgentsOverview else empty()
   resource agentsModelData = agentsModels(agentServer, agentsAccount, agentsProvider, top(nav).name == "new-agent", (agentsActive ? time.epochAtZero + agentsReadTime : 0)) as shape AgentModels else empty()
   resource agentsThreadData = agentsSession(agentServer, agentsAccount, agentsSessionId, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsRequestTime : 0)) as shape AgentThread else empty()
   resource agentsThread = agentsSessionStream(agentServer, agentsAccount, agentsSessionId, agentsLiveSession, (agentsActive ? time.epochAtZero + agentsRequestTime : 0), agentsThreadData) as shape AgentThread else empty()

@@ -14,6 +14,8 @@ import {
 import {chatRows, relativeTime, runRow, upsertEvent, type SessionEvent, type Wire} from './model'
 import {parseSeedAddress} from '../read/address'
 import {pinAddress} from '../read/page-details'
+import {fetchDocument} from '../read/load'
+import {agentSpace, groupPanelAgents} from './panel'
 
 /** Ask's message: the page snapshot (when attached) as its own `context` part, then the question. */
 function askMessage(sessionId: string, text: string, context: string): Wire {
@@ -196,6 +198,7 @@ function emptyOverview(identity: string, agentId: string) {
     agentId,
     resolvedAgentId: '',
     agents: [],
+    groups: [],
     providerOptions: PROVIDER_TYPE_ORDER.map((type) => ({
       type,
       label: PROVIDER_METADATA[type].label,
@@ -252,7 +255,7 @@ export const sources: Partial<Sources> = {
       return {id: '', url: '', error: message(error)}
     }
   },
-  agentsOverview: async ([base, account, agentId, enabled, pages, now], store) => {
+  agentsOverview: async ([base, account, agentId, enabled, pages, now, seedServer, currentSpace], store) => {
     const empty = emptyOverview(owner(base, account), agentId)
     if (!enabled || !account || !base) return empty
     try {
@@ -284,17 +287,38 @@ export const sources: Partial<Sources> = {
         cursor = next.nextCursor
       }
       const d = (detail as Wire).agent?.definition
+      const agents = list.agents.map((a: Wire) => ({
+        id: String(a.id),
+        name: String(a.definition.name || 'Untitled agent'),
+        model: String(a.definition.model || ''),
+        provider: String(a.definition.modelProvider || ''),
+        updated: relativeTime(a.updatedAt, now),
+        server: base,
+      })) as {id: string; name: string; model: string; provider: string; updated: string; server: string}[]
+      const titles = new Map<string, string>()
+      if (seedServer) {
+        const spaces = [...new Set(agents.map(a => agentSpace(a.id)).filter(Boolean))]
+        // Bound concurrent network work; multiple agents in one space share its home lookup.
+        for (let i = 0; i < spaces.length; i += 6) {
+          await Promise.all(spaces.slice(i, i + 6).map(async uid => {
+            const address = parseSeedAddress(`hm://${uid}`)
+            if (address.kind !== 'seed' || address.source.kind !== 'account') return
+            try {
+              const {doc} = await fetchDocument(seedServer, uid, undefined, undefined, true)
+              if (typeof doc?.metadata?.name === 'string') titles.set(uid, doc.metadata.name)
+            } catch {
+              // Unavailable homes keep their own group, with the fallback label.
+            }
+          }))
+        }
+      }
+      const withoutServer = ({server: _, ...row}: typeof agents[number]) => row
       return {
         ...empty,
         health: 'Online',
         resolvedAgentId: (detail as Wire).agent?.id || '',
-        agents: list.agents.map((a: Wire) => ({
-          id: a.id,
-          name: a.definition.name || 'Untitled agent',
-          model: a.definition.model || '',
-          provider: a.definition.modelProvider || '',
-          updated: relativeTime(a.updatedAt, now),
-        })),
+        agents: agents.map(withoutServer),
+        groups: groupPanelAgents(agents, currentSpace, titles).map(group => ({...group, rows: group.rows.map(withoutServer)})),
         providers: providers.providers.map((p: Wire) => ({
           id: p.id,
           name: p.name,

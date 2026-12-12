@@ -6,6 +6,7 @@ test "agents list, configuration, providers and validated creation"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
+  expect tree has "agents-space-fixture"
   expect tree has "agent-hm://fixture/mock-agent-1"
   tap "agents-providers"
   clock settle
