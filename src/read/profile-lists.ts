@@ -32,8 +32,8 @@ async function contacts(server: string, endpoint: 'AccountContacts' | 'SubjectCo
   return rows
 }
 
-export async function loadProfileList(server: string, uid: string, view: string, viewer: string, visit: string, epoch = 0) {
-  const result = {server, uid, view, viewer, visit, epoch, rows: [] as Row[], capped: false, error: ''}
+export async function loadProfileList(server: string, uid: string, view: string, viewer: string, visit: string, epoch: number, viewerServer: string) {
+  const result = {server, uid, view, viewer, visit, epoch, viewerServer, rows: [] as Row[], capped: false, error: ''}
   if (!uid || !server || (view !== 'membership' && view !== 'following' && view !== 'followers')) return result
   try {
     const edges = await contacts(server, view === 'followers' ? 'SubjectContacts' : 'AccountContacts', uid)
@@ -41,8 +41,10 @@ export async function loadProfileList(server: string, uid: string, view: string,
     result.capped = edges.length >= 100
     const ids = relationshipUids(edges, uid, view)
     const labels = new Map<string, string>()
-    if (ids.length && view !== 'membership' && viewer) {
-      const named = viewer === uid && view === 'following' ? edges : await contacts(server, 'AccountContacts', viewer).catch(() => [])
+    if (ids.length && view !== 'membership' && viewer && viewerServer) {
+      // A profile link can select the public gateway, never the viewer's label source.
+      const reuse = server === viewerServer && viewer === uid && view === 'following'
+      const named = reuse ? edges : await contacts(viewerServer, 'AccountContacts', viewer).catch(() => [])
       for (const edge of named) {
         if (!edge || edge.account !== viewer) continue
         const subject = text(edge.subject), name = text(edge.name)

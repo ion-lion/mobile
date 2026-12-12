@@ -289,14 +289,14 @@ component App
   derive profileView = match profileEntry { case some(e) => searchParam(e, "view"), case none => "" }
   derive profileListActive = profileView == "membership" or profileView == "followers" or profileView == "following"
   state profileListEpoch = 0
-  resource profileList = readProfileList(readContextServer, (profileListActive ? authorListUid : ""), profileView, currentAccount, profileVisit, profileListEpoch) as shape ProfileListPage else empty()
-  derive profileListOwn = profileListActive and profileList.visit == profileVisit and profileList.uid == authorListUid and profileList.view == profileView and profileList.server == readContextServer and profileList.viewer == currentAccount
+  resource profileList = readProfileList(readContextServer, (profileListActive ? authorListUid : ""), profileView, currentAccount, profileVisit, profileListEpoch, server) as shape ProfileListPage else empty()
+  derive profileListOwn = profileListActive and profileList.visit == profileVisit and profileList.uid == authorListUid and profileList.view == profileView and profileList.server == readContextServer and profileList.viewer == currentAccount and profileList.viewerServer == server
   derive profileListFresh = profileListOwn and profileList.epoch == profileListEpoch and not pending(profileList) and not failed(profileList)
-  state profileListLast = ProfileListPage(visit="", uid="", view="", server="", viewer="", epoch=0, rows=[], capped=false, error="")
-  derive profileListKeep = profileListLast.visit == profileVisit and profileListLast.uid == authorListUid and profileListLast.view == profileView and profileListLast.server == readContextServer and profileListLast.viewer == currentAccount
+  state profileListLast = ProfileListPage(visit="", uid="", view="", server="", viewer="", viewerServer="", epoch=0, rows=[], capped=false, error="")
+  derive profileListKeep = profileListLast.visit == profileVisit and profileListLast.uid == authorListUid and profileListLast.view == profileView and profileListLast.server == readContextServer and profileListLast.viewer == currentAccount and profileListLast.viewerServer == server
   derive profileRows = profileListFresh and profileList.error == "" ? profileList.rows : (profileListKeep ? profileListLast.rows : [])
   derive profileListError = profileListFresh ? profileList.error : (failed(profileList) ? "Couldn't load this list." : "")
-  task profileListSettled when profileListFresh and profileList.error == "" key = `${profileVisit}|${readContextServer}|${authorListUid}|${profileView}|${currentAccount}|${profileListEpoch}`
+  task profileListSettled when profileListFresh and profileList.error == "" key = `${profileVisit}|${readContextServer}|${authorListUid}|${profileView}|${currentAccount}|${profileListEpoch}|${server}`
     after(1, profileListRemember)
   state readBookmarkFilter = "All"
   state readBookmarkOpenedOwner = ""

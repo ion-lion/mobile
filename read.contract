@@ -721,6 +721,7 @@ shape ProfileListPage
   view: string
   server: string
   viewer: string
+  viewerServer: string
   epoch: number
   rows: ProfileListRow[]
   capped: bool

@@ -47,7 +47,7 @@ test('signed-out followers use the subject endpoint and ignore the follower’s 
   const requests = wire(url => url.pathname === '/api/SubjectContacts'
     ? envelope([{subject: a, account: c, name: 'Wrong label'}])
     : envelope({type: 'account', metadata: {name: 'Public C'}}))
-  const result = await loadProfileList(server, a, 'followers', '', 'visit-1')
+  const result = await loadProfileList(server, a, 'followers', '', 'visit-1', 0, server)
   expect(result).toMatchObject({server, uid: a, view: 'followers', viewer: '', visit: 'visit-1', error: ''})
   expect(result.rows).toEqual([{uid: c, title: 'Public C', secondary: shortId(c), avatar: ''}])
   expect(requests).toEqual([`/api/SubjectContacts?__value=${a}`, `/api/Account?id=${c}`])
@@ -60,8 +60,53 @@ test('only the viewer contact name replaces public names for people', async () =
       ? envelope([{account: a, subject: b, name: 'Their label'}])
       : envelope([{account: c, subject: b, name: 'My label'}, {account: c, subject: space, name: 'Unrelated'}])
   })
-  const result = await loadProfileList(server, a, 'following', c, 'visit-2')
+  const result = await loadProfileList(server, a, 'following', c, 'visit-2', 0, server)
   expect(result.rows).toEqual([{uid: b, title: 'My label', secondary: shortId(b), avatar: ''}])
+})
+
+test('a signed-in list uses its own gateway for public rows and only the configured server for viewer labels', async () => {
+  const foreign = 'https://other.example'
+  const seen: string[] = []
+  wire(url => {
+    seen.push(url.href)
+    if (url.href === `${foreign}/api/AccountContacts?__value=${a}`) {
+      return envelope([{account: a, subject: b, name: 'List owner label'}])
+    }
+    if (url.href === `${foreign}/api/Account?id=${b}`) {
+      return envelope({type: 'account', metadata: {name: 'Public B'}})
+    }
+    if (url.href === `${server}/api/AccountContacts?__value=${c}`) {
+      return envelope([{account: c, subject: b, name: 'My label'}])
+    }
+    return new Response(null, {status: 404})
+  })
+  const result = await loadProfileList(foreign, a, 'following', c, 'foreign-visit', 0, server)
+  expect(seen).toEqual([
+    `${foreign}/api/AccountContacts?__value=${a}`,
+    `${server}/api/AccountContacts?__value=${c}`,
+    `${foreign}/api/Account?id=${b}`,
+  ])
+  expect(result.rows).toEqual([{uid: b, title: 'My label', secondary: shortId(b), avatar: ''}])
+})
+
+test('my own following list does not use labels from a foreign copy of my contacts', async () => {
+  const foreign = 'https://other.example'
+  const seen: string[] = []
+  wire(url => {
+    seen.push(url.href)
+    if (url.origin === server) return new Response(null, {status: 503})
+    return url.pathname === '/api/AccountContacts'
+      ? envelope([{account: a, subject: b, name: 'Foreign label'}])
+      : envelope({type: 'account', metadata: {name: 'Public B'}})
+  })
+  const result = await loadProfileList(foreign, a, 'following', a, 'own-visit', 0, server)
+  expect(seen).toEqual([
+    `${foreign}/api/AccountContacts?__value=${a}`,
+    `${server}/api/AccountContacts?__value=${a}`,
+    `${foreign}/api/Account?id=${b}`,
+  ])
+  expect(result.error).toBe('')
+  expect(result.rows).toEqual([{uid: b, title: 'Public B', secondary: shortId(b), avatar: ''}])
 })
 
 test('spaces retain missing account rows and distinguish unknown count from zero', async () => {
@@ -70,7 +115,7 @@ test('spaces retain missing account rows and distinguish unknown count from zero
     : url.searchParams.get('id') === space
       ? envelope({type: 'account', metadata: {name: 'Space', documentCount: 0}})
       : new Response(null, {status: 503}))
-  const result = await loadProfileList(server, a, 'membership', '', 'visit-3')
+  const result = await loadProfileList(server, a, 'membership', '', 'visit-3', 0, server)
   expect(result.rows).toEqual([
     {uid: space, title: 'Space', secondary: '0 documents', avatar: ''},
     {uid: b, title: shortId(b), secondary: '', avatar: ''},
@@ -80,9 +125,9 @@ test('spaces retain missing account rows and distinguish unknown count from zero
 
 test('relationship HTTP failures are not successful empty lists', async () => {
   wire(() => new Response(null, {status: 503}))
-  expect(await loadProfileList(server, a, 'followers', '', 'visit-4')).toMatchObject({rows: [], error: "Couldn't load this list."})
+  expect(await loadProfileList(server, a, 'followers', '', 'visit-4', 0, server)).toMatchObject({rows: [], error: "Couldn't load this list."})
   wire(() => envelope([]))
-  expect(await loadProfileList(server, a, 'followers', '', 'visit-5')).toMatchObject({rows: [], error: ''})
+  expect(await loadProfileList(server, a, 'followers', '', 'visit-5', 0, server)).toMatchObject({rows: [], error: ''})
 })
 
 
@@ -97,7 +142,7 @@ test('account list links route natively without treating the account home as Pro
 
 test('a full gateway page cannot claim to represent the complete relationship set', async () => {
   wire(() => envelope(Array.from({length: 100}, () => ({account: a, subject: b, subscribe: {profile: true}}))))
-  const page = await loadProfileList(server, a, 'membership', '', 'visit')
+  const page = await loadProfileList(server, a, 'membership', '', 'visit', 0, server)
   expect(page.rows).toEqual([])
   expect(page.capped).toBe(true)
 })
