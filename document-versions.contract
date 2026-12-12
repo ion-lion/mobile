@@ -39,7 +39,7 @@ component DocumentVersionsScreen
         button id="back" press=close
           text "Back"
         text "Versions" role="heading" aria-level=2 testId=(active ? "versions-title" : "")
-      list id=`version-list-${eid}` virtualized=true reachend=next reach-margin="0px" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+      list id=`version-list-${eid}` virtualized=true reachend=next reach-margin="0px" appearance="none" flex=1 min-height=0
         for row in rows key = row.version
           button press=open(row.version) disabled=(row.version == current) min-height=44 testId=(active ? `versions-row-${row.version}` : "") aria-label=`${versionLabel(history, row.version)}, ${versionDate(row.at, utc)}, ${row.name}${row.version == current ? ", Current view" : ""}`
             row align-items="center" gap=10 aria-hidden=true

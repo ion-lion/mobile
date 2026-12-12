@@ -872,18 +872,18 @@ component App
       versionsNext = ""
       versionsSeen = []
       versionsReady = false
-      versionsFetch("")
-  action versionsFetch(cursor: string)
-    if versionsActive and versionsOwner == versionsVisit
+      versionsFetch("", versionsOwner)
+  action versionsFetch(cursor: string, owner: string)
+    if versionsActive and versionsOwner == owner
       versionsCursor = cursor
       versionsError = false
-      send versionsResult = readVersionPage(readLookupServer, readDetailsRef, cursor, versionsOwner)
+      send versionsResult = readVersionPage(readLookupServer, readDetailsRef, cursor, owner)
   action versionsMore
     if versionsNext != "" and not versionsError and not pending(versionsResult)
-      versionsFetch(versionsNext)
+      versionsFetch(versionsNext, versionsVisit)
   action versionsRetry
     if versionsError and not pending(versionsResult)
-      versionsFetch(versionsCursor)
+      versionsFetch(versionsCursor, versionsVisit)
   action versionsApply
     match versionsResult
       case some(r)
@@ -1742,7 +1742,7 @@ component App
               if e.name == "page-details"
                 PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownResources, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, allVersions=readDetailsAllVersions, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
               if e.name == "document-versions"
-                DocumentVersionsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), rows=(versionsOwner == versionsVisit ? versionsRows : []), current=readDetailsVersion, history=readDetails.history, ready=(versionsOwner == versionsVisit and versionsReady), loading=(versionsOwner != versionsVisit or pending(versionsResult)), error=(versionsOwner == versionsVisit and versionsError), more=(versionsOwner == versionsVisit and versionsNext != ""), open=versionsOpen, next=versionsMore, retry=versionsRetry, close=back, utc=readUtc)
+                DocumentVersionsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), rows=(versionsOwner == versionsVisit ? versionsRows : []), current=readDetailsVersion, history=readDetails.history, ready=(versionsOwner == versionsVisit and versionsReady), loading=(versionsOwner != versionsVisit or pending(versionsResult)), error=(versionsOwner == versionsVisit and versionsError), more=(versionsOwner == versionsVisit and versionsNext != ""), open=versionsOpen, next=versionsMore, retry=versionsRetry, close=back, utc=time.utcOffset)
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"

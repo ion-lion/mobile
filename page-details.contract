@@ -244,8 +244,9 @@ component PageDetailsScreen
                       text (h.at == 0 ? "" : formatDate(h.at, readUtc, "medium")) font="-exact-caption2"
                         color="-exact-secondary-label"
           if ready and not page.appPages and not isRecord and page.attributeMode == "" and details.pageUrl != ""
-            button press=allVersions min-height=44 testId=pdTid(active, "details-all-versions")
-              text "All versions"
+            section
+              button press=allVersions min-height=44 testId=pdTid(active, "details-all-versions")
+                text "All versions"
         section
           if not isRecord
             button press=bookmark
