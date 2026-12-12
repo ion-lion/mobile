@@ -660,8 +660,10 @@ component AgentSessionScreen
     composerFocused = false
   action openDocument(e: AtomEvent)
     follow(e.href)
+  // Threshold zero also reports edge contact on web, with no second event as the ratio grows.
+  // Observe a port inset by 1px so even edge contact with the observation root is inside the real port.
   action replyIntersection(m: AgentChatRow, e: IntersectionObserverEntry)
-    if e.isIntersecting and e.intersectionRatio > 0 and m.at > 0 and m.id != "streaming" and not m.mine
+    if e.isIntersecting and m.at > 0 and m.id != "streaming" and not m.mine
       seeReply(eid, thread.owner, thread.sessionId, m.at)
   derive retryableId = match thread.rows.at(-1) { case some(lastRow) => lastRow.id, case none => "" }
   derive messageRows = thread.rows.map(m => AgentTimeline(id=m.id, at=m.at, message=some(m), run=none))
@@ -773,7 +775,7 @@ component AgentSessionScreen
                           color="-exact-secondary-label"
                       else if m.kind == "error" or m.kind == "message-error"
                         column padding=16 gap=8
-                          text m.text color="-exact-system-red" intersect=replyIntersection(m)
+                          text m.text color="-exact-system-red" intersect=replyIntersection(m) intersect-margin="-1px 0px"
                           if canChat and m.kind == "error" and m.id == retryableId and thread.status != "streaming"
                             button press=retryTurn disabled=turnBlocked testId="agents-retry-turn"
                               text "Retry reply"
@@ -788,7 +790,7 @@ component AgentSessionScreen
                             overflow-wrap="break-word"
                             background-color=(m.mine ? "brand.fill" : "-exact-secondary-background")
                             color=(m.mine ? "ink.on-brand" : "-exact-label")
-                            testId=`message-${m.id}` intersect=replyIntersection(m)
+                            testId=`message-${m.id}` intersect=replyIntersection(m) intersect-margin="-1px 0px"
                     case none
                       match item.run
                         case some(r)
