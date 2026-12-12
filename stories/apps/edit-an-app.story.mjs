@@ -10,7 +10,7 @@ export default {
     const reset = await fetch(`${origin}/app-settings-fixture/reset`, {method: 'POST'})
     if (!reset.ok) throw new Error('Could not reset the disposable app fixture')
     await t.step('Open Settings on an app I can write', async () => {
-      await t.tap('tab-me')
+      await t.tap('trail-identity')
       await t.tap('me-server')
       await t.type('me-server-input', origin)
       await t.tap('me-server-connect')
@@ -19,7 +19,7 @@ export default {
       await t.type('me-import-text', 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about')
       await t.type('me-import-name', 'fixture-owner')
       await t.tap('me-import-save')
-      await t.tap('tab-read')
+      await t.tap('me-done')
       await t.tap('open-site')
       await t.type('site-url', `hm://${owner}/settings-app`)
       await t.tap('site-url-open')

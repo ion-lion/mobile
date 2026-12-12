@@ -24,7 +24,7 @@ test "App Settings publishes declarations and updates Home only after Save"
   clock data
   clock settle
   expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
-  tap "tab-read"
+  tap "me-done"
   clock settle
   tap "open-site"
   clock settle
@@ -91,7 +91,7 @@ test "App Settings validates field names and separates Cancel, Keep editing and 
   clock data
   clock settle
   expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
-  tap "tab-read"
+  tap "me-done"
   clock settle
   tap "open-site"
   clock settle
@@ -166,7 +166,7 @@ test "App Settings keeps the draft on publish failure and Retry sends it"
   clock data
   clock settle
   expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
-  tap "tab-read"
+  tap "me-done"
   clock settle
   tap "open-site"
   clock settle
@@ -207,7 +207,9 @@ test "An unsigned reader can see App Settings but cannot edit"
   tap "me-server-connect"
   clock data
   expect state server == "http://localhost:4790"
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   tap "open-site"
   clock settle
@@ -244,7 +246,7 @@ test "App Settings does not turn an unreadable schema into an empty draft"
   clock settle
   expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
   request POST "/app-settings-fixture/fault" {"schema":true} expect 200
-  tap "tab-read"
+  tap "me-done"
   clock settle
   tap "open-site"
   clock settle
@@ -288,7 +290,7 @@ test "App Settings refreshes an acknowledged Save without publishing again"
   clock data
   clock settle
   expect state currentAccount == "z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f"
-  tap "tab-read"
+  tap "me-done"
   clock settle
   tap "open-site"
   clock settle
