@@ -254,7 +254,10 @@ component AppDeclarationRow
     edit(AppConfigRow(field, required=on))
   view
     column gap=6 padding=12 background-color="-exact-secondary-grouped-background" border-radius=10
-      text "Name" font="-exact-subheadline"
+      row gap=8 align-items="center"
+        text "Name" font="-exact-subheadline" flex=1
+        button press=remove destructive=true aria-label=`Remove ${label}` testId=`${prefix}-remove`
+          text "Remove"
       input id=`app-field-name-${field.id}` value=field.name input=rename aria-label=`Name, ${label}` testId=`${prefix}-name`
       if error != ""
         text error role="alert" color="-exact-system-red" testId=`${prefix}-error`
@@ -271,5 +274,3 @@ component AppDeclarationRow
       row align-items="center" gap=8
         text "Required" flex=1
         input type="checkbox" switch checked=field.required change=require aria-label=`Required, ${label}` testId=`${prefix}-required`
-      button press=remove destructive=true aria-label=`Remove ${label}` testId=`${prefix}-remove`
-        text "Remove"
