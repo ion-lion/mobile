@@ -1,3 +1,4 @@
+import {seedToolCall} from './seed-tool-call'
 import {resolveToolRowSummary, toolCallAddress, toolRowSourceChip} from './tool-summary'
 
 /** Wire records retain their protocol fields until converted at the presentation boundary. */
@@ -16,6 +17,9 @@ export type ChatRow = {
   detail: string
   toolInput: string
   toolOutput: string
+  seedToolUrl: string
+  seedRunUrl: string
+  toolFiles: string[]
   url: string
   chip: string
   childSessionId: string
@@ -91,6 +95,9 @@ function detail(value: unknown): string {
   const s = JSON.stringify(value ?? null, null, 2)
   return s.length > 4000 ? `${s.slice(0, 4000)}\n… truncated` : s
 }
+function recordedPayload(value: unknown): string {
+  return value === undefined ? 'Not recorded' : detail(value)
+}
 function messageText(e: Wire): string {
   if (typeof e.rawMarkdown === 'string') return e.rawMarkdown
   if (typeof e.content === 'string') return e.content
@@ -134,6 +141,9 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
     detail: '',
     toolInput: '',
     toolOutput: '',
+    seedToolUrl: '',
+    seedRunUrl: '',
+    toolFiles: [],
     url: '',
     chip: '',
     childSessionId: '',
@@ -172,11 +182,12 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
             : ''
     const child = spawn ?? e.child
     const failed = result?.error != null || e.isError === true
+    const seed = name === 'call' ? seedToolCall(name, input, output, failed) : undefined
     rows.push({
       ...base(id, at),
       kind: 'tool',
       title:
-        summary?.verb ||
+        seed?.title || summary?.verb ||
         (
           {
             read: 'Read',
@@ -193,13 +204,16 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
           } as Record<string, string>
         )[name] ||
         name,
-      text: summary?.label || input?.query || input?.description || child?.title || name,
+      text: seed ? 'Seed tool' : summary?.label || input?.query || input?.description || child?.title || name,
       mine: (result?.actor ?? e.actor) === 'user',
       status: failed ? 'Failed' : result || e.rawOutput !== undefined || e.result !== undefined ? 'Done' : 'Running',
-      toolInput: detail(input),
-      toolOutput: detail(output),
+      toolInput: seed ? recordedPayload(seed.input) : detail(input),
+      toolOutput: seed ? recordedPayload(failed ? output : seed.output) : detail(output),
+      seedToolUrl: seed?.toolUrl ?? '',
+      seedRunUrl: seed?.runUrl ?? '',
+      toolFiles: seed?.files ?? [],
       url,
-      chip: toolRowSourceChip(part) || '',
+      chip: seed ? '' : toolRowSourceChip(part) || '',
       childSessionId: child?.sessionId || '',
       childTitle: child?.title || 'Child conversation',
     })
