@@ -1,18 +1,5 @@
 import {normalizeAgentServerUrl} from './envelope'
 
-/** Keep slow or unavailable endpoints from consuming an unbounded number of requests. */
-export async function mapServers<T, U>(items: T[], run: (item: T) => Promise<U>): Promise<U[]> {
-  const results: U[] = []
-  let next = 0
-  await Promise.all(Array.from({length: Math.min(4, items.length)}, async () => {
-    while (next < items.length) {
-      const index = next++
-      results[index] = await run(items[index])
-    }
-  }))
-  return results
-}
-
 /** Legacy local IDs have no space. A versionless HM agent ID names exactly one space. */
 export function agentSpace(id: string): string {
   return /^hm:\/\/([^/#?]+)\/.+/.exec(id)?.[1] ?? ''

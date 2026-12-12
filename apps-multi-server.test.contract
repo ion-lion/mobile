@@ -1,0 +1,81 @@
+// The only signing key here is the public BIP39 vector; publication stays on the loopback gateway.
+test "Page details and Directory publish signed apps without writing to the selected runtime"
+  at "/me/server"
+  epoch now
+  fail fetch "https:"
+  request POST "/app-publication-fixture/start" { }
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "me-done"
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/hm/z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW/projects"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Projects"
+  tap "trail-address"
+  clock settle
+  tap "details-new"
+  clock settle
+  tap "details-new-app"
+  clock settle
+  type "new-app-name" "Details app"
+  type "new-app-description" "Fixture description"
+  tap "new-app-change"
+  clock settle
+  tap "runtime-server-another"
+  clock settle
+  type "runtime-server-url" "http://127.0.0.1:3069/"
+  tap "runtime-server-save"
+  clock settle
+  expect text "new-app-runtime" == "http://127.0.0.1:3069"
+  expect text "new-app-name" == "Details app"
+  tap "new-app-submit"
+  clock settle
+  clock data
+  expect text "new-app-created" == "Created Details app"
+  expect text "doc-title" == "Details app"
+  request POST "/app-publication-fixture/assert" { "path": "/projects/details-app" }
+  tap "trail-address"
+  clock settle
+  tap "details-directory"
+  clock settle
+  clock data
+  expect text "dir-title-1" == "Details app"
+  expect text "dir-kind-1" == "App"
+  tap "directory-new"
+  clock settle
+  tap "directory-new-app"
+  clock settle
+  type "new-app-name" "Directory app"
+  type "new-app-description" "Fixture description"
+  tap "new-app-change"
+  clock settle
+  tap "runtime-server-choice-http://127.0.0.1:3069"
+  clock settle
+  expect text "new-app-runtime" == "http://127.0.0.1:3069"
+  tap "new-app-submit"
+  clock settle
+  clock data
+  request POST "/app-publication-fixture/assert" { "path": "/directory-app" }
+  expect text "doc-title" == "Directory app"
+  tap "trail-address"
+  clock settle
+  tap "details-directory"
+  clock settle
+  clock data
+  expect text "dir-title-0" == "Directory app"
+  expect text "dir-kind-0" == "App"
+  request POST "/app-publication-fixture/stop" { }
