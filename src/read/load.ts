@@ -1,6 +1,7 @@
 // pkg:read — loaders behind the Read tab's resources. Module-level caches (per server + ref) keep every doc on the
 // stack answered instantly when the stack changes, so going Back never flashes. Failures are never cached.
 
+import {observeNotifyConfig} from '../activity/client'
 import {rowOf, type CommentRow, type RawComment} from '../discuss/logic'
 import {
   canonicalBookmarkUrl,
@@ -204,7 +205,10 @@ export async function siteHomeUid(server: string): Promise<string> {
   const cfg = await siteConfig(server)
   const uid = cfg?.registeredAccountUid
   if (!uid) throw new Error('This server has no registered site.')
-  if (generation(server) === started) homeCache.set(server, uid)
+  if (generation(server) === started) {
+    homeCache.set(server, uid)
+    observeNotifyConfig(server, cfg)
+  }
   return uid
 }
 

@@ -63,6 +63,6 @@ function unpack(body: unknown): any {
   }
 }
 
-export async function siteConfig(server: string): Promise<{registeredAccountUid?: string}> {
+export async function siteConfig(server: string): Promise<{registeredAccountUid?: string; notifyServiceUrl?: string; notifyServiceHost?: string}> {
   return getJson(`${server.replace(/\/+$/, '')}/hm/api/config`)
 }

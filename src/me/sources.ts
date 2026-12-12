@@ -1,5 +1,6 @@
 // pkg:me data sources. Never log a mnemonic or a key; no answer carries a key except the explicit export.
 import type {Result, Sources} from '../../app.contract.d.ts'
+import {observeNotifyConfig} from '../activity/client'
 import {generateMnemonic, keyPairFromMnemonicAsync} from '../identity/crypto-impl'
 import {
   exportSeedKey,
@@ -137,6 +138,7 @@ export const sources: Partial<Sources> = {
       if (!config || typeof config.registeredAccountUid !== 'string' || config.registeredAccountUid === '') {
         return refuse('This server has no registered site.')
       }
+      observeNotifyConfig(parsed.url, config)
       return ok(parsed.url)
     } catch (e) {
       return refuse(`Failed to connect: ${e instanceof Error ? e.message : String(e)}`)

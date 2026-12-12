@@ -39,19 +39,40 @@ async function jsonFetch(url: string, init: RequestInit = {}): Promise<unknown> 
     throw new Error(typeof body?.error === 'string' ? body.error : `Request failed (${response.status}).`)
   return body
 }
-// Diagnostics must not fetch or sign. Retain only the last successful resolution,
-// keyed to its selected server so changing sites never shows a stale service.
-let lastNotifyService: {server: string; url: string} | undefined
+// About and Copy only read local state. Public config learned during regular app use
+// can be shown while signed out or offline, without confusing one site with another.
+const observedNotifyServices = new Map<string, string>()
+const maxObservedSites = 8
 export function cachedNotifyService(server: string): string | null {
-  return lastNotifyService?.server === server ? lastNotifyService.url : null
+  return observedNotifyServices.get(server) ?? null
+}
+
+type NotifyConfig = {notifyServiceUrl?: string; notifyServiceHost?: string}
+function recordNotifyConfig(server: string, config: NotifyConfig): string {
+  observedNotifyServices.delete(server)
+  const url = normalizeNotifyUrl(config.notifyServiceUrl || config.notifyServiceHost) || HOSTED_NOTIFY
+  // Keep only the origin in this diagnostics cache, never credentials, paths, or queries.
+  observedNotifyServices.set(server, new URL(url).origin)
+  if (observedNotifyServices.size > maxObservedSites) {
+    const oldest = observedNotifyServices.keys().next()
+    if (!oldest.done) observedNotifyServices.delete(oldest.value)
+  }
+  return url
+}
+
+export function observeNotifyConfig(server: string, config: NotifyConfig): void {
+  try {
+    recordNotifyConfig(server, config)
+  } catch {
+    // Malformed explicit configuration is unavailable, not the hosted default.
+    // It does not make an otherwise readable site unavailable.
+  }
 }
 
 /** Resolve service configuration from the selected site, without silently masking config fetch failures. */
 export async function resolveNotifyUrl(server: string): Promise<string> {
-  const config = (await jsonFetch(`${server}/hm/api/config`)) as {notifyServiceUrl?: string; notifyServiceHost?: string}
-  const url = normalizeNotifyUrl(config.notifyServiceUrl || config.notifyServiceHost) || HOSTED_NOTIFY
-  lastNotifyService = {server, url}
-  return url
+  const config = (await jsonFetch(`${server}/hm/api/config`)) as NotifyConfig
+  return recordNotifyConfig(server, config)
 }
 /** Signed reads/writes; time is captured by the calling Contract action, never by an ambient clock. */
 export async function notificationRequest(
