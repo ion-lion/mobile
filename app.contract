@@ -857,7 +857,9 @@ component App
           readExportStatus = "failed"
           readExportError = "The destination did not confirm the export."
   action readOpenSpaceSettings(origin: string, uid: string)
-    if top(nav).name == "page-details" and trail.kind == "seed" and discussSignedIn and currentAccount == uid and docs.filter(d => d.ref == trailLaunch and d.uid == uid and d.server == origin and d.liveSpaceHome).length > 0
+    // Page details covers Read, so the fresh-only docs list is empty here. Use the same
+    // visit-scoped snapshot as the visible row; the editor reads and checks the live root again.
+    if top(nav).name == "page-details" and trail.kind == "seed" and discussSignedIn and currentAccount == uid and readShownPages.filter(d => d.uid == uid and d.server == origin and d.liveSpaceHome).length > 0
       readIdentityServer = origin
       readIdentityOwner = uid
       readIdentityUpdated = false
