@@ -35,6 +35,7 @@ test "versions: browse without an identity, page without duplicates, and open an
   tap "versions-more"
   clock data
   expect state versionsRows.length == 21
+  expect text "versions-label-fixture-last" == "Version 1"
   tap "versions-row-bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
   clock settle
   clock data
@@ -42,3 +43,12 @@ test "versions: browse without an identity, page without duplicates, and open an
   expect tree missing "details-title"
   expect text "doc-title" == "Archived history fixture"
   expect enabled "trail-back"
+
+  clock +25
+  clock data
+  expect text "doc-older-version" == "Older version"
+  tap "doc-go-latest"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest history fixture"
+  expect tree missing "doc-older-version"

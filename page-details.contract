@@ -20,6 +20,8 @@ shape PageDetails
   number: number
   versions: number
   history: PageVersion[]
+  newestChangeIds: string[]
+  latestVersion: string
   address: string
   pinUrl: string
   pageUrl: string

@@ -329,6 +329,8 @@ component App
   mutation versionsResult as shape VersionPage then versionsApply
   task versionsEnter when versionsActive and readDetailsRef != "" and versionsVisit != versionsOwner key = versionsOwner
     after(1, versionsStart)
+  derive readDetailsCurrent = readDetailsRef != "" and readDetails.ref == readDetailsRef and readDetails.server == readLookupServer and readDetails.version == readDetailsVersion
+  derive readOlderLatestUrl = readDetailsCurrent and readDetails.latestVersion != "" and readDetails.latestVersion != readDetailsVersion ? readDetails.pageUrl : ""
   derive trailVersion = readDetailsRef != "" and readDetails.ref == readDetailsRef and readDetails.server == readLookupServer and readDetails.version == readDetailsVersion ? readDetails.number : 0
   task readLoadedBookmark when readAckPages.length > 0 key = `${trail.token}|${readLookupServer}|${readEpoch}`
     after(1, readAckBookmark)
@@ -1691,6 +1693,7 @@ component App
     readBlockCites
     readShareDoc
     trailVersion
+    readOlderLatestUrl
     browserOpen
     browserAccountName = discussAccountName
     trailCompact
@@ -1742,7 +1745,7 @@ component App
               if e.name == "page-details"
                 PageDetailsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), pages=readShownResources, details=readDetails, loading=pending(readDetails), close=back, retry=readDetailsRetry, toggleBookmark=readToggleBookmark, openDir=readDetailsDir, openVersion=readDetailsVersionOpen, allVersions=readDetailsAllVersions, ask=readDetailsAsk, search=readDetailsSearch, failed=readShownFailed, webCommitted=(webFrameOwner == trail.frameId ? webFrameCommitted : ""), webRequested=(webFrameOwner == trail.frameId ? webFrameRequested : ""), webState=(webFrameOwner == trail.frameId ? webFrameState : "loading"), openActivity=readDetailsActivity, counts=(readInteractions.ref == readDetailsRef and readInteractions.server == readLookupServer ? readInteractions : Interactions(server="", ref="", citations=-1, comments=-1, blocks=[], error="")), countsLoading=pending(readInteractions))
               if e.name == "document-versions"
-                DocumentVersionsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), rows=(versionsOwner == versionsVisit ? versionsRows : []), current=readDetailsVersion, history=readDetails.history, ready=(versionsOwner == versionsVisit and versionsReady), loading=(versionsOwner != versionsVisit or pending(versionsResult)), error=(versionsOwner == versionsVisit and versionsError), more=(versionsOwner == versionsVisit and versionsNext != ""), open=versionsOpen, next=versionsMore, retry=versionsRetry, close=back, utc=time.utcOffset)
+                DocumentVersionsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), rows=(versionsOwner == versionsVisit ? versionsRows : []), current=readDetailsVersion, newestChangeIds=(readDetailsCurrent ? readDetails.newestChangeIds : []), ready=(versionsOwner == versionsVisit and versionsReady), loading=(versionsOwner != versionsVisit or pending(versionsResult)), error=(versionsOwner == versionsVisit and versionsError), more=(versionsOwner == versionsVisit and versionsNext != ""), open=versionsOpen, next=versionsMore, retry=versionsRetry, close=back, utc=time.utcOffset)
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"

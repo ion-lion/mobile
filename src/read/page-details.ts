@@ -20,6 +20,8 @@ export type PageDetails = {
   number: number
   versions: number
   history: PageVersion[]
+  newestChangeIds: string[]
+  latestVersion: string
   address: string
   pinUrl: string
   pageUrl: string
@@ -38,6 +40,8 @@ const empty = (ref: string, server: string, version: string, address: string): P
   number: 0,
   versions: 0,
   history: [],
+  newestChangeIds: [],
+  latestVersion: '',
   pinUrl: '',
   pageUrl: '',
   shown: '',
@@ -148,6 +152,8 @@ export async function loadPageDetails(
   if (changes.status === 'fulfilled') {
     const ordered = orderChanges(Array.isArray(changes.value?.changes) ? changes.value.changes : [])
     out.versions = ordered.length
+    out.newestChangeIds = ordered.map((change) => change.id as string).reverse()
+    out.latestVersion = typeof changes.value?.latestVersion === 'string' ? changes.value.latestVersion : ''
     const heads = version.split('.').filter(Boolean)
     const shown = ordered.map((c, i) => ({c, n: i + 1})).filter(({c}) => heads.includes(c.id as string))
     const current = shown.length ? shown[shown.length - 1] : null

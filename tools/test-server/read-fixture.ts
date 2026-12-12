@@ -146,9 +146,11 @@ export function readFixture(url: URL): Response {
     case '/api/ListChanges':
       if (url.searchParams.get('targetId') === versionsFixture)
         return api({changes: [
-          {id: oldVersion, author: site, createTime: '2026-01-01T12:00:00Z'},
+          {id: 'fixture-last', author: site, createTime: '2025-01-01T12:00:00Z'},
+          ...Array.from({length: 18}, (_, i) => ({id: `fixture-${i}`, author: site, createTime: '2025-06-01T12:00:00Z', deps: [i === 17 ? 'fixture-last' : `fixture-${i + 1}`]})),
+          {id: oldVersion, author: site, createTime: '2026-01-01T12:00:00Z', deps: ['fixture-0']},
           {id: discussionVersion, author: site, createTime: '2026-02-01T12:00:00Z', deps: [oldVersion]},
-        ]})
+        ], latestVersion: discussionVersion})
       break
     case '/api/ListEvents': {
       const scope = url.searchParams.get('filterResource')

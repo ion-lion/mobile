@@ -1,4 +1,3 @@
-use PageVersion from "./page-details.contract"
 use Avatar from "./ui.contract"
 
 shape VersionRow
@@ -14,7 +13,7 @@ shape VersionPage
   error: bool
   rows: VersionRow[]
 
-fn versionLabel(history: PageVersion[], version: string): string = match first(history.filter(h => h.id == version)) { case some(h) => `Version ${h.n}`, case none => "Version" }
+fn versionLabel(newestChangeIds: string[], version: string): string = match first(newestChangeIds.filter(id => version.split(".").includes(id))) { case some(id) => `Version ${newestChangeIds.length - newestChangeIds.indexOf(id)}`, case none => "Version" }
 fn versionDate(at: number, utc: number): string = at == 0 ? "Date unavailable" : formatDate(at, utc, "medium")
 
 component DocumentVersionsScreen
@@ -23,7 +22,7 @@ component DocumentVersionsScreen
     active: bool
     rows: VersionRow[]
     current: string
-    history: PageVersion[]
+    newestChangeIds: string[]
     ready: bool
     loading: bool
     error: bool
@@ -41,11 +40,11 @@ component DocumentVersionsScreen
         text "Versions" role="heading" aria-level=2 testId=(active ? "versions-title" : "")
       list id=`version-list-${eid}` virtualized=true reachend=next reach-margin="0px" appearance="none" flex=1 min-height=0
         for row in rows key = row.version
-          button press=open(row.version) disabled=(row.version == current) min-height=44 testId=(active ? `versions-row-${row.version}` : "") aria-label=`${versionLabel(history, row.version)}, ${versionDate(row.at, utc)}, ${row.name}${row.version == current ? ", Current view" : ""}`
+          button press=open(row.version) disabled=(row.version == current) min-height=44 testId=(active ? `versions-row-${row.version}` : "") aria-label=`${versionLabel(newestChangeIds, row.version)}, ${versionDate(row.at, utc)}, ${row.name}${row.version == current ? ", Current view" : ""}`
             row align-items="center" gap=10 aria-hidden=true
               Avatar(name=row.name, url=row.avatar, size=36)
               column align-items="flex-start" flex=1 min-width=0
-                text versionLabel(history, row.version)
+                text versionLabel(newestChangeIds, row.version) testId=(active ? `versions-label-${row.version}` : "")
                 text `${versionDate(row.at, utc)} · ${row.name}` font="-exact-footnote" color="-exact-secondary-label"
               if row.version == current
                 text "Current view" font="-exact-footnote"
