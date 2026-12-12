@@ -4,7 +4,7 @@ import {createProfilePublishBlobs, keyPairFromMnemonic, signerFromKeyPair} from 
 import {previousProfile, type PreviousProfile} from '../../src/profile/load'
 import {apiUrl} from '../../src/read/client'
 import {handle} from './routes'
-import {profileAccount} from './profile-fixture'
+import {identityFixtureBlock, profileAccount, seedSpaceIdentityFixture} from './profile-fixture'
 
 // Exercise the Contract's combined route in process; a missing read route must fail, not proxy.
 const origin = 'http://127.0.0.1:4790'
@@ -75,4 +75,18 @@ test('a partial identity update preserves unrelated metadata and the pinned revi
     name: 'Second', summary: 'First summary', seedExperimentalLogo: 'ipfs://logo',
   })
   expect((await read('Resource', {id: `${home}?v=${first.version}`})).document).toEqual(initial)
+})
+
+
+test('native story fixture carries a signed nonempty body through later metadata-only writes', async () => {
+  const version = await seedSpaceIdentityFixture()
+  const initial = (await read('Resource', {id: home})).document
+  expect(initial.version).toBe(version)
+  expect(initial.content).toEqual([{block: identityFixtureBlock}])
+  const previous = previousProfile(initial, await read('ListChanges', {targetId: home}))
+  const next = await write('After', previous, {name: 'After'})
+  expect(next.status).toBe(200)
+  const actual = (await read('Resource', {id: home})).document
+  expect(actual.content).toEqual(initial.content)
+  expect(actual.metadata).toEqual({name: 'After', summary: initial.metadata.summary})
 })

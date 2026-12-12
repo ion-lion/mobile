@@ -1,13 +1,17 @@
 import {base58btc} from 'multiformats/bases/base58'
 import {cidFromBytes, verifyBlob} from '../../src/crypto/blob'
-import {decode} from '../../src/crypto/cbor'
+import {decode, encode} from '../../src/crypto/cbor'
+import {createChange, createChangeOps, createHomeGenesisChange, createVersionRef, keyPairFromMnemonic, signerFromKeyPair} from '../../src/crypto/index'
 
 // Only the public vector identity's home, with a single generation and a linear change history.
+export const profileFixtureMnemonic = 'legal winner thank year wave sausage worth useful legal winner thank yellow'
 export const profileAccount = 'z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW'
 const home = `hm://${profileAccount}`
 const generation = 1
 type ProfileMetadata = {name: string; summary: string} & Partial<Record<'seedExperimentalLogo' | 'icon' | 'cover', string>>
-let profile: {chain: string[]; metadata: ProfileMetadata; history: ProfileMetadata[]} | null = null
+type FixtureBlock = {id: string; type: 'Paragraph'; text: string}
+let profile: {chain: string[]; metadata: ProfileMetadata; history: ProfileMetadata[]; content: {block: FixtureBlock}[]} | null = null
+export const identityFixtureBlock: FixtureBlock = {id: 'homebody', type: 'Paragraph', text: 'This home page body stays unchanged.'}
 const api = (json: unknown) => Response.json({json})
 
 function readProfileFixture(url: URL): Response | null {
@@ -17,6 +21,9 @@ function readProfileFixture(url: URL): Response | null {
     if (!profile) return api({type: 'account-not-found'})
     return api({type: 'account', id: {uid: profileAccount, version}, metadata: profile.metadata})
   }
+  if (id === home && profile && (url.pathname === '/api/ResourceMetadata' || url.pathname === '/api/DocumentInfo')) {
+    return api({type: 'document', id: {uid: profileAccount, version}, metadata: profile.metadata})
+  }
   if (url.pathname === '/api/Resource' && (id === home || id?.startsWith(`${home}?v=`))) {
     if (!profile) return api({type: 'not-found'})
     const requested = id === home ? version : id?.slice(home.length + 3)
@@ -24,7 +31,7 @@ function readProfileFixture(url: URL): Response | null {
     if (revision < 1) return api({type: 'not-found'})
     return api({type: 'document', document: {
       account: profileAccount, path: '', metadata: profile.history[revision - 1], genesis: profile.chain[0], version: requested,
-      generationInfo: {generation: String(generation)}, authors: [profileAccount], content: [],
+      generationInfo: {generation: String(generation)}, authors: [profileAccount], content: profile.content,
     }})
   }
   if (url.pathname === '/api/ListChanges' && url.searchParams.get('targetId') === home) {
@@ -55,7 +62,7 @@ function pointsOnlyTo(links: unknown, cid: string) {
 }
 
 /** Consume this home's Change/Ref envelope only. Other writes still belong to the other local fixtures. */
-async function publishProfileFixture(req: Request): Promise<Response | null> {
+async function publishProfileFixture(req: Request, seedBody = false): Promise<Response | null> {
   const conflict = (error: string) => Response.json({error}, {status: 409})
   try {
     const {blobs} = decode<{blobs: {data: Uint8Array}[]}>(new Uint8Array(await req.arrayBuffer()))
@@ -80,13 +87,45 @@ async function publishProfileFixture(req: Request): Promise<Response | null> {
       return conflict('Change must extend the current profile head')
     if (ref.generation !== generation || String(ref.genesisBlob) !== chain[0] || !pointsOnlyTo(ref.heads, version))
       return conflict('Ref must point to the new profile head in the same generation')
-    const metadata = profileMetadata(change.blob, profile?.metadata)
+    const body = change.blob.body
+    let content = profile?.content ?? []
+    let metadata = profileMetadata(change.blob, profile?.metadata)
+    if (seedBody && !profile) {
+      const [place, replace, ...ops] = body.ops
+      if (place?.type !== 'MoveBlocks' || place.parent !== '' || JSON.stringify(place.blocks) !== JSON.stringify([identityFixtureBlock.id]) ||
+          replace?.type !== 'ReplaceBlock' || Object.keys(replace.block ?? {}).length !== 3 ||
+          replace.block.id !== identityFixtureBlock.id || replace.block.type !== identityFixtureBlock.type ||
+          replace.block.text !== identityFixtureBlock.text || body.opCount !== body.ops.length)
+        return conflict('Invalid signed identity fixture body')
+      metadata = profileMetadata({body: {ops, opCount: ops.length}})
+      content = [{block: replace.block}]
+    }
     if (!metadata?.name) return conflict('Expected a metadata-only change with a profile name')
-    profile = {chain: [...chain, version], metadata, history: [...(profile?.history ?? []), metadata]}
+    profile = {chain: [...chain, version], metadata, history: [...(profile?.history ?? []), metadata], content}
     return api({})
   } catch {
     return null
   }
+}
+
+/** Start the native story at a genuinely signed, nonempty home. No network calls. */
+export async function seedSpaceIdentityFixture(): Promise<string> {
+  profile = null
+  const signer = signerFromKeyPair(keyPairFromMnemonic(profileFixtureMnemonic))
+  const genesis = await createHomeGenesisChange(signer)
+  const timestampMs = 1767225600000
+  const {unsignedBytes} = createChangeOps({genesisCid: genesis.cid, deps: [genesis.cid], depth: 1, timestampMs, ops: [
+    {type: 'MoveBlocks', blocks: [identityFixtureBlock.id], parent: ''},
+    {type: 'ReplaceBlock', block: identityFixtureBlock},
+    {type: 'SetAttributes', attrs: [{key: ['name'], value: 'Identity fixture before'}, {key: ['summary'], value: 'Keep this summary.'}]},
+  ]})
+  const change = await createChange(unsignedBytes, signer)
+  const version = change.cid.toString()
+  const ref = await createVersionRef({space: profileAccount, path: '', genesis: genesis.cid.toString(), version, generation, timestampMs}, signer)
+  const blobs = [genesis, change].map(blob => ({cid: blob.cid.toString(), data: blob.bytes})).concat(ref.blobs)
+  const response = await publishProfileFixture(new Request('http://127.0.0.1/api/PublishBlobs', {method: 'POST', body: encode({blobs})}), true)
+  if (!response?.ok) throw new Error(`Could not seed identity fixture: ${await response?.text()}`)
+  return version
 }
 
 export async function handleProfileFixture(req: Request, url: URL): Promise<Response | null> {
