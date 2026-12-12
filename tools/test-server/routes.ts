@@ -3,6 +3,7 @@ import {handleRead14Contact} from './read14-contact'
 import {handleProfileFixture} from './profile-fixture'
 import {startRead15Fixtures, read15, read15Secondary} from './read15'
 import {isBookmarkDocumentFixture, publishReadFixture, queryReadFixture, readFixture} from './read-fixture'
+import {readSettingsFixture, settingsControl, settingsHost} from './app-settings-fixture'
 import {MOCK_AGENTS_URL} from '../mock-agents/settings'
 import {handle as activity} from '../mock-notify/routes'
 import {handle as vault} from '../mock-vault/routes'
@@ -62,6 +63,15 @@ async function route(req: Request): Promise<Response> {
     read15.failNextDirectory()
     return Response.json({ok: true})
   }
+  if (req.method === 'POST' && url.pathname === '/read15/assert-secondary-search') {
+    const {query} = await req.json()
+    const count = (c: ReturnType<typeof read15.snapshot>) => Object.entries(c.byRequest)
+      .filter(([request]) => request.startsWith('GET /api/Search?') && new URLSearchParams(request.split('?')[1]).get('query') === query)
+      .reduce((total, [, n]) => total + n, 0)
+    const first = count(read15.snapshot()) - count(read15Before[0]!)
+    const second = count(read15Secondary.snapshot()) - count(read15Before[1]!)
+    return Response.json({first, second}, {status: read15Started && first === 0 && second > 0 ? 200 : 409})
+  }
   if (req.method === 'POST' && url.pathname === '/read15/assert-read-only') {
     const counts = [read15.snapshot(), read15Secondary.snapshot()]
     const ok =
@@ -75,6 +85,7 @@ async function route(req: Request): Promise<Response> {
       )
     return Response.json({ok, counts}, {status: ok ? 200 : 409})
   }
+  if (url.pathname.startsWith('/app-settings-fixture/')) return settingsControl(req, url)
   if (req.method === 'POST' && url.pathname === '/bookmark-fixture/reads') {
     const {reset, expected} = await req.json()
     if (reset) bookmarkInfoReads = 0
@@ -87,8 +98,10 @@ async function route(req: Request): Promise<Response> {
   if (profile) return profile
   // Distinct loopback host: leave the existing 127.0.0.1 proxy and package mocks untouched.
   if (url.hostname === 'localhost') {
-    if (req.method === 'GET') return readFixture(url)
+    if (req.method === 'GET') return readSettingsFixture(url) ?? readFixture(url)
+    if (req.method === 'POST' && url.pathname === '/api/message') return settingsHost(req)
     if (req.method === 'POST' && url.pathname === '/api/QueryDocuments') return queryReadFixture(req)
+    if (req.method === 'POST' && url.pathname === '/api/ListAccounts') return readFixture(url)
     if (req.method === 'POST' && url.pathname === '/api/PublishBlobs') return publishReadFixture(req)
     return new Response(null, {status: 405})
   }

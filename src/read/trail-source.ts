@@ -18,7 +18,7 @@ function project(r: TrailResult) {
   const entry = tab.entries[tab.cursor]
   const target = entry?.committed ?? entry?.requested
   return {
-    token: tokenOf(r.intent),
+    token: tokenOf(r.intent), entry: entry?.id ?? 0,
     kind: target?.kind ?? '', url: target?.url ?? '', server: target?.server ?? '', lookup: target?.lookup ?? '', title: entry?.title ?? '',
     y: entry?.position?.y ?? -1,
     tabs: r.snapshot.tabs.map(t => {
@@ -95,13 +95,13 @@ async function apply(session: TrailSession, [op, token, kind, url, server, title
   const entry = tab.entries[tab.cursor]
   const checkpoint = async () => {
     // Only ready Seed content can report a native reader offset. Preserve richer position fields if present.
-    if (y < 0 || !intent || r.phase !== 'ready' || entry?.committed?.kind !== 'seed' || entry.position?.y === y) return r
+    if (y < 0 || !intent || r.phase !== 'ready' || (entry?.committed?.kind !== 'seed' && entry?.committed?.kind !== 'explore') || entry.position?.y === y) return r
     return session.dispatch({type: 'position', intent, position: {...(entry.position ?? {x: 0, anchor: '', focus: ''}), y}})
   }
   let command: TrailCommand
   switch (op) {
     case 'position':
-      if (!intent || r.phase !== 'ready' || entry?.committed?.kind !== 'seed') return reject(r, 'No ready reader position.')
+      if (!intent || r.phase !== 'ready' || (entry?.committed?.kind !== 'seed' && entry?.committed?.kind !== 'explore')) return reject(r, 'No ready reader position.')
       // An explicit checkpoint (e.g. background), not a per-frame scroll observer.
       if (y >= 0 && entry.position?.y === y && !r.durable) return session.dispatch({type: 'save'})
       return checkpoint()
@@ -111,7 +111,7 @@ async function apply(session: TrailSession, [op, token, kind, url, server, title
     case 'navigate':
     case 'commit':
     case 'web-link': {
-      if (kind !== 'seed' && kind !== 'web') return reject(r, 'Unknown trail renderer.')
+      if (kind !== 'seed' && kind !== 'web' && !(kind === 'explore' && op === 'navigate')) return reject(r, 'Unknown trail renderer.')
       const lookup = op === 'navigate-bookmark' ? 'bookmark' : op === 'navigate-scoped' ? 'scoped' :
         op === 'navigate-site' ? 'site' : op === 'commit' ? intent?.target.lookup : undefined
       const target = lookup ? {kind, url, server, lookup} as const : {kind, url, server} as const

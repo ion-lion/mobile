@@ -1,23 +1,30 @@
 import {decode} from '../../src/crypto/cbor'
 import {profileAccount} from './profile-fixture'
+import {readerFixtureSite} from './read-fixture'
 
 // The BIP39 test vector is the owner. These two accounts belong to this fixture alone (ed25519 keys of
 // sha256("contacts-fixture-ada") and sha256("contacts-fixture-robin")), so naming them never renames an account
 // another fixture serves, such as the bookmark fixture's unnamed z6MkfzKM… account.
 const ada = 'z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh'
 const robin = 'z6MkqEAgrWABJPZWVem8fqr2cEs2cVNEVaExVSaW7oUBywLa'
+const profileSubject = 'z6MktvG6kqNn52qjFnQNpZp731QrrY5hhKHLNu238b7QzaPK'
 const accounts = [
   {id: ada, profile: {name: 'Ada Fixture'}},
   {id: robin, profile: {name: 'Robin Fixture'}},
 ]
 const rpc = (json: unknown) => Response.json({json})
 let failNextList = false
+let failNextFollowers = false
 let fullNextPage = false
 
 /** Mount before the generic localhost read fixture in the combined test server. */
 export async function handleContactsFixture(req: Request, url: URL): Promise<Response | null> {
   if (req.method === 'POST' && url.pathname === '/contacts-fixture/fail-list-once') {
     failNextList = true
+    return Response.json({ok: true})
+  }
+  if (req.method === 'POST' && url.pathname === '/contacts-fixture/fail-followers-once') {
+    failNextFollowers = true
     return Response.json({ok: true})
   }
   // The next owner read returns a full page of 100 records (the API's only page): older contacts may be missing.
@@ -33,7 +40,20 @@ export async function handleContactsFixture(req: Request, url: URL): Promise<Res
   if (req.method === 'GET' && url.pathname === '/api/Resource' && url.searchParams.get('id') === id) {
     return rpc({type: 'error', id: {id, uid: owner, path: [tsid], latest: true}, message: 'Unable to get resource with kind: contact'})
   }
+  if (req.method === 'GET' && url.pathname === '/api/SubjectContacts') {
+    if (url.searchParams.get('__value') !== profileSubject) return rpc([])
+    if (failNextFollowers) {
+      failNextFollowers = false
+      return new Response('Injected followers failure', {status: 503})
+    }
+    return rpc([{account: robin, subject: profileSubject}])
+  }
   if (req.method === 'GET' && url.pathname === '/api/AccountContacts') {
+    if (url.searchParams.get('__value') === profileSubject) return rpc([
+      {account: profileSubject, subject: ada, name: 'Owner label, not viewer label', subscribe: {profile: true}},
+      {account: profileSubject, subject: ada, subscribe: {profile: true}},
+      {account: profileSubject, subject: readerFixtureSite, subscribe: {site: true}},
+    ])
     if (url.searchParams.get('__value') !== profileAccount) return rpc([])
     const newest = {account: profileAccount, subject: ada, name: 'Workshop friend', subscribe: {profile: true}}
     if (!fullNextPage) return rpc([newest])
@@ -42,21 +62,22 @@ export async function handleContactsFixture(req: Request, url: URL): Promise<Res
     return rpc([newest, ...Array.from({length: 99}, (_, i) => ({...newest, name: `Earlier name ${i}`}))])
   }
   if (req.method === 'POST' && url.pathname === '/api/ListAccounts') {
+    const body = decode<{pageSize?: number}>(new Uint8Array(await req.clone().arrayBuffer()))
+    if (body?.pageSize !== 100) return null // Explore uses the reader fixture's smaller page size.
     if (failNextList) {
       failNextList = false
       return new Response('Injected directory failure', {status: 503})
     }
-    const body = decode<{pageSize?: number}>(new Uint8Array(await req.arrayBuffer()))
-    if (body?.pageSize !== 100) return new Response('Expected a ListAccounts CBOR request', {status: 400})
     return Response.json({accounts})
   }
   if (req.method === 'GET' && url.pathname === '/api/Account') {
+    if (url.searchParams.get('id') === profileSubject) return rpc({type: 'account', metadata: {name: 'List Fixture'}})
     const account = accounts.find(({id}) => id === url.searchParams.get('id'))
     if (account) return rpc({type: 'account', metadata: account.profile})
   }
   if (req.method === 'GET' && url.pathname === '/api/Query') {
     const [include] = JSON.parse(url.searchParams.get('includes') ?? '[]')
-    if (include?.path === '' && accounts.some(({id}) => id === include.space)) return rpc({results: []})
+    if (include?.path === '' && (include.space === profileSubject || accounts.some(({id}) => id === include.space))) return rpc({results: []})
   }
   return null
 }

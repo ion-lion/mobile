@@ -1,0 +1,261 @@
+// pkg:read — Explore is a browser destination. Its trail entry owns all query and result state.
+use Avatar, StatusLine from "./ui.contract"
+
+shape ExplorePassageRun
+  offset: number
+  value: string
+  matched: bool
+
+shape ExploreRow
+  kind: string
+  title: string
+  detail: string
+  url: string
+  href: string
+  passageRuns: ExplorePassageRun[]
+
+shape ExplorePage
+  rows: ExploreRow[]
+  next: string
+  truncated: bool
+  error: string
+
+fn exploreTid(active: bool, name: string): string = active ? name : ""
+fn exploreIcon(kind: string): string = kind == "Spaces" ? "symbol:globe" : kind == "Conversations" ? "symbol:messages" : kind == "Text blocks" ? "symbol:search" : "symbol:document"
+fn exploreAuthor(url: string): string = url.replaceAll("hm://", "").replaceAll("/:profile", "")
+
+component ExploreResultRow
+  props
+    item: ExploreRow
+    open: action
+    testId: string
+  derive passage = item.kind == "Text blocks"
+  view
+    button press=open(item) min-height=44 testId=testId aria-label=`${item.title}${item.detail == "" ? "" : ", " + item.detail}, ${passage ? "Jump to source" : item.kind}`
+      display="flex" align-items="center" gap=12 padding="8px 16px" text-align="start" width="100%"
+      if item.kind == "People"
+        Avatar(name=item.title, url="", size=36)
+      else
+        image exploreIcon(item.kind) color="brand" aria-hidden=true flex-shrink=0
+      column flex=1 min-width=0 gap=3
+        if passage and item.passageRuns.length > 0
+          text "" font="-exact-body" overflow-wrap="anywhere" white-space="pre-wrap"
+            for run in item.passageRuns key=run.offset
+              text run.value font-weight=(run.matched ? 700 : 400) testId=(run.matched and testId != "" ? `${testId}-match-${run.offset}` : "")
+        else
+          text item.title font="-exact-body" overflow-wrap="anywhere"
+        if item.detail != ""
+          text item.detail font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere"
+        if passage
+          text "Jump to source" font="-exact-footnote" color="brand"
+
+component ExploreLandingSection
+  props
+    active: bool
+    title: string
+    scope: string
+    items: ExploreRow[]
+    empty: string
+    choose: action
+    open: action
+  view
+    column gap=4 padding="12px 0" testId=exploreTid(active, `explore-landing-${scope}`)
+      row align-items="center" gap=8 padding="0 16px"
+        text title font="-exact-headline" role="heading" aria-level=2 flex=1 min-width=0
+        button press=choose(scope) min-height=44 aria-label=`See all ${scope.toLowerCase()}` testId=exploreTid(active, `explore-see-all-${scope}`)
+          text "See all"
+      if items.length == 0
+        text empty font="-exact-subheadline" color="-exact-secondary-label" padding="0 16px"
+      else
+        for item, i in items key=`${item.kind}|${item.url}`
+          ExploreResultRow(item=item, open=open, testId=exploreTid(active, `explore-landing-${scope}-${i}`))
+
+component ExploreScreen
+  props
+    eid: string
+    active: bool
+    landing: bool
+    query: string
+    draft: string
+    scope: string
+    sort: string
+    rows: ExploreRow[]
+    documents: ExploreRow[]
+    people: ExploreRow[]
+    places: ExploreRow[]
+    loading: bool
+    updating: bool
+    error: string
+    truncated: bool
+    next: string
+    filterCount: number
+    filterSummary: string
+    restoreY: number
+    edit: action
+    submit: action
+    choose: action
+    chooseSort: action
+    showFilters: action
+    clear: action
+    open: action
+    more: action
+    retry: action
+    offset: action
+  derive paging = next != "" and rows.length > 0
+  derive replacing = updating or (loading and not paging)
+  action reached(entry: IntersectionObserverEntry)
+    if active and entry.isIntersecting and not landing and paging and not loading and not updating and error == ""
+      more()
+  action scrolled(x: number, y: number)
+    if active and not replacing
+      offset(max(0, y))
+  action editWords
+    focus(`explore-search-${eid}`)
+  view
+    column flex=1 min-height=0 display="flex" flex-direction="column"
+      column padding="12px 16px 4px" gap=8
+        text "Explore" font="-exact-title1" role="heading" aria-level=1 testId=exploreTid(active, "explore-title")
+        input type="search" id=`explore-search-${eid}` value=draft input=edit submit=submit enterkeyhint="search"
+          placeholder="Search Seed" aria-label="Search Seed" min-height=44 testId=exploreTid(active, "explore-search")
+      row gap=6 overflow-x="auto" overflow-y="hidden" flex-shrink=0 padding="4px 16px" role="group" aria-label="Result type"
+        for name in ["All", "Documents", "Text blocks", "Conversations", "Spaces", "People"] key=name
+          button press=choose(name) min-height=44 flex-shrink=0 aria-pressed=(scope == name or (scope == "Your spaces" and name == "Spaces"))
+            buttonStyle=(scope == name or (scope == "Your spaces" and name == "Spaces") ? "filled" : "bordered") testId=exploreTid(active, `explore-scope-${name}`)
+            text name
+      if scope == "Your spaces"
+        text "Sort and filters aren’t available for saved spaces." font="-exact-footnote" color="-exact-secondary-label" padding="4px 16px" testId=exploreTid(active, "explore-local-controls-note")
+      else
+        row gap=8 align-items="center" flex-wrap="wrap" padding="4px 16px"
+          button id=`explore-filters-${eid}` press=showFilters min-height=44 testId=exploreTid(active, "explore-filters") aria-label=(filterCount == 0 ? "Filters" : `Filters, ${filterCount} applied`)
+            image "symbol:filter" aria-hidden=true
+            text (filterCount == 0 ? "Filters" : `Filters (${filterCount})`)
+          row align-items="center" gap=4 flex=1 min-width=0
+            text "Sort" font="-exact-subheadline" aria-hidden=true
+            select value=sort change=chooseSort min-height=44 flex=1 min-width=0 aria-label="Sort results" testId=exploreTid(active, "explore-sort")
+              for order in ["Relevance", "Recently updated", "Oldest first", "Title"] key=order
+                option value=order
+                  text order
+      if filterCount > 0
+        button press=clear min-height=44 text-align="start" margin="0 16px" align-self="start"
+          aria-label=`Clear all filters${filterSummary == "" ? "" : ": " + filterSummary}` testId=exploreTid(active, "explore-clear-filters")
+          text (filterSummary == "" ? "Clear filters" : `${filterSummary} · Clear`) overflow-wrap="anywhere"
+      list id=`explore-list-${eid}` appearance="none" flex=1 min-height=0 keyboardDismissMode="on-drag"
+        scroll=scrolled scrollTop=max(0, restoreY) testId=exploreTid(active, "explore-list")
+        if updating
+          text "Updating results…" role="status" padding=16 testId=exploreTid(active, "explore-updating")
+        else if loading and not paging
+          progress aria-label="Loading Explore" testId=exploreTid(active, "explore-loading")
+        else if error != "" and (not paging or landing)
+          column role="alert" padding="12px 16px" testId=exploreTid(active, "explore-error")
+            text "Search failed" font="-exact-headline"
+            StatusLine(message=(error == "Search failed" ? "Try the search again." : error), retry=retry)
+        else if landing
+          ExploreLandingSection(active=active, title="Your spaces", scope="Your spaces", items=places, empty="You don’t have any spaces here yet.", choose=choose, open=open)
+          ExploreLandingSection(active=active, title="Recently updated documents", scope="Documents", items=documents, empty="No recently updated documents.", choose=choose, open=open)
+          ExploreLandingSection(active=active, title="People", scope="People", items=people, empty="No people to show yet.", choose=choose, open=open)
+        else
+          if scope == "Your spaces"
+            text "Your spaces" font="-exact-headline" role="heading" aria-level=2 padding="8px 16px"
+          for item, i in rows key=`${item.kind}|${item.url}`
+            ExploreResultRow(item=item, open=open, testId=exploreTid(active, `explore-result-${i}`))
+          if truncated
+            text "Some matches may be omitted because the document intersection reached its limit." role="status" font="-exact-footnote" color="-exact-secondary-label" padding=16 testId=exploreTid(active, "explore-truncated")
+          if error != ""
+            column role="alert" padding="12px 16px" testId=exploreTid(active, "explore-page-error")
+              text "Couldn’t load more results" font="-exact-headline"
+              StatusLine(message=(error == "Search failed" ? "Try loading more again." : error), retry=retry)
+          else if loading
+            progress aria-label="Loading more results" testId=exploreTid(active, "explore-more-loading")
+          else if next != ""
+            for cursor in [next] key=cursor
+              column padding="0 16px"
+                view intersect=reached intersect-margin="0px 0px 160px 0px" height=1
+                button press=more min-height=44 testId=exploreTid(active, "explore-load-more")
+                  text "Load more"
+          else if rows.length == 0
+            column gap=4 padding=16 testId=exploreTid(active, "explore-empty")
+              text (scope == "Your spaces" and query.trim() == "" and filterCount == 0 ? "You don’t have any spaces here yet." : "No results") role="status" font="-exact-headline"
+              if filterCount > 0
+                button press=clear min-height=44 align-self="start"
+                  text "Clear filters"
+              button press=editWords min-height=44 align-self="start"
+                text "Edit search"
+          else
+            text "End of results" role="status" font="-exact-footnote" color="-exact-secondary-label" padding=16 testId=exploreTid(active, "explore-end")
+
+// Mount inside the app’s modal route, with navigationScroll="explore-filter-list".
+// The sheet owns no filter values; Close discards the app’s draft.
+component ExploreFilters
+  props
+    eid: string
+    active: bool
+    authorDraft: string
+    selectedAuthors: string[]
+    authorRows: ExploreRow[]
+    start: string
+    end: string
+    key: string
+    operator: string
+    value: string
+    error: string
+    editAuthor: action
+    toggleAuthor: action
+    setStart: action
+    setEnd: action
+    setKey: action
+    setOperator: action
+    setValue: action
+    clear: action
+    apply: action
+    close: action
+  view
+    column navigationKey=eid navigationPresentation="modal" navigationDetent="medium large" navigationInitialDetent="large" navigationGrabber="visible"
+      navigationScroll="explore-filter-list" position="absolute" inset=0 display="flex" flex-direction="column"
+      header display="flex" align-items="center" gap=8 padding="0 16px"
+        button id="back" press=close min-height=44 testId=exploreTid(active, "explore-filter-close")
+          text "Cancel"
+        text "Filters" role="heading" aria-level=1 flex=1 testId=exploreTid(active, "explore-filter-title") tabindex=-1 autofocus=active
+      list id="explore-filter-list" appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 keyboardDismissMode="on-drag"
+        section
+          header
+            text "Authors"
+          input type="search" value=authorDraft input=editAuthor placeholder="Search authors" aria-label="Search authors" min-height=44 testId=exploreTid(active, "explore-filter-author-search")
+          for author in selectedAuthors.filter(id => not authorRows.map(row => exploreAuthor(row.url)).includes(id)) key=author
+            button press=toggleAuthor(author) aria-pressed=true aria-label=`Remove selected author ${author}` min-height=44
+              image "symbol:checkmark" aria-hidden=true
+              text author overflow-wrap="anywhere"
+          for person, i in authorRows key=person.url
+            button press=toggleAuthor(exploreAuthor(person.url)) aria-pressed=selectedAuthors.includes(exploreAuthor(person.url)) min-height=44 testId=exploreTid(active, `explore-filter-author-${i}`)
+              Avatar(name=person.title, url="", size=36)
+              text person.title flex=1 min-width=0 overflow-wrap="anywhere"
+              if selectedAuthors.includes(exploreAuthor(person.url))
+                image "symbol:checkmark" aria-hidden=true
+        section
+          header
+            text "Date"
+          row gap=8 align-items="center" flex-wrap="wrap"
+            text "From" font="-exact-body"
+            input type="date" value=start change=setStart min-height=44 aria-label="Start date" testId=exploreTid(active, "explore-filter-start")
+          row gap=8 align-items="center" flex-wrap="wrap"
+            text "Through" font="-exact-body"
+            input type="date" value=end change=setEnd min-height=44 aria-label="End date" testId=exploreTid(active, "explore-filter-end")
+          footer
+            text "Leave either date empty for an open range."
+        section
+          header
+            text "Attributes"
+          input value=key input=setKey min-height=44 placeholder="Attribute key" aria-label="Attribute key" testId=exploreTid(active, "explore-filter-key")
+          select value=(operator == "" ? "Is" : operator) change=setOperator min-height=44 aria-label="Attribute condition" testId=exploreTid(active, "explore-filter-operator")
+            for op in ["Is", "Contains", "Exists"] key=op
+              option value=op
+                text op
+          if operator != "Exists"
+            input value=value input=setValue min-height=44 placeholder="Attribute value" aria-label="Attribute value" testId=exploreTid(active, "explore-filter-value")
+        if error != ""
+          section
+            text error role="alert" color="-exact-system-red" testId=exploreTid(active, "explore-filter-error")
+        section
+          button press=apply min-height=44 testId=exploreTid(active, "explore-filter-apply")
+            text "Apply filters"
+          button press=clear min-height=44 testId=exploreTid(active, "explore-filter-clear")
+            text "Clear all"

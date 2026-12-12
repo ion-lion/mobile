@@ -1,0 +1,168 @@
+test "US-READ-23: Explore opens as a browser page from Start and Search and go"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "start-explore"
+  clock data
+  clock settle
+  expect text "explore-title" == "Explore"
+  expect state trail.kind == "explore"
+  tap "trail-back"
+  clock data
+  clock settle
+  expect tree has "start-title"
+  tap "open-site"
+  clock settle
+  type "site-url" "fixture"
+  clock data
+  tap "search-explore"
+  clock data
+  clock +25
+  clock data
+  expect state exploreVisit.query == "fixture"
+  expect tree has "explore-result-0"
+  tap "explore-result-0"
+  clock data
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+  tap "trail-back"
+  clock data
+  clock settle
+  expect state exploreVisit.query == "fixture"
+  expect tree has "explore-result-0"
+  tap "explore-filters"
+  clock settle
+  expect tree has "explore-filter-title"
+  type "explore-filter-key" "Status"
+  tap "explore-filter-apply"
+  clock data
+  clock settle
+  expect state exploreVisit.key == "Status"
+  expect tree has "explore-clear-filters"
+
+test "US-READ-23: See all results preserves the non-default reader's search origin"
+  at "/me/server"
+  fail fetch "https:"
+  request POST "/read15/start" { }
+  type "me-server-input" "http://127.0.0.1:4791"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  expect state server == "http://127.0.0.1:4791"
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4792/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/mobile"
+  tap "site-url-open"
+  clock data
+  clock settle
+  expect text "block-0" == "Second site: READ15 source document on the nondefault site."
+  tap "trail-address"
+  clock settle
+  tap "details-search"
+  clock settle
+  type "site-url" "origin fixture explore"
+  clock data
+  tap "search-explore"
+  clock data
+  clock +25
+  clock data
+  expect state trail.server == "http://127.0.0.1:4792"
+  expect state exploreVisit.query == "origin fixture explore"
+  request POST "/read15/assert-secondary-search" {"query":"origin fixture explore"}
+  tap "explore-result-0"
+  clock data
+  clock settle
+  expect text "block-0" == "Second site: READ15 agent publication content."
+  tap "trail-back"
+  clock data
+  clock settle
+  expect state exploreVisit.query == "origin fixture explore"
+  expect tree has "explore-result-0"
+
+test "US-READ-23: landing filters change the rows and saved spaces don’t claim to apply them"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock data
+  tap "start-explore"
+  clock data
+  clock settle
+  expect text "explore-landing-Documents-0" == "Latest fixture"
+  expect text "explore-landing-Documents-1" == "Glossary"
+  type "explore-sort" "Title"
+  clock data
+  clock settle
+  expect text "explore-result-0" == "Glossary"
+  expect text "explore-result-1" == "Latest fixture"
+  type "explore-sort" "Relevance"
+  clock data
+  clock settle
+  expect text "explore-landing-Documents-0" == "Latest fixture"
+  tap "explore-filters"
+  clock settle
+  type "explore-filter-key" "Status"
+  type "explore-filter-value" "Published"
+  tap "explore-filter-apply"
+  clock data
+  clock settle
+  expect tree has "explore-result-0"
+  expect tree missing "explore-result-1"
+  tap "explore-result-0"
+  clock data
+  clock settle
+  expect text "doc-title" == "Glossary"
+  tap "trail-back"
+  clock data
+  clock settle
+  tap "explore-clear-filters"
+  clock data
+  clock settle
+  tap "explore-see-all-Your spaces"
+  clock settle
+  expect text "explore-local-controls-note" == "Sort and filters aren’t available for saved spaces."
+  expect tree missing "explore-filters"
+  expect tree missing "explore-sort"
+  expect tree missing "explore-clear-filters"
+
+test "US-READ-23: a Text blocks passage highlights both words and jumps to the source block"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock data
+  tap "start-explore"
+  clock data
+  clock settle
+  tap "explore-scope-Text blocks"
+  type "explore-search" "latest text"
+  type "explore-search" key "Enter"
+  clock data
+  clock settle
+  expect text "explore-result-0-match-0" == "latest"
+  expect text "explore-result-0-match-13" == "text"
+  tap "explore-result-0"
+  clock data
+  clock settle
+  expect text "doc-title" == "Latest fixture"
+  expect state trail.url == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture#wanted"

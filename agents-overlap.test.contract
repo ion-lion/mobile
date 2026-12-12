@@ -6,7 +6,7 @@ test "linked Stop reaches the running turn before the message response"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "Mock"
+  tap "agent-hm://fixture/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
@@ -25,7 +25,7 @@ test "linked Cancel reaches the waiting run before the message response"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "Mock"
+  tap "agent-hm://fixture/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000

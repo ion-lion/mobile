@@ -47,6 +47,7 @@ export type {Person} from './markdown'
 type PublicationKind = 'App' | 'Agent'
 const noAttributes = {attributeMode: '', attributeRows: [] as {key: string; value: string}[]}
 const noComment = {commentId: '', commentTarget: '', commentTargetHref: '', commentRows: [] as CommentRow[]}
+const noAppSettings = {appId: '', appPinned: false, appSettings: false}
 const noContact = {contactRows: [] as {key: string; value: string}[]}
 const defaultDisplay = {...readerDisplay('', {}, {}), liveHome: false}
 export type DocPage = typeof defaultDisplay & typeof noComment & typeof noAttributes & typeof noContact & {
@@ -70,6 +71,9 @@ export type DocPage = typeof defaultDisplay & typeof noComment & typeof noAttrib
   version: string
   shareUrl: string
   shareAsUrl: boolean
+  appId: string
+  appPinned: boolean
+  appSettings: boolean
   appPages: boolean
   unlistedPages: DocItem[]
   /**
@@ -572,7 +576,7 @@ async function buildCommentPage(
     commentRows: rows, ref: requested, server, uid: '', path: '',
     title: comment.replyParent || comment.threadRoot ? 'Reply' : 'Comment', summary: plainText(comment.content), icon: '', error: '',
     authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '', version: '',
-    publicationKind: '', appPages: false, unlistedPages: [], ...defaultDisplay, exactUrl: '',
+    ...noAppSettings, publicationKind: '', appPages: false, unlistedPages: [], ...defaultDisplay, exactUrl: '',
   }
 }
 
@@ -586,6 +590,7 @@ async function buildPage(server: string, requested: string, link: string | undef
   let exactUrl = ''
   // The block or range as written, to keep on a moved document's destination (rendered there by its block id).
   let rawFragment: string | null = null
+  let appSettings = false
   if (link !== undefined) {
     const plan = await resolveAddress(link)
     if (plan.kind !== 'read') {
@@ -603,11 +608,12 @@ async function buildPage(server: string, requested: string, link: string | undef
     }
     appPages = target.kind === 'view' && target.view.name === 'app' && target.view.args[0] === 'pages' &&
       target.version.kind === 'latest' && !fragment
+    appSettings = target.kind === 'view' && target.view.name === 'app' && target.view.args.length === 1 && target.view.args[0] === 'settings' && !fragment
     if (target.kind === 'view' && target.view.name === 'attributes' && target.view.placement === 'path' && plan.address.rawFragment === null &&
         target.version.kind !== 'latest-with-citation' && plan.address.query.every(({key}) => key === 'v' || key === 'tag')) {
       attributeMode = target.version.kind === 'pinned' ? 'Pinned version' : 'Latest version'
     }
-    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages && !attributeMode)
+    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages && !attributeMode && !appSettings)
       throw new Error(`This reader cannot display the requested ${target.kind}.`)
     focus = fragment
     requestedRef = refOf(plan.uid, target.path)
@@ -625,7 +631,7 @@ async function buildPage(server: string, requested: string, link: string | undef
         return {
           ...noAttributes, ...noComment, ...contact, ...shareFields(link), ref: requested, server, uid: '', path: '',
           summary: '', icon: '', error: '', authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '',
-          publicationKind: '', appPages: false, unlistedPages: [], ...defaultDisplay, exactUrl: hmAddressOf(plan.uid, plan.address),
+          ...noAppSettings, publicationKind: '', appPages: false, unlistedPages: [], ...defaultDisplay, exactUrl: hmAddressOf(plan.uid, plan.address),
         }
       }
       // Older gateways know the daemon returned a contact but cannot serialize it as a Resource.
@@ -643,12 +649,13 @@ async function buildPage(server: string, requested: string, link: string | undef
     if (!requestedRef) throw new Error('This link is not a document.')
     exactUrl = hmUrl(requestedRef)
   }
-  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || !!attributeMode || requested.startsWith('bookmark:'), answer)
+  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || appSettings || !!attributeMode || requested.startsWith('bookmark:'), answer)
   const {uid, path} = parseRef(ref)
   // After a move the page shown is the destination: its exact address is the destination with the block or range that
   // was rendered from it, so Page details and Pin describe (and reopen) the passage on screen.
   if (ref !== requestedRef) exactUrl = `${hmUrl(ref)}${rawFragment === null ? '' : `#${rawFragment}`}`
   const allContent: HMBlockNode[] = doc.content ?? []
+  if (appSettings && doc.metadata?.type !== 'hm://hyper.media/app') throw new Error('This address does not point to an app.')
   if (attributeMode) {
     const metadata = doc.metadata ?? {}
     if (typeof metadata !== 'object' || Array.isArray(metadata)) throw new Error('The server returned unreadable attributes.')
@@ -659,7 +666,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       ...noComment, ...noContact, ...defaultDisplay, exactUrl, ref: requested, server, uid, path: path.join('/'), title: 'Attributes', summary: '', icon: '', error: '',
       authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '', attributeMode, attributeRows,
       version: typeof doc.version === 'string' ? doc.version : '', shareUrl: link!, shareAsUrl: false,
-      publicationKind: '', appPages: false, unlistedPages: [],
+      ...noAppSettings, publicationKind: '', appPages: false, unlistedPages: [],
     }
   }
   if (appPages) {
@@ -671,7 +678,7 @@ async function buildPage(server: string, requested: string, link: string | undef
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
       bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', ...shareFields(link!),
-      publicationKind: '', appPages: true, unlistedPages: unlisted, ...defaultDisplay, exactUrl,
+      ...noAppSettings, publicationKind: '', appPages: true, unlistedPages: unlisted, ...defaultDisplay, exactUrl,
     }
   }
   let content = allContent
@@ -768,6 +775,9 @@ async function buildPage(server: string, requested: string, link: string | undef
     dirHref: directoryHref(uid),
     bookmarkUrl: ref === requestedRef ? address ?? '' : '',
     version: typeof doc.version === 'string' ? doc.version : '',
+    appId: !focus && doc.metadata?.type === 'hm://hyper.media/app' ? hmUrl(ref) : '',
+    appPinned: !!version,
+    appSettings,
     appPages: false,
     unlistedPages: [],
     ...site,
@@ -878,6 +888,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
     dirHref: uid ? directoryHref(uid) : '',
     bookmarkUrl: '',
     version: '',
+    appId: '', appPinned: false, appSettings: false,
     appPages: false,
     unlistedPages: [],
     ...defaultDisplay,

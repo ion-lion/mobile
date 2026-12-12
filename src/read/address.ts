@@ -78,7 +78,7 @@ function invalid(requested: string, reason: string): Invalid {
 function unsupported(parts: Parts, origin: string | null, reason: Unsupported['reason'], detail: string): Unsupported {
   return {...parts, kind: 'unsupported', origin, reason, detail}
 }
-function isUid(s: string) {
+export function isUid(s: string) {
   if (s.length !== 48 && s.length !== 49) return false
   try {
     const b = base58btc.decode(s)

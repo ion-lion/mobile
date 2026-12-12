@@ -11,7 +11,7 @@ export const TRAIL_LIMITS = {tabs: 8, entries: 32, url: 4096, title: 256, positi
 export const TRAIL_FILE = 'app:/data/read-trails.json'
 
 /** Exact spelling is retained. A Seed lookup service is independent of the default service. */
-export type TrailTarget = {kind: 'seed' | 'web'; url: string; server: string; lookup?: 'bookmark' | 'scoped' | 'site'}
+export type TrailTarget = {kind: 'seed' | 'web' | 'explore'; url: string; server: string; lookup?: 'bookmark' | 'scoped' | 'site'}
 /** Null position means unknown, not the top of the page. No form contents belong here. */
 export type TrailPosition = {x: number; y: number; anchor: string; focus: string}
 /** A redirect commits on the requested entry rather than creating a phantom entry. */
@@ -75,9 +75,10 @@ function target(value: unknown): TrailTarget | null {
   if (!record(value) || !text(value.url, TRAIL_LIMITS.url) || !text(value.server, TRAIL_LIMITS.url)) return null
   const {kind, url, server, lookup} = value
   if (kind === 'web') return lookup === undefined && isTrailWebUrl(url) && server === '' ? {kind, url, server} : null
-  if (kind !== 'seed' || !isTrailWebUrl(server)) return null
+  if ((kind !== 'seed' && kind !== 'explore') || !isTrailWebUrl(server)) return null
   const service = new URL(server)
   if (service.origin !== server) return null // Explicit origin, not a path or credential container.
+  if (kind === 'explore') return lookup === undefined && url === '/explore' ? {kind, url, server} : null
   if (lookup !== undefined && lookup !== 'bookmark' && lookup !== 'scoped' && lookup !== 'site') return null
   // The address stays bare; site lookup tells the reader to treat it as an address, not uid/path.
   const bareOrigin = bareSiteOrigin(url)
@@ -348,13 +349,13 @@ export class TrailSession {
         // Only explicit navigation truncates forward history. Failure/reload/traversal do not.
         const entry: TrailEntry = {
           id: this.snapshot.nextId++, requested,
-          committed: settled ? copy(requested) : null,
-          title: settled ? command.title.slice(0, TRAIL_LIMITS.title) : '', position: null,
+          committed: settled || requested.kind === 'explore' ? copy(requested) : null,
+          title: settled ? command.title.slice(0, TRAIL_LIMITS.title) : requested.kind === 'explore' ? 'Explore' : '', position: null,
         }
         tab.entries = [...tab.entries.slice(0, tab.cursor + 1), entry].slice(-TRAIL_LIMITS.entries)
         tab.cursor = tab.entries.length - 1
         this.begin(tab)
-        if (settled) this.phase = 'ready' // push + commit in one bounded snapshot and atomic write
+        if (entry.committed) this.phase = 'ready' // push + commit in one bounded snapshot and atomic write
         break
       }
       case 'web-traverse':

@@ -4,11 +4,14 @@ import {recentVisits, saveRecent} from './recents'
 import type {Bookmark, BookmarkCheck} from './bookmarks'
 import {parseSeedAddress} from './address'
 import {exportSources} from './export-source'
+import {loadAppSettings, saveAppSettings, type AppSettingsPage, type AppSettingsTarget} from './app-settings'
 import {openSite} from './open-site'
 import type {Sources} from '../../app.contract.d.ts'
 import {nativeViewHref} from './ids'
 import {fetchDocPage, forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadInteractions, type DocPage} from './load'
+import {loadProfileList} from './profile-lists'
 import {loadPageDetails} from './page-details'
+import {explorePassageRuns, loadExploreResults} from './explore'
 import {loadSearchGo} from './search-go'
 import {loadSpaceSettings, publishSpaceSettings} from './space-settings-publish'
 import {spaceWebLink, type SpaceNavigation} from './space-settings'
@@ -36,6 +39,26 @@ export function readBookmarkChanges([server, refs, _epoch]: [string, Bookmark[],
   return batch
 }
 
+function settingsTarget(key: string): AppSettingsTarget {
+  const [server, appId, version, pin, account] = key.split('|')
+  if (!server || !appId || !version || !['live', 'pinned'].includes(pin)) throw new Error('Reload the app before editing.')
+  return {server, appId, version, pinned: pin === 'pinned', account}
+}
+function settingsView(target: string, signer: string, page?: AppSettingsPage, error = '') {
+  const missing = page?.requirements.missing
+  return {
+    target, signer, error, name: page?.name ?? '', summary: page?.summary ?? '',
+    base: page?.canEdit ? JSON.stringify(page.base) : '', canEdit: page?.canEdit ?? false,
+    accessReason: page?.accessReason ?? '', host: page?.requirements.host ?? 'unknown',
+    complete: page?.requirements.complete ?? false, missingPublic: missing?.public ?? [],
+    missingPrivate: missing?.private ?? [], privateKnown: missing?.private != null,
+    publicRows: page?.rows.public ?? [], privateRows: page?.rows.private ?? [],
+  }
+}
+function settingsError(e: unknown) {
+  return e instanceof Error ? e.message : 'Could not read or publish app settings.'
+}
+
 // Only the current visit's request is shared, including when it is covered and then revealed.
 // Once a new visit or epoch asks, neither a settled answer nor a late in-flight answer can fill it.
 let currentDoc: {token: string; server: string; ref: string; epoch: number; page: Promise<DocPage>} | undefined
@@ -61,6 +84,24 @@ const readSources: Partial<Sources> = {
     return {...reply, ...await publishSpaceSettings(store, server, account, owner, {
       section, base: navigation(edit.baseNavigation), draft: navigation(edit.draftNavigation),
     }, now)}
+  },
+  readAppSettingsData: async ([target, signer, _epoch, now], store) => {
+    if (!target) return settingsView('', '')
+    try {
+      return settingsView(target, signer, await loadAppSettings(store, settingsTarget(target), now))
+    } catch (e) {
+      return settingsView(target, signer, undefined, settingsError(e))
+    }
+  },
+  readAppSettingsPublish: async ([target, signer, base, name, summary, publicRows, privateRows, now], store) => {
+    try {
+      const result = await saveAppSettings(store, settingsTarget(target), JSON.parse(base), {
+        name, summary, rows: {public: publicRows, private: privateRows},
+      }, now)
+      return {target, error: '', version: result.version, page: result.page ? settingsView(target, signer, result.page) : null}
+    } catch (e) {
+      return {target, error: settingsError(e), version: '', page: null}
+    }
   },
   readRecentVisits: (_args, store) => recentVisits(store),
   readSaveRecent: ([kind, url, server, title], store) => saveRecent(store, kind, url, server, title),
@@ -99,8 +140,15 @@ const readSources: Partial<Sources> = {
     epochSeen(server, epoch)
     return loadAuthors(server, uids)
   },
+  readProfileList: async ([server, uid, view, viewer, visit, epoch, viewerServer]) => loadProfileList(server, uid, view, viewer, visit, epoch, viewerServer),
   readPageDetails: async ([server, ref, version, address, _epoch]) => loadPageDetails(server, ref, version, address),
   readInteractions: async ([server, ref, _epoch]) => loadInteractions(server, ref),
+  readExplore: async ([request, server, query, scope, sort, authors, start, end, key, operator, value, cursor]) => {
+    const result = await loadExploreResults(server, query, scope, sort, authors, start, end, key, operator, value, cursor)
+    return {request, ...result, rows: result.rows.map(row => ({
+      ...row, passageRuns: row.kind === 'Text blocks' ? explorePassageRuns(row.title, query) : [],
+    }))}
+  },
   readSearchGo: async ([server, query]) => loadSearchGo(server, query),
 }
 

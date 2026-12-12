@@ -51,6 +51,7 @@ component SearchGoScreen
     ask: action
     openWeb: action
     openPeople: action
+    explore: action
     close: action
   derive text = draft.trim()
   // The shared rule's answer when it is for this text, else its mirror.
@@ -152,6 +153,8 @@ component SearchGoScreen
           section testId=sgTid(active, "search-network")
             header
               text "Seed network"
+            button press=explore(text) disabled=busy min-height=44 testId=sgTid(active, "search-explore")
+              text "See all results"
             if result.query != draft or loading
               text "Searching…" role="status"
                 color="-exact-secondary-label"
