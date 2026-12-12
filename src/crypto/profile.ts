@@ -1,5 +1,5 @@
 import {CID} from 'multiformats/cid'
-import {createHomeGenesisChange, createChangeOps, createChange} from './change'
+import {createHomeGenesisChange, createChangeOps, createChange, type DocumentOperation} from './change'
 import {createVersionRef} from './ref'
 import type {AnySigner} from './signer'
 
@@ -14,10 +14,27 @@ export async function createProfilePublishBlobs(
   },
   signer: AnySigner,
 ) {
+  return createHomePublishBlobs({
+    ...input,
+    ops: Object.entries(input.metadata).map(([key, value]) => ({type: 'SetAttributes', attrs: [{key: [key], value}]})),
+  }, signer)
+}
+
+/** Sign changes to the root without rewriting its existing body or attributes. */
+export async function createHomePublishBlobs(
+  input: {
+    account: string
+    ops: DocumentOperation[]
+    timestampMs: number
+    previous?: {genesis: string; version: string; depth: number; generation: number}
+    capability?: string
+  },
+  signer: AnySigner,
+) {
   const genesis = input.previous ? null : await createHomeGenesisChange(signer)
   const genesisCid = genesis?.cid ?? CID.parse(input.previous!.genesis)
   const {unsignedBytes} = createChangeOps({
-    ops: Object.entries(input.metadata).map(([key, value]) => ({type: 'SetAttributes', attrs: [{key: [key], value}]})),
+    ops: input.ops,
     genesisCid,
     deps: input.previous ? input.previous.version.split('.').map((v) => CID.parse(v)) : [genesisCid],
     depth: input.previous ? input.previous.depth + 1 : 1,
