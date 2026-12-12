@@ -46,7 +46,8 @@ test "a signed-out profile opens its public lists at the requested gateway and B
   tap "author-list-row-0"
   clock settle
   clock data
-  expect tree has "doc-title"
+  expect text "doc-title" == "Hypermedia"
+  expect text "block-0" == "Welcome to Hypermedia."
   back
   clock settle
   clock data

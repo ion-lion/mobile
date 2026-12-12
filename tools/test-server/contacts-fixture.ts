@@ -1,5 +1,6 @@
 import {decode} from '../../src/crypto/cbor'
 import {profileAccount} from './profile-fixture'
+import {readerFixtureSite} from './read-fixture'
 
 // The BIP39 test vector is the owner. These two accounts belong to this fixture alone (ed25519 keys of
 // sha256("contacts-fixture-ada") and sha256("contacts-fixture-robin")), so naming them never renames an account
@@ -7,7 +8,6 @@ import {profileAccount} from './profile-fixture'
 const ada = 'z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh'
 const robin = 'z6MkqEAgrWABJPZWVem8fqr2cEs2cVNEVaExVSaW7oUBywLa'
 const profileSubject = 'z6MktvG6kqNn52qjFnQNpZp731QrrY5hhKHLNu238b7QzaPK'
-const profileSpace = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
 const accounts = [
   {id: ada, profile: {name: 'Ada Fixture'}},
   {id: robin, profile: {name: 'Robin Fixture'}},
@@ -52,7 +52,7 @@ export async function handleContactsFixture(req: Request, url: URL): Promise<Res
     if (url.searchParams.get('__value') === profileSubject) return rpc([
       {account: profileSubject, subject: ada, name: 'Owner label, not viewer label', subscribe: {profile: true}},
       {account: profileSubject, subject: ada, subscribe: {profile: true}},
-      {account: profileSubject, subject: profileSpace, subscribe: {site: true}},
+      {account: profileSubject, subject: readerFixtureSite, subscribe: {site: true}},
     ])
     if (url.searchParams.get('__value') !== profileAccount) return rpc([])
     const newest = {account: profileAccount, subject: ada, name: 'Workshop friend', subscribe: {profile: true}}

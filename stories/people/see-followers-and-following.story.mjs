@@ -23,7 +23,8 @@ export default {
     await t.step('Open a joined space and return to Spaces', async () => {
       await t.tap('author-tab-membership')
       await t.tap('author-list-row-0')
-      await t.see('doc-title')
+      await t.expectText('doc-title', 'Hypermedia')
+      await t.expectText('block-0', 'Welcome to Hypermedia.')
       await t.back()
       await t.see('author-list-row-0')
       await t.tap('author-tab-profile')
