@@ -5,7 +5,7 @@ use TrailView, TrailTabsScreen, TrailBar, trailFold from "./trail-browser.contra
 use BookmarkItem, BookmarkSiteMark, BookmarksScreen, bmMarked from "./bookmarks.contract"
 use StartPage from "./start.contract"
 use Avatar, StatusLine from "./ui.contract"
-use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, Interactions, BlockCites from "./read.contract"
+use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, ProfileListPage, Interactions, BlockCites from "./read.contract"
 use ReadExportPackage, ReadExportOutcome from "./document-export.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use PageDetailsScreen, PageDetails from "./page-details.contract"
@@ -279,6 +279,21 @@ component App
     after(250, readDirApplySearch)
   resource directory = readDirectory(readContextServer, dirUid, readEpoch, dirTerm, (dirOwner == dirVisit ? dirCursor : "")) as shape DirPage else empty()
   resource authors = readAuthors(readContextServer, authorUids, readEpoch) as shape AuthorPage[] else empty()
+  derive profileEntry = first(readVisible.filter(e => e.name == "author"))
+  derive authorListUid = match profileEntry { case some(e) => e.params.uid, case none => "" }
+  derive profileVisit = match profileEntry { case some(e) => `${e.id}`, case none => "" }
+  derive profileView = match profileEntry { case some(e) => searchParam(e, "view"), case none => "" }
+  derive profileListActive = profileView == "membership" or profileView == "followers" or profileView == "following"
+  state profileListEpoch = 0
+  resource profileList = readProfileList(readContextServer, (profileListActive ? authorListUid : ""), profileView, currentAccount, profileVisit, profileListEpoch) as shape ProfileListPage else empty()
+  derive profileListOwn = profileListActive and profileList.visit == profileVisit and profileList.uid == authorListUid and profileList.view == profileView and profileList.server == readContextServer and profileList.viewer == currentAccount
+  derive profileListFresh = profileListOwn and profileList.epoch == profileListEpoch and not pending(profileList) and not failed(profileList)
+  state profileListLast = ProfileListPage(visit="", uid="", view="", server="", viewer="", epoch=0, rows=[], capped=false, error="")
+  derive profileListKeep = profileListLast.visit == profileVisit and profileListLast.uid == authorListUid and profileListLast.view == profileView and profileListLast.server == readContextServer and profileListLast.viewer == currentAccount
+  derive profileRows = profileListFresh and profileList.error == "" ? profileList.rows : (profileListKeep ? profileListLast.rows : [])
+  derive profileListError = profileListFresh ? profileList.error : (failed(profileList) ? "Couldn't load this list." : "")
+  task profileListSettled when profileListFresh and profileList.error == "" key = `${profileVisit}|${readContextServer}|${authorListUid}|${profileView}|${currentAccount}|${profileListEpoch}`
+    after(1, profileListRemember)
   state readBookmarkFilter = "All"
   state readBookmarkOpenedOwner = ""
   state readBookmarkAckEntry = ""
@@ -966,6 +981,23 @@ component App
     refresh directory
   action readAuthorRetry
     refresh authors
+  action profileListRemember
+    if profileListFresh and profileList.error == ""
+      profileListLast = profileList
+  action profileListRefresh
+    profileListRemember()
+    profileListEpoch = profileListEpoch + 1
+  action profileSelect(view: string)
+    if top(nav).name == "author" and view != profileView
+      let old = searchParam(top(nav), "bookmark")
+      let target = old.startsWith("http://") or old.startsWith("https://") ? `${readContextServer}/hm/${authorListUid}/:${view}` : `hm://${authorListUid}/:${view}`
+      nav = replace(nav, path("author", authorListUid) + `?view=${view}&bookmark=${encodeURIComponent(target)}&bookmarkServer=${encodeURIComponent(readContextServer)}`)
+  action profileOpenRow(uid: string, view: string)
+    if top(nav).name == "author"
+      if view == "membership"
+        nav = push(nav, path("scoped-publication", uid) + "?bookmarkServer=" + encodeURIComponent(readContextServer))
+      else
+        nav = push(nav, path("author", uid) + "?bookmarkServer=" + encodeURIComponent(readContextServer))
   action readOpenDir(uid: string)
     dirQuery = ""
     dirSearchTerm = ""
@@ -1690,7 +1722,7 @@ component App
               if e.name == "directory"
                 DirectoryScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.uid}/:directory`), eid=`${e.id}`, uid=e.params.uid, server=readContextServer, current=readCurrent, active=(e.id == top(nav).id), dir=directory, loading=pending(directory), query=dirText, search=readDirSearch, more=readDirMore, open=readDirOpen, close=readDirClose, retry=readDirRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls)
               if e.name == "author"
-                AuthorScreen(eid=`${e.id}`, uid=e.params.uid, active=(e.id == top(nav).id), authors=authors, loading=pending(authors), retry=readAuthorRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), open=readAuthorOpen)
+                AuthorScreen(eid=`${e.id}`, uid=e.params.uid, active=(e.id == top(nav).id), authors=authors, loading=pending(authors), retry=readAuthorRetry, toggleBookmark=readToggleBookmark, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), open=readAuthorOpen, view=searchParam(e, "view"), select=profileSelect, rows=(profileVisit == `${e.id}` ? profileRows : []), listBusy=(profileVisit == `${e.id}` and not profileListFresh and not failed(profileList)), listReady=(profileVisit == `${e.id}` and (profileListFresh or profileListKeep)), listError=(profileVisit == `${e.id}` ? profileListError : ""), listCapped=(profileVisit == `${e.id}` and (profileListFresh and profileList.error == "" ? profileList.capped : (profileListKeep and profileListLast.capped))), listRefresh=profileListRefresh, openRow=profileOpenRow)
               // <<< pkg:read view
               // >>> pkg:discuss view
               if e.name == "thread"

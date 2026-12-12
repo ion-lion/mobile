@@ -709,6 +709,23 @@ component DirectoryScreen
         button press=toggleBookmark(aimedUrl, aimedTitle, "", -1, 0) popovertarget=`dir-bookmark-${eid}` popovertargetaction="hide" testId=tid(active, "directory-bookmark")
           text (savedUrls.includes(aimedUrl) ? "Remove bookmark" : "Bookmark")
 
+shape ProfileListRow
+  uid: string
+  title: string
+  secondary: string
+  avatar: string
+
+shape ProfileListPage
+  visit: string
+  uid: string
+  view: string
+  server: string
+  viewer: string
+  epoch: number
+  rows: ProfileListRow[]
+  capped: bool
+  error: string
+
 // An account's profile: avatar, name, short id, its home document and top-level documents.
 component AuthorScreen
   props
@@ -723,6 +740,17 @@ component AuthorScreen
     savedAddress: string
     // Opens a document href ("/d/…") in the reader, popping the profile.
     open: action
+    view: string
+    select: action
+    rows: ProfileListRow[]
+    listBusy: bool
+    listReady: bool
+    listCapped: bool
+    listError: string
+    listRefresh: action
+    openRow: action
+  derive selectedTab = view == "membership" or view == "followers" or view == "following" ? view : "profile"
+  derive isList = selectedTab != "profile"
   derive profileUrl = savedAddress == "" ? `hm://${uid}/:profile` : savedAddress
   action toggleProfile
     toggleBookmark(profileUrl, p.name, "", 0, 0)
@@ -732,7 +760,7 @@ component AuthorScreen
       header display="flex" align-items="center"
         text (p.name == "" ? "Profile" : p.name) role="heading" aria-level=2 flex=1 testId=tid(active, "author-title")
         BookmarkStar(saved=savedUrls.includes(profileUrl), enabled=(not loading and p.uid == uid and p.error == ""), reason="No profile is loaded.", toggle=toggleProfile, testId=tid(active, "profile-bookmark-star"))
-      list id=`author-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0
+      list id=`author-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 refresh=listRefresh refreshing=(active and isList and listBusy and listReady)
         if p.uid == ""
           section
             if active
@@ -750,16 +778,41 @@ component AuthorScreen
               if savedAddress != ""
                 text savedAddress testId=tid(active, "bookmark-failed-url")
               StatusLine(message=p.error, retry=retry)
-            button press=open(p.homeHref) display="flex" flex-direction="row" align-items="center" gap=8 text-align="start" min-height=44 testId=tid(active, "author-home")
-              image "symbol:home" aria-label=""
-              text "Home document" flex=1
-              image "symbol:forward-chevron" aria-label=""
-          if p.docs.length > 0
+          section
+            row flex-wrap="wrap" gap=4 role="group" aria-label="Profile sections"
+              for tab in ["profile", "membership", "followers", "following"] key=tab
+                button press=select(tab) aria-pressed=(selectedTab == tab) buttonStyle=(selectedTab == tab ? "filled" : "bordered") min-height=44 testId=tid(active, `author-tab-${tab}`)
+                  text (tab == "profile" ? "Profile" : (tab == "membership" ? "Spaces" : (tab == "followers" ? "Followers" : "Following")))
+          if isList
             section
-              header
-                text "Documents"
-              for d, j in p.docs key=d.id
-                DocItemButton(item=d, testId=tid(active, `author-doc-${j}`), press=open)
+              if listError != ""
+                StatusLine(message=listError, retry=listRefresh)
+              if listBusy and not listReady
+                progress aria-label="Loading list" testId=tid(active, "author-list-loading")
+              if listReady and rows.length == 0 and listError == "" and not listBusy and not listCapped
+                text (view == "membership" ? "No spaces joined yet" : (view == "followers" ? "No followers yet" : "Not following anyone yet")) testId=tid(active, "author-list-empty")
+              if listCapped
+                text "Showing results from the first 100 contact records. There may be more." font="-exact-footnote" color="-exact-secondary-label"
+              for item, i in rows key=item.uid
+                button press=openRow(item.uid, view) aria-label=(item.secondary == "" ? `Open ${item.title}` : `Open ${item.title}, ${item.secondary}`) display="flex" flex-direction="row" align-items="center" gap=8 text-align="start" min-height=44 testId=tid(active, `author-list-row-${i}`)
+                  Avatar(name=item.title, url=item.avatar, size=36)
+                  column flex=1 min-width=0
+                    text item.title color="-exact-label" testId=tid(active, `author-list-title-${i}`)
+                    if item.secondary != ""
+                      text item.secondary font="-exact-footnote" color="-exact-secondary-label"
+                  image "symbol:forward-chevron" aria-label=""
+          else
+            section
+              button press=open(p.homeHref) display="flex" flex-direction="row" align-items="center" gap=8 text-align="start" min-height=44 testId=tid(active, "author-home")
+                image "symbol:home" aria-label=""
+                text "Home document" flex=1
+                image "symbol:forward-chevron" aria-label=""
+            if p.docs.length > 0
+              section
+                header
+                  text "Documents"
+                for d, j in p.docs key=d.id
+                  DocItemButton(item=d, testId=tid(active, `author-doc-${j}`), press=open)
 
 // Opening a URL is navigation, not a change to the account or the configured server.
 shape ReadOpenReply

@@ -6,6 +6,8 @@ import {profileAccount} from './profile-fixture'
 // another fixture serves, such as the bookmark fixture's unnamed z6MkfzKM… account.
 const ada = 'z6MkneQquFpmkPtR3ZVtwqmX23HrBLscVT3861iB8CArivmh'
 const robin = 'z6MkqEAgrWABJPZWVem8fqr2cEs2cVNEVaExVSaW7oUBywLa'
+const profileSubject = 'z6MktvG6kqNn52qjFnQNpZp731QrrY5hhKHLNu238b7QzaPK'
+const profileSpace = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
 const accounts = [
   {id: ada, profile: {name: 'Ada Fixture'}},
   {id: robin, profile: {name: 'Robin Fixture'}},
@@ -33,7 +35,15 @@ export async function handleContactsFixture(req: Request, url: URL): Promise<Res
   if (req.method === 'GET' && url.pathname === '/api/Resource' && url.searchParams.get('id') === id) {
     return rpc({type: 'error', id: {id, uid: owner, path: [tsid], latest: true}, message: 'Unable to get resource with kind: contact'})
   }
+  if (req.method === 'GET' && url.pathname === '/api/SubjectContacts') {
+    return rpc(url.searchParams.get('__value') === profileSubject ? [{account: robin, subject: profileSubject}] : [])
+  }
   if (req.method === 'GET' && url.pathname === '/api/AccountContacts') {
+    if (url.searchParams.get('__value') === profileSubject) return rpc([
+      {account: profileSubject, subject: ada, name: 'Owner label, not viewer label', subscribe: {profile: true}},
+      {account: profileSubject, subject: ada, subscribe: {profile: true}},
+      {account: profileSubject, subject: profileSpace, subscribe: {site: true}},
+    ])
     if (url.searchParams.get('__value') !== profileAccount) return rpc([])
     const newest = {account: profileAccount, subject: ada, name: 'Workshop friend', subscribe: {profile: true}}
     if (!fullNextPage) return rpc([newest])
@@ -51,12 +61,13 @@ export async function handleContactsFixture(req: Request, url: URL): Promise<Res
     return Response.json({accounts})
   }
   if (req.method === 'GET' && url.pathname === '/api/Account') {
+    if (url.searchParams.get('id') === profileSubject) return rpc({type: 'account', metadata: {name: 'List Fixture'}})
     const account = accounts.find(({id}) => id === url.searchParams.get('id'))
     if (account) return rpc({type: 'account', metadata: account.profile})
   }
   if (req.method === 'GET' && url.pathname === '/api/Query') {
     const [include] = JSON.parse(url.searchParams.get('includes') ?? '[]')
-    if (include?.path === '' && accounts.some(({id}) => id === include.space)) return rpc({results: []})
+    if (include?.path === '' && (include.space === profileSubject || accounts.some(({id}) => id === include.space))) return rpc({results: []})
   }
   return null
 }

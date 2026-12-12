@@ -1,5 +1,5 @@
 import {afterEach, expect, test} from 'bun:test'
-import {shortId} from './ids'
+import {nativeViewHref, shortId} from './ids'
 import {loadProfileList, relationshipUids} from './profile-lists'
 
 const a = 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB'
@@ -83,4 +83,21 @@ test('relationship HTTP failures are not successful empty lists', async () => {
   expect(await loadProfileList(server, a, 'followers', '', 'visit-4')).toMatchObject({rows: [], error: "Couldn't load this list."})
   wire(() => envelope([]))
   expect(await loadProfileList(server, a, 'followers', '', 'visit-5')).toMatchObject({rows: [], error: ''})
+})
+
+
+test('account list links route natively without treating the account home as Profile', () => {
+  for (const view of ['profile', 'membership', 'followers', 'following']) {
+    const address = `https://other.example/hm/${a}/:${view}`
+    expect(nativeViewHref(address)).toBe(`/a/${a}?bookmark=${encodeURIComponent(address)}&view=${view}&bookmarkServer=https%3A%2F%2Fother.example`)
+  }
+  expect(nativeViewHref(`hm://${a}`)).toBeNull()
+  expect(nativeViewHref(`hm://${a}/some-doc/:followers`)).toBeNull()
+})
+
+test('a full gateway page cannot claim to represent the complete relationship set', async () => {
+  wire(() => envelope(Array.from({length: 100}, () => ({account: a, subject: b, subscribe: {profile: true}}))))
+  const page = await loadProfileList(server, a, 'membership', '', 'visit')
+  expect(page.rows).toEqual([])
+  expect(page.capped).toBe(true)
 })

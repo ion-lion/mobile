@@ -17,7 +17,9 @@ export function relationshipUids(edges: Edge[], uid: string, view: ProfileList):
     const other = text(incoming ? edge.account : edge.subject)
     if (!isUid(other)) continue
     const sub = edge.subscribe
-    // A legacy record has no subscription flags. An explicit false profile flag is not a follow.
+    // Like desktop, an unflagged legacy record implies a follow. Public ListContacts also omits
+    // subscription metadata for older name-only writes, so those cannot be distinguished from
+    // legacy follows. An explicitly non-subscribing record does not count.
     const legacy = sub == null || (sub.profile === undefined && sub.site === undefined)
     if (view === 'membership' ? sub?.site === true : sub?.profile === true || legacy) ids.add(other)
   }
@@ -30,11 +32,13 @@ async function contacts(server: string, endpoint: 'AccountContacts' | 'SubjectCo
   return rows
 }
 
-export async function loadProfileList(server: string, uid: string, view: string, viewer: string, visit: string) {
-  const result = {server, uid, view, viewer, visit, rows: [] as Row[], error: ''}
+export async function loadProfileList(server: string, uid: string, view: string, viewer: string, visit: string, epoch = 0) {
+  const result = {server, uid, view, viewer, visit, epoch, rows: [] as Row[], capped: false, error: ''}
   if (!uid || !server || (view !== 'membership' && view !== 'following' && view !== 'followers')) return result
   try {
     const edges = await contacts(server, view === 'followers' ? 'SubjectContacts' : 'AccountContacts', uid)
+    // These gateway methods return the first ListContacts page without its cursor.
+    result.capped = edges.length >= 100
     const ids = relationshipUids(edges, uid, view)
     const labels = new Map<string, string>()
     if (ids.length && view !== 'membership' && viewer) {
