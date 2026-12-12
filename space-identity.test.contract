@@ -95,8 +95,13 @@ test "space identity: an owner enters settings from their actual live root"
   clock settle
   tap "space-settings-back"
   clock settle
+  expect tree has "page-details-space-settings"
+  back
+  clock settle
   clock data
+  clock settle
   expect text "doc-title" == "Space identity updated"
+  expect text "doc-site" == "Space identity updated"
 
 
 test "space identity: visitors cannot enter settings from a live home"
