@@ -47,3 +47,46 @@ test "US-READ-23: Explore opens as a browser page from Start and Search and go"
   clock settle
   expect state exploreVisit.key == "Status"
   expect tree has "explore-clear-filters"
+
+test "US-READ-23: See all results preserves the non-default reader's search origin"
+  at "/me/server"
+  fail fetch "https:"
+  request POST "/read15/start" { }
+  type "me-server-input" "http://127.0.0.1:4791"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  expect state server == "http://127.0.0.1:4791"
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4792/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/mobile"
+  tap "site-url-open"
+  clock data
+  clock settle
+  expect text "block-0" == "Second site: READ15 source document on the nondefault site."
+  tap "trail-address"
+  clock settle
+  tap "details-search"
+  clock settle
+  type "site-url" "origin fixture explore"
+  clock data
+  tap "search-explore"
+  clock data
+  clock +25
+  clock data
+  expect state trail.server == "http://127.0.0.1:4792"
+  expect state exploreVisit.query == "origin fixture explore"
+  request POST "/read15/assert-secondary-search" {"query":"origin fixture explore"}
+  tap "explore-result-0"
+  clock data
+  clock settle
+  expect text "block-0" == "Second site: READ15 agent publication content."
+  tap "trail-back"
+  clock data
+  clock settle
+  expect state exploreVisit.query == "origin fixture explore"
+  expect tree has "explore-result-0"

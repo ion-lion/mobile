@@ -256,9 +256,12 @@ component App
   derive readSiteReplyCurrent = readSiteOwner == trail.token and readSiteTab == trail.selected and readSiteRoute == `${top(nav).id}` and top(nav).name == "open-site" and readSiteSubmittedRevision == readSiteRevision
   mutation readSiteOpened as shape ReadOpenReply then readSiteAfterOpen
   // Search and go: only the open sheet's text is searched. An address never reaches the Search API.
-  derive readSearchDraft = top(nav).name == "open-site" ? readSiteDraft : ""
-  resource readSearch = readSearchGo(server, readSearchDraft) as shape SearchGo else empty()
-  derive readSearchCurrent = readSearch.query == readSearchDraft and readSearch.server == server
+  // The quick sheet belongs to the browser entry it opened over, not the app-wide default server.
+  derive readSearchActive = top(nav).name == "open-site" and readSiteOwner == trail.token and readSiteTab == trail.selected
+  derive readSearchDraft = readSearchActive ? readSiteDraft : ""
+  derive readSearchServer = readSearchActive ? readLookupServer : ""
+  resource readSearch = readSearchGo(readSearchServer, readSearchDraft) as shape SearchGo else empty()
+  derive readSearchCurrent = readSearchActive and readSearch.query == readSearchDraft and readSearch.server == readSearchServer
   derive readSearchNeedle = readSearchDraft.trim().toLowerCase()
   derive readSearchBookmarks = readSearchNeedle.length < 2 ? [] : readShelfItems.filter(b => b.title.toLowerCase().includes(readSearchNeedle) or b.url.toLowerCase().includes(readSearchNeedle)).slice(0, 5)
   // The journal persists only the local destination and its origin. Query/filter drafts stay in memory.
@@ -1004,10 +1007,10 @@ component App
       let under = appSheetAt > 0 ? go(nav, appSheetUnder) : back(back(nav))
       nav = push(under, path("author", uid) + "?bookmarkServer=" + encodeURIComponent(server))
   action exploreEnter(query: string)
-    if not trailBusy
+    if not trailBusy and (top(nav).name != "open-site" or readSearchActive)
       exploreInitial = query
       exploreLaunching = true
-      let context = trail.kind == "seed" or trail.kind == "explore" ? trail.server : server
+      let context = readLookupServer
       if top(nav).name == "open-site"
         nav = back(nav)
       trailOpen("explore", "/explore", context, "")
@@ -1077,9 +1080,10 @@ component App
   action exploreSetValue(value: string)
     exploreAttrValue = value
   action readSearchOpen(url: string)
-    if not trailBusy
+    if not trailBusy and readSearchCurrent
+      let context = readSearchServer
       nav = back(nav)
-      trailOpen("seed", url, server, "")
+      trailOpen("seed", url, context, "")
   action readSearchWeb(url: string)
     nav = push(back(nav), path("web-page", url))
   // A bookmark row opens exactly as the shelf does (its saved gateway, view and read acknowledgement), after the

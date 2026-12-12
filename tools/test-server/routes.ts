@@ -62,6 +62,15 @@ async function route(req: Request): Promise<Response> {
     read15.failNextDirectory()
     return Response.json({ok: true})
   }
+  if (req.method === 'POST' && url.pathname === '/read15/assert-secondary-search') {
+    const {query} = await req.json()
+    const count = (c: ReturnType<typeof read15.snapshot>) => Object.entries(c.byRequest)
+      .filter(([request]) => request.startsWith('GET /api/Search?') && new URLSearchParams(request.split('?')[1]).get('query') === query)
+      .reduce((total, [, n]) => total + n, 0)
+    const first = count(read15.snapshot()) - count(read15Before[0]!)
+    const second = count(read15Secondary.snapshot()) - count(read15Before[1]!)
+    return Response.json({first, second}, {status: read15Started && first === 0 && second > 0 ? 200 : 409})
+  }
   if (req.method === 'POST' && url.pathname === '/read15/assert-read-only') {
     const counts = [read15.snapshot(), read15Secondary.snapshot()]
     const ok =
