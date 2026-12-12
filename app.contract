@@ -254,6 +254,7 @@ component App
   state importPath = ""
   state importStep = 0
   state importConfirmed = false
+  state importWebUrl = ""
   derive importCanOpen = creationAllowed and docs.filter(d => d.uid == creationAccount and d.path == creationPath and d.bookmarkUrl != "" and not d.bookmarkUrl.includes("?") and not d.bookmarkUrl.includes("#")).length > 0
   derive importCurrent = top(nav).name == "read-import" and importSigner == currentAccount and importVisit != ""
   resource importIdentity = readImportIdentity(currentAccount) as shape ReadImportIdentity else empty()
@@ -764,6 +765,7 @@ component App
       importUid = creationAccount
       importPath = creationPath
       importConfirmed = false
+      importWebUrl = ""
       nav = push(nav, path("read-import"))
   action readImportRefresh
     importStep = importStep + 1
@@ -797,12 +799,15 @@ component App
           readImportOpen(p.address)
         case none
           importConfirmed = false
-  action readImportIgnore
-    importConfirmed = false
-  action readImportIgnoreText(value: string)
-    importConfirmed = false
-  action readImportIgnoreBool(value: bool)
-    importConfirmed = false
+  action readImportEditUrl(value: string)
+    if importCurrent and importStatus.visit == importVisit and importStatus.webAvailable
+      importWebUrl = value
+  action readImportPrepareWeb
+    if importCurrent and importIdentity.account == importSigner and not pending(importCommand) and importStatus.visit == importVisit and importStatus.webAvailable and importStatus.phase == "source" and importWebUrl.trim() != ""
+      send importCommand = readImportCommand(importServer, importUid, importPath, importSigner, "web", "", importWebUrl, 0)
+  action readImportOverwrite(value: bool)
+    if importCurrent and importIdentity.account == importSigner and not pending(importCommand) and importStatus.visit == importVisit and importStatus.overwriteAvailable and importStatus.phase == "preview"
+      send importCommand = readImportCommand(importServer, importUid, importPath, importSigner, "overwrite", (value ? "on" : "off"), "", 0)
   action readCreationStart(collection: bool)
     if creationAllowed and trailVisible and not trailBusy
       creationToken = trail.token
@@ -1426,7 +1431,7 @@ component App
               if e.name == "trail-tabs"
                 TrailTabsScreen(eid=`${e.id}`, active=(e.id == top(nav).id), close=back)
               if e.name == "read-import"
-                ReadImportSheet(eid=`${e.id}`, phase=(importCurrent and importStatus.visit == importVisit ? importStatus.phase : "preparing"), destination=importStatus.destination, signer=(discussAccountName != "" ? discussAccountName : "Current identity"), sourceName=importStatus.sourceName, webUrl="", webAvailable=false, wordpressSite=importStatus.wordpressSite, wordpressPosts=importStatus.wordpressPosts, wordpressPages=importStatus.wordpressPages, wordpressAuthors=importStatus.wordpressAuthors, isWordpress=importStatus.isWordpress, overwriteAvailable=false, overwrite=false, rows=importStatus.rows, skipped=importStatus.skipped, completed=importStatus.completed, total=importStatus.total, published=importStatus.published, unattempted=importStatus.unattempted, error=importStatus.error, prepareFiles=readImportFiles, editUrl=readImportIgnoreText, prepareWeb=readImportIgnore, setOverwrite=readImportIgnoreBool, confirm=readImportConfirm, dismiss=readImportDismiss, retryRemaining=readImportRetry, openDocument=readImportOpen)
+                ReadImportSheet(eid=`${e.id}`, phase=(importCurrent and importStatus.visit == importVisit ? importStatus.phase : "preparing"), destination=importStatus.destination, signer=(discussAccountName != "" ? discussAccountName : "Current identity"), sourceName=importStatus.sourceName, webUrl=importWebUrl, webAvailable=(importCurrent and importStatus.visit == importVisit and importStatus.webAvailable), wordpressSite=importStatus.wordpressSite, wordpressPosts=importStatus.wordpressPosts, wordpressPages=importStatus.wordpressPages, wordpressAuthors=importStatus.wordpressAuthors, isWordpress=importStatus.isWordpress, overwriteAvailable=(importCurrent and importStatus.visit == importVisit and importStatus.overwriteAvailable), overwrite=importStatus.overwrite, rows=importStatus.rows, skipped=importStatus.skipped, completed=importStatus.completed, total=importStatus.total, published=importStatus.published, unattempted=importStatus.unattempted, error=importStatus.error, prepareFiles=readImportFiles, editUrl=readImportEditUrl, prepareWeb=readImportPrepareWeb, setOverwrite=readImportOverwrite, confirm=readImportConfirm, dismiss=readImportDismiss, retryRemaining=readImportRetry, openDocument=readImportOpen)
               if e.name == "new-document"
                 NewDocumentScreen(eid=`${e.id}`, active=creationCurrent, collection=creationCollection, title=creationTitle, summary=creationSummary, icon=creationIcon, cover=creationCover, address=(creationAddressCurrent ? creationAddress.address : ""), segment=creationSegment, manual=creationManual, status=(creationTaken ? "taken" : (creationAddressCurrent ? creationAddress.status : "")), busy=pending(creationReply), canPublish=creationCanPublish, canEdit=(creationCurrent and not pending(creationReply) and not creationRetryOnly), checking=(creationKey != "" and pending(creationAddress)), error=creationError, retryOnly=creationRetryOnly, cancelling=creationCancel, edit=readCreationEdit, publish=readCreationPublish, cancel=readCreationAskCancel, keep=readCreationKeep, discard=readCreationDiscard, resume=readCreationResume)
               if e.name == "directory"

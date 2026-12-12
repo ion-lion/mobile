@@ -20,6 +20,7 @@ shape ReadImportStatus
   phase: string
   destination: string
   sourceName: string
+  webAvailable: bool
   wordpressSite: string
   wordpressPosts: number
   wordpressPages: number

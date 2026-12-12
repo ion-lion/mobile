@@ -1,5 +1,6 @@
 import {importPublisher} from './import-publisher'
 import {preparePickedImport} from './import-picked'
+import {prepareWebImport} from './import-web'
 import {createImportSessions} from './import-session'
 import type {SecretStore} from '../identity'
 import {childAddress, childDestination} from './create-document'
@@ -48,7 +49,12 @@ const publishCreation = newCreationPublisher()
 const importTarget = (server: string, account: string, path: string, signer: string) => ({server, ...parentAt(account, path), signer})
 let importIdentity: {account: string; store: SecretStore} | undefined
 let importTime = 0
-const importSessions = createImportSessions(importPublisher(() => importIdentity, () => ++importTime))
+// Keep release affordances off until the authenticated preview and guarded write
+// are verified against the deployed server and native host.
+const allowWebImport = false
+const allowOverwrite = false
+const importPort = importPublisher(() => importIdentity, () => ++importTime)
+const importSessions = createImportSessions(importPort, {allowOverwrite})
 
 const readSources: Partial<Sources> = {
   readImportIdentity: ([account], store) => {
@@ -57,7 +63,7 @@ const readSources: Partial<Sources> = {
   },
   readImportStatus: ([visit, server, uid, path, signer, _step]) => {
     const job = visit && importSessions.get(importTarget(server, uid, path, signer))
-    return job ? {...job.sheet(), visit} : {visit, phase: 'source', destination: '', sourceName: '',
+    return job ? {...job.sheet(), visit, webAvailable: allowWebImport} : {visit, webAvailable: allowWebImport, phase: 'source', destination: '', sourceName: '',
       wordpressSite: '', wordpressPosts: 0, wordpressPages: 0, wordpressAuthors: 0, isWordpress: false,
       overwriteAvailable: false, overwrite: false, rows: [], skipped: [], completed: 0, total: 0,
       published: [], unattempted: [], error: ''}
@@ -68,12 +74,18 @@ const readSources: Partial<Sources> = {
       importSessions.get(target)?.dismiss()
       return {ok: true}
     }
-    if (importIdentity?.account !== signer) return {ok: false}
-    const job = command === 'prepare' ? importSessions.open(target) : importSessions.get(target)
+    if (!signer || importIdentity?.account !== signer || (command === 'web' && !allowWebImport) ||
+        (command === 'overwrite' && !allowOverwrite)) return {ok: false}
+    const job = (command === 'prepare' || command === 'web') ? importSessions.open(target) : importSessions.get(target)
     if (!job) return {ok: false}
     if (command === 'prepare' && (kind === 'file' || kind === 'folder' || kind === 'wxr')) {
       await job.prepare(() => preparePickedImport(storage.fs, kind, handle))
     }
+    if (command === 'web') await job.prepare(async () => {
+      if (!await importPort.authorize(target)) throw new Error('You cannot import to this page with the current identity.')
+      return prepareWebImport(server, handle)
+    })
+    if (command === 'overwrite') await job.setOverwrite(kind === 'on')
     if (command === 'confirm') {
       importTime = Math.max(importTime, Math.floor(now))
       await job.confirm()
