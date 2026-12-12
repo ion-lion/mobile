@@ -17,6 +17,7 @@ import {
   type State,
   type VaultEnvelope,
 } from '../crypto'
+import {projectConnectedSpaces} from './connected-spaces'
 import {clearRemovedKeys, loadKeys, loadRemovedKeys, saveKeys, type SecretStore, type KeyMap} from '../identity'
 import {
   mintPendingConnection,
@@ -372,6 +373,14 @@ export class VaultStore {
       await yieldCryptoTurn()
     }
     if (changed && this.envelope?.remote) this.envelope.remote.localVersion++
+  }
+
+  /** Only presentation metadata for the requested identity, from the last local vault snapshot. */
+  async connectedSpaces(uid: string, now: number) {
+    await this.load(now)
+    if (this.locked || !this.dek) throw new Error('The vault is unavailable.')
+    if (loadRemovedKeys(this.secrets).includes(uid)) return []
+    return projectConnectedSpaces(this.state, uid)
   }
 
   /** Read status without applying Me edits; the queued Contract action supplies their event time. */
