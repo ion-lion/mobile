@@ -1,0 +1,272 @@
+// Only published declarations cross the seam. Neither the opaque base nor private values are displayed.
+shape AppConfigRow
+  id: string
+  name: string
+  description: string
+  kind: string
+  required: bool
+  error: string
+
+shape AppSettingsView
+  target: string
+  name: string
+  summary: string
+  signer: string
+  base: string
+  canEdit: bool
+  error: string
+  accessReason: string
+  host: string
+  complete: bool
+  missingPublic: string[]
+  missingPrivate: string[]
+  privateKnown: bool
+  publicRows: AppConfigRow[]
+  privateRows: AppConfigRow[]
+
+shape AppSettingsSaveView
+  target: string
+  error: string
+  version: string
+  page: option<AppSettingsView>
+
+fn appKeySyntax(name: string): string = name == "" ? "Enter a field name." : ("0123456789".includes(name.slice(0, 1)) or name.split("").map(c => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789".includes(c)).includes(false)) ? "Use letters, digits and _, not starting with a digit." : ""
+fn appFieldError(name: string, names: string[]): string = appKeySyntax(name) != "" ? appKeySyntax(name) : names.filter(n => n == name).length > 1 ? "Field names must be unique across public and private fields." : ""
+// Validate both groups together, checking adjacent sorted names instead of scanning both lists per key.
+fn appSortedKeysValid(keys: string[]): bool = not keys.map((k, i) => appKeySyntax(k) != "" or (i > 0 and (match keys.at(i - 1) { case some(previous) => previous == k, case none => false }))).includes(true)
+fn appFieldsValid(rows: AppConfigRow[]): bool = appSortedKeysValid(sortBy(rows.map(r => r.name), n => n))
+fn appSameRow(a: AppConfigRow, b: AppConfigRow): bool = a.id == b.id and a.name == b.name and a.description == b.description and a.kind == b.kind and a.required == b.required
+fn appSameRows(a: AppConfigRow[], b: AppConfigRow[]): bool = a.length == b.length and not a.map((r, i) => match b.at(i) { case some(s) => appSameRow(r, s), case none => false }).includes(false)
+fn appDefaultName(n: number): string = n == 0 ? "field" : `field${n + 1}`
+fn appNewName(names: string[]): string = match first(range(names.length + 1).map(n => appDefaultName(n)).filter(s => not names.includes(s))) { case some(s) => s, case none => "field" }
+
+component AppSettingsPanel
+  props
+    target: string
+    active: bool
+    initialSettings: bool
+    load: action
+    save: action
+    refreshDoc: action
+  inject
+    appSettingsReply: option<AppSettingsView>
+    appSettingsBusy: bool
+    appSettingsSaveBusy: bool
+    appSettingsSaved: option<AppSettingsSaveView>
+  state settings = initialSettings
+  derive saved = match appSettingsSaved { case some(r) => r.target == target and r.version != "", case none => false }
+  derive failure = match appSettingsSaved { case some(r) => r.target == target and r.version == "" ? r.error : "", case none => "" }
+  derive page = saved ? (match appSettingsSaved { case some(r) => r.page, case none => none }) : (match appSettingsReply { case some(p) => p.target == target ? some(p) : none, case none => none })
+  action showSettings
+    settings = true
+  action showHome
+    settings = false
+  view
+    column gap=12 padding=16 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+      if active and target != ""
+        if saved
+          text "Changes published." role="status" testId="app-settings-success"
+        match page
+          case some(p)
+            if p.error != ""
+              text p.error role="alert" testId="app-settings-read-error"
+              button press=load(target) disabled=appSettingsBusy testId="app-settings-read-retry"
+                text "Retry"
+            else if settings
+              text "Settings" role="heading" aria-level=2
+              if p.canEdit and not saved
+                // Each draft is tied to exactly one server, signer, version and schema baseline.
+                for baseline in [p.base] key=`${target}|${baseline}`
+                  AppSettingsForm(page=p, base=baseline, target=target, save=save, busy=(appSettingsSaveBusy or appSettingsBusy), failure=failure, leave=showHome)
+              else
+                button press=showHome testId="app-settings-home"
+                  text "Home"
+                if saved
+                  button press=refreshDoc disabled=appSettingsBusy testId="app-settings-refresh"
+                    text "Refresh published app"
+                if not p.canEdit
+                  text p.accessReason testId="app-settings-access"
+              text "Hosting" role="heading" aria-level=3
+              AppPublishedRequirements(page=p)
+            else
+              if p.summary != ""
+                text p.summary font="-exact-callout" testId="app-home-summary"
+              AppPublishedRequirements(page=p)
+              button press=showSettings testId="app-settings-open"
+                text "Settings"
+          case none
+            if saved
+              text "The latest published settings haven’t loaded yet." role="status"
+              button press=refreshDoc disabled=appSettingsBusy testId="app-settings-refresh"
+                text "Retry refresh"
+            else if appSettingsBusy
+              text "Loading app settings…" role="status"
+            else
+              button press=load(target) testId="app-settings-read-retry"
+                text "Load app settings"
+
+component AppPublishedRequirements
+  props
+    page: AppSettingsView
+  view
+    column gap=6
+      text (page.host == "running" ? "Running" : (page.host == "stopped" ? "Not running" : "Hosting status unknown")) testId="app-host-status"
+      if page.missingPublic.length > 0
+        text `Missing public fields: ${page.missingPublic.join(", ")}` testId="app-missing-public"
+      if page.privateKnown and page.missingPrivate.length > 0
+        text `Missing private fields: ${page.missingPrivate.join(", ")}` testId="app-missing-private"
+      if not page.privateKnown
+        text "Private field status is unknown." testId="app-private-unknown"
+      if not page.complete
+        text "Some published requirements could not be loaded." testId="app-requirements-incomplete"
+
+component AppSettingsForm
+  props
+    page: AppSettingsView
+    base: string
+    target: string
+    busy: bool
+    failure: string
+    save: action
+    leave: action
+  state name = page.name
+  state summary = page.summary
+  state publicRows = page.publicRows
+  state privateRows = page.privateRows
+  state sheetPublic = page.publicRows
+  state sheetPrivate = page.privateRows
+  state nextId = 1
+  state attempted = false
+  derive allRows = sheetPublic.concat(sheetPrivate)
+  derive names = allRows.map(r => r.name)
+  derive sheetValid = appFieldsValid(allRows)
+  derive changed = name != page.name or summary != page.summary or not appSameRows(publicRows, page.publicRows) or not appSameRows(privateRows, page.privateRows)
+  derive valid = appFieldsValid(publicRows.concat(privateRows))
+  derive canSave = changed and valid and not busy and page.canEdit and base != "" and page.target == target
+  action editName(value: string)
+    name = value
+  action editSummary(value: string)
+    summary = value
+  action submit
+    if canSave
+      attempted = true
+      save(target, base, name, summary, publicRows, privateRows)
+  action exitForm
+    if changed
+      showModal("app-discard-dialog")
+    else
+      leave()
+  action openFields
+    sheetPublic = publicRows
+    sheetPrivate = privateRows
+    showModal("app-fields-dialog")
+  action applyFields
+    if sheetValid
+      publicRows = sheetPublic
+      privateRows = sheetPrivate
+      close("app-fields-dialog")
+  action addField(group: string)
+    let id = `new:${nextId}`
+    let field = AppConfigRow(id=id, name=appNewName(names), description="", kind="string", required=true, error="")
+    nextId = nextId + 1
+    if group == "public"
+      sheetPublic = sheetPublic.concat([field])
+    else
+      sheetPrivate = sheetPrivate.concat([field])
+    focus(`app-field-name-${id}`)
+  action removeField(group: string, id: string, index: number)
+    let rows = group == "public" ? sheetPublic : sheetPrivate
+    let rest = rows.filter(r => r.id != id)
+    if group == "public"
+      sheetPublic = rest
+    else
+      sheetPrivate = rest
+    match rest.at(index)
+      case some(r)
+        focus(`app-field-name-${r.id}`)
+      case none
+        focus(`app-fields-add-${group}`)
+  action changeField(group: string, field: AppConfigRow)
+    if group == "public"
+      sheetPublic = sheetPublic.map(r => r.id == field.id ? field : r)
+    else
+      sheetPrivate = sheetPrivate.map(r => r.id == field.id ? field : r)
+  view
+    column gap=14
+      button press=exitForm disabled=busy testId="app-settings-home"
+        text "Home"
+      column gap=4
+        text "Name" font="-exact-subheadline"
+        input value=name input=editName disabled=busy aria-label="Name" placeholder="App name" testId="app-settings-name"
+      column gap=4
+        text "Description" font="-exact-subheadline"
+        textarea value=summary input=editSummary disabled=busy aria-label="Description" placeholder="Add a description" min-height=80 testId="app-settings-summary"
+      button press=openFields disabled=busy testId="app-settings-fields"
+        text "Config fields"
+      text `Signing as ${page.signer}` font="-exact-footnote"
+      if attempted and failure != "" and not busy
+        text failure role="alert" testId="app-settings-error"
+      button press=submit disabled=(not canSave) testId="app-settings-save"
+        text (busy ? "Saving…" : (attempted and failure != "" ? "Retry" : "Save"))
+      dialog id="app-discard-dialog" role="alertdialog" aria-label="Discard changes?"
+        text "Your changes haven’t been published."
+        button press=leave commandfor="app-discard-dialog" command="close" destructive=true testId="app-settings-discard"
+          text "Discard"
+        button commandfor="app-discard-dialog" command="close" testId="app-settings-keep"
+          text "Keep editing"
+      dialog id="app-fields-dialog" aria-label="Config fields"
+        column gap=12 padding=16 width="100%" box-sizing="border-box"
+          header display="flex" align-items="center" gap=8
+            button commandfor="app-fields-dialog" command="close" testId="app-fields-cancel"
+              text "Cancel"
+            text "Config fields" role="heading" aria-level=2 flex=1
+            button press=applyFields disabled=(not sheetValid) testId="app-fields-done"
+              text "Done"
+          text "Field names and descriptions are published. Don’t enter secret values here." font="-exact-footnote"
+          for group in ["public", "private"] key=group
+            column gap=8
+              text (group == "public" ? "Public fields" : "Private fields") role="heading" aria-level=3
+              for field, i in (group == "public" ? sheetPublic : sheetPrivate) key=field.id
+                AppDeclarationRow(field=field, group=group, index=i, error=appFieldError(field.name, names), edit=changeField(group), remove=removeField(group, field.id, i))
+              button id=`app-fields-add-${group}` press=addField(group) testId=`app-fields-add-${group}`
+                text `Add ${group} field`
+
+component AppDeclarationRow
+  props
+    field: AppConfigRow
+    group: string
+    index: number
+    error: string
+    edit: action
+    remove: action
+  derive prefix = `app-fields-${group}-${index}`
+  derive label = `${group} field ${index + 1}`
+  action rename(value: string)
+    edit(AppConfigRow(field, name=value))
+  action describe(value: string)
+    edit(AppConfigRow(field, description=value))
+  action choose(value: string)
+    edit(AppConfigRow(field, kind=value))
+  action require(on: bool)
+    edit(AppConfigRow(field, required=on))
+  view
+    column gap=6 padding=12 background-color="-exact-secondary-grouped-background" border-radius=10
+      text "Name" font="-exact-subheadline"
+      input id=`app-field-name-${field.id}` value=field.name input=rename aria-label=`Name, ${label}` testId=`${prefix}-name`
+      if error != ""
+        text error role="alert" color="-exact-system-red" testId=`${prefix}-error`
+      text "Description" font="-exact-subheadline"
+      input value=field.description input=describe aria-label=`Description, ${label}` placeholder="Field description" testId=`${prefix}-description`
+      text "Kind" font="-exact-subheadline"
+      select value=field.kind change=choose aria-label=`Kind, ${label}` testId=`${prefix}-kind`
+        if field.kind == "custom"
+          option value="custom"
+            text "Custom (published)"
+        for kind in ["string", "hm-url", "account", "ipfs", "date", "date-time", "integer", "float", "boolean", "link", "bytes", "list", "struct", "map", "any", "union"] key=kind
+          option value=kind
+            text kind
+      row align-items="center" gap=8
+        text "Required" flex=1
+        input type="checkbox" switch checked=field.required change=require aria-label=`Required, ${label}` testId=`${prefix}-required`
+      button press=remove destructive=true aria-label=`Remove ${label}` testId=`${prefix}-remove`
+        text "Remove"
