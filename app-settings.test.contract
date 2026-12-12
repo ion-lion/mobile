@@ -119,6 +119,8 @@ test "App Settings validates field names and separates Cancel, Keep editing and 
   type "app-fields-private-1-name" "draftField"
   expect tree has "app-fields-private-1-error"
   expect disabled "app-fields-done"
+  tap "app-fields-dismiss-keyboard"
+  clock settle
   tap "app-fields-private-1-remove"
   clock settle
   expect enabled "app-fields-done"

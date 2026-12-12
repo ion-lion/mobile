@@ -160,6 +160,8 @@ component AppSettingsForm
     sheetPublic = publicRows
     sheetPrivate = privateRows
     showModal("app-fields-dialog")
+  action dismissFieldKeyboard
+    blur()
   action applyFields
     if sheetValid
       publicRows = sheetPublic
@@ -223,6 +225,8 @@ component AppSettingsForm
             button press=applyFields disabled=(not sheetValid) testId="app-fields-done"
               text "Done"
           text "Field names and descriptions are published. Don’t enter secret values here." font="-exact-footnote"
+          button press=dismissFieldKeyboard testId="app-fields-dismiss-keyboard"
+            text "Hide keyboard"
           row gap=8
             button id="app-fields-add-public" press=addField("public") testId="app-fields-add-public"
               text "Add public field"
