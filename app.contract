@@ -14,7 +14,7 @@ use ScopedActivityScreen, ScopedActivityPage, ScopedActivityRow from "./scoped-a
 use ContactsScreen, ContactsPage from "./contacts.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentPageContext from "./agents.contract"
-use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply from "./discuss.contract"
+use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply, DiscussVersion, DiscussRevisionSheet from "./discuss.contract"
 use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport from "./me.contract"
 
 
@@ -34,6 +34,17 @@ fn readScopedHref(url: string, server: string): string = url.startsWith("/d/") a
 fn discussScopedHref(url: string, origin: string): string = origin != "" and (url.startsWith("/c/") or url.startsWith("/comments/") or url.startsWith("/compose/")) and not url.includes("?bookmarkServer=") and not url.includes("&bookmarkServer=") ? `${url}${url.includes("?") ? "&" : "?"}bookmarkServer=${encodeURIComponent(origin)}` : url
 
 // Data crosses the Exact seam as a projection. Only the data module writes desktop-shaped records.
+// The request number identifies this particular open/reload, even for the same ID.
+shape DiscussRevisionBody
+  request: number
+  version: string
+  text: string
+  versions: DiscussVersion[]
+  error: string
+
+shape DiscussKeys
+  ids: string[]
+
 shape ReadRecent
   kind: string
   url: string
@@ -355,6 +366,44 @@ component App
   mutation discussPosted as shape DiscussReply refreshes discussPanes then discussAfterPost
   derive discussPostHere = discussCanPost and discussPostRoute == discussRoute and discussPostOwner == discussOwner and discussDraft.revision == discussPostRevision
   derive discussPostError = discussPostHere ? (match discussPosted { case some(r) => r.error, case none => "" }) : ""
+  // Bound at menu invocation; reads and writes never consult the toolbar identity or a later tab.
+  resource discussKeys = discussUsableKeys(meIds.map(i => i.accountId)) as shape DiscussKeys else empty()
+  derive discussOwns = not discussCanPost or pending(discussPanes) or failed(discussPanes) or failed(meIds) or pending(meIds) or failed(discussKeys) or pending(discussKeys) ? [] : discussKeys.ids
+  derive revisionPane = discussDisplay.filter(p => p.visit == discussVisit and p.server == readContextServer)
+  derive revisionRows = revisionPane.map(p => p.lists.filter(d => d.error == "").map(d => d.threads).flat().concat(p.threads.filter(t => not t.offline and t.error == "").map(t => t.comments).flat())).flat()
+  state revisionVisit = ""
+  state revisionOpening = false
+  task revisionOpenAfterMenu when revisionOpening key = revisionRequest
+    after(300, revisionPresent)
+  derive revisionHere = nav.tab == "read" and revisionVisit == discussVisit and revisionServer == readContextServer
+  derive revisionWritable = revisionHere and discussCanPost and discussOwns.filter(id => revisionId.startsWith(`${id}/`)).length > 0
+  state revisionKind = ""
+  state revisionId = ""
+  state revisionServer = ""
+  state revisionName = ""
+  state revisionVersion = ""
+  state revisionRequest = 0
+  state revisionDraft = ""
+  state revisionDirty = false
+  state revisionSelected = ""
+  state revisionError = ""
+  state revisionNotice = ""
+  derive revisionSheet = revisionKind == "edit" or revisionKind == "history"
+  resource revisionBody = discussRevisionRead(revisionServer, revisionId, revisionKind, revisionRequest) as shape DiscussRevisionBody else empty()
+  derive revisionReady = revisionSheet and revisionBody.request == revisionRequest and not pending(revisionBody) and not failed(revisionBody)
+  derive revisionLoading = not failed(revisionBody) and not revisionReady
+  derive revisionBase = revisionReady ? revisionBody.text : ""
+  derive revisionText = revisionDirty ? revisionDraft : revisionBase
+  derive revisionReadError = failed(revisionBody) ? (revisionKind == "history" ? "Could not load edit history" : "Could not load comment") : (revisionReady ? revisionBody.error : "")
+  mutation revisionChanged as shape DiscussReply then revisionAfterChange
+  state revisionSubmitting = false
+  derive revisionSaveError = failed(revisionChanged) and revisionSubmitting ? "Could not publish this change. Try again." : revisionError
+  derive revisionConflict = revisionError.includes("Review the latest version")
+  task revisionTransportFailure when revisionKind == "deleting" and revisionSubmitting and failed(revisionChanged)
+    after(1, revisionDeleteFailed)
+  derive revisionDeleted = revisionSheet and (revisionReadError == "Comment deleted" or (revisionHere and revisionRows.filter(c => c.id == revisionId and c.deleted).length > 0))
+  task revisionBecameDeleted when revisionDeleted key = revisionRequest
+    after(1, revisionShowDeleted)
   // <<< pkg:discuss decl
   // >>> pkg:activity decl
   state activityEmail = ""
@@ -1085,6 +1134,109 @@ component App
     meConfirmed = false
     send meWords = meNewWords()
     nav = go(nav, "/me/create")
+  action discussRevise(kind: string, id: string, version: string)
+    if nav.tab == "read" and discussVisit != "" and not pending(revisionChanged) and not pending(discussPanes) and not failed(discussPanes)
+      match first(revisionRows.filter(c => c.id == id and not c.deleted and c.version == version))
+        case some(c)
+          if (kind == "history" and c.edited) or ((kind == "edit" or kind == "delete") and discussOwns.includes(c.author) and id.startsWith(`${c.author}/`))
+            revisionKind = kind
+            revisionVisit = discussVisit
+            revisionId = id
+            revisionServer = readContextServer
+            revisionName = c.name
+            revisionVersion = version
+            revisionRequest = revisionRequest + 1
+            revisionSelected = ""
+            revisionDraft = ""
+            revisionDirty = false
+            revisionError = ""
+            revisionNotice = ""
+            revisionSubmitting = false
+            if kind == "history"
+              showModal("revision-sheet")
+            else
+              revisionOpening = true
+        case none
+          revisionNotice = "This comment has changed. Refresh and try again."
+  action revisionPresent
+    revisionOpening = false
+    if revisionWritable
+      if revisionKind == "delete"
+        showModal("revision-delete")
+      else
+        if revisionKind == "edit"
+          showModal("revision-sheet")
+  action revisionEdit(v: string)
+    if revisionReady and revisionBody.error == "" and not pending(revisionChanged)
+      revisionDraft = v
+      revisionDirty = true
+  action revisionSelect(id: string)
+    revisionSelected = id
+  action revisionSave
+    if revisionKind == "edit" and revisionWritable and revisionReady and revisionBody.error == "" and revisionBody.version != "" and revisionText.trim() != "" and revisionText != revisionBase and not pending(revisionChanged) and not revisionConflict
+      revisionError = ""
+      revisionSubmitting = true
+      send revisionChanged = discussChange(server, revisionServer, revisionId, revisionBody.version, "edit", revisionText, time.epochAtZero + performanceNow())
+  action revisionCancelDelete
+    if revisionKind == "delete"
+      revisionDismissed()
+  action revisionDelete
+    if revisionKind == "delete" and revisionWritable and not pending(revisionChanged)
+      revisionKind = "deleting"
+      revisionSubmitting = true
+      send revisionChanged = discussChange(server, revisionServer, revisionId, revisionVersion, "delete", "", time.epochAtZero + performanceNow())
+  action revisionRetry
+    if not pending(revisionChanged)
+      if revisionKind == "edit" and revisionSaveError != "" and not revisionConflict
+        revisionSave()
+      else
+        revisionError = ""
+        revisionDirty = false
+        revisionSelected = ""
+        revisionRequest = revisionRequest + 1
+  action revisionDismissed
+    if not pending(revisionChanged)
+      revisionKind = ""
+      revisionId = ""
+      revisionDraft = ""
+      revisionDirty = false
+  action revisionClose
+    if not pending(revisionChanged)
+      close("revision-sheet")
+      revisionDismissed()
+  action revisionShowDeleted
+    if revisionDeleted
+      revisionClose()
+      revisionNotice = "Comment deleted"
+      discussRefresh()
+  action revisionDeleteFailed
+    revisionNotice = "Could not publish this deletion. Confirm again to retry."
+    revisionSubmitting = false
+    revisionDismissed()
+    showModal("revision-delete-error")
+  action revisionAfterChange
+    match revisionChanged
+      case some(r)
+        revisionSubmitting = false
+        if r.ok
+          discussRefresh()
+          revisionNotice = revisionKind == "deleting" ? "Comment deleted" : "Comment saved"
+          if revisionKind == "edit"
+            revisionClose()
+          else
+            revisionDismissed()
+          haptic("success")
+        else
+          if revisionKind == "deleting"
+            revisionNotice = r.error
+            revisionDismissed()
+            showModal("revision-delete-error")
+            if r.error.includes("Review the latest version")
+              discussRefresh()
+          else
+            revisionError = r.error
+      case none
+        revisionSubmitting = revisionSubmitting
   // <<< pkg:discuss actions
   // >>> pkg:activity actions
   action activityAsk
@@ -1620,6 +1772,9 @@ component App
     readShelfItems
     readSavedUrls
     discussions
+    discussOwns
+    discussRevise
+    readToggleComment
     discussNow = time.epochAtZero + readTick
     discussUtc = time.utcOffset
     trail
@@ -1659,6 +1814,21 @@ component App
   view
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow testId="app" width="100%" height="100%" accent-color="brand"
       display="flex" flex-direction="column"
+      // Non-route native sheet. The component supplies the contents; the app owns the dialog lifetime.
+      dialog id="revision-sheet" close=revisionDismissed aria-label=(revisionKind == "history" ? "Edit history" : "Edit comment")
+        DiscussRevisionSheet(kind=revisionKind, id=revisionId, name=revisionName, draft=revisionText, baseText=revisionBase, loading=revisionLoading, error=(revisionReadError != "" ? revisionReadError : revisionSaveError), saving=pending(revisionChanged), versions=(revisionReady ? revisionBody.versions : []), selected=revisionSelected, edit=revisionEdit, save=revisionSave, close=revisionClose, retry=revisionRetry, select=revisionSelect, now=(time.epochAtZero + readTick), utc=time.utcOffset)
+      dialog id="revision-delete" close=revisionCancelDelete role="alertdialog" aria-label="Delete this comment?"
+        text "You will publicly delete this comment, although other peers may have already archived it."
+        button commandfor="revision-delete" command="close" testId="revision-delete-cancel"
+          text "Cancel"
+        button press=revisionDelete destructive=true commandfor="revision-delete" command="close" testId="revision-delete-confirm"
+          text "Delete"
+      dialog id="revision-delete-error" role="alertdialog" aria-label="Could not delete comment"
+        text revisionNotice
+        button commandfor="revision-delete-error" command="close"
+          text "OK"
+      if revisionNotice != ""
+        text revisionNotice role="status" testId="revision-status"
       // Without tabs the routes are the root's own children. The routes keep the indentation they had inside the
       // former tab panels, so the view's blocks line up with every branch that edits them.
       for e in stack(nav) key=e.id
@@ -1694,9 +1864,9 @@ component App
               // <<< pkg:read view
               // >>> pkg:discuss view
               if e.name == "thread"
-                DiscussThreadScreen(toggleComment=readToggleComment, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), eid=`${e.id}`, id=`${e.params.uid}/${e.params.comment}`, active=(e.id == top(nav).id), threads=discussDisplay.filter(p => p.visit == `${e.id}`).map(p => p.threads).flat(), loading=pending(discussPanes), now=(time.epochAtZero + readTick), utc=time.utcOffset, signedIn=discussSignedIn, canPost=discussCanPost, destination=discussDestination, draft=(e.id == top(nav).id ? discussDraft.text : ""), replyTo=(e.id == top(nav).id ? discussDraft.parent : ""), posting=pending(discussPosted), error=(e.id == top(nav).id and not pending(discussPosted) ? discussPostError : ""), edit=discussEdit, post=discussPost, setReply=discussSetReply, openCreate=discussOpenCreate, retry=discussRetry, refresh=discussRefresh)
+                DiscussThreadScreen(owns=discussOwns, revise=discussRevise, toggleComment=readToggleComment, savedUrls=readSavedUrls, savedAddress=searchParam(e, "bookmark"), eid=`${e.id}`, id=`${e.params.uid}/${e.params.comment}`, active=(e.id == top(nav).id), threads=discussDisplay.filter(p => p.visit == `${e.id}`).map(p => p.threads).flat(), loading=pending(discussPanes), now=(time.epochAtZero + readTick), utc=time.utcOffset, signedIn=discussSignedIn, canPost=discussCanPost, destination=discussDestination, draft=(e.id == top(nav).id ? discussDraft.text : ""), replyTo=(e.id == top(nav).id ? discussDraft.parent : ""), posting=pending(discussPosted), error=(e.id == top(nav).id and not pending(discussPosted) ? discussPostError : ""), edit=discussEdit, post=discussPost, setReply=discussSetReply, openCreate=discussOpenCreate, retry=discussRetry, refresh=discussRefresh)
               if e.name == "comments"
-                DiscussAllScreen(savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:comments`), savedUrls=readSavedUrls, toggleBookmark=readToggleBookmark, eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), discussions=discussDisplay.filter(p => p.visit == `${e.id}`).map(p => p.lists).flat(), now=(time.epochAtZero + readTick), utc=time.utcOffset, loading=pending(discussPanes), refresh=discussRefresh)
+                DiscussAllScreen(owns=discussOwns, revise=discussRevise, toggleComment=readToggleComment, savedAddress=(searchParam(e, "bookmark") != "" ? searchParam(e, "bookmark") : `hm://${e.params.ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:comments`), savedUrls=readSavedUrls, toggleBookmark=readToggleBookmark, eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), discussions=discussDisplay.filter(p => p.visit == `${e.id}`).map(p => p.lists).flat(), now=(time.epochAtZero + readTick), utc=time.utcOffset, loading=pending(discussPanes), refresh=discussRefresh)
               if e.name == "compose"
                 DiscussComposeScreen(eid=`${e.id}`, target=e.params.ref, active=(e.id == top(nav).id), signedIn=discussSignedIn, canPost=discussCanPost, destination=discussDestination, accountName=discussAccountName, draft=(e.id == top(nav).id ? discussDraft.text : ""), posting=pending(discussPosted), error=(e.id == top(nav).id and not pending(discussPosted) ? discussPostError : ""), edit=discussEdit, post=discussPost, cancel=discussCancelCompose, openCreate=discussOpenCreate)
               // <<< pkg:discuss view

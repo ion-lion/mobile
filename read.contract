@@ -407,6 +407,10 @@ component DocBlockView
 component DocDiscussionSlot
   inject
     discussions: Discussion[]
+    discussOwns: string[]
+    discussRevise: action
+    readToggleComment: action
+    readSavedUrls: string[]
     discussNow: number
     discussUtc: number
   props
@@ -417,10 +421,11 @@ component DocDiscussionSlot
     active: bool
   view
     column testId=tid(active, "doc-discussion-slot")
-      DiscussSection(server=server, uid=uid, path=path, active=active, discussions=discussions, now=discussNow, utc=discussUtc)
+      DiscussSection(owns=discussOwns, revise=discussRevise, toggleComment=readToggleComment, savedUrls=readSavedUrls, server=server, uid=uid, path=path, active=active, discussions=discussions, now=discussNow, utc=discussUtc)
 
 component DocScreen
   inject
+    discussRevise: action
     trailScrolled: action
     readShareDoc: action
     readShelfReady: bool
@@ -537,11 +542,11 @@ component DocScreen
                 text "Open target document" font="-exact-subheadline" color="brand"
                 text page.commentTarget font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere"
             for c in page.commentRows.filter(c => c.id == page.commentId) key=c.id
-              DiscussBubble(c=c, now=readNow, utc=readUtc, big=true, testId=tid(active, "direct-comment-selected"))
+              DiscussBubble(inlineHistory=false, revise=discussRevise, c=c, now=readNow, utc=readUtc, big=true, testId=tid(active, "direct-comment-selected"))
             if page.commentRows.length > 1
               text "Thread context" role="heading" aria-level=2 font="-exact-headline" padding-top=12
               for c in page.commentRows.filter(c => c.id != page.commentId) key=c.id
-                DiscussBubble(c=c, now=readNow, utc=readUtc, big=false, testId=tid(active, "direct-comment-root"))
+                DiscussBubble(inlineHistory=false, revise=discussRevise, c=c, now=readNow, utc=readUtc, big=false, testId=tid(active, "direct-comment-root"))
             else if title == "Reply"
               text "The thread root isn’t available here." font="-exact-footnote" color="-exact-secondary-label"
         else if isContact

@@ -347,3 +347,54 @@ test('history reads by stable comment ID without a key and exposes failures for 
   expect(await listCommentVersions(server, root.id)).toEqual([version])
   expect(await loadCommentHistory(server, root.id)).toEqual({id: root.id, error: '', versions: [{id: VERSION, md: 'Earlier version', at: 3}]})
 })
+
+test('a cold direct link to a deleted leaf shows its placeholder, not its archive', async () => {
+  const server = 'https://cold-deleted-leaf.test'
+  const leaf = {...root, id: 'author/leaf', replyParent: root.id, threadRoot: root.id, content: textBlocks('Archived leaf')}
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async input => {
+    const url = new URL(String(input))
+    switch (url.pathname) {
+      case '/api/Resource': return json({type: 'not-found'})
+      case '/api/ListCommentVersions':
+        expect(url.searchParams.get('id')).toBe(leaf.id)
+        return json({versions: [leaf]})
+      case '/api/ListComments': return json({comments: [root]})
+      case '/api/ResourceMetadata': return json({metadata: {name: 'Document'}})
+      default: throw new Error(url.pathname)
+    }
+  })
+  const page = await loadThread(server, leaf.id)
+  expect(page).toMatchObject({id: leaf.id, error: '', offline: false})
+  expect(page.comments.map(c => [c.id, c.depth, c.deleted])).toEqual([[root.id, 0, false], [leaf.id, 1, true]])
+  expect(JSON.stringify(page)).not.toContain('Archived leaf')
+})
+
+test('editing a surviving nested reply does not resolve the deleted ancestors again', async () => {
+  const server = 'https://revise-nested-survivor.test'
+  const keys = store()
+  const owner = keyPairFromPrivateKey(new Uint8Array(32).fill(41))
+  const at = 1_750_000_000_000
+  saveKey(keys, owner, 'Original author', at)
+  const content = textBlocks('Surviving reply')
+  const {blobs} = await createComment({content, docId: {uid: SITE, path: ['doc']}, docVersion: VERSION, timestampMs: at}, signerFromKeyPair(owner))
+  const id = await commentRecordIdFromBlob(blobs[0]!.data)
+  const live = {...root, id, author: owner.accountId, content, targetVersion: VERSION,
+    replyParent: 'author/deleted-parent', replyParentVersion: PARENT, threadRoot: root.id, threadRootVersion: VERSION}
+  const calls: string[] = []
+  let signed: any
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input, options) => {
+    const url = new URL(String(input))
+    calls.push(url.pathname)
+    if (url.pathname === '/api/Resource') {
+      return json(url.searchParams.get('id') === `hm://${id}` ? {type: 'comment', comment: live} : {type: 'not-found'})
+    }
+    const body = decode<{blobs: {data: Uint8Array}[]}>(options!.body as Uint8Array)
+    signed = decode(body.blobs[0]!.data)
+    return json({})
+  })
+  expect(await changeComment(keys, server, id, VERSION, {kind: 'edit', text: 'Still here'}, at + 1)).toMatchObject({ok: true, value: id})
+  expect(calls).toEqual(['/api/Resource', '/api/PublishBlobs'])
+  expect(String(signed.replyParent)).toBe(PARENT)
+  expect(String(signed.threadRoot)).toBe(VERSION)
+  expect(signed.body[0].text).toBe('Still here')
+})

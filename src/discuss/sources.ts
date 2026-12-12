@@ -1,7 +1,8 @@
 // pkg:discuss — discussion read resources and the signed comment mutation.
 import type {Sources} from '../../app.contract.d.ts'
 import {threadRows, type Discussion, type ThreadPage} from './logic'
-import {DiscussionReads, loadDiscussions, loadListedThread, loadThreads, postComment, type Listing} from './load'
+import {DiscussionReads, loadDiscussions, loadListedThread, loadThreads, postComment, type Listing, changeComment, loadCommentForEdit, loadCommentHistory} from './load'
+import {signerFor} from '../identity/index'
 
 type Pane = {visit: string; server: string; lists: Discussion[]; threads: ThreadPage[]}
 type Visit = {reads: DiscussionReads; epoch: number; settled?: {pane: Pane; listings: Map<string, Listing>}}
@@ -59,5 +60,33 @@ export const sources: Partial<Sources> = {
       return {ok: false, error: 'This discussion is read-only on this gateway.', value: ''}
     }
     return postComment(store, configuredServer, account, target, parent, text, nowMs)
+  },
+}
+
+// Overlay reads do no I/O unless a sheet actually requests a body. A fresh request
+// token also distinguishes two visits to the same comment across Cancel/Retry.
+export const revisionSources: Partial<Sources> = {
+  // Only the IDs leave the secret store. A mismatched local key is not ownership;
+  // changeComment rechecks the signer after its live read, just before signing.
+  discussUsableKeys: ([ids], store) => ({ids: ids.filter(id => signerFor(store, id) !== null)}),
+  discussRevisionRead: async ([server, id, kind, request]) => {
+    const empty = {request, text: '', version: '', versions: [], error: ''}
+    if (!id || !server) return empty
+    if (kind === 'edit') {
+      const {text, version, error} = await loadCommentForEdit(server, id)
+      return {...empty, text, version, error}
+    }
+    if (kind === 'history') {
+      const {versions, error} = await loadCommentHistory(server, id)
+      return {...empty, versions, error}
+    }
+    return empty
+  },
+  discussChange: async ([configuredServer, server, id, version, kind, text, nowMs], store) => {
+    if (!configuredServer || server !== configuredServer) {
+      return {ok: false, error: 'This discussion is read-only on this gateway.', value: ''}
+    }
+    if (kind !== 'edit' && kind !== 'delete') return {ok: false, error: 'Unknown comment action.', value: ''}
+    return changeComment(store, server, id, version, kind === 'edit' ? {kind, text} : {kind}, nowMs)
   },
 }

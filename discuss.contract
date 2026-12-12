@@ -12,11 +12,19 @@ shape DiscussComment
   avatar: string
   authorHref: string
   at: number
+  version: string
+  edited: bool
+  deleted: bool
   md: string
   depth: number
   replies: number
   parentName: string
   block: string
+
+shape DiscussVersion
+  id: string
+  md: string
+  at: number
 
 shape Discussion
   server: string
@@ -65,6 +73,17 @@ fn commentsText(n: number): string = n == 1 ? "1 comment" : `${n} comments`
 // `now` is the root's minute clock; 0 or a future instant reads absolute.
 fn whenText(at: number, now: number, utc: number): string = at == 0 ? "" : ((now == 0 or at > now or now - at >= 604800000) ? formatDate(at, utc, "medium") : (now - at < 60000 ? "now" : (now - at < 3600000 ? `${floor((now - at) / 60000)} min. ago` : (now - at < 86400000 ? `${floor((now - at) / 3600000)} hr. ago` : (floor((now - at) / 86400000) == 1 ? "1 day ago" : `${floor((now - at) / 86400000)} days ago`)))))
 
+// Kept outside the preview/list link so a history request cannot also push Thread.
+component DiscussEdited
+  props
+    c: DiscussComment
+    revise: action
+    testId: string
+  view
+    if c.edited and not c.deleted
+      button press=revise("history", c.id, c.version) aria-label="Edited, show edit history" min-height=44 testId=(testId == "" ? "" : `${testId}-edited`)
+        text "Edited" font="-exact-footnote" color="-exact-secondary-label"
+
 // One comment: avatar, name, time, Markdown body. `big` is a thread's root.
 component DiscussBubble
   props
@@ -72,6 +91,8 @@ component DiscussBubble
     now: number
     utc: number
     big: bool
+    inlineHistory: bool
+    revise: action
     testId: string
   view
     row gap=10 align-items="flex-start" padding-left=(c.depth > 0 ? (c.depth - 1) * 16 : 0)
@@ -80,29 +101,77 @@ component DiscussBubble
         row gap=6 align-items="baseline" flex-wrap="wrap"
           text c.name font="-exact-subheadline" font-weight=600 color="-exact-label"
           text whenText(c.at, now, utc) font="-exact-footnote" color="-exact-secondary-label" testId=(testId == "" ? "" : `${testId}-when`)
+          if inlineHistory
+            DiscussEdited(c=c, revise=revise, testId=testId)
         if c.parentName != ""
           text `Replying to ${c.parentName}` font="-exact-caption1" color="-exact-secondary-label"
         column align-self="flex-start" max-width="100%" padding="8px 12px" border-radius=18 background-color="-exact-secondary-background"
-          text (c.md == "" ? "(empty comment)" : c.md) markup="markdown" font=(big ? "-exact-body" : "-exact-callout") color="-exact-label" overflow-wrap="break-word" user-select="text" testId=testId
+          text (c.deleted ? "Comment deleted" : (c.md == "" ? "(empty comment)" : c.md)) markup="markdown" font=(big ? "-exact-body" : "-exact-callout") color="-exact-label" overflow-wrap="break-word" user-select="text" testId=testId
 
-// A thread's root as a row that opens the thread.
-component DiscussThreadRow
+// Shared rows of the long-press menu. Buttons (including the destructive one)
+// request App actions; this surface never presents or confirms a deletion.
+component DiscussRevisionActions
   props
-    ref: string
     c: DiscussComment
+    owns: string[]
+    revise: action
+    menuId: string
+    removeId: string
+  action copyLink
+    copyText(`hm://${c.id}`)
+  view
+    button press=copyLink popovertarget=menuId popovertargetaction="hide"
+      text "Copy link"
+    if not c.deleted and owns.includes(c.author) and c.id.startsWith(`${c.author}/`)
+      button press=revise("edit", c.id, c.version) popovertarget=menuId popovertargetaction="hide"
+        text "Edit"
+      button press=revise("delete", c.id, c.version) testId=removeId destructive=true popovertarget=menuId popovertargetaction="hide"
+        text "Delete"
+
+// Both lists keep the bubble and replies count in the original navigation link.
+// Edited and the accessible menu trigger are siblings, never descendants of it.
+component DiscussThreadList
+  props
+    rows: DiscussComment[]
+    prefix: string
+    targetUrl: string
+    savedUrls: string[]
+    active: bool
+    owns: string[]
+    revise: action
+    toggleComment: action
     now: number
     utc: number
-    testId: string
+  state aimed = ""
+  action aim(id: string)
+    aimed = id
+  derive menuId = `discuss-menu-${prefix}`
   view
-    link href=`${c.href}?listed=${encodeURIComponent(ref)}` display="flex" flex-direction="column" gap=4 padding-top=10 padding-bottom=10 color="-exact-label" text-decoration-line="none" testId=testId
-      DiscussBubble(c=c, now=now, utc=utc, big=false, testId="")
-      if c.replies > 0
-        text repliesText(c.replies) font="-exact-footnote" color="brand" padding-left=38
+    column
+      for c, i in rows key=c.id
+        row gap=4 align-items="flex-start" flex-wrap="wrap" padding-top=10 padding-bottom=10 border-top-style=(i == 0 ? "none" : "solid") border-top-width=1 border-color="-exact-separator" contextmenu=aim(c.id) contextPopover=menuId
+          link href=`${c.href}?listed=${encodeURIComponent(targetUrl.slice(5))}` flex=1 min-width=0 display="flex" flex-direction="column" gap=4 color="-exact-label" text-decoration-line="none" testId=dtid(active, `${prefix}-${i}`)
+            DiscussBubble(c=c, now=now, utc=utc, big=false, inlineHistory=false, revise=revise, testId="")
+            if c.replies > 0
+              text repliesText(c.replies) font="-exact-footnote" color="brand" padding-left=38
+          DiscussEdited(c=c, revise=revise, testId=dtid(active, `${prefix}-${i}`))
+          button press=aim(c.id) popovertarget=menuId aria-haspopup="menu" aria-label=`Actions for comment by ${c.name}` min-height=44 min-width=44
+            image "symbol:more"
+      if active
+        column id=menuId popover="auto" role="menu"
+          for c in rows.filter(r => r.id == aimed) key=c.id
+            button press=toggleComment(c.id, (c.deleted ? "Comment deleted" : (c.md != "" ? c.md : "Comment")), targetUrl, c.author) popovertarget=menuId popovertargetaction="hide"
+              text (savedUrls.includes(`hm://${c.id}`) ? "Remove bookmark" : "Bookmark")
+            DiscussRevisionActions(c=c, owns=owns, revise=revise, menuId=menuId, removeId=dtid(active, `${prefix}-delete`))
 
 // The discussion under a document (rendered by read's DocDiscussionSlot): count, the first three threads,
 // "See all", and "Add a comment".
 component DiscussSection
   props
+    owns: string[]
+    revise: action
+    toggleComment: action
+    savedUrls: string[]
     server: string
     uid: string
     path: string
@@ -131,10 +200,7 @@ component DiscussSection
           else
             if d.threads.length == 0
               text "No comments yet. Start the conversation." font="-exact-callout" color="-exact-secondary-label" testId=dtid(active, "discussion-empty")
-            column
-              for t, i in d.threads.slice(0, 3) key=t.id
-                column border-top-style=(i == 0 ? "none" : "solid") border-top-width=1 border-color="-exact-separator"
-                  DiscussThreadRow(ref=d.ref, c=t, now=now, utc=utc, testId=dtid(active, `thread-${i}`))
+            DiscussThreadList(rows=d.threads.slice(0, 3), prefix="thread", active=active, owns=owns, revise=revise, toggleComment=toggleComment, savedUrls=savedUrls, targetUrl=`hm://${d.ref}`, now=now, utc=utc)
             if d.threads.length > 3
               link href=`/comments/${encodeURIComponent(ref)}` color="brand" text-decoration-line="none" testId=dtid(active, "discussion-all")
                 text `See all ${d.threads.length} ${d.threads.length == 1 ? "thread" : "threads"}` font="-exact-callout" color="brand"
@@ -144,6 +210,9 @@ component DiscussSection
 // Every thread on a document (from "See all").
 component DiscussAllScreen
   props
+    owns: string[]
+    revise: action
+    toggleComment: action
     eid: string
     target: string
     savedAddress: string
@@ -174,9 +243,7 @@ component DiscussAllScreen
               text d.error color="-exact-secondary-label" testId=dtid(active, "all-error")
             if d.threads.length == 0 and d.error == ""
               text "No comments yet." color="-exact-secondary-label"
-            for t, i in d.threads key=t.id
-              column border-top-style=(i == 0 ? "none" : "solid") border-top-width=1 border-color="-exact-separator"
-                DiscussThreadRow(ref=d.ref, c=t, now=now, utc=utc, testId=dtid(active, `all-thread-${i}`))
+            DiscussThreadList(rows=d.threads, prefix="all-thread", active=active, owns=owns, revise=revise, toggleComment=toggleComment, savedUrls=savedUrls, targetUrl=`hm://${d.ref}`, now=now, utc=utc)
 
 // The composer used by the thread screen: a prompt to create an identity when there is none.
 component DiscussComposer
@@ -220,6 +287,8 @@ component DiscussComposer
 // A thread: the root large, then every reply under the comment it answers; Reply on any comment targets it.
 component DiscussThreadScreen
   props
+    owns: string[]
+    revise: action
     toggleComment: action
     savedUrls: string[]
     savedAddress: string
@@ -250,7 +319,7 @@ component DiscussThreadScreen
   derive selectedParent = replyTo == "" ? defaultParent : replyTo
   derive exactPresent = page.comments.filter(c => c.id == id).length > 0
   derive knownParent = page.comments.filter(c => c.id == selectedParent)
-  derive parentAvailable = knownParent.length > 0
+  derive parentAvailable = knownParent.filter(c => not c.deleted).length > 0
   derive replyName = selectedParent == rootId ? "" : (match first(knownParent) { case some(c) => c.name, case none => "an unavailable comment" })
   action editReply(text: string)
     edit(text, selectedParent)
@@ -286,16 +355,20 @@ component DiscussThreadScreen
                   text page.docTitle font="-exact-footnote" color="-exact-secondary-label" flex=1 min-width=0
               for c, i in page.comments key=c.id
                 column gap=4 contextmenu=aim(c.id) contextPopover=`comment-bookmark-${eid}` testId=dtid(active, `thread-comment-${i}`)
-                  DiscussBubble(c=c, now=now, utc=utc, big=(i == 0 or (savedAddress != "" and c.id == id)), testId=dtid(active, (i == 0 ? "thread-root" : `thread-reply-${i}`)))
-                  if not page.offline and signedIn and i > 0
-                    button press=setReply(c.id) align-self="flex-start" min-height=44 min-width=44 margin-left=(38 + (c.depth > 0 ? (c.depth - 1) * 16 : 0)) testId=dtid(active, `reply-${i}`)
-                      text "Reply" font="-exact-footnote" color="brand"
+                  DiscussBubble(c=c, now=now, utc=utc, inlineHistory=(not page.offline), revise=revise, big=(i == 0 or (savedAddress != "" and c.id == id)), testId=dtid(active, (i == 0 ? "thread-root" : `thread-reply-${i}`)))
+                  row align-items="center" gap=6 margin-left=(38 + (c.depth > 0 ? (c.depth - 1) * 16 : 0))
+                    button press=aim(c.id) popovertarget=`comment-bookmark-${eid}` aria-haspopup="menu" aria-label=`Actions for comment by ${c.name}` min-height=44 min-width=44
+                      image "symbol:more"
+                    if not page.offline and signedIn and i > 0 and not c.deleted
+                      button press=setReply(c.id) min-height=44 min-width=44 testId=dtid(active, `reply-${i}`)
+                        text "Reply" font="-exact-footnote" color="brand"
                   if i == 0
                     text (page.comments.length == 1 ? "No replies yet." : repliesText(page.comments.length - 1)) font="-exact-footnote" color="-exact-secondary-label" padding-top=6 testId=dtid(active, "thread-count")
       column id=`comment-bookmark-${eid}` popover="auto" role="menu"
         for c in aimedComment key=c.id
-          button press=toggleComment(c.id, (c.md != "" ? c.md : "Comment"), page.targetUrl, c.author) popovertarget=`comment-bookmark-${eid}` popovertargetaction="hide" testId=dtid(active, "thread-bookmark")
+          button press=toggleComment(c.id, (c.deleted ? "Comment deleted" : (c.md != "" ? c.md : "Comment")), page.targetUrl, c.author) popovertarget=`comment-bookmark-${eid}` popovertargetaction="hide" testId=dtid(active, "thread-bookmark")
             text (savedUrls.includes(`hm://${c.id}`) ? "Remove bookmark" : "Bookmark")
+          DiscussRevisionActions(c=c, owns=(page.offline ? [] : owns), revise=revise, menuId=`comment-bookmark-${eid}`, removeId=dtid(active, "thread-menu-delete"))
       if not page.offline and page.id != "" and page.error == "" and (savedAddress == "" or exactPresent)
         DiscussComposer(active=active, signedIn=signedIn, canPost=canPost, destination=destination, draft=draft, placeholder="Write a reply…", replyName=replyName, parentAvailable=parentAvailable, posting=posting, error=error, edit=editReply, send=send, cancelReply=clearReply, openCreate=openCreate)
 
@@ -345,3 +418,70 @@ component DiscussComposeScreen
           if error != ""
             text error font="-exact-footnote" color="-exact-system-red" testId=dtid(active, "compose-error")
           textarea id="compose-text" value=draft input=editComment placeholder="Write a comment…" aria-label="Comment" border="none" flex=1 min-height=160 font="-exact-body" testId=dtid(active, "compose-text")
+
+// Contents only: App owns the native dialog, loaded body, draft, selected version and writes.
+component DiscussRevisionSheet
+  props
+    kind: string
+    id: string
+    name: string
+    draft: string
+    baseText: string
+    loading: bool
+    error: string
+    saving: bool
+    versions: DiscussVersion[]
+    selected: string
+    edit: action
+    save: action
+    close: action
+    retry: action
+    select: action
+    now: number
+    utc: number
+  derive history = kind == "history"
+  derive ordered = sortBy(versions, v => v.at, "desc")
+  derive shown = selected == "" ? ordered.slice(0, 1) : ordered.filter(v => v.id == selected)
+  derive hasBody = shown.filter(v => v.md != "").length > 0
+  derive editCount = ordered.length - 1
+  view
+    column padding=16 gap=12 max-height="100%" testId="revision-content"
+      row align-items="center" flex-wrap="wrap" gap=8
+        button press=close disabled=saving testId="revision-close"
+          text (history ? "Done" : "Cancel")
+        text (history ? "Edit history" : "Edit comment") role="heading" aria-level=2 flex=1 font="-exact-headline"
+        if not history
+          button press=save disabled=(loading or saving or error != "" or draft.trim() == "" or draft == baseText) testId="revision-save"
+            text (saving ? "Saving…" : "Save")
+      column gap=10 min-height=0 overflow-y="auto"
+        if not history
+          text `Editing as ${name}` font="-exact-footnote" color="-exact-secondary-label"
+        if loading
+          progress aria-label=(history ? "Loading edit history…" : "Loading comment…")
+          text (history ? "Loading edit history…" : "Loading comment…") role="status"
+        else
+          if error != ""
+            text error role="alert" color="-exact-system-red" testId="revision-error"
+            button press=retry disabled=saving testId="revision-retry"
+              text (error.includes("Review the latest version") ? "Review latest version" : "Retry")
+          if not history and (error == "" or draft != "" or baseText != "")
+            textarea id=`revision-text-${id}` value=draft input=edit disabled=saving aria-label="Comment" rows=5 min-height=120 font="-exact-body" testId="revision-text"
+          if history and error == ""
+            if ordered.length < 2
+              text "No earlier versions available" role="status"
+            else
+              text (editCount == 1 ? "Edited once" : `Edited ${editCount} times`) font="-exact-headline"
+            if selected != ""
+              button press=select("") testId="revision-latest"
+                text "Latest version"
+            if hasBody
+              for v in shown key=v.id
+                text v.md markup="markdown" user-select="text" overflow-wrap="break-word" testId="revision-version-body"
+            if ordered.length > 0 and not hasBody
+              text "This version is unavailable." role="status"
+              button press=retry
+                text "Retry"
+            if selected == "" or not hasBody
+              for v, i in ordered key=v.id
+                button press=select(v.id) min-height=44 align-self="stretch" text-align="start" testId=`revision-version-${i}`
+                  text `${i == 0 ? "Latest version" : (i == ordered.length - 1 ? "Original" : `Version ${ordered.length - i}`)} · ${formatDay(v.at, now, utc, "day-time")}`

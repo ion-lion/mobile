@@ -6,7 +6,7 @@ import type {Answer, Sources} from './app.contract.d.ts'
 import {sources as profile} from './src/profile/sources'
 import {sources as activity} from './src/activity/sources'
 import {sources as cryptoSources} from './src/crypto/sources'
-import {sources as discuss} from './src/discuss/sources'
+import {sources as discuss, revisionSources} from './src/discuss/sources'
 import {sources as me} from './src/me/sources'
 import {bookmarkSources} from './src/read/bookmark-reader'
 import {sources as contacts} from './src/contacts/sources'
@@ -52,6 +52,7 @@ const parts: Array<Partial<Sources>> = [
   activity,
   cryptoSources,
   discuss,
+  revisionSources,
   me,
   read,
   contacts,
