@@ -6,7 +6,8 @@ use BookmarkItem, BookmarkSiteMark, BookmarksScreen, bmMarked from "./bookmarks.
 use StartPage from "./start.contract"
 use Avatar, StatusLine from "./ui.contract"
 use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, Interactions, BlockCites from "./read.contract"
-use HostToolRow, HostToolRetry, HostToolList, AgentToolPage, AgentSettingsTools, AgentToolsScreen, AgentToolScreen from "./host-tools.contract"
+use HostToolRow, HostToolRetry, HostToolList, AgentSettingsTools, AgentToolsScreen from "./host-tools.contract"
+use AgentToolPage, AgentToolScreen from "./agent-tool-detail.contract"
 use ReadExportPackage, ReadExportOutcome from "./document-export.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use PageDetailsScreen, PageDetails from "./page-details.contract"
@@ -176,7 +177,7 @@ component App
   derive readExportCurrent = readExportOnReader and top(nav).name == "page-details" and readExportOpen == `${top(nav).id}`
   mutation readExportPrepared as shape ReadExportPackage then readExportAfterPrepare
   mutation readExportShared as shape ReadExportOutcome then readExportAfterShare
-  state trail = TrailView(frameId="", frameSrc="", liveBack="", liveForward="", token="", kind="", url="", server="", lookup="", title="", y=-1, tabs=[], selected=0, canBack=false, canForward=false, canUndo=false, error="")
+  state trail = TrailView(frameId="", frameSrc="", liveBack="", liveForward="", token="", entry=0, appTools=false, inAppTool=false, kind="", url="", server="", lookup="", title="", y=-1, tabs=[], selected=0, canBack=false, canForward=false, canUndo=false, error="")
   mutation trailReply as shape TrailView queue then trailApplied
   state trailLaunch = ""
   state trailRestoreY = -1
@@ -266,6 +267,22 @@ component App
   // Never feed it into acknowledgement, commit, or another visit's presentation.
   state readSettledDoc = ReadDocLoad(token="", server="", ref="", epoch=0, pages=[])
   derive readDisplayDocs = docs.length > 0 ? docs : (readSettledDoc.token == trail.token and readSettledDoc.ref == trailLaunch and readSettledDoc.server == readLookupServer ? readSettledDoc.pages : [])
+  // The app pane belongs to a stable trail entry, not a URL or a transient read intent.
+  derive appToolsAddress = match first(readDisplayDocs.filter(d => d.error == "" and (d.appPages or d.publicationKind == "App"))) { case some(d) => d.exactUrl, case none => "" }
+  derive appToolsVersion = match first(readDisplayDocs.filter(d => d.exactUrl == appToolsAddress and d.error == "")) { case some(d) => d.version, case none => "" }
+  state appToolsEpoch = 0
+  state appToolRetries: HostToolRetry[] = []
+  state appToolRetryUrl = ""
+  state appToolRetryOwner = ""
+  derive appToolsOwner = trail.appTools and appToolsAddress != "" and trailVisible ? `${trail.entry}|${readLookupServer}|${appToolsAddress}|${appToolsVersion}|${currentAccount}|${appToolsEpoch}` : ""
+  resource appToolsList = readHostTools(appToolsOwner, readLookupServer, (appToolsOwner == "" ? "" : appToolsAddress), currentAccount, "app", appToolsEpoch, appToolsVersion) with appToolsOwner as shape HostToolList else empty()
+  derive appToolsReady = appToolsOwner != "" and appToolsList.owner == appToolsOwner
+  derive appToolsLoading = not failed(appToolsList) and (pending(appToolsList) or not appToolsReady)
+  derive appToolsError = appToolsReady ? appToolsList.error : failed(appToolsList) ? "Could not load the tools host." : ""
+  derive appToolRows = appToolsReady ? appToolsList.listed.map(item => match first(appToolRetries.filter(r => r.owner == appToolsOwner and r.row.url == item.url)) { case some(r) => r.row, case none => item }) : []
+  derive appUnlistedTools = appToolsReady ? appToolsList.unlisted : []
+  derive appToolRetrying = pending(appToolRetryResult) and appToolRetryOwner == appToolsOwner ? appToolRetryUrl : ""
+  mutation appToolRetryResult as shape HostToolRetry then appToolApplyRetry
   task readDocSettled when docs.length > 0 key = `${trail.token}|${readLookupServer}|${readEpoch}`
     after(1, readKeepDoc)
   // Record only the visible, completed Seed load, never validation or covered responses.
@@ -478,7 +495,7 @@ component App
   state toolRetryFrom = ""
   state toolRetryUrl = ""
   derive toolHostOwner = agentToolSurface and agentToolHost != "" ? `${agentToolVisit}|${server}|${currentAccount}|${agentToolHost}|${toolListEpoch}` : ""
-  resource toolList = readHostTools(toolHostOwner, server, (toolHostOwner == "" ? "" : agentToolHost), currentAccount, "agent", toolListEpoch) with toolHostOwner as shape HostToolList else empty()
+  resource toolList = readHostTools(toolHostOwner, server, (toolHostOwner == "" ? "" : agentToolHost), currentAccount, "agent", toolListEpoch, "") with toolHostOwner as shape HostToolList else empty()
   derive toolListReady = toolHostOwner != "" and toolList.owner == toolHostOwner
   derive toolListLoading = not failed(toolList) and (pending(toolList) or not toolListReady)
   derive toolListError = toolListReady ? toolList.error : failed(toolList) ? "Could not load the tools host." : ""
@@ -732,6 +749,9 @@ component App
           trailCompact = false
           trailCommitted = ""
           readSettledDoc = ReadDocLoad(token="", server="", ref="", epoch=0, pages=[])
+        if r.appTools != trail.appTools and r.token == trail.token
+          trailRestoreY = 0
+          trailLiveY = -1
         if r.frameId != trail.frameId
           trailParkedFrame = ""
           trailCancelNative()
@@ -807,6 +827,34 @@ component App
         send trailReply = readTrailCommand(op, trail.token, "", "", "", "", id, trailLiveY)
         if top(nav).name == "trail-tabs" and op != "close"
           nav = back(nav)
+  action appPickToolPane(tools: bool)
+    if trailVisible and not trailBusy and appToolsAddress != "" and tools != trail.appTools
+      send trailReply = readTrailCommand((tools ? "app-tools" : "app-pages"), trail.token, "", "", "", "", trail.selected, -1)
+  action appOpenTool(url: string)
+    if trailVisible and not trailBusy and appToolsReady and appToolRows.concat(appUnlistedTools).filter(r => r.url == url and r.error == "").length > 0
+      trailLeaving = true
+      send trailReply = readTrailCommand("navigate-tool", trail.token, "seed", url, appToolsList.server, "", trail.selected, trailLiveY)
+  action appBackToTools
+    if trail.inAppTool
+      trailStep("back", trail.selected)
+  action appToolsRetry
+    appToolsEpoch = appToolsEpoch + 1
+  action appToolRetryOne(url: string)
+    if appToolsReady and not pending(appToolRetryResult)
+      match first(appToolRows.filter(r => r.url == url and (r.error != "" or r.latestError)))
+        case some(r)
+          appToolRetryUrl = url
+          appToolRetryOwner = appToolsOwner
+          send appToolRetryResult = readHostToolAgain(appToolsOwner, appToolsList.server, appToolsList.ref, r)
+        case none
+          appToolRetryUrl = ""
+  action appToolApplyRetry
+    match appToolRetryResult
+      case some(r)
+        if r.owner == appToolsOwner
+          appToolRetries = appToolRetries.filter(p => p.owner != r.owner or p.row.url != r.row.url).concat([r]).slice(-160)
+      case none
+        appToolRetryUrl = ""
   action trailShowTabs
     if trailVisible and not trailBusy
       trailParkFrame()
@@ -1698,6 +1746,18 @@ component App
     trailEndNative
     trailReload
     trailScrolled
+    appToolsLoading
+    appToolsError
+    appToolsReady
+    appToolsList
+    appToolRows
+    appUnlistedTools
+    appToolRetrying
+    appPickToolPane
+    appOpenTool
+    appBackToTools
+    appToolsRetry
+    appToolRetryOne
     readNow = time.epochAtZero + readTick
     readUtc = time.utcOffset
     readExportOwner

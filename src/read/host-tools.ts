@@ -26,7 +26,9 @@ function targetOf(url: string, allowRoot = false) {
   const address = parseSeedAddress(url)
   if (address.kind !== 'seed' || !('uid' in address.source) || address.rawFragment !== null) return null
   const {path, version, kind} = address.target
-  if ((kind !== 'publication' && kind !== 'resource') || (!allowRoot && !path.length)) return null
+  const appPages = allowRoot && address.target.kind === 'view' && address.target.view.name === 'app' &&
+    address.target.view.args.join('/') === 'pages' && version.kind === 'latest'
+  if ((!appPages && kind !== 'publication' && kind !== 'resource') || (!allowRoot && !path.length)) return null
   return {
     ref: refOf(address.source.uid, path),
     origin: address.source.origin,
@@ -263,11 +265,11 @@ export async function canWriteHost(server: string, hostRef: string, account: str
 }
 
 /** Resolve the signed host address on either surface. A pin always selects its own declarations. */
-export async function openToolHost(server: string, address: string, read: HostToolRead) {
+export async function openToolHost(server: string, address: string, read: HostToolRead, shownVersion?: string) {
   const target = targetOf(address, true)
   if (!target) throw new Error('Could not load the tools host.')
   const origin = target.origin ?? server
-  const {ref, doc} = await read(origin, target.ref, target.version)
+  const {ref, doc} = await read(origin, target.ref, target.version ?? shownVersion)
   const type = doc?.metadata?.type
   const kind = type === 'hm://hyper.media/app' ? 'app' : type === 'hm://hyper.media/agent' ? 'agent' : ''
   if (!kind || !Array.isArray(doc.content)) throw new Error('Could not load the tools host.')

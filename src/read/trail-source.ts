@@ -18,7 +18,8 @@ function project(r: TrailResult) {
   const entry = tab.entries[tab.cursor]
   const target = entry?.committed ?? entry?.requested
   return {
-    token: tokenOf(r.intent),
+    token: tokenOf(r.intent), entry: entry?.id ?? 0, appTools: entry?.appPane === 'tools',
+    inAppTool: !!entry?.appHostEntry && tab.entries[tab.cursor - 1]?.id === entry.appHostEntry,
     kind: target?.kind ?? '', url: target?.url ?? '', server: target?.server ?? '', lookup: target?.lookup ?? '', title: entry?.title ?? '',
     y: entry?.position?.y ?? -1,
     tabs: r.snapshot.tabs.map(t => {
@@ -105,6 +106,10 @@ async function apply(session: TrailSession, [op, token, kind, url, server, title
       // An explicit checkpoint (e.g. background), not a per-frame scroll observer.
       if (y >= 0 && entry.position?.y === y && !r.durable) return session.dispatch({type: 'save'})
       return checkpoint()
+    case 'app-tools': case 'app-pages':
+      if (!intent || tabId !== selected) return reject(r, 'No matching app visit.')
+      return session.dispatch({type: 'app-pane', intent, tools: op === 'app-tools'})
+    case 'navigate-tool':
     case 'navigate-bookmark':
     case 'navigate-scoped':
     case 'navigate-site':
@@ -117,7 +122,7 @@ async function apply(session: TrailSession, [op, token, kind, url, server, title
       const target = lookup ? {kind, url, server, lookup} as const : {kind, url, server} as const
       if (op !== 'commit' && op !== 'web-link') {
         if (tabId > 0 && tabId !== selected) return reject(r, 'The originating tab is no longer selected.')
-        command = {type: 'navigate', tabId: selected, target}
+        command = {type: 'navigate', tabId: selected, target, fromAppTools: op === 'navigate-tool'}
         break
       }
       if (!intent) return reject(r, 'Missing trail intent.')

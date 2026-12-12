@@ -13,6 +13,9 @@ shape TrailView
   liveBack: string
   liveForward: string
   token: string
+  entry: number
+  appTools: bool
+  inAppTool: bool
   kind: string
   url: string
   server: string

@@ -45,7 +45,7 @@ function fixture() {
 test('flat view restores exact committed context, independent cursors and outgoing Seed offset', async () => {
   const f = fixture()
   const first = await f.cmd('resume')
-  expect(first).toEqual({frameId: '', frameSrc: '', liveBack: '', liveForward: '', token: '', kind: '', url: '', server: '', lookup: '', title: '', y: -1, tabs: [{id: 1, label: 'New tab', kind: '', site: ''}], selected: 1,
+  expect(first).toEqual({frameId: '', frameSrc: '', liveBack: '', liveForward: '', token: '', entry: 0, appTools: false, inAppTool: false, kind: '', url: '', server: '', lookup: '', title: '', y: -1, tabs: [{id: 1, label: 'New tab', kind: '', site: ''}], selected: 1,
     canBack: false, canForward: false, canUndo: false, error: ''})
   expect(f.writes).toHaveLength(0)
   const a = await f.cmd('navigate', '', ...seed)
@@ -379,4 +379,29 @@ test('Browse still sends a canonical web URL; invalid bare targets never enter a
   expect(opened).toEqual({url, error: '', nativeHref: '', origin: ''})
   expect(await f.cmd('navigate', '', 'web', opened.url)).toMatchObject({kind: 'web', url, frameSrc: url, lookup: '', server: '', error: ''})
   expect(f.writes.at(-1)!.tabs[0]!.entries[0]!.requested).toEqual({kind: 'web', url, server: ''})
+})
+
+test('App Tools pane, pinned address, and scroll belong to their trail entries across restart', async () => {
+  const f = fixture()
+  const origin = 'https://fixture.example'
+  const host = 'hm://z6MkExample/app/:app/pages'
+  const tool = 'hm://z6MkExample/app/tool?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su'
+  await f.cmd('resume')
+  const app = await f.cmd('navigate', '', 'seed', host, origin, '', 1)
+  await f.cmd('commit', app.token, 'seed', host, origin, 'App', 1)
+  const pane = await f.cmd('app-tools', app.token, '', '', '', '', 1)
+  expect(pane).toMatchObject({entry: app.entry, appTools: true, inAppTool: false, url: host})
+  const detail = await f.cmd('navigate-tool', pane.token, 'seed', tool, origin, '', 1, 490)
+  expect(detail).toMatchObject({appTools: false, inAppTool: true, url: tool, server: origin})
+  await f.cmd('commit', detail.token, 'seed', tool, origin, 'Pinned tool', 1)
+  f.reopen()
+  const resumed = await f.cmd('resume')
+  expect(resumed).toMatchObject({entry: detail.entry, inAppTool: true, url: tool})
+  const back = await f.cmd('back', resumed.token)
+  expect(back).toMatchObject({entry: app.entry, appTools: true, inAppTool: false, url: host, y: 490})
+  const next = await f.cmd('forward', back.token)
+  expect(next).toMatchObject({entry: detail.entry, inAppTool: true, url: tool})
+  const direct = await f.cmd('navigate', next.token, 'seed', tool, origin, '', 1)
+  expect(direct.entry).not.toBe(detail.entry)
+  expect(direct).toMatchObject({appTools: false, inAppTool: false, url: tool})
 })

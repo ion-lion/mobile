@@ -1,0 +1,34 @@
+use DocPage, DocBlockView from "./read.contract"
+
+shape AgentToolPage
+  owner: string
+  pages: DocPage[]
+
+component AgentToolScreen
+  props
+    eid: string
+    address: string
+    pages: DocPage[]
+    loading: bool
+    retry: action
+  view
+    column navigationKey=eid position="absolute" inset=0
+      header
+        text "Tool" role="heading" aria-level=2
+      list appearance="auto" listStyle="inset-grouped" flex=1
+        section
+          text address overflow-wrap="anywhere" user-select="text" testId="agent-tool-address"
+          if loading
+            text "Loading tool…"
+          else
+            for page in pages key=page.ref
+              if page.error != "" or page.publicationKind != "Tool"
+                text "Could not load"
+                button press=retry
+                  text "Retry"
+              else
+                text page.title role="heading" aria-level=2 testId="agent-tool-title"
+                if page.summary != ""
+                  text page.summary
+                for b, i in page.blocks key=b.id
+                  DocBlockView(b=b, active=false, index=i)

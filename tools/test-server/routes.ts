@@ -2,7 +2,7 @@ import {handleContactsFixture} from './contacts-fixture'
 import {handleRead14Contact} from './read14-contact'
 import {handleProfileFixture} from './profile-fixture'
 import {startRead15Fixtures, read15, read15Secondary} from './read15'
-import {isBookmarkDocumentFixture, publishReadFixture, queryReadFixture, readFixture} from './read-fixture'
+import {isBookmarkDocumentFixture, publishReadFixture, queryReadFixture, readFixture, setToolsRecovery} from './read-fixture'
 import {MOCK_AGENTS_URL} from '../mock-agents/settings'
 import {handle as activity} from '../mock-notify/routes'
 import {handle as vault} from '../mock-vault/routes'
@@ -82,6 +82,10 @@ async function route(req: Request): Promise<Response> {
   }
   if (url.pathname === '/api/DocumentInfo' && url.searchParams.get('id')?.endsWith('/bookmark-fixture')) {
     console.log(`bookmark fixture DocumentInfo #${++bookmarkInfoReads}`)
+  }
+  if (req.method === 'POST' && url.pathname === '/app-tools-fixture/recover') {
+    setToolsRecovery((await req.json()).recovered === true)
+    return Response.json({ok: true})
   }
   const profile = await handleProfileFixture(req, url)
   if (profile) return profile

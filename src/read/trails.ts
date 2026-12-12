@@ -21,6 +21,8 @@ export type TrailEntry = {
   committed: TrailTarget | null
   title: string
   position: TrailPosition | null
+  appPane?: 'tools'
+  appHostEntry?: number
 }
 /** Empty New tab has cursor -1. Each nonempty tab owns its cursor and entries. */
 export type TrailTab = {id: number; cursor: number; entries: TrailEntry[]}
@@ -39,7 +41,8 @@ export type TrailCommand =
   | {type: 'resume' | 'new-tab'}
   | {type: 'select' | 'close'; tabId: number}
   | {type: 'undo-close'}
-  | {type: 'navigate'; tabId: number; target: TrailTarget}
+  | {type: 'navigate'; tabId: number; target: TrailTarget; fromAppTools?: boolean}
+  | {type: 'app-pane'; intent: TrailIntent; tools: boolean}
   | {type: 'traverse'; tabId: number; delta: -1 | 1}
   | {type: 'reload' | 'stop'; tabId: number}
   | {type: 'web-traverse'; intent: TrailIntent; delta: -1 | 1; url: string}
@@ -150,7 +153,11 @@ export function decodeTrails(bytes: ArrayBuffer | Uint8Array): {
       if (item.position !== null && !pos) recovered = true
       const title = text(item.title, TRAIL_LIMITS.title) ? item.title : ''
       if (title !== item.title) recovered = true
-      entries.push({id: item.id, requested, committed, title, position: pos})
+      const prev = entries.at(-1)
+      entries.push({id: item.id, requested, committed, title, position: pos,
+        ...(requested.kind === 'seed' && item.appPane === 'tools' ? {appPane: 'tools' as const} : {}),
+        ...(requested.kind === 'seed' && prev?.requested.kind === 'seed' && prev.id === item.appHostEntry ? {appHostEntry: prev.id} : {}),
+      })
       if (i <= value.cursor) cursor = entries.length - 1
     }
     if (
@@ -332,11 +339,23 @@ export class TrailSession {
         this.begin(restored)
         break
       }
+      case 'app-pane': {
+        const entry = tab.entries[tab.cursor]
+        if (!this.matches(command.intent) || entry?.requested.kind !== 'seed' || entry.appHostEntry !== undefined)
+          return this.result(false, 'No matching app visit.')
+        if (command.tools) entry.appPane = 'tools'
+        else delete entry.appPane
+        entry.position = null // Other panes do not share scroll coordinates.
+        break
+      }
       case 'navigate':
       case 'web-link': {
         const requested = target(command.target)
         if (!requested) return this.result(false, 'Unsupported or unsafe address.')
         const settled = command.type === 'web-link'
+        const appHost = command.type === 'navigate' && command.fromAppTools ? tab.entries[tab.cursor] : undefined
+        if (command.type === 'navigate' && command.fromAppTools && (requested.kind !== 'seed' || appHost?.appPane !== 'tools'))
+          return this.result(false, 'No matching app Tools visit.')
         if (settled) {
           const prior = tab.entries[tab.cursor]?.committed
           if (!this.matches(command.intent) || this.phase !== 'ready' || prior?.kind !== 'web')
@@ -350,6 +369,7 @@ export class TrailSession {
           id: this.snapshot.nextId++, requested,
           committed: settled ? copy(requested) : null,
           title: settled ? command.title.slice(0, TRAIL_LIMITS.title) : '', position: null,
+          ...(appHost ? {appHostEntry: appHost.id} : {}),
         }
         tab.entries = [...tab.entries.slice(0, tab.cursor + 1), entry].slice(-TRAIL_LIMITS.entries)
         tab.cursor = tab.entries.length - 1

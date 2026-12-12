@@ -1,0 +1,54 @@
+test "app Tools opens pinned revisions and returns to the same visit"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app/:app/pages"
+  tap "site-url-open"
+  clock settle
+  clock data
+  request POST "/app-tools-fixture/recover" {"recovered":false}
+  expect text "app-pages-title" == "Pages"
+  tap "app-tools-tab"
+  clock until state appToolsLoading == false within 15000
+  expect tree has "app-tools-pane"
+  expect tree has "host-tool-error"
+  tap "host-tool-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Forecast tool (original)"
+  expect tree has "app-back-to-tools"
+  tap "app-back-to-tools"
+  clock until state appToolsLoading == false within 15000
+  expect tree has "app-tools-pane"
+  request POST "/app-tools-fixture/recover" {"recovered":true}
+  tap "host-tool-retry"
+  clock data
+  expect tree missing "host-tool-error"
+  tap "trail-forward"
+  clock settle
+  clock data
+  expect tree has "app-back-to-tools"
+  expect text "doc-title" == "Forecast tool (original)"
+  tap "trail-back"
+  clock settle
+  clock data
+  tap "trail-back"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-app/lookup?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Forecast tool (original)"
+  expect tree missing "app-back-to-tools"

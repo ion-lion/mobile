@@ -1,4 +1,5 @@
-use TrailBar, trailHost from "./trail-browser.contract"
+use HostToolsBody, HostToolRow, HostToolList from "./host-tools.contract"
+use TrailView, TrailBar, trailHost from "./trail-browser.contract"
 use BookmarkStar, BookmarkItem, BookmarksGrid, BookmarkMark, StartHeading, bmTitle from "./bookmarks.contract"
 use Avatar, StatusLine from "./ui.contract"
 use DiscussSection, Discussion, DiscussComment, DiscussBubble from "./discuss.contract"
@@ -421,6 +422,19 @@ component DocDiscussionSlot
 
 component DocScreen
   inject
+    trail: TrailView
+    appToolsLoading: bool
+    appToolsError: string
+    appToolsReady: bool
+    appToolsList: HostToolList
+    appToolRows: HostToolRow[]
+    appUnlistedTools: HostToolRow[]
+    appToolRetrying: string
+    appPickToolPane: action
+    appOpenTool: action
+    appBackToTools: action
+    appToolsRetry: action
+    appToolRetryOne: action
     trailScrolled: action
     readShareDoc: action
     readShelfReady: bool
@@ -461,6 +475,10 @@ component DocScreen
   // Reading polish: once a page has loaded, the bar is a thin site row (the site's name, inline) and the page draws its
   // own heavy title, which iOS's bar title cannot (it ignores weight). Loading, failed and app-Pages views keep the
   // bar's large title.
+  derive appHost = not eventDestination and loaded and (page.appPages or page.publicationKind == "App")
+  derive appTools = appHost and trail.appTools
+  derive appToolContext = not eventDestination and trail.inAppTool
+  derive readerPositionReady = loaded and (not appTools or (not appToolsLoading and appToolsError == ""))
   derive titleInPage = loaded and not page.appPages and not home
   derive siteLabel = page.siteName != "" ? page.siteName : trailHost(page.server)
   derive commentCount = match first(discussions.filter(d => d.server == page.server and d.uid == page.uid and d.path == page.path)) { case some(d) => d.count, case none => 0 }
@@ -476,7 +494,7 @@ component DocScreen
   action toggleBlock
     toggleBookmark(bookmarkBlockUrl, title, page.version, bookmarkComments, page.at)
   action scrolled(x: number, y: number)
-    if active and loaded and token != ""
+    if active and readerPositionReady and token != ""
       trailScrolled(token, y)
   action shareDoc
     // app.contract's readShareDoc: the one Share for a Seed page (page.shareAsUrl decides url or verbatim text).
@@ -512,7 +530,18 @@ component DocScreen
               image "symbol:messages" color="-exact-label"
               if commentCount > 0
                 text `${commentCount}` font="-exact-footnote" color="-exact-label" font-variant-numeric="tabular-nums"
-      list id=`content-${eid}` scroll=scrolled scrollTop=(loaded ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(active and loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
+      if appHost or appToolContext
+        row padding="0 20px" gap=12 align-items="center" testId=tid(active, "app-tabs")
+          if appToolContext
+            button press=appBackToTools min-height=44 testId=tid(active, "app-back-to-tools")
+              text "Back to app tools"
+            text "Tools" role="heading" aria-level=2
+          else
+            button press=appPickToolPane(false) aria-pressed=(not appTools) min-height=44 testId=tid(active, "app-default-tab")
+              text (page.appPages ? "Pages" : "App")
+            button press=appPickToolPane(true) aria-pressed=appTools min-height=44 testId=tid(active, "app-tools-tab")
+              text "Tools"
+      list id=`content-${eid}` scroll=scrolled scrollTop=(readerPositionReady ? max(0, restoreY) : 0) appearance="none" refresh=refresh refreshing=(active and loading and loaded) flex=1 min-height=0 testId=tid(active, "doc-content")
         if home
           BookmarksGrid(eid=eid, active=active, items=readShelfItems, open=openBookmark, remove=removeBookmark, all=allBookmarks)
         if not loaded
@@ -563,6 +592,10 @@ component DocScreen
               column gap=2
                 text a.key font="-exact-headline" overflow-wrap="anywhere" testId=tid(active, `attribute-key-${j}`)
                 text a.value overflow-wrap="anywhere" user-select="text" testId=tid(active, `attribute-value-${j}`)
+        else if appTools
+          column padding=20 gap=12 max-width="40rem" width="100%" box-sizing="border-box" align-self="center" testId=tid(active, "app-tools-pane")
+            text "Tools" role="heading" aria-level=1 font="-exact-large-title" font-weight=800
+            HostToolsBody(kind="app", loading=appToolsLoading, error=appToolsError, rows=appToolRows, unlisted=appUnlistedTools, directoryError=(appToolsReady and appToolsList.directoryError), retry=appToolsRetry, retryRow=appToolRetryOne, opening=appOpenTool, retrying=appToolRetrying)
         else if page.appPages
           column padding=20 gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
             text title role="heading" aria-level=1 font="-exact-large-title" font-weight=800 letter-spacing=-0.8 line-height=1.08 color="-exact-label" testId=tid(active, "doc-title")
