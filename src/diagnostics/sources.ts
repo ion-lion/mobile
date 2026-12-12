@@ -6,7 +6,7 @@ export const diagnosticHistory = createDiagnosticHistory()
 
 type Native = {available?: boolean; later(request: Record<string, unknown>): Promise<unknown>}
 
-async function facts(seedServer: string, agentServer: string, native?: Native): Promise<AppDiagnosticFacts> {
+async function facts(seedServer: string, agentServer: string, native?: Native | null): Promise<AppDiagnosticFacts> {
   const services = {seedServer, agentServer, notificationServer: cachedNotifyService(seedServer)}
   if (!native?.available) return services
   try {
