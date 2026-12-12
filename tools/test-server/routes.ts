@@ -1,3 +1,4 @@
+import {routeHostToolWriteFixture} from './host-tool-write-fixture'
 import {handleContactsFixture} from './contacts-fixture'
 import {handleRead14Contact} from './read14-contact'
 import {handleProfileFixture} from './profile-fixture'
@@ -83,6 +84,8 @@ async function route(req: Request): Promise<Response> {
   if (url.pathname === '/api/DocumentInfo' && url.searchParams.get('id')?.endsWith('/bookmark-fixture')) {
     console.log(`bookmark fixture DocumentInfo #${++bookmarkInfoReads}`)
   }
+  const toolWrite = await routeHostToolWriteFixture(req, url)
+  if (toolWrite) return toolWrite
   const profile = await handleProfileFixture(req, url)
   if (profile) return profile
   // Distinct loopback host: leave the existing 127.0.0.1 proxy and package mocks untouched.
