@@ -265,6 +265,8 @@ export function readFixture(url: URL): Response {
       break
     }
     // Search and go on this fixture server finds only the bookmark fixture, so a hit is known in advance.
+    case '/api/ListAccounts':
+      return api({accounts: [{id: site, profile: {name: 'Fixture writer'}}]})
     case '/api/Search':
       if ((url.searchParams.get('query') ?? '').toLowerCase().includes('fixture'))
         return api({entities: [{type: 'document', id: {id: bookmarkRef}, title: 'Latest fixture', parentNames: ['Latest fixture']}]})

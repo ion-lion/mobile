@@ -89,6 +89,7 @@ async function route(req: Request): Promise<Response> {
   if (url.hostname === 'localhost') {
     if (req.method === 'GET') return readFixture(url)
     if (req.method === 'POST' && url.pathname === '/api/QueryDocuments') return queryReadFixture(req)
+    if (req.method === 'POST' && url.pathname === '/api/ListAccounts') return readFixture(url)
     if (req.method === 'POST' && url.pathname === '/api/PublishBlobs') return publishReadFixture(req)
     return new Response(null, {status: 405})
   }

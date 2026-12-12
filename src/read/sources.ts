@@ -9,6 +9,7 @@ import type {Sources} from '../../app.contract.d.ts'
 import {nativeViewHref} from './ids'
 import {fetchDocPage, forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadInteractions, type DocPage} from './load'
 import {loadPageDetails} from './page-details'
+import {loadExploreResults} from './explore'
 import {loadSearchGo} from './search-go'
 
 const epochs = new Map<string, number>()
@@ -79,6 +80,7 @@ const readSources: Partial<Sources> = {
   },
   readPageDetails: async ([server, ref, version, address, _epoch]) => loadPageDetails(server, ref, version, address),
   readInteractions: async ([server, ref, _epoch]) => loadInteractions(server, ref),
+  readExplore: async ([request, server, query, scope, sort, authors, start, end, key, operator, value, cursor]) => ({request, ...await loadExploreResults(server, query, scope, sort, authors, start, end, key, operator, value, cursor)}),
   readSearchGo: async ([server, query]) => loadSearchGo(server, query),
 }
 

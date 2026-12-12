@@ -1,0 +1,49 @@
+test "US-READ-23: Explore opens as a browser page from Start and Search and go"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "start-explore"
+  clock data
+  clock settle
+  expect text "explore-title" == "Explore"
+  expect state trail.kind == "explore"
+  tap "trail-back"
+  clock data
+  clock settle
+  expect tree has "start-title"
+  tap "open-site"
+  clock settle
+  type "site-url" "fixture"
+  clock data
+  tap "search-explore"
+  clock data
+  clock +25
+  clock data
+  expect state exploreVisit.query == "fixture"
+  expect tree has "explore-result-0"
+  tap "explore-result-0"
+  clock data
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+  tap "trail-back"
+  clock data
+  clock settle
+  expect state exploreVisit.query == "fixture"
+  expect tree has "explore-result-0"
+  tap "explore-filters"
+  clock settle
+  expect tree has "explore-filter-title"
+  type "explore-filter-key" "Status"
+  tap "explore-filter-apply"
+  clock data
+  clock settle
+  expect state exploreVisit.key == "Status"
+  expect tree has "explore-clear-filters"
