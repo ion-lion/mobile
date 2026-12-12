@@ -71,6 +71,15 @@ test "creation keeps the draft, remembers the chosen endpoint, and isolates a fa
   clock settle
   expect tree has "agent-hm://fixture/mock-agent-1"
   expect state agentsStopped.0 == "http://127.0.0.1:3069"
+  request POST "/dev/alternate/reset" { }
+  tap "agent-hm://fixture/mock-agent-1"
+  clock settle
+  back
+  clock settle
+  expect tree has "agent-hm://fixture/mock-agent-1"
+  expect tree missing "agent-http://127.0.0.1:3069-hm://fixture/mock-agent-1"
+  expect tree missing "agents-stop-http://127.0.0.1:3069"
+  request POST "/dev/alternate/discovery" { "expected": 0 }
 
 
 test "empty discovery waits for the first signed list and never flashes no agents"
