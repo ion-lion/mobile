@@ -1,0 +1,62 @@
+{
+  "commit": "14bf4df2c5f25d5e808c83741540afeb8736ff16",
+  "date": "2026-12-12T12:11:22.070Z",
+  "results": [
+    {
+      "id": "US-ACT-05",
+      "status": "pass",
+      "steps": [
+        {
+          "n": 1,
+          "caption": "Read without an identity (local fixture)",
+          "error": null
+        },
+        {
+          "n": 2,
+          "caption": "Open whole-space Activity and choose Updates",
+          "error": null
+        },
+        {
+          "n": 3,
+          "caption": "Open the pinned publication",
+          "error": null
+        },
+        {
+          "n": 4,
+          "caption": "Back retains the Updates filter",
+          "error": null
+        },
+        {
+          "n": 5,
+          "caption": "Swipe for older events, through exhaustion",
+          "error": null
+        },
+        {
+          "n": 6,
+          "caption": "Close Activity to the original space home",
+          "error": null
+        },
+        {
+          "n": 7,
+          "caption": "Open a document’s Activity from Page details",
+          "error": null
+        },
+        {
+          "n": 8,
+          "caption": "Comments opens the exact fixture reply",
+          "error": null
+        },
+        {
+          "n": 9,
+          "caption": "Citations opens the exact archived block",
+          "error": null
+        },
+        {
+          "n": 10,
+          "caption": "Back restores Citations, then the original document",
+          "error": null
+        }
+      ]
+    }
+  ]
+}
