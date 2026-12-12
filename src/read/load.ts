@@ -1,6 +1,7 @@
 // pkg:read — loaders behind the Read tab's resources. Module-level caches (per server + ref) keep every doc on the
 // stack answered instantly when the stack changes, so going Back never flashes. Failures are never cached.
 
+import {rowOf, type CommentRow, type RawComment} from '../discuss/logic'
 import {
   canonicalBookmarkUrl,
   bookmarkRef,
@@ -8,9 +9,10 @@ import {
   type BookmarkCheck,
   type BookmarkSnapshot,
 } from './bookmarks'
-import {CID} from 'multiformats/cid'
-import {parseSeedAddress, planSeedRead, type Fragment, type ReadPlan} from './address'
-import {api, siteConfig} from './client'
+import {hmAddressOf, parseSeedAddress, planSeedRead, type Fragment, type ReadPlan, type Version} from './address'
+import {api, queryDocuments, siteConfig} from './client'
+import {selectedContact} from './contact-resource'
+import {parseRevisionCid} from './revision-cid'
 import {
   addressRouteOfRef,
   authorHref,
@@ -41,7 +43,10 @@ import {
 
 export type {Person} from './markdown'
 type PublicationKind = 'App' | 'Agent'
-export type DocPage = {
+const noAttributes = {attributeMode: '', attributeRows: [] as {key: string; value: string}[]}
+const noComment = {commentId: '', commentTarget: '', commentTargetHref: '', commentRows: [] as CommentRow[]}
+const noContact = {contactRows: [] as {key: string; value: string}[]}
+export type DocPage = typeof noComment & typeof noAttributes & typeof noContact & {
   publicationKind: PublicationKind | ''
   ref: string
   server: string
@@ -61,8 +66,18 @@ export type DocPage = {
   bookmarkUrl: string
   version: string
   shareUrl: string
+  shareAsUrl: boolean
   appPages: boolean
   unlistedPages: DocItem[]
+  /** The site's name (its home document's name), for the thin site row above the page; "" when unknown. */
+  siteName: string
+  /** The site's icon URL (its home document's icon), '' for none. */
+  siteIcon: string
+  /**
+   * The hm:// form of the exact address shown, with its version, view, block or range as written, even when it cannot be
+   * bookmarked (an HTTP gateway link). Empty when the read was redirected to another document.
+   */
+  exactUrl: string
 }
 export type DirItem = {
   bookmarkUrl: string
@@ -73,7 +88,7 @@ export type DirItem = {
   depth: number
   path: string
 }
-export type DirPage = {uid: string; server: string; title: string; error: string; items: DirItem[]}
+export type DirPage = {uid: string; server: string; query: string; cursor: string; next: string; title: string; error: string; items: DirItem[]}
 export type AuthorPage = {
   uid: string
   server: string
@@ -204,7 +219,20 @@ async function accountMeta(server: string, uid: string): Promise<{name: string; 
   return m
 }
 
-async function person(server: string, uid: string): Promise<Person> {
+/** A site's name and icon: its home document's (an account's profile can be empty while its site has a name). */
+async function siteMeta(server: string, uid: string): Promise<{name: string; icon: string}> {
+  const key = `${server}|site:${uid}`
+  const hit = metaCache.get(key)
+  if (hit) return hit
+  const started = generation(server)
+  const m = await api(server, 'ResourceMetadata', {id: hmUrl(uid)})
+  const site = {name: String(m?.metadata?.name ?? '').trim(), icon: mediaUrl(server, m?.metadata?.icon, 'S')}
+  if (generation(server) === started) metaCache.set(key, site)
+  return site
+}
+
+/** An account as a Person: its profile name (else short id) and avatar on `server`. */
+export async function person(server: string, uid: string): Promise<Person> {
   const m = await accountMeta(server, uid).catch(() => ({name: '', icon: ''}))
   return {uid, name: m.name || shortId(uid), avatar: m.icon, href: authorHref(uid), shortId: shortId(uid)}
 }
@@ -287,7 +315,7 @@ function sameVersion(requested: string, returned: unknown): boolean {
   const canonical = (v: string) =>
     v
       .split('.')
-      .map((h) => CID.parse(h).toString())
+      .map((h) => parseRevisionCid(h).toString())
       .sort()
       .join('.')
   try {
@@ -297,18 +325,22 @@ function sameVersion(requested: string, returned: unknown): boolean {
   }
 }
 
-async function fetchDocument(
+function fetchResource(server: string, id: string, version?: string) {
+  return api(server, 'Resource', {id: hmUrl(id) + (version ? `?v=${encodeURIComponent(version)}` : '')})
+}
+
+export async function fetchDocument(
   server: string,
   ref: string,
   version?: string,
   visited = new Set<string>(),
   exact = false,
+  answer?: {resource: any},
 ): Promise<{ref: string; doc: any}> {
   if (visited.has(ref) || visited.size >= 10)
     throw new Error('This document has a redirect loop or too many redirects.')
   visited.add(ref)
-  const id = hmUrl(ref) + (version ? `?v=${encodeURIComponent(version)}` : '')
-  const res = await api(server, 'Resource', {id})
+  const res = answer ? answer.resource : await fetchResource(server, ref, version)
   if (res?.type === 'redirect') {
     // A move is not proof that another document is the requested revision.
     const republish = res.republish === true
@@ -465,11 +497,79 @@ async function loadAppPages(server: string, uid: string, path: string[], content
   return {listed, unlisted: [...remaining.values()]}
 }
 
+function isCommentId(id: string): boolean {
+  const address = parseSeedAddress(hmUrl(id))
+  return address.kind === 'seed' && address.source.kind === 'account' && address.target.kind === 'resource' &&
+    refOf(address.source.uid, address.target.path) === id
+}
+
+function checkedComment(resource: any, id: string, version?: string): {comment: RawComment; target: string} {
+  const c = resource?.comment
+  if (resource?.type !== 'comment' || resource.error || c?.id !== id || c.author !== id.split('/')[0] ||
+      !isPublic(c) || String(c.visibility ?? '').toUpperCase().includes('PRIVATE') || !Array.isArray(c.content))
+    throw new Error('This comment is unavailable.')
+  if (version && !sameVersion(version, c.version))
+    throw new Error('The server did not return the requested comment version.')
+  const path = c.targetPath ?? ''
+  if (typeof c.targetAccount !== 'string' || !c.targetAccount || typeof path !== 'string' || (path && !path.startsWith('/')))
+    throw new Error('The server returned an invalid comment target.')
+  const target = c.targetAccount + path
+  const address = parseSeedAddress(hmUrl(target))
+  if (address.kind !== 'seed' || address.source.kind !== 'account' ||
+      (address.target.kind !== 'publication' && address.target.kind !== 'resource') ||
+      address.source.uid !== c.targetAccount || refOf(address.source.uid, address.target.path) !== target)
+    throw new Error('The server returned an invalid comment target.')
+  return {comment: c, target}
+}
+
+async function buildCommentPage(
+  server: string, requested: string, link: string, resource: any, id: string, version: Version,
+  fragment: Fragment | null, expectedTarget?: string,
+): Promise<DocPage> {
+  if (fragment) throw new Error('This reader cannot display a comment fragment.')
+  if (version.kind === 'latest-with-citation' || (version.kind === 'pinned' && version.heads.length !== 1))
+    throw new Error('This reader cannot display that comment version selector.')
+  const {comment, target} = checkedComment(resource, id, version.kind === 'pinned' ? version.value : undefined)
+  if (expectedTarget !== undefined && expectedTarget !== target)
+    throw new Error('This comment is on a different document.')
+
+  // Always render the exact lookup, never the listing's (potentially newer or missing) copy. For a reply, read at most
+  // its named root at the cited root version, if available. Losing context must not hide the selected reply.
+  const rows = [rowOf(comment, {}, server)]
+  const rootId = comment.threadRoot
+  if (rootId && rootId !== id && isCommentId(rootId)) {
+    try {
+      const pin = comment.threadRootVersion || undefined
+      if (pin) parseRevisionCid(pin)
+      const root = checkedComment(await fetchResource(server, rootId, pin), rootId, pin)
+      if (root.target === target && !root.comment.threadRoot && !root.comment.replyParent) {
+        rows.unshift(rowOf(root.comment, {}, server))
+        if (comment.replyParent === rootId) rows[1]!.parentName = rows[0]!.name
+      }
+    } catch {
+      // The optional context may be missing or private on this gateway.
+    }
+  }
+  return {
+    ...noAttributes, ...noComment, ...noContact, ...shareFields(link),
+    commentId: id, commentTarget: hmUrl(target), commentTargetHref: docHref(`@read:${server}|${hmUrl(target)}`),
+    commentRows: rows, ref: requested, server, uid: '', path: '',
+    title: comment.replyParent || comment.threadRoot ? 'Reply' : 'Comment', summary: plainText(comment.content), icon: '', error: '',
+    authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '', version: '',
+    publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: '',
+  }
+}
+
 async function buildPage(server: string, requested: string, link: string | undefined): Promise<DocPage> {
   let requestedRef: string
   let version: string | undefined
+  let answer: {resource: any} | undefined
   let focus: Fragment | null = null
+  let attributeMode = ''
   let appPages = false
+  let exactUrl = ''
+  // The block or range as written, to keep on a moved document's destination (rendered there by its block id).
+  let rawFragment: string | null = null
   if (link !== undefined) {
     const plan = await resolveAddress(link)
     if (plan.kind !== 'read') {
@@ -477,32 +577,85 @@ async function buildPage(server: string, requested: string, link: string | undef
       throw new Error('This link is not a Hypermedia document.')
     }
     const {target, fragment} = plan.address
+    server = plan.origin ?? server
+    if (target.kind === 'record') {
+      if (fragment) throw new Error('This reader cannot display a comment fragment.')
+      const id = `${target.record.author}/${target.record.tsid}`
+      const pin = target.version.kind === 'pinned' ? target.version.value : undefined
+      return buildCommentPage(server, requested, link, await fetchResource(server, id, pin), id, target.version,
+        fragment, refOf(plan.uid, target.path))
+    }
     appPages = target.kind === 'view' && target.view.name === 'app' && target.view.args[0] === 'pages' &&
       target.version.kind === 'latest' && !fragment
-    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages)
+    if (target.kind === 'view' && target.view.name === 'attributes' && target.view.placement === 'path' && plan.address.rawFragment === null &&
+        target.version.kind !== 'latest-with-citation' && plan.address.query.every(({key}) => key === 'v' || key === 'tag')) {
+      attributeMode = target.version.kind === 'pinned' ? 'Pinned version' : 'Latest version'
+    }
+    if (target.kind !== 'publication' && target.kind !== 'resource' && !appPages && !attributeMode)
       throw new Error(`This reader cannot display the requested ${target.kind}.`)
     focus = fragment
-    server = plan.origin ?? server
     requestedRef = refOf(plan.uid, target.path)
     version = target.version.kind === 'pinned' ? target.version.value : undefined
+    if (target.kind === 'resource') {
+      const resource = await fetchResource(server, requestedRef, version)
+      if (resource?.type === 'comment')
+        return buildCommentPage(server, requested, link, resource, requestedRef, target.version, fragment)
+      if (resource?.type === 'contact') {
+        if (fragment) throw new Error('This reader cannot display a contact fragment.')
+        if (target.version.kind === 'pinned' && target.version.heads.length !== 1)
+          throw new Error('This reader cannot display that contact version selector.')
+        const contact = selectedContact(resource, plan.uid, target.path[0]!, version)
+        // A contact is not a document: no uid/path for document-only loaders and no list or metadata lookups.
+        return {
+          ...noAttributes, ...noComment, ...contact, ...shareFields(link), ref: requested, server, uid: '', path: '',
+          summary: '', icon: '', error: '', authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '',
+          publicationKind: '', appPages: false, unlistedPages: [], siteName: '', siteIcon: '', exactUrl: hmAddressOf(plan.uid, plan.address),
+        }
+      }
+      // Older gateways know the daemon returned a contact but cannot serialize it as a Resource.
+      // This is a refusal, not a contact body. Do not substitute an account's current contacts for this read.
+      if (resource?.type === 'error' && resource.message === 'Unable to get resource with kind: contact' &&
+          resource.id?.uid === plan.uid && resource.id?.path?.length === 1 && resource.id.path[0] === target.path[0])
+        throw new Error('This server cannot display the requested contact record.')
+      answer = {resource} // A TSID-shaped path may instead be a document. Reuse its Resource answer.
+    }
+    exactUrl = hmAddressOf(plan.uid, plan.address)
+    rawFragment = plan.address.rawFragment
   } else {
     const {uid, path} = parseRef(requested)
     requestedRef = requested === '' ? await siteHomeUid(server) : refOf(uid, path)
     if (!requestedRef) throw new Error('This link is not a document.')
+    exactUrl = hmUrl(requestedRef)
   }
-  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || requested.startsWith('bookmark:'))
+  const {ref, doc} = await fetchDocument(server, requestedRef, version, new Set(), appPages || !!attributeMode || requested.startsWith('bookmark:'), answer)
   const {uid, path} = parseRef(ref)
+  // After a move the page shown is the destination: its exact address is the destination with the block or range that
+  // was rendered from it, so Page details and Pin describe (and reopen) the passage on screen.
+  if (ref !== requestedRef) exactUrl = `${hmUrl(ref)}${rawFragment === null ? '' : `#${rawFragment}`}`
   const allContent: HMBlockNode[] = doc.content ?? []
+  if (attributeMode) {
+    const metadata = doc.metadata ?? {}
+    if (typeof metadata !== 'object' || Array.isArray(metadata)) throw new Error('The server returned unreadable attributes.')
+    const attributeRows = Object.entries(metadata).map(([key, value]) => ({
+      key, value: typeof value === 'string' ? value : JSON.stringify(value),
+    }))
+    return {
+      ...noComment, ...noContact, siteName: '', siteIcon: '', exactUrl, ref: requested, server, uid, path: path.join('/'), title: 'Attributes', summary: '', icon: '', error: '',
+      authors: [], date: '', at: 0, blocks: [], children: [], dirHref: '', bookmarkUrl: '', attributeMode, attributeRows,
+      version: typeof doc.version === 'string' ? doc.version : '', shareUrl: link!, shareAsUrl: false,
+      publicationKind: '', appPages: false, unlistedPages: [],
+    }
+  }
   if (appPages) {
     if (doc.metadata?.type !== 'hm://hyper.media/app') throw new Error('This address does not point to an app.')
     const {listed, unlisted} = await loadAppPages(server, uid, path, allContent)
     const name = titleOf(doc.metadata, path, uid)
     return {
-      ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
+      ...noAttributes, ...noComment, ...noContact, ref: requested, server, uid, path: path.join('/'), title: `${name} · Pages`, summary: '',
       icon: mediaUrl(server, doc.metadata?.icon, 'S'), error: '', authors: [], date: '', at: dateMs(doc.updateTime),
       blocks: [], children: listed, dirHref: '', version: typeof doc.version === 'string' ? doc.version : '',
-      bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', shareUrl: link!,
-      publicationKind: '', appPages: true, unlistedPages: unlisted,
+      bookmarkUrl: canonicalBookmarkUrl(link!, {origin: server, uid}) ?? '', ...shareFields(link!),
+      publicationKind: '', appPages: true, unlistedPages: unlisted, siteName: '', siteIcon: '', exactUrl,
     }
   }
   let content = allContent
@@ -562,10 +715,13 @@ async function buildPage(server: string, requested: string, link: string | undef
       ),
     )
   }
+  // Citation counts are not read here: the body never waits for them (loadInteractions, the `readInteractions`
+  // resource, loads them beside it and is shared with Page details).
   const authorUids: string[] = Array.isArray(doc.authors) ? [...new Set<string>(doc.authors)] : []
-  const [children, authors] = await Promise.all([
+  const [children, authors, site] = await Promise.all([
     focus ? Promise.resolve([]) : childItems(server, uid, path, content),
     Promise.all(authorUids.slice(0, 5).map((a) => person(server, a))),
+    focus ? Promise.resolve({name: '', icon: ''}) : siteMeta(server, uid).catch(() => ({name: '', icon: ''})),
     Promise.all(work),
   ])
   // Only offer a star for an address this page actually represents. Keep a redirect,
@@ -574,6 +730,7 @@ async function buildPage(server: string, requested: string, link: string | undef
     ? canonicalBookmarkUrl(link, {origin: server, uid: parseRef(requestedRef).uid})
     : canonicalBookmarkUrl(hmUrl(requestedRef))
   return {
+    ...noAttributes, ...noComment, ...noContact,
     publicationKind: publicationKind(doc.metadata?.type),
     ref: requested,
     server,
@@ -593,8 +750,86 @@ async function buildPage(server: string, requested: string, link: string | undef
     version: typeof doc.version === 'string' ? doc.version : '',
     appPages: false,
     unlistedPages: [],
-    shareUrl: link || `${server}/hm/${hmUrl(ref).slice(5)}`,
+    siteName: site.name,
+    siteIcon: site.icon,
+    exactUrl,
+    ...shareFields(link || `${server}/hm/${hmUrl(ref).slice(5)}`),
   }
+}
+
+/** One document's interaction counts, shared by the reader's per-block counts and Page details. -1 is unknown. */
+export type Interactions = {
+  server: string
+  ref: string
+  citations: number
+  comments: number
+  blocks: {id: string; cites: number}[]
+  error: string
+}
+
+/**
+ * Loads `ref`'s InteractionSummary once for the reader and Page details. It is a separate request from the document,
+ * so the body is readable while this is pending or after it fails (counts are then unknown, never guessed).
+ */
+export async function loadInteractions(server: string, ref: string): Promise<Interactions> {
+  const out: Interactions = {server, ref, citations: -1, comments: -1, blocks: [], error: ''}
+  if (!ref) return out
+  const {uid, path} = parseRef(ref)
+  try {
+    const id = hmUrl(refOf(uid, path))
+    const summary = await api(server, 'InteractionSummary', {
+      id: {id, uid, path, version: null, blockRef: null, blockRange: null, hostname: null, scheme: null, latest: true},
+    })
+    const count = (n: unknown) => (typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : -1)
+    out.citations = count(summary?.citations)
+    out.comments = count(summary?.comments)
+    out.blocks = [...citationCounts(summary?.blocks)].map(([id, cites]) => ({id, cites}))
+  } catch (e) {
+    out.error = e instanceof Error ? e.message : String(e)
+  }
+  return out
+}
+
+/** Per-block citation counts of the latest version of `uid/path`, from the server's InteractionSummary. */
+export async function blockCitations(server: string, uid: string, path: string[]): Promise<Map<string, number>> {
+  const id = hmUrl(refOf(uid, path))
+  const summary = await api(server, 'InteractionSummary', {
+    id: {id, uid, path, version: null, blockRef: null, blockRange: null, hostname: null, scheme: null, latest: true},
+  })
+  return citationCounts(summary?.blocks)
+}
+
+/** Keeps the positive whole-number citation counts of an InteractionSummary `blocks` record. */
+export function citationCounts(blocks: unknown): Map<string, number> {
+  const out = new Map<string, number>()
+  if (!blocks || typeof blocks !== 'object') return out
+  for (const [id, v] of Object.entries(blocks as Record<string, {citations?: unknown}>)) {
+    const n = v?.citations
+    if (typeof n === 'number' && Number.isSafeInteger(n) && n > 0) out.set(id, n)
+  }
+  return out
+}
+
+// The reader has already selected the address. Hand the sheet a URL only if its spelling is an
+// encoded HTTP(S) URI: Foundation escapes IRI characters even when a WHATWG URL leaves them alone.
+// RFC 3986: path = pchar or '/', query/fragment additionally allow '?'; brackets delimit an IPv6 host.
+const pchar = "(?:[a-z0-9._~!$&'()*+,;=:@-]|%[a-f0-9]{2})"
+const host = "(?:[a-z0-9._~!$&'()*+,;=-]+|\\[[a-f0-9:.]+\\])"
+const queryOrFragment = `(?:${pchar}|[/?])*`
+const encodedHttp = new RegExp(
+  `^https?://${host}(?::[0-9]*)?(?:/(?:${pchar}|/)*)?(?:\\?${queryOrFragment})?(?:#${queryOrFragment})?$`,
+  'i',
+)
+
+function shareFields(shareUrl: string) {
+  // Even a URI can change spelling in URL mode (an uppercase scheme, a default port, etc.).
+  let shareAsUrl = false
+  try {
+    shareAsUrl = encodedHttp.test(shareUrl) && new URL(shareUrl).href === shareUrl
+  } catch {
+    // Share the original as text when this host cannot represent it as a URL.
+  }
+  return {shareUrl, shareAsUrl}
 }
 
 function failedPage(server: string, ref: string, link: string | undefined, e: unknown): DocPage {
@@ -605,6 +840,7 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
   }
   const {uid, path} = link === undefined ? parseRef(ref) : {uid: '', path: [] as string[]}
   return {
+    ...noAttributes, ...noComment, ...noContact,
     publicationKind: '',
     ref,
     server,
@@ -624,8 +860,19 @@ function failedPage(server: string, ref: string, link: string | undefined, e: un
     version: '',
     appPages: false,
     unlistedPages: [],
-    shareUrl: address && address.kind !== 'invalid' ? link ?? '' : '',
+    siteName: '',
+    siteIcon: '',
+    exactUrl: '',
+    ...shareFields(address && address.kind !== 'invalid' ? link ?? '' : ''),
   }
+}
+
+/** Fetch this visit's own page instead of adopting another visit's cached answer. */
+export function fetchDocPage(server: string, ref: string): Promise<DocPage> {
+  // Use the original link for parsing and Share, but retain the full scoped ref as the page identity.
+  const route = ref.startsWith('bookmark:') ? {link: ref.slice(9), contextOrigin: null} : addressRouteOfRef(ref)
+  const readServer = route?.contextOrigin ?? server
+  return buildPage(readServer, ref, route?.link).catch((e) => failedPage(readServer, ref, route?.link, e))
 }
 
 export async function loadDoc(server: string, ref: string): Promise<DocPage> {
@@ -635,16 +882,10 @@ export async function loadDoc(server: string, ref: string): Promise<DocPage> {
   let p = inflight.get(key)
   if (!p) {
     const started = generation(server)
-    // Keep the full scoped ref in the cache key, but use the original link for parsing and Share.
-    const route = ref.startsWith('bookmark:') ? {link: ref.slice(9), contextOrigin: null} : addressRouteOfRef(ref)
-    const readServer = route?.contextOrigin ?? server
-    p = buildPage(readServer, ref, route?.link).then(
-      (page) => {
-        if (generation(server) === started) docCache.set(key, page)
-        return page
-      },
-      (e) => failedPage(readServer, ref, route?.link, e),
-    )
+    p = fetchDocPage(server, ref).then((page) => {
+      if (!page.error && generation(server) === started) docCache.set(key, page)
+      return page
+    })
     const request = p
     p.finally(() => {
       if (inflight.get(key) === request) inflight.delete(key)
@@ -702,40 +943,74 @@ export function treeOrder(server: string, uid: string, results: any[]): DirItem[
   return out
 }
 
-const dirCache = new Map<string, DirPage>()
+// Keep only the latest listing per space. A superseded search must not repopulate it.
+type DirectoryListing = {query: string; cursor: string; rows: any[]; page?: DirPage}
+const dirCache = new Map<string, DirectoryListing>()
 
-export async function loadDirectory(server: string, uid: string): Promise<DirPage> {
-  if (!uid) return {uid: '', server, title: '', error: '', items: []}
+export async function loadDirectory(server: string, uid: string, query = '', cursor = ''): Promise<DirPage> {
+  const base: DirPage = {uid, server, query, cursor, next: '', title: '', error: '', items: []}
+  if (!uid || !server) return base
   const key = `${server}|${uid}`
-  const hit = dirCache.get(key)
-  if (hit) return hit
-  const started = generation(server)
+  const last = dirCache.get(key)
+  if (last?.query === query && last.cursor === cursor && last.page?.error === '') return last.page
+  const previous = last?.query === query && cursor && (last.page?.next === cursor || last.cursor === cursor) ? last : undefined
+  const listing: DirectoryListing = {query, cursor, rows: previous?.rows ?? []}
+  dirCache.set(key, listing)
   try {
+    const filters: Record<string, unknown>[] = [{spaceMatch: {space: uid}}]
+    if (query) {
+      filters.push({or: {filters: [
+        {stringMatch: {key: 'name', value: query}},
+        {missing: {key: 'name'}},
+        {comparison: {key: 'name', operator: 'EQUAL', value: {stringValue: ''}}},
+      ]}})
+    }
     const [res, meta] = await Promise.all([
-      api(server, 'Query', {includes: [{space: uid, path: '', mode: 'AllDescendants'}]}),
+      queryDocuments(server, {
+        filter: {and: {filters}},
+        sort: [{attribute: 'BUILTIN_SORT_ATTRIBUTE_PATH'}],
+        pageSize: 50,
+        ...(cursor ? {pageToken: cursor} : {}),
+      }),
       accountMeta(server, uid).catch(() => ({name: '', icon: ''})),
     ])
-    if (!Array.isArray(res?.results)) throw new Error("Couldn't load this space.")
+    if (!res || typeof res !== 'object' || Array.isArray(res) ||
+        (res.documents !== undefined && !Array.isArray(res.documents)) ||
+        (res.nextPageToken !== undefined && typeof res.nextPageToken !== 'string') ||
+        (res.nextPageToken && res.nextPageToken === cursor)) throw new Error("Couldn't load this space.")
     const home: DirItem = {
-      bookmarkUrl: hmUrl(uid),
-      id: uid,
-      href: docHref(uid),
-      title: meta.name || 'Home',
-      kind: 'Document',
-      depth: 0,
-      path: '',
+      bookmarkUrl: hmUrl(uid), id: uid, href: docHref(uid), title: meta.name || 'Home',
+      kind: 'Document', depth: 0, path: '',
     }
-    const page: DirPage = {
-      uid,
-      server,
+    const added = (res.documents ?? []).flatMap((row: any) =>
+      row?.account === uid && typeof row.path === 'string' && row.path.startsWith('/')
+        ? [{...row, path: row.path.slice(1).split('/')}]
+        : [],
+    )
+    // A path-sorted descendant page can be entirely inside the first branch.
+    // In a large browse, show direct children first; retain the fetched page for
+    // Load more so descendants without a published parent are still reachable.
+    let visible = [...listing.rows, ...added]
+    if (!query && !cursor && res.nextPageToken && added.some((row: {path: string[]}) => row.path.length > 1)) {
+      const level = await api(server, 'Query', {includes: [{space: uid, path: '', mode: 'Children'}]})
+      if (!Array.isArray(level?.results)) throw new Error("Couldn't load this space.")
+      visible = level.results
+      listing.rows = [...added, ...visible]
+    } else {
+      listing.rows = visible
+    }
+    const items = [home, ...treeOrder(server, uid, visible).map((i) => ({...i, depth: i.depth + 1}))]
+    return listing.page = {
+      ...base,
+      next: res.nextPageToken ?? '',
       title: meta.name || shortId(uid),
-      error: '',
-      items: [home, ...treeOrder(server, uid, res.results).map((i) => ({...i, depth: i.depth + 1}))],
+      items: query ? items.filter((i) => i.title.toLowerCase().includes(query)) : items,
     }
-    if (generation(server) === started) dirCache.set(key, page)
-    return page
   } catch (e) {
-    return {uid, server, title: '', error: e instanceof Error ? e.message : "Couldn't load the directory.", items: []}
+    return listing.page = {
+      ...base, title: previous?.page?.title ?? '', items: previous?.page?.items ?? [],
+      error: e instanceof Error ? e.message : "Couldn't load the directory.",
+    }
   }
 }
 

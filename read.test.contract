@@ -7,7 +7,9 @@ test "the site home loads with its title and blocks"
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -42,7 +44,9 @@ test "a child document pushes and Back returns home"
   tap "me-server-connect"
   clock data
   expect state server == "http://localhost:4790"
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   type "app" "/d/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
@@ -68,7 +72,9 @@ test "the directory opens, search filters, and a row opens its document"
   tap "me-server-connect"
   clock data
   expect state server == "http://localhost:4790"
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   type "app" "/d/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
@@ -81,13 +87,21 @@ test "the directory opens, search filters, and a row opens its document"
   expect tree has "dir-row-0"
   expect tree has "dir-row-20"
   type "directory-search" "Glossary"
+  clock +250
+  clock data
   clock settle
   expect text "dir-title-0" == "Glossary"
   expect text "dir-kind-0" == "Document"
   expect tree missing "dir-row-20"
   type "directory-search" "zzzz-no-such-doc"
+  clock +250
+  clock data
+  clock settle
   expect tree has "directory-empty"
   type "directory-search" "Glossary"
+  clock +250
+  clock data
+  clock settle
   tap "dir-row-0"
   clock settle
   clock data
@@ -105,7 +119,9 @@ test "an author chip opens the author's profile"
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   type "app" "/d/hm%3A%2F%2Fz6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53%2Fglossary"
   clock settle
@@ -162,7 +178,9 @@ test "document rows name their authors"
   tap "me-server-connect"
   clock data
   expect state server == "http://localhost:4790"
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   type "app" "/d/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
@@ -178,7 +196,9 @@ test "a failed load shows Retry and recovers"
   tap "me-server-connect"
   clock data
   expect state server == "http://localhost:4790"
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   type "app" "/d/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
@@ -222,6 +242,11 @@ test "a pinned range deep link retains its exact address on Retry instead of ope
   tap "me-server-connect"
   clock data
   expect state server == "http://localhost:4790"
+  // Close the Identity sheet, which would otherwise stay over the reader on iOS and leave it inert.
+  back
+  clock settle
+  tap "me-done"
+  clock settle
   type "app" "/d/hm%3A%2F%2Fz6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB%2Fbookmark-fixture%3Fv%3Dbafyreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%23wanted%5B0%3A6%5D"
   clock settle
   clock data
@@ -254,9 +279,31 @@ test "a document's date shows (absolute when it is newer than the test clock)"
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   type "app" "/d/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53"
   clock settle
   clock data
   expect tree has "doc-date"
+
+test "a profile row opens its document as a Seed page"
+  clock data
+  clock settle
+  clock data
+  tap "bookmark-tile-0"
+  clock settle
+  clock data
+  tap "doc-author-0"
+  clock settle
+  clock data
+  expect tree has "author-home"
+  tap "author-home"
+  clock settle
+  clock data
+  clock settle
+  clock data
+  expect tree missing "author-name"
+  expect tree has "doc-title"
+  expect tree has "block-0"

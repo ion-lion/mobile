@@ -101,6 +101,19 @@ test('a TSID-shaped slug is resolved by resource type, not spelling', async () =
   expect(reads).toEqual([raw, raw, raw])
 })
 
+test('a pinned contact refusal does not read latest, trust another record, or display arbitrary gateway errors', async () => {
+  const tsid = 'z6BsNm8RN5wYU7'
+  const raw = `hm://${uid}/${tsid}?v=${v}`
+  const refusal = {type: 'error', id: {uid, path: [tsid]}, message: 'Unable to get resource with kind: contact'}
+  const answers = [refusal, {...refusal, id: {uid, path: ['another']}}, {...refusal, message: 'unrelated'}]
+  const {reads} = transport(() => answers.shift())
+  for (const error of ['This server cannot display the requested contact record.', 'This document is unavailable (error).', 'This document is unavailable (error).']) {
+    const [page] = await loadDocs(server, [raw])
+    expect(page).toMatchObject({error, shareUrl: raw, title: '', blocks: []})
+  }
+  expect(reads).toEqual([raw, raw, raw])
+})
+
 test('a pin follows a republish chain, verifies the final version and stays at the mirror', async () => {
   const mirror = `hm://${uid}/mirror`
   const hop = `hm://${uid}/hop`
@@ -119,13 +132,12 @@ test('a pin follows a republish chain, verifies the final version and stays at t
   expect(reads).toEqual([...pins, ...pins])
 })
 
-test('focus, records and views remain exact shareable addresses, never a substituted document', async () => {
+test('unsupported focus and views remain exact shareable addresses, never a substituted document', async () => {
   const {reads} = transport(() => doc(v))
   for (const url of [
     `${d}#Qrxw_QGI`,
     `${d}?v=${v}#Qrxw_QGI[0:6]`,
     `${d}?v=${v}&l#Qrxw_QGI+`,
-    `${d}/:comments/${uid}/z6KmsxQDfzDCeW?v=${v}`,
     `${d}?panel=discussions/Qrxw_QGI`,
     `${d}/:profile`,
     `${d}/:future`,
@@ -142,6 +154,28 @@ test('focus, records and views remain exact shareable addresses, never a substit
   expect(reads).toEqual([d, `${d}?v=${v}`, d])
 })
 
+test('a scoped record must be a public comment on this document at the selected comment revision', async () => {
+  const id = `${uid}/z6KmsxQDfzDCeW`
+  const raw = `${d}/:comments/${id}?%76=${v}&tag=a%2fb`
+  const c = {id, author: uid, version: v, targetVersion: v2, visibility: 'PUBLIC', targetAccount: uid,
+    targetPath: '/i/mobile-every-seed-address', content: [{block: {type: 'Paragraph', text: 'Selected revision'}}]}
+  const answers = [doc(v), ...[{id: 'wrong'}, {visibility: 'PRIVATE'}, {targetPath: '/other'},
+    {version: v2, targetVersion: v}, {}].map(change => ({type: 'comment', comment: {...c, ...change}}))]
+  const {reads} = transport(() => answers.shift())
+  for (const message of ['unavailable', 'unavailable', 'unavailable', 'different document', 'requested comment version', '']) {
+    const [page] = await loadDocs(server, [raw])
+    expect(page!.shareUrl).toBe(raw)
+    if (message) {
+      expect(page!.error).toContain(message)
+      expect(page!.commentRows).toEqual([])
+    } else {
+      expect(page).toMatchObject({error: '', commentId: id, commentTarget: d,
+        commentRows: [expect.objectContaining({id, md: 'Selected revision'})]})
+    }
+  }
+  expect(reads).toEqual(Array(6).fill(`hm://${id}?v=${v}`))
+})
+
 test('bare host submissions retain spelling; legacy plain refs still share gateway URLs', async () => {
   const {reads, configs} = transport(() => doc(v))
   const raw = `bare-consumer.test/i/mobile-every-seed-address?v=${v}`
@@ -151,4 +185,19 @@ test('bare host submissions retain spelling; legacy plain refs still share gatew
   expect(plain).toMatchObject({shareUrl: `${server}/hm/${uid}/i/mobile-every-seed-address`, server, title: v})
   expect(configs).toEqual(['https://bare-consumer.test'])
   expect(reads).toEqual([d, `${d}?v=${v}`])
+})
+test('Share keeps literal spelling when the native URL item would need to encode an address component', async () => {
+  transport(() => doc(v))
+  const base = `/hm/${uid}/`
+  for (const [address, shareAsUrl] of [
+    [`https://reader.test${base}x#b[0:6]`, false],
+    [`https://reader.test${base}x#b%5b0%3a6%5D`, true],
+    [`https://reader.test${base}café?x=a+b`, false],
+    [`https://reader.test${base}caf%C3%A9?q=[a]`, false],
+    [`https://bücher.test${base}x`, false],
+    [`http://[::1]:8080${base}caf%C3%A9?q=%5ba%5D`, true],
+  ] as const) {
+    const [page] = await loadDocs(server, [address])
+    expect(page).toMatchObject({shareUrl: address, shareAsUrl})
+  }
 })

@@ -1,0 +1,566 @@
+// Search and go (Seed Browser direction, step 5). The pill on Start opens one field for addresses, search and
+// questions. Seed network results come from hyper.media's Search API, so these tests check groups and behaviour,
+// not which documents a live index returns.
+
+test "search: the Start pill opens Search and go, and typed words show Seed network, Ask and web search"
+  clock data
+  clock settle
+  tap "trail-address"
+  clock settle
+  expect text "search-title" == "Search and go"
+  type "site-url" "hypermedia protocol"
+  clock data
+  clock settle
+  expect tree has "search-network"
+  expect tree has "search-hit-0"
+  expect tree missing "search-loading"
+  expect tree has "search-ask"
+  expect tree has "search-web"
+  // Words are not an address: there is nothing to open exactly.
+  expect tree missing "site-url-open"
+  expect tree missing "site-url-browse"
+
+test "search: a network result opens in the reader and Back returns to Start"
+  clock data
+  clock settle
+  tap "trail-address"
+  clock settle
+  type "site-url" "hypermedia protocol"
+  clock data
+  clock settle
+  tap "search-hit-0"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "search-title"
+  expect tree has "doc-title"
+  expect tree missing "doc-error"
+  expect state trail.kind == "seed"
+  tap "trail-back"
+  clock settle
+  clock data
+  expect tree has "start-title"
+
+test "search: a pasted hm:// link with a version opens exactly and never searches"
+  clock data
+  clock settle
+  tap "trail-address"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/protocol/documents?v=bafyreidkg762nwgm4dca7pqfn3qyvyvpurr4mmh6wbzlmzinip3vx6gtmq"
+  expect tree has "site-url-open"
+  expect tree missing "site-url-browse"
+  expect tree missing "search-network"
+  expect tree missing "search-ask"
+  expect tree missing "search-web"
+  type "site-url" key "Enter"
+  clock data
+  clock settle
+  clock data
+  expect text "doc-title" == "Documents"
+  expect state trailVersion == 4
+  expect text "trail-proof" == "Signed · hyper.media · v4"
+
+test "search: a bare host offers the Seed reader and the web page, and still searches its words"
+  clock data
+  clock settle
+  tap "trail-address"
+  clock settle
+  type "site-url" "example.com"
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree has "search-ask"
+  tap "site-url-browse"
+  clock data
+  clock settle
+  expect state trail.kind == "web"
+  expect state trail.url == "https://example.com/"
+
+test "search: bookmarks that match come first, and Enter opens the first one"
+  clock data
+  clock settle
+  tap "trail-address"
+  clock settle
+  type "site-url" "agent guide"
+  expect tree has "search-bookmarks"
+  expect text "search-bookmark-0-title" == "Agent guide"
+  type "site-url" key "Enter"
+  clock data
+  clock settle
+  clock data
+  expect tree missing "search-title"
+  expect state trail.kind == "seed"
+  expect state trail.url == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/agent/guide"
+
+test "search: Ask opens Agents with the question kept for the composer"
+  clock data
+  clock settle
+  tap "trail-address"
+  clock settle
+  type "site-url" "what changed in the protocol"
+  tap "search-ask"
+  clock settle
+  expect tree missing "search-title"
+  expect text "agents-ask-text" == "“what changed in the protocol”"
+  expect state agentsDraft == "what changed in the protocol"
+  tap "agents-ask-clear"
+  expect tree missing "agents-ask"
+  expect state agentsDraft == ""
+  tap "agents-done"
+  clock settle
+  expect tree has "start-title"
+
+test "search: Enter never searches the web; web search is a row that opens DuckDuckGo, unsigned"
+  clock data
+  clock settle
+  tap "trail-address"
+  clock settle
+  type "site-url" "zqxwv kkjjq"
+  clock data
+  clock settle
+  expect tree has "search-empty"
+  type "site-url" key "Enter"
+  clock settle
+  expect tree has "search-title"
+  expect state trail.kind == ""
+  tap "search-web"
+  clock data
+  clock settle
+  expect state trail.kind == "web"
+  expect state trail.url == "https://duckduckgo.com/?q=zqxwv%20kkjjq"
+
+// Ion's review of mobile#3: a network hit opens on the gateway that was searched (the configured server), not on the
+// gateway of the page the sheet covers.
+test "search: a network hit opens on the searched server while the reader is on another gateway"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4790/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Latest fixture"
+  expect state readLookupServer == "http://127.0.0.1:4790"
+  tap "trail-address"
+  clock settle
+  tap "details-search"
+  clock settle
+  type "site-url" "fixture"
+  clock data
+  clock settle
+  expect tree has "search-hit-0"
+  tap "search-hit-0"
+  clock settle
+  clock data
+  expect tree missing "search-title"
+  expect text "doc-title" == "Latest fixture"
+  expect state readLookupServer == "http://localhost:4790"
+
+// Ion's second review of mobile#3: a schemeless link with a path, query or fragment is an address, not words, so
+// nothing of it reaches Search (the source sends no request for it); a bare hostname is still searched.
+test "search: a schemeless link with a path or fragment is offered to open and never searched"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  type "site-url" "localhost.fixture/bookmark-fixture?v=1#wanted"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect tree missing "search-ask"
+  expect state readSearch.query == "localhost.fixture/bookmark-fixture?v=1#wanted"
+  expect state readSearch.hits == []
+  type "site-url" "fixture.example"
+  clock data
+  clock settle
+  expect tree has "search-network"
+  expect tree has "search-hit-0"
+
+// Ion's second review of mobile#3: a bookmark with a saved native view (here a directory) opened from Search and go
+// replaces the sheet, so Back returns to the page the sheet covered, not to Search.
+test "search: a saved directory opened from Search and go goes Back to the page underneath"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/:directory"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect tree has "directory-title"
+  tap "directory-view-star"
+  clock data
+  back
+  clock settle
+  tap "open-site"
+  clock settle
+  type "site-url" "https://hyper.media/hm/z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/protocol/documents?v=bafyreidkg762nwgm4dca7pqfn3qyvyvpurr4mmh6wbzlmzinip3vx6gtmq"
+  tap "site-url-open"
+  clock data
+  clock settle
+  clock data
+  expect text "doc-title" == "Documents"
+  tap "trail-address"
+  clock settle
+  tap "details-search"
+  clock settle
+  type "site-url" ":directory"
+  clock settle
+  tap "search-bookmark-0"
+  clock settle
+  clock data
+  expect tree has "directory-title"
+  expect tree missing "search-title"
+  back
+  clock settle
+  expect tree missing "directory-title"
+  expect tree missing "search-title"
+  expect text "doc-title" == "Documents"
+
+// Ion's review of #13: an unsent Ask belongs to the identity that wrote it. After a switch to another identity the
+// question is gone from Agents and from the composer draft.
+test "search: an Ask question written by one identity is not shown to another"
+  clock data
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "legal winner thank year wave sausage worth useful legal winner thank yellow"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  expect state currentAccount == "z6MkhMSRCyK9KkAzTmzTKSfuNMaEuYZUJacWmbqiHYkCQgSW"
+  tap "me-done"
+  clock settle
+  tap "trail-address"
+  clock settle
+  type "site-url" "what changed in the protocol"
+  tap "search-ask"
+  clock settle
+  expect text "agents-ask-text" == "“what changed in the protocol”"
+  expect state agentsDraft == "what changed in the protocol"
+  tap "agents-done"
+  clock settle
+  tap "trail-identity"
+  clock settle
+  tap "me-import"
+  clock settle
+  type "me-import-text" "{\"keyB64\":\"BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc\"}"
+  clock data
+  tap "me-import-save"
+  clock data
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "trail-ask"
+  clock settle
+  expect tree missing "agents-ask"
+  expect state agentsDraft == ""
+  expect state agentsAsk == ""
+
+// Ion's review of #13 at c0c8407: a single-label host with a port, path or query is an address like any other: it keeps
+// Open and Browse and is never sent to Search (the view and src/read/search-go.ts use one rule).
+test "search: a single-label host address keeps Open and Browse and is never searched"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  type "site-url" "localhost:4790/bookmark-fixture?fixture=1"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect tree missing "search-ask"
+  expect state readSearch.query == "localhost:4790/bookmark-fixture?fixture=1"
+  expect state readSearch.hits == []
+
+// Ion's review of #13 at 6e986da: the input forms of src/read/__tests__/search-go.test.ts's table, on screen. Every
+// address form (single-label hosts with only a query or fragment included) keeps Open and Browse and never reaches
+// Search: the fixture server would answer "fixture" with a hit. Words, a trailing "?" included, are searched.
+test "search: every address form keeps Open and Browse and is never searched; words are"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  type "site-url" "intranet?q=fixture"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "wiki#fixture"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "wiki?q=1#fixture"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "localhost:4790/fixture"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "intranet/fixture"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "fixture.example/doc"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "fixture.example?x=1"
+  clock data
+  clock settle
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "fixture notes"
+  clock data
+  clock settle
+  expect tree missing "site-url-open"
+  expect tree has "search-network"
+  expect tree has "search-hit-0"
+  type "site-url" "fixture?"
+  clock data
+  clock settle
+  expect tree missing "site-url-open"
+  expect tree has "search-network"
+  expect tree has "search-hit-0"
+
+// Ion's review of #13 at a1a5705: a single-label host with a bare path, and an internationalized single-label host
+// with a path, keep Open and Browse and never reach Search; one word stays searchable.
+test "search: single-label and internationalized hosts with a path keep Open and Browse and are never searched"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  type "site-url" "fixture/"
+  clock data
+  clock settle
+  expect state readSearch.kind == "address"
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "bücher/fixture?x=1"
+  clock data
+  clock settle
+  expect state readSearch.kind == "address"
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "bücher#fixture"
+  clock data
+  clock settle
+  expect state readSearch.kind == "address"
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "bücher。fixture/x?q=1"
+  clock data
+  clock settle
+  expect state readSearch.kind == "address"
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "café/fixture"
+  clock data
+  clock settle
+  expect state readSearch.kind == "address"
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "fixture"
+  clock data
+  clock settle
+  expect state readSearch.kind == "words"
+  expect tree has "search-hit-0"
+
+// Ion's review of #13 at c18b8c8: a schemeless address with spaces in its path is an address by the shared rule
+// (src/read/input-kind.ts), so it keeps Open and Browse and nothing of it reaches Search.
+test "search: a schemeless address with spaces in its path is never searched"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  type "site-url" "fixture.example/a b?x#fixture"
+  clock data
+  clock settle
+  expect state readSearch.kind == "address"
+  expect tree has "site-url-open"
+  expect tree has "site-url-browse"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "fixture notes"
+  clock data
+  clock settle
+  expect state readSearch.kind == "words"
+  expect tree missing "site-url-open"
+  expect tree has "search-hit-0"
+
+// Ion's review of #13 at 1e73907: a draft shaped like an address that cannot be parsed is not sent to Search, and is
+// shown as an address that cannot be opened; plain words still search.
+test "search: a malformed address-like draft is never searched and is shown as unopenable"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  type "site-url" "localhost:99999/fixture"
+  clock data
+  clock settle
+  expect state readSearch.kind == "malformed"
+  expect tree has "site-url-invalid"
+  expect tree missing "site-url-open"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "exa%mple.fixture/x?q=1"
+  clock data
+  clock settle
+  expect state readSearch.kind == "malformed"
+  expect tree has "site-url-invalid"
+  expect state readSearch.hits == []
+  type "site-url" "//fixture.example/x?q=fixture"
+  clock data
+  clock settle
+  expect state readSearch.kind == "malformed"
+  expect tree has "site-url-invalid"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "fixture.example /x?q=fixture"
+  clock data
+  clock settle
+  expect state readSearch.kind == "malformed"
+  expect tree has "site-url-invalid"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "intranet /fixture#x"
+  clock data
+  clock settle
+  expect state readSearch.kind == "malformed"
+  expect tree has "site-url-invalid"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "fixture notes"
+  clock data
+  clock settle
+  expect state readSearch.kind == "words"
+  expect tree missing "site-url-invalid"
+  expect tree has "search-hit-0"
+
+// Ion's review of #13 at bab5daf: a single-label host whose query starts with a space is an address Browse opens, and
+// none of it is searched.
+test "search: a query that starts with a space after a single-label host is opened, never searched"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  type "site-url" "intranet? q=fixture"
+  clock data
+  clock settle
+  expect state readSearch.kind == "address"
+  expect tree has "site-url-open"
+  expect tree missing "site-url-invalid"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "wiki# fixture"
+  clock data
+  clock settle
+  expect state readSearch.kind == "address"
+  expect tree missing "search-network"
+  expect state readSearch.hits == []
+  type "site-url" "fixture notes"
+  clock data
+  clock settle
+  expect state readSearch.kind == "words"
+  expect tree has "search-hit-0"

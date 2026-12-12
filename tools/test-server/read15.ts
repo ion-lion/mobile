@@ -1,12 +1,37 @@
 // Test-only, closed-world Seed read API. Never forwards to a hosted service.
 import data from './read15-fixtures.json'
+import {directoryPage} from './directory-pages'
+import {largeDirectoryRows} from './large-directory'
+import {READ15_PORTS} from './ports'
+import {bookmarkExamples} from '../../src/read/bookmarks'
 
 type Spec = {metadata: {name: string; type?: string}; text: string; embed?: string; isCollection?: boolean}
-const specs: Record<string, Spec> = data.documents
+// An addressable fixture kept out of the directory inventory used by the READ15 suite.
+const exportPath = 'export-sample'
+const exportRevision = 'bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su'
+const exportMetadata = {name: 'Field notes', summary: 'A synthetic document for the export walkthrough.'}
+const exportImage = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAEAAAAAoCAIAAADBrGu+AAAAW0lEQVR4nO3PQQ2AMBAAwTrBHq/qqg/coAIRPCaXbLICdta1z+gWPwigDwLogwD6IIA+CKAPAuiDAPoggD4IoA/+At7nHl0AXQBdAF0AXQBdAF0AXQBdAN14wAe8kXLxZiISPQAAAABJRU5ErkJggg==',
+  'base64',
+)
+const exportFile = 'Fixture attachment.\n'
+const exportImagePath = '/export-media/field-photo.png'
+const exportFilePath = '/export-media/field-checklist.txt'
+
+function exportDocument(origin: string) {
+  return {
+    account: data.uid, path: `/${exportPath}`, version: exportRevision, metadata: exportMetadata, authors: [],
+    content: [
+      {block: {id: 'exporttext', type: 'Paragraph', text: 'Field notes body.'}},
+      {block: {id: 'exportimage', type: 'Image', text: 'Field photo', link: origin + exportImagePath, attributes: {name: 'Field photo.png'}}},
+      {block: {id: 'exportfile', type: 'File', link: origin + exportFilePath, attributes: {name: 'Field checklist.txt'}}},
+    ],
+  }
+}
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Content-Type, Accept',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Cache-Control': 'no-store',
 }
 const routes = new Set([
@@ -15,11 +40,54 @@ const routes = new Set([
   '/api/Resource',
   '/api/ResourceMetadata',
   '/api/Query',
+  '/api/QueryDocuments',
   '/api/ListComments',
+  exportImagePath,
+  exportFilePath,
+  // The redesigned reader reads each page's citation and comment counts (margin notes, Page details).
+  '/api/InteractionSummary',
+  '/api/ListChanges',
 ])
 export const fixtureUid = data.uid
+// The sites of the app's built-in example bookmarks. Start asks the current server for each bookmarked site's home
+// name and icon (bookmark-reader.ts, siteMark), and a fresh install's shelf holds the examples, so this closed world
+// answers those two reads for their home documents, as hyper.media would, instead of rejecting them.
+const exampleSites = new Map(
+  bookmarkExamples.map((b) => [new URL(b.url).host, {name: 'Seed Hypermedia'}] as const),
+)
 
-export function createRead15Fixture(label = 'primary') {
+type CommentSpec = {tsid: string; path: string; text: string; createTime: string; version?: string; threadRoot?: string; threadRootVersion?: string; replyParent?: string}
+// Every fixture comment is public and signed by the fixture account; ids are `<uid>/<tsid>` as Seed's are.
+const commentOf = (c: CommentSpec) => ({
+  id: `${data.uid}/${c.tsid}`,
+  version: c.version ?? `bafyread15${c.tsid.toLowerCase()}`,
+  author: data.uid,
+  targetAccount: data.uid,
+  targetPath: `/${c.path}`,
+  ...(c.threadRoot
+    ? {
+        threadRoot: `${data.uid}/${c.threadRoot}`,
+        threadRootVersion: c.threadRootVersion ?? `bafyread15${c.threadRoot.toLowerCase()}`,
+        replyParent: `${data.uid}/${c.replyParent}`,
+        replyParentVersion: c.replyParent === c.threadRoot && c.threadRootVersion
+          ? c.threadRootVersion : `bafyread15${c.replyParent!.toLowerCase()}`,
+      }
+    : {}),
+  content: [{block: {id: `b${c.tsid}`, type: 'Paragraph', text: c.text, attributes: {}, annotations: []}, children: []}],
+  createTime: c.createTime,
+  visibility: 'PUBLIC',
+})
+const comments = data.comments.items.map(commentOf)
+const directComments = data.directComments.items.map(commentOf)
+const commentsOn = (path: string) => comments.filter((c) => c.targetPath === `/${path}`)
+
+export function createRead15Fixture(label = 'primary', large = false) {
+  const specs: Record<string, Spec> = large ? {
+    '': {metadata: {name: 'Large space'}, text: 'Synthetic directory fixture with 2,550 documents.'},
+    ...Object.fromEntries(largeDirectoryRows.map(({path, metadata}) => [
+      path.join('/'), {metadata, text: `${metadata.name} in the large directory fixture.`},
+    ])),
+  } : data.documents
   let failDirectory = false
   const counts = {
     injectedFailures: 0,
@@ -47,7 +115,7 @@ export function createRead15Fixture(label = 'primary') {
       const u = new URL(id)
       if (u.protocol !== 'hm:' || u.host !== data.uid) return undefined
       const path = decodeURIComponent(u.pathname).replace(/^\/+|\/+$/g, '')
-      return Object.hasOwn(specs, path) ? path : undefined
+      return path === exportPath || Object.hasOwn(specs, path) ? path : undefined
     } catch {
       return undefined
     }
@@ -90,16 +158,42 @@ export function createRead15Fixture(label = 'primary') {
   function route(url: URL): Response {
     const q = url.searchParams
     switch (url.pathname) {
+      case exportImagePath:
+        return new Response(exportImage, {headers: {...CORS, 'Content-Type': 'image/png'}})
+      case exportFilePath:
+        return new Response(exportFile, {headers: {...CORS, 'Content-Type': 'text/plain'}})
       case '/hm/api/config':
         return json({registeredAccountUid: data.uid})
-      case '/api/Account':
+      case '/api/Account': {
+        const example = exampleSites.get(q.get('id') ?? '')
+        if (example) return envelope({type: 'account', id: {uid: q.get('id')}, metadata: example})
         return q.get('id') === data.uid
           ? envelope({type: 'account', id: {uid: data.uid}, metadata: specs['']!.metadata})
           : json({error: 'Unknown fixture account'}, 404)
+      }
       case '/api/Resource':
       case '/api/ResourceMetadata': {
-        const path = pathOf(q.get('id'))
-        if (path === undefined) return json({error: 'Unknown fixture document'}, 404)
+        const id = q.get('id')
+        const home = url.pathname === '/api/ResourceMetadata' ? q.get('id')?.replace(/^hm:\/\//, '') : undefined
+        const example = home && exampleSites.get(home)
+        if (example) return envelope({metadata: example})
+        if (url.pathname === '/api/Resource') {
+          const [ref, search] = (id ?? '').split('?', 2)
+          const version = new URLSearchParams(search).get('v')
+          // The configured (primary) site does not have these comments; the supplied gateway does.
+          const direct = label === 'secondary'
+            ? directComments.find((c) => ref === `hm://${c.id}` && (version === null || c.version === version))
+            : undefined
+          const comment = direct ?? comments.find((c) => `hm://${c.id}` === id)
+          if (comment) return envelope({type: 'comment', id: comment.id, comment})
+        }
+        if (id === `hm://${data.uid}/${exportPath}` || id === `hm://${data.uid}/${exportPath}?v=${exportRevision}`) {
+          return envelope(url.pathname === '/api/Resource'
+            ? {type: 'document', document: exportDocument(url.origin)}
+            : {metadata: exportMetadata})
+        }
+        const path = pathOf(id)
+        if (path === undefined || path === exportPath) return json({error: 'Unknown fixture document or revision'}, 404)
         return envelope(
           url.pathname === '/api/Resource'
             ? {type: 'document', document: document(path)}
@@ -121,7 +215,24 @@ export function createRead15Fixture(label = 'primary') {
         }
         return path === undefined
           ? json({error: 'Unknown fixture comment target'}, 404)
-          : envelope({comments: [], authors: {}})
+          : envelope({comments: commentsOn(path), authors: {[data.uid]: {metadata: specs['']!.metadata}}})
+      }
+      case '/api/InteractionSummary': {
+        // A read like the others: these publications have no citations or comments.
+        let id: string | null = null
+        try {
+          id = JSON.parse(q.get('id') ?? 'null')?.id ?? null
+        } catch {}
+        return pathOf(id) === undefined
+          ? json({error: 'Unknown fixture document'}, 404)
+          : envelope({citations: 0, comments: 0, changes: 0, children: 0, authorUids: [], blocks: {}})
+      }
+      case '/api/ListChanges': {
+        // Page details' version history: these publications expose no change history.
+        const id = q.get("targetId")
+        return pathOf(id) === undefined
+          ? json({error: 'Unknown fixture document'}, 404)
+          : envelope({changes: [], latestVersion: ''})
       }
       case '/api/Query': {
         const includes = JSON.parse(q.get('includes') ?? 'null')
@@ -154,7 +265,8 @@ export function createRead15Fixture(label = 'primary') {
         return json({error: 'Unknown fixture route'}, 404)
     }
   }
-  function handle(req: Request): Response {
+  const directoryRows = new Map([[data.uid, rows]])
+  async function handle(req: Request): Promise<Response> {
     const url = new URL(req.url)
     // Observing counts must not change the evidence. No HTTP reset; restart or compare snapshots.
     if (req.method === 'GET' && url.pathname === '/_counts') return json(snapshot())
@@ -163,7 +275,8 @@ export function createRead15Fixture(label = 'primary') {
     bump(counts.byPath, url.pathname)
     bump(counts.byRequest, `${req.method} ${url.pathname}${url.search}`)
     if (req.method === 'GET') counts.get++
-    const write = !['GET', 'HEAD', 'OPTIONS'].includes(req.method)
+    const pagedRead = req.method === 'POST' && url.pathname === '/api/QueryDocuments'
+    const write = !pagedRead && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)
     if (write) counts.writes++
     const unknown = !routes.has(url.pathname)
     if (unknown) counts.unknown++
@@ -171,6 +284,19 @@ export function createRead15Fixture(label = 'primary') {
     if (write || (unknown && ['GET', 'HEAD'].includes(req.method))) counts.sideEffects++
     let response: Response
     if (req.method === 'OPTIONS') response = new Response(null, {status: 204, headers: CORS})
+    else if (pagedRead) {
+      if (failDirectory) {
+        failDirectory = false
+        counts.injectedFailures++
+        response = json({error: 'Injected directory outage'}, 503)
+      } else {
+        try {
+          response = json(await directoryPage(req, directoryRows))
+        } catch {
+          response = json({error: 'Malformed fixture request'}, 400)
+        }
+      }
+    }
     else if (req.method !== 'GET') response = json({error: 'Read-only fixture'}, 405)
     else {
       try {
@@ -198,19 +324,19 @@ export function createRead15Fixture(label = 'primary') {
 export const read15 = createRead15Fixture()
 export const read15Secondary = createRead15Fixture('secondary')
 
-/** Same process as Exact's 4790 server: exit tears down both listeners. Fail loudly on occupied ports. */
+/** Same process as Exact's combined test server: exit tears down both listeners. Fail loudly on occupied ports. */
 export function startRead15Fixtures() {
   const servers: ReturnType<typeof Bun.serve>[] = []
   try {
     for (const [port, fixture] of [
-      [4791, read15],
-      [4792, read15Secondary],
+      [READ15_PORTS[0], read15],
+      [READ15_PORTS[1], read15Secondary],
     ] as const)
       servers.push(Bun.serve({hostname: '127.0.0.1', port, fetch: fixture.handle}))
   } catch (error) {
     for (const server of servers) server.stop(true)
     throw error
   }
-  console.log('READ15 read-only fixtures: http://127.0.0.1:4791 + http://127.0.0.1:4792; GET /_counts')
+  console.log(`READ15 read-only fixtures: http://127.0.0.1:${READ15_PORTS[0]} + http://127.0.0.1:${READ15_PORTS[1]}; GET /_counts`)
   return servers
 }

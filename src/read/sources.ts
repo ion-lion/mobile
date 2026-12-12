@@ -3,10 +3,13 @@ import {recentVisits, saveRecent} from './recents'
 // the module caches for that server, so the next answer is fresh (the old one stays on screen while it loads).
 import type {Bookmark, BookmarkCheck} from './bookmarks'
 import {parseSeedAddress} from './address'
+import {exportSources} from './export-source'
 import {openSite} from './open-site'
 import type {Sources} from '../../app.contract.d.ts'
 import {nativeViewHref} from './ids'
-import {forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadDocs} from './load'
+import {fetchDocPage, forgetAll, loadAuthors, loadBookmarkChanges, loadDirectory, loadInteractions, type DocPage} from './load'
+import {loadPageDetails} from './page-details'
+import {loadSearchGo} from './search-go'
 
 const epochs = new Map<string, number>()
 function epochSeen(server: string, epoch: number) {
@@ -31,15 +34,20 @@ export function readBookmarkChanges([server, refs, _epoch]: [string, Bookmark[],
   return batch
 }
 
+// Only the current visit's request is shared, including when it is covered and then revealed.
+// Once a new visit or epoch asks, neither a settled answer nor a late in-flight answer can fill it.
+let currentDoc: {token: string; server: string; ref: string; epoch: number; page: Promise<DocPage>} | undefined
+
 const readSources: Partial<Sources> = {
+  ...exportSources,
   readRecentVisits: (_args, store) => recentVisits(store),
   readSaveRecent: ([kind, url, server, title], store) => saveRecent(store, kind, url, server, title),
   readOpenSite: async ([input, asWeb]) => {
     const reply = openSite(input, asWeb)
     if (asWeb || reply.error) return {...reply, nativeHref: '', origin: ''}
     const url = reply.url.startsWith('@site:')
-      ? `https://${reply.url.slice(6)}`
-      : reply.url.replace(/^[a-z]+:/i, (scheme) => scheme.toLowerCase())
+      ? reply.url.slice(6)
+      : reply.url
     const parsed = parseSeedAddress(url)
     const origin = parsed.kind === 'seed' ? parsed.source.origin : parsed.kind === 'invalid' ? null : parsed.origin
     return {url, error: '', origin: origin ?? '', nativeHref: nativeViewHref(url) ?? ''}
@@ -48,18 +56,30 @@ const readSources: Partial<Sources> = {
   // installs no reserved `exactTime` answer, so once the app has any TS source the prerender asks the data module
   // for it and the build fails. Browser and native hosts answer `exactTime` themselves before the data module is
   // asked, so this is reached only by that prerender. The lead may move this into app.ts.
-  readDocs: async ([server, refs, epoch]) => {
+  readDocs: async ([token, server, ref, epoch]) => {
+    // No covered fetches. Echo the full owner: Exact can retain the previous
+    // answer while arguments change, but that answer is not a fresh load.
+    if (currentDoc?.token !== token || currentDoc.server !== server || currentDoc.epoch !== epoch) currentDoc = undefined
+    if (!token || !ref || !server) return {token, server, ref, epoch, pages: []}
     epochSeen(server, epoch)
-    return loadDocs(server, refs)
+    if (currentDoc?.ref !== ref) currentDoc = {token, server, ref, epoch, page: fetchDocPage(server, ref)}
+    return {token, server, ref, epoch, pages: [await currentDoc.page]}
   },
-  readDirectory: async ([server, uid, epoch]) => {
+  // Event destinations own their load independently of the reader trail snapshot.
+  readScopedPublication: async ([token, server, ref, epoch]) => ({
+    token, server, ref, epoch, pages: token && server && ref ? [await fetchDocPage(server, ref)] : [],
+  }),
+  readDirectory: async ([server, uid, epoch, query, cursor]) => {
     epochSeen(server, epoch)
-    return loadDirectory(server, uid)
+    return loadDirectory(server, uid, query, cursor)
   },
   readAuthors: async ([server, uids, epoch]) => {
     epochSeen(server, epoch)
     return loadAuthors(server, uids)
   },
+  readPageDetails: async ([server, ref, version, address, _epoch]) => loadPageDetails(server, ref, version, address),
+  readInteractions: async ([server, ref, _epoch]) => loadInteractions(server, ref),
+  readSearchGo: async ([server, query]) => loadSearchGo(server, query),
 }
 
 // The reserved-source workaround (comment above): typed outside `Sources`, which has no `exactTime` key.

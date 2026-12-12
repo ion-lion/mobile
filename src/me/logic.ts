@@ -67,15 +67,16 @@ export function hostOf(url: string): string {
 }
 
 /** `/api/Account?id=` → {name, icon url} (superjson envelope, `account-not-found` → empty). */
-export function readAccount(server: string, body: any): {name: string; icon: string} {
+export function readAccount(server: string, body: any): {name: string; icon: string; summary: string} {
   const v = body && typeof body === 'object' && 'json' in body ? body.json : body
-  if (!v || v.type !== 'account' || !v.metadata) return {name: '', icon: ''}
+  if (!v || v.type !== 'account' || !v.metadata) return {name: '', icon: '', summary: ''}
   const name = typeof v.metadata.name === 'string' ? v.metadata.name.trim() : ''
+  const summary = typeof v.metadata.summary === 'string' ? v.metadata.summary.trim().split('\n')[0] : ''
   const raw = typeof v.metadata.icon === 'string' ? v.metadata.icon : ''
   const icon = raw.startsWith('ipfs://')
     ? `${server.replace(/\/+$/, '')}/hm/api/image/${raw.slice(7)}?size=S`
     : raw.startsWith('https://')
       ? raw
       : ''
-  return {name, icon}
+  return {name, icon, summary}
 }

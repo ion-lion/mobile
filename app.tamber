@@ -12,6 +12,8 @@ theme
   // Violet marks ordinary web content: links, the "not signed" address. light ≥ 4.5:1 on white, dark ≥ 4.5:1 on #2c2c2e.
   web = light-dark(#6d28d9, #b79cff)
   web.subtle = light-dark(#efe9fd, #2a2040)
+  // The web's site mark under a white initial: ≥ 4.5:1 under white in both schemes.
+  web.fill = light-dark(#6d28d9, #6d3fd0)  pair=ink.on-brand
   danger.fill = light-dark(#b42318, #c4281c)  pair=ink.on-brand
   ink.on-brand = #ffffff  scheme=fixed
   type.reading = -exact-body/1.4

@@ -41,7 +41,8 @@ type MockSession = {
   triggerContext?: Record<string, unknown>
 }
 
-const AGENT_ID = 'mock-agent-1'
+const AGENT_ID = 'hm://fixture/mock-agent-1'
+const LEGACY_AGENT_ID = 'legacy-agent'
 const sessions = new Map<string, MockSession>()
 const runs = new Map<string, RunInfo>()
 const agents = new Map<string, AgentInfo>()
@@ -52,7 +53,7 @@ const subscribers = new Map<string, Set<{send: (data: string) => void; close: ()
 function agentFor(account: string, id = AGENT_ID): AgentInfo {
   if (agents.has(id)) return agents.get(id)!
   return {
-    id: AGENT_ID,
+    id,
     account,
     definition: {
       name: 'Mock',
@@ -116,8 +117,9 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
  * specific behaviour on purpose ("plan this", "delegate this") while anything else gets the simple
  * streaming reply.
  */
-function scriptFor(text: string): 'plan' | 'tool' | 'park' | 'simple' {
+function scriptFor(text: string): 'plan' | 'tool' | 'park' | 'link' | 'simple' {
   const lower = text.toLowerCase()
+  if (lower.includes('send me a link')) return 'link'
   if (lower.includes('plan')) return 'plan'
   if (lower.includes('search') || lower.includes('read') || lower.includes('tool')) return 'tool'
   if (lower.includes('ask me') || lower.includes('approve')) return 'park'
@@ -159,7 +161,7 @@ async function runToolCall(
 }
 
 /** Runs one scripted turn in the background, mutating the session as a real run would. */
-async function runTurn(session: MockSession, userText: string, account: string): Promise<void> {
+async function runTurn(session: MockSession, userText: string, account: string, holdActive?: Promise<void>): Promise<void> {
   const script = scriptFor(userText)
   const runId = `run-${session.info.id}-${session.seq}`
   const now = Date.now()
@@ -182,6 +184,11 @@ async function runTurn(session: MockSession, userText: string, account: string):
   putRun(run)
   setSessionStatus(session, 'streaming')
   session.info.runId = runId
+
+  if (holdActive) {
+    await holdActive
+    if (!turnActive(session, runId)) return
+  }
 
   try {
     if (script === 'plan') {
@@ -245,6 +252,8 @@ async function runTurn(session: MockSession, userText: string, account: string):
       setSessionStatus(session, 'idle')
       // Stays parked until SignalRun arrives — waiting is free, so nothing is scheduled here.
       return
+    } else if (script === 'link') {
+      await streamAssistant(session, 'Here is [the spec](https://example.com/spec?x=1#part) you asked for.', runId)
     } else {
       await streamAssistant(
         session,
@@ -299,13 +308,22 @@ async function resumeParkedRun(run: RunInfo): Promise<void> {
 
 // ─── Action handling ─────────────────────────────────────────────────────────
 
+let releaseStop: (() => void) | undefined
+let stopEntered = false
+let holdStop: Promise<void> | undefined
 let rejectNextMessage = false
+let heldMessage: {mode: 'streaming' | 'waiting'; promise: Promise<void>} | undefined
+let releaseHeldMessage: (() => void) | undefined
+let heldControls: {action: string; target: string}[] = []
+// What the app actually sent, for the Ask contracts' payload assertions.
+let messagesReceived = 0
+let lastMessage: {text: string; context: string[] | null} | null = null
 let subscriptionCount = 0
 let lastReadTimestamp = 0
 let readCount = 0
 let checkpoint = {subscriptions: 0, timestamp: 0, reads: 0}
 
-function handleAction(action: Record<string, any>, account: string): Record<string, unknown> {
+function handleAction(action: Record<string, any>, account: string, holdActive?: Promise<void>): Record<string, unknown> {
   if (['ListAgents', 'GetAgent', 'GetSession', 'ListRuns'].includes(action._)) {
     lastReadTimestamp = action.ts
     readCount++
@@ -352,7 +370,7 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
       return {_: 'SetModelProviderResponse', provider}
     }
     case 'CreateAgent': {
-      const id = `mock-agent-${agents.size + 2}`
+      const id = `hm://${account}/mock-agent-${agents.size + 2}`
       agents.set(id, {...agentFor(account), id, definition: action.definition})
       return {_: 'CreateAgentResponse', agentId: id}
     }
@@ -429,11 +447,21 @@ function handleAction(action: Record<string, any>, account: string): Record<stri
         .map((part) => part.text)
         .join('\n')
       const clientMessageId = parts.find((part) => part.type === 'text')?.clientMessageId
-      append(session, {type: 'message', role: 'user', content: text, actor: 'user', clientMessageId})
+      const contextLines = parts.filter((part) => part.type === 'context').flatMap((part) => part.lines ?? [])
+      messagesReceived++
+      lastMessage = {text, context: parts.some((part) => part.type === 'context') ? contextLines : null}
+      append(session, {
+        type: 'message',
+        role: 'user',
+        content: text,
+        actor: 'user',
+        clientMessageId,
+        ...(contextLines.length ? {contextLines} : {}),
+      })
       if (!session.info.title) session.info.title = text.slice(0, 60)
       // Detached on purpose: the action returns immediately and the turn plays out over the socket,
       // which is the behaviour the client is written against.
-      void runTurn(session, text, account)
+      void runTurn(session, text, account, holdActive)
       return {_: 'MessageSessionResponse', sessionId: session.info.id}
     }
 
@@ -705,7 +733,17 @@ function seedParity() {
 }
 
 function reset() {
+  releaseStop?.()
+  holdStop = undefined
+  releaseStop = undefined
+  stopEntered = false
+  releaseHeldMessage?.()
+  releaseHeldMessage = undefined
+  heldMessage = undefined
+  heldControls = []
   rejectNextMessage = false
+  messagesReceived = 0
+  lastMessage = null
   subscriptionCount = 0
   readCount = 0
   lastReadTimestamp = 0
@@ -796,8 +834,74 @@ const server = Bun.serve({
       const ok = actual?.type === wanted.type && actual?.baseUrl === wanted.baseUrl
       return Response.json({ok, actual}, {status: ok ? 200 : 409, headers: CORS_HEADERS})
     }
+    if (url.pathname === '/dev/assert-last-message' && request.method === 'POST') {
+      const wanted = (await request.json()) as {text: string; context: string[] | null; count?: number}
+      const ok =
+        lastMessage?.text === wanted.text &&
+        JSON.stringify(lastMessage?.context ?? null) === JSON.stringify(wanted.context ?? null) &&
+        (wanted.count === undefined || wanted.count === messagesReceived)
+      return Response.json({ok, lastMessage, messagesReceived}, {status: ok ? 200 : 409, headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/assert-message-count' && request.method === 'POST') {
+      const wanted = (await request.json()) as {count: number}
+      const ok = wanted.count === messagesReceived
+      return Response.json({ok, messagesReceived}, {status: ok ? 200 : 409, headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/hold-next-stop' && request.method === 'POST') {
+      const gate = Promise.withResolvers<void>()
+      holdStop = gate.promise
+      releaseStop = gate.resolve
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/check-stop-order' && request.method === 'POST') {
+      const {next} = (await request.json()) as {next: boolean}
+      const deadline = Date.now() + (next ? 800 : 2500)
+      while (!stopEntered && Date.now() < deadline) await sleep(25)
+      if (next) await sleep(800)
+      const ok = stopEntered && messagesReceived === 1
+      if (next) releaseStop?.()
+      return Response.json({ok, stopEntered, messagesReceived}, {status: ok ? 200 : 409, headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/hold-message-response' && request.method === 'POST') {
+      const {mode} = (await request.json()) as {mode: 'streaming' | 'waiting'}
+      if (releaseHeldMessage) return Response.json({ok: false}, {status: 409, headers: CORS_HEADERS})
+      const {promise, resolve} = Promise.withResolvers<void>()
+      heldMessage = {mode, promise}
+      releaseHeldMessage = resolve
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/assert-held-cancel' && request.method === 'POST') {
+      const {runId, count} = (await request.json()) as {runId: string; count: number}
+      // The test driver and app use separate connections. Wait briefly for the app's request.
+      const deadline = Date.now() + 3000
+      while ((messagesReceived < 2 || heldControls.length < count) && Date.now() < deadline) await sleep(30)
+      const pending = !heldMessage && !!releaseHeldMessage
+      const ok =
+        pending &&
+        messagesReceived === 2 &&
+        heldControls.length === count &&
+        heldControls.every(control => control.action === 'CancelRun' && control.target === runId) &&
+        runs.get(runId)?.status === (count ? 'canceled' : 'waiting')
+      return Response.json({ok, pending, messagesReceived, heldControls, status: runs.get(runId)?.status}, {
+        status: ok ? 200 : 409, headers: CORS_HEADERS,
+      })
+    }
+    if (url.pathname === '/dev/release-message-response' && request.method === 'POST') {
+      if (heldMessage || !releaseHeldMessage) return Response.json({ok: false}, {status: 409, headers: CORS_HEADERS})
+      releaseHeldMessage()
+      releaseHeldMessage = undefined
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
     if (url.pathname === '/dev/reject-next-message' && request.method === 'POST') {
       rejectNextMessage = true
+      return Response.json({ok: true}, {headers: CORS_HEADERS})
+    }
+    if (url.pathname === '/dev/seed-legacy-agent' && request.method === 'POST') {
+      const agent = agentFor('fixture', LEGACY_AGENT_ID)
+      agent.definition.name = 'Older agent'
+      agents.set(LEGACY_AGENT_ID, agent)
+      const history = sessions.get('mock-session')!
+      history.info.agentId = LEGACY_AGENT_ID
       return Response.json({ok: true}, {headers: CORS_HEADERS})
     }
     if (url.pathname === '/dev/seed-sessions' && request.method === 'POST') {
@@ -852,7 +956,22 @@ const server = Bun.serve({
       let response: Record<string, unknown>
       try {
         const envelope = cbor.decode<any>(new Uint8Array(await request.arrayBuffer()))
-        response = handleAction(envelope.action ?? {}, accountFromEnvelope(envelope))
+        const account = accountFromEnvelope(envelope)
+        const hold = envelope.action?._ === 'MessageSession' ? heldMessage : undefined
+        if (hold) heldMessage = undefined
+        const action = envelope.action
+        if (action?._ === 'StopSession' && holdStop) {
+          const gate = holdStop
+          holdStop = undefined
+          stopEntered = true
+          await gate
+        }
+        if (releaseHeldMessage && !heldMessage && (action?._ === 'CancelRun' || action?._ === 'StopSession')) {
+          heldControls.push({action: action._, target: action.runId ?? action.sessionId})
+        }
+        response = handleAction(envelope.action ?? {}, account, hold?.mode === 'streaming' ? hold.promise : undefined)
+        // Keep the signed message request open while the stream publishes run progress.
+        if (hold) await hold.promise
       } catch (error) {
         response = {_: 'Error', message: String(error)}
       }

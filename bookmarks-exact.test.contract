@@ -5,7 +5,9 @@ test "a fixed block is saved, reopened exactly and removed"
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -30,10 +32,13 @@ test "a fixed block is saved, reopened exactly and removed"
   expect text "doc-title" == "Archived fixture"
   expect text "code-block" == "archived block text"
   expect tree missing "block-1"
-  tap "page-details"
-  expect text "page-details-bookmark" == "Remove bookmark"
-  tap "page-details-bookmark"
+  tap "trail-address"
+  clock settle
+  expect text "details-bookmark" == "Remove bookmark"
+  tap "details-bookmark"
   clock data
+  back
+  clock settle
   tap "trail-back"
   clock settle
   expect tree has "start-title"
@@ -45,7 +50,9 @@ test "a fixed text range is saved, reopened exactly and removed"
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -70,10 +77,13 @@ test "a fixed text range is saved, reopened exactly and removed"
   expect text "doc-title" == "Archived fixture"
   expect text "code-block" == "block"
   expect tree missing "block-1"
-  tap "page-details"
-  expect text "page-details-bookmark" == "Remove bookmark"
-  tap "page-details-bookmark"
+  tap "trail-address"
+  clock settle
+  expect text "details-bookmark" == "Remove bookmark"
+  tap "details-bookmark"
   clock data
+  back
+  clock settle
   tap "trail-back"
   clock settle
   expect tree has "start-title"
@@ -96,7 +106,7 @@ test "a nested reply bookmark selects that reply and posts under it"
   clock data
   clock settle
   expect state server == "http://localhost:4790"
-  tap "tab-read"
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -145,7 +155,9 @@ test "a discussion view bookmark reopens the native discussion"
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"

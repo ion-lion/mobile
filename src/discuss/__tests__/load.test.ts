@@ -1,5 +1,5 @@
 import {afterEach, expect, spyOn, test} from 'bun:test'
-import {forget, listComments, loadThread, postComment} from '../load'
+import {forget, listComments, loadDiscussions, loadThread, postComment} from '../load'
 import {keyPairFromPrivateKey} from '../../crypto/index'
 import {saveKey, SECRET} from '../../identity/index'
 import {decode} from '../../crypto/cbor'
@@ -31,6 +31,28 @@ const store = () => {
     },
   }
 }
+
+test('the same discussion ref and thread id retain their server on success and error', async () => {
+  const west = 'https://discuss-west.test'
+  const east = 'https://discuss-east.test'
+  const ref = `${SITE}/doc`
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(String(input))
+    if (url.pathname === '/api/Resource') {
+      return json(url.origin === west ? {type: 'comment', comment: root} : {type: 'not-found'})
+    }
+    if (url.pathname === '/api/ResourceMetadata') return json({metadata: {name: 'West document'}})
+    return url.origin === west ? json({comments: [root]}) : new Response('', {status: 503})
+  })
+  const [westThread, eastThread] = await Promise.all([loadThread(west, root.id), loadThread(east, root.id)])
+  expect(westThread).toMatchObject({server: west, id: root.id, docTitle: 'West document', error: ''})
+  expect(eastThread).toMatchObject({server: east, id: root.id, comments: []})
+  expect(eastThread.error).not.toBe('')
+  const [westDiscussions, eastDiscussions] = await Promise.all([loadDiscussions(west, [ref]), loadDiscussions(east, [ref])])
+  expect(westDiscussions[0]).toMatchObject({server: west, key: ref, count: 1, error: ''})
+  expect(eastDiscussions[0]).toMatchObject({server: east, key: ref, count: 0, threads: []})
+  expect(eastDiscussions[0]?.error).not.toBe('')
+})
 
 test('discussion refresh discards in-flight listings and late old results', async () => {
   const server = 'https://discuss-refresh.test'

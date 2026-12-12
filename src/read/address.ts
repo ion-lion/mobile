@@ -1,5 +1,5 @@
 import {base58btc} from 'multiformats/bases/base58'
-import {CID} from 'multiformats/cid'
+import {parseRevisionCid} from './revision-cid'
 
 /** requested is the serialization for history, Retry and Copy. Never rebuild it from lookup fields. */
 type Request = {requested: string}
@@ -98,7 +98,8 @@ function isTsid(s: string) {
     return false
   }
 }
-function parseQuery(raw: string | null): QueryField[] {
+/** Splits a raw query into fields, decoding each key and value the way the reader does while keeping `raw` as written. */
+export function parseQuery(raw: string | null): QueryField[] {
   const decode = (s: string) => decodeURIComponent(s.replace(/\+/g, ' '))
   return raw
     ? raw.split('&').map((field) => {
@@ -120,7 +121,7 @@ function parseVersion(query: QueryField[]): Version | null {
   if (!v || versions.length !== 1 || flags.length > 1 || (flags[0] && flags[0].value !== null)) return null
   const heads = v.split('.')
   try {
-    heads.forEach((h) => CID.parse(h))
+    heads.forEach(parseRevisionCid)
   } catch {
     return null
   }
@@ -155,7 +156,7 @@ function canonicalView(s: string): ViewName | null {
 function validArgs(name: ViewName, args: string[]) {
   if (name === 'app' || name === 'session' || name === 'call') return args.length === 1 && !args[0]!.startsWith(':')
   if (!args.length) return true
-  if (name === 'activity') return args.length === 1 && ['comments', 'versions', 'citations'].includes(args[0]!)
+  if (name === 'activity') return args.length === 1 && ['comments', 'versions', 'citations', 'space'].includes(args[0]!)
   if (name === 'followers') return args.length === 1 && isUid(args[0]!)
   return false
 }
@@ -193,6 +194,7 @@ function classify(parts: Parts, source: SeedOrigin, segments: string[]): SeedRef
   const [rawName, ...args] = panel ? panel.split('/') : [segments[cut]!.slice(1), ...segments.slice(cut + 1)]
   const name = canonicalView(rawName!)
   if (!name || (panel && name !== 'comments')) return fallback(panel ? 'panel' : 'view', rawName!)
+  if (name === 'activity' && args[0] === 'space' && (path.length || args.length !== 1)) return fallback('view', rawName!)
   const view: View = {name, args, placement: panel ? 'panel' : 'path'}
   if (panel && rawName === 'discussions' && args.length === 1 && /^[\w.-]+$/.test(args[0]!)) {
     return seed({kind: 'view', path, version, view})
@@ -207,6 +209,14 @@ function classify(parts: Parts, source: SeedOrigin, segments: string[]): SeedRef
   }
   if (!validArgs(name, args)) return fallback(panel ? 'panel' : 'view', rawName!)
   return seed({kind: 'view', path, view, version})
+}
+
+/** Split the gateway namespace from its escaped document path. Decode the marker and account once only. */
+export function gatewayPath(path: string) {
+  const [, marker = '', account = '', ...rest] = path.split('/')
+  if (decodeURIComponent(marker) !== 'hm') return null
+  const name = decodeURIComponent(account)
+  return {name, uid: isUid(name) ? name : null, rawPath: rest.length ? '/' + rest.join('/') : ''}
 }
 
 /** Validate a host with the native URL parser, but never feed it the path (URL normalizes dot segments). */
@@ -244,17 +254,28 @@ export function parseSeedAddress(input: string): SeedAddress {
     }
     const origin = webOrigin(scheme, authority)
     if (!origin) return bad('authority')
-    const [, first = '', second = '', ...rest] = rawPath.split('/')
-    if (decodeURIComponent(first) === 'hm') {
-      const uid = decodeURIComponent(second)
-      if (!isUid(uid)) return unsupported(parts, origin, 'service', uid || 'hm')
-      const segments = pathSegments('/' + rest.join('/'))
-      return segments ? classify(parts, {kind: 'gateway', origin, uid}, segments) : bad('path')
+    const gateway = gatewayPath(rawPath)
+    if (gateway) {
+      if (!gateway.uid) return unsupported(parts, origin, 'service', gateway.name || 'hm')
+      const segments = pathSegments(gateway.rawPath)
+      return segments ? classify(parts, {kind: 'gateway', origin, uid: gateway.uid}, segments) : bad('path')
     }
     return {...parts, kind: 'web', origin}
   } catch {
     return bad('encoding-or-authority')
   }
+}
+
+/**
+ * The hm:// form of a Seed reference that resolved to account `uid`: its path, query and fragment exactly as written,
+ * whether it was opened as hm://, through an HTTP(S) gateway or on a registered site.
+ */
+export function hmAddressOf(uid: string, address: SeedReference): string {
+  const path =
+    address.source.kind === 'gateway' ? '/' + address.rawPath.split('/').slice(3).join('/') : address.rawPath
+  return `hm://${uid}${path === '/' ? '' : path}${address.rawQuery === null ? '' : `?${address.rawQuery}`}${
+    address.rawFragment === null ? '' : `#${address.rawFragment}`
+  }`
 }
 
 /** Trusted registration fact for one canonical web origin; never an implicit current site or default server. */

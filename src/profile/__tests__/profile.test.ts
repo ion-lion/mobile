@@ -110,8 +110,19 @@ test('empty name and missing private key refuse before any request', async () =>
   mockApi(() => {
     throw new Error('must not fetch')
   })
-  expect((await publishProfile(store(), SERVER, account, '  ', '', 1)).error).toBe('Enter a display name.')
-  expect((await publishProfile(store(), SERVER, 'missing', 'Name', '', 1)).error).toContain('no longer')
+  expect((await publishProfile(store(), SERVER, account, account, '  ', '', 1)).error).toBe('Enter a display name.')
+  expect((await publishProfile(store(), SERVER, 'missing', 'missing', 'Name', '', 1)).error).toContain('no longer')
+})
+
+test('a profile is signed only by its own chosen identity: No identity or another identity sends nothing', async () => {
+  mockApi(() => {
+    throw new Error('must not fetch')
+  })
+  for (const signer of ['', 'z6MkOtherIdentityChosenInTheSheet']) {
+    const reply = await publishProfile(store(), SERVER, account, signer, 'Name', '', 1)
+    expect(reply.ok).toBe(false)
+    expect(reply.error).toBe('Choose this identity to sign its profile.')
+  }
 })
 
 for (const existing of [false, true]) {
@@ -149,7 +160,7 @@ for (const existing of [false, true]) {
       if (path === '/api/Account') return {type: 'account', metadata: {name: 'New name', summary: 'New summary'}}
       throw new Error(path)
     })
-    expect(await publishProfile(store(), SERVER, account, ' New name ', ' New summary ', 1700000000123)).toEqual({
+    expect(await publishProfile(store(), SERVER, account, account, ' New name ', ' New summary ', 1700000000123)).toEqual({
       ok: true,
       error: '',
       account,
@@ -184,7 +195,7 @@ test('network failure and redirects never bootstrap a new home', async () => {
       requests.push(path)
       return result
     })
-    expect((await publishProfile(store(), SERVER, account, 'Name', '', 1)).ok).toBe(false)
+    expect((await publishProfile(store(), SERVER, account, account, 'Name', '', 1)).ok).toBe(false)
     expect(requests).toEqual(['/api/Resource'])
   }
 })
@@ -197,7 +208,7 @@ test('a successful upload without the new Account metadata is not reported as co
         ? {type: 'account', metadata: {name: 'Old'}}
         : {},
   )
-  const reply = await publishProfile(store(), SERVER, account, 'New', '', 1700000000000)
+  const reply = await publishProfile(store(), SERVER, account, account, 'New', '', 1700000000000)
   expect(reply.ok).toBe(false)
   expect(reply.error).toContain('not confirmed')
 })
@@ -213,5 +224,5 @@ test('the server can refuse a publish, and clearing a summary sends an empty met
     }
     throw new Error('Account must not be read after a refused write')
   })
-  expect((await publishProfile(store(), SERVER, account, 'New', '  ', 1700000000000)).error).toContain('(403)')
+  expect((await publishProfile(store(), SERVER, account, account, 'New', '  ', 1700000000000)).error).toContain('(403)')
 })

@@ -1,0 +1,44 @@
+{
+  "old": {
+    "version": "bafy2bzacebwifnbf3trq65u7rayrrfhwel5hcqqwoeva3bwy47j4s7i5tfrgs",
+    "contact": {
+      "id": "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw",
+      "subject": "z6MkinDD3TSLdyjmPK4Pg11sCePbbjtTQorXQfNzRYjiV2Qe",
+      "name": "Read14 historical contact",
+      "createTime": {
+        "seconds": 1700000000,
+        "nanos": 123000000
+      },
+      "updateTime": {
+        "seconds": 1700000000,
+        "nanos": 123000000
+      },
+      "account": "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj",
+      "signer": "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj",
+      "subscribe": {
+        "site": true
+      }
+    }
+  },
+  "latest": {
+    "version": "bafy2bzacec2mnkmrmxnxn5l6emiqvcc4xor6violqupowgaodkkkvl3aqcsa6",
+    "contact": {
+      "id": "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj/z63DQXDJMDZojw",
+      "subject": "z6MkinDD3TSLdyjmPK4Pg11sCePbbjtTQorXQfNzRYjiV2Qe",
+      "name": "Read14 current contact",
+      "createTime": {
+        "seconds": 1700000000,
+        "nanos": 123000000
+      },
+      "updateTime": {
+        "seconds": 1700000002,
+        "nanos": 123000000
+      },
+      "account": "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj",
+      "signer": "z6MkvFrq593SZ3QNsAgXdsHC2CJGrrwUdwxY2EdRGaT4UbYj",
+      "subscribe": {
+        "profile": true
+      }
+    }
+  }
+}

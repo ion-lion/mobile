@@ -1,4 +1,5 @@
 import type {SecretStore} from '../identity'
+import {bareSiteOrigin} from './open-site'
 
 // Device-local browsing data belongs in the data source, not Contract settings.
 // A synchronous read/modify/write plus queued mutation keeps clear/revisits ordered.
@@ -22,6 +23,7 @@ export function recentVisits(store: SecretStore): RecentVisit[] {
     .slice(0, 32)
 }
 function validRecent(r: RecentVisit): boolean {
+  if (r.kind === 'seed' && bareSiteOrigin(r.url)) return true
   try {
     const u = new URL(r.url)
     return (

@@ -17,6 +17,10 @@ const STATIC_HM_PATHS = new Set([
   'create-site',
 ])
 
+export function isGatewayService(name: string) {
+  return !name || STATIC_HM_PATHS.has(name)
+}
+
 /** `hm://uid/a/b?v=…#blk` or `https://host/hm/uid/a/b` → `uid/a/b`; anything else → null. */
 export function refFromUrl(url: string): string | null {
   if (!url) return null
@@ -29,7 +33,7 @@ export function refFromUrl(url: string): string | null {
   } else if (scheme === 'https' || scheme === 'http') {
     if (segs[1] !== 'hm') return null
     segs = segs.slice(2)
-    if (segs.length === 0 || STATIC_HM_PATHS.has(segs[0]!)) return null
+    if (isGatewayService(segs[0] ?? '')) return null
   } else {
     return null
   }
@@ -134,7 +138,10 @@ export function nativeViewHref(url: string): string | null {
   if (parsed.kind !== 'seed' || parsed.source.kind !== 'account' || parsed.rawQuery !== null || parsed.fragment)
     return null
   const {target, source} = parsed
-  if (target.kind !== 'view' || target.view.args.length || target.version.kind !== 'latest') return null
+  if (target.kind !== 'view' || target.version.kind !== 'latest') return null
+  if (target.view.name === 'activity' && (!target.view.args.length || (!target.path.length && target.view.args.join('/') === 'space')))
+    return `/scoped-activity/${encodeURIComponent(url)}?scope=${target.view.args[0] === 'space' ? 'space' : 'document'}`
+  if (target.view.args.length) return null
   let route: string
   if (target.view.name === 'profile' && !target.path.length) route = authorHref(source.uid)
   else if (target.view.name === 'directory' && !target.path.length) route = directoryHref(source.uid)

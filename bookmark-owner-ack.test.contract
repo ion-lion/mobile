@@ -15,7 +15,7 @@ test "Forward does not acknowledge another identity’s saved address"
   clock data
   clock settle
   expect text "me-current-name" == "alice"
-  tap "tab-read"
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -30,7 +30,7 @@ test "Forward does not acknowledge another identity’s saved address"
   tap "trail-back"
   clock settle
   clock data
-  tap "tab-me"
+  tap "trail-identity"
   clock settle
   tap "me-import"
   clock settle
@@ -41,7 +41,7 @@ test "Forward does not acknowledge another identity’s saved address"
   clock data
   clock settle
   expect text "me-current-name" == "bob"
-  tap "tab-read"
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -56,13 +56,13 @@ test "Forward does not acknowledge another identity’s saved address"
   tap "trail-back"
   clock settle
   clock data
-  expect text "bookmark-tile-0-count" == "1 new"
-  tap "tab-me"
+  expect text "bookmark-tile-0-count" == "1"
+  tap "trail-identity"
   clock settle
   tap "me-id-alice"
   clock settle
   clock data
-  tap "tab-read"
+  tap "me-done"
   clock settle
   clock data
   tap "bookmark-tile-0"
@@ -73,15 +73,15 @@ test "Forward does not acknowledge another identity’s saved address"
   tap "trail-back"
   clock settle
   clock data
-  tap "tab-me"
+  tap "trail-identity"
   clock settle
   tap "me-id-bob"
   clock settle
   clock data
-  tap "tab-read"
+  tap "me-done"
   clock settle
   clock data
-  expect text "bookmark-tile-0-count" == "1 new"
+  expect text "bookmark-tile-0-count" == "1"
   tap "trail-forward"
   clock settle
   clock data
@@ -91,4 +91,4 @@ test "Forward does not acknowledge another identity’s saved address"
   tap "trail-back"
   clock settle
   clock data
-  expect text "bookmark-tile-0-count" == "1 new"
+  expect text "bookmark-tile-0-count" == "1"

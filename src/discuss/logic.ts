@@ -1,5 +1,6 @@
 // pkg:discuss — pure logic: ListComments answers → summary and thread rows. No clock, no randomness, no fetch.
 import {blocksToRows, type HMBlockNode} from '../read/markdown'
+import {parseSeedAddress} from '../read/address'
 import {authorHref, docHref, hmUrl, mediaUrl, parseRef, refOf, shortId} from '../read/ids'
 
 export type RawComment = {
@@ -31,9 +32,12 @@ export type CommentRow = {
   depth: number
   replies: number
   parentName: string
+  /** The block of the discussed document this comment quotes (its paragraph's margin note), or "". */
+  block: string
 }
 
 export type Discussion = {
+  server: string
   key: string
   uid: string
   path: string
@@ -44,12 +48,14 @@ export type Discussion = {
 }
 
 export type ThreadPage = {
+  server: string
   targetUrl: string
   id: string
   ref: string
   docTitle: string
   docHref: string
   error: string
+  offline: boolean
   comments: CommentRow[]
 }
 
@@ -160,7 +166,40 @@ export function rowOf(
     depth,
     replies,
     parentName,
+    block: '',
   }
+}
+
+/**
+ * The block of `uid/path` a comment quotes: a comment on a paragraph embeds `hm://uid/path?v=…#blockId` (or a range
+ * `#blockId[3:9]`). The first such embed wins; a comment that quotes nothing, or quotes another document, gives "".
+ * Links are read by the reader's own address parser (decoded path, block ids with dots, ranges), not by text matching.
+ */
+/**
+ * The block of `uid/path` that one embed link quotes, as the reader parses the address: its decoded path must be this
+ * document's and its fragment a block, subtree or range. The version does not matter (a quote of any version is on this
+ * document), so it is left out before parsing.
+ */
+function quotedBlockOf(link: string, uid: string, path: string[]): string {
+  const hash = link.indexOf('#')
+  if (hash < 0) return ''
+  const parsed = parseSeedAddress(`${link.slice(0, hash).split('?')[0]}${link.slice(hash)}`)
+  if (parsed.kind !== 'seed' || parsed.source.kind !== 'account' || parsed.source.uid !== uid) return ''
+  if (parsed.target.kind !== 'publication' || parsed.target.path.join('/') !== path.join('/')) return ''
+  return parsed.fragment?.block ?? ''
+}
+
+export function quotedBlock(content: HMBlockNode[], uid: string, path: string[]): string {
+  const target = `hm://${[uid, ...path].join('/')}`
+  const nodes = [...(content ?? [])]
+  while (nodes.length) {
+    const node = nodes.shift()!
+    const link = node?.block?.type === 'Embed' ? String(node.block.link ?? '') : ''
+    const id = quotedBlockOf(link, uid, path)
+    if (id) return id
+    nodes.push(...(node?.children ?? []))
+  }
+  return ''
 }
 
 /** Top-level threads, newest activity first, each with its reply count. */
@@ -185,13 +224,17 @@ export function summarize(
   const activity = (c: RawComment) => Math.max(timeMs(c.createTime), latest.get(c.id) ?? 0)
   roots.sort((a, b) => activity(b) - activity(a) || (a.id < b.id ? -1 : 1))
   return {
+    server,
     key,
     uid,
     path: path.join('/'),
     ref,
     count: pub.length,
     error: '',
-    threads: roots.map((c) => rowOf(c, authors, server, 0, replies.get(c.id) ?? 0)),
+    threads: roots.map((c) => ({
+      ...rowOf(c, authors, server, 0, replies.get(c.id) ?? 0),
+      block: quotedBlock(c.content, uid, path),
+    })),
   }
 }
 

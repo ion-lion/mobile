@@ -1,0 +1,50 @@
+// Use two loopback gateways with the same account and path, but different page bodies.
+// The Chromium companion tools/test-read-two-tab.ts also holds and releases real network replies.
+test "two Seed tabs keep the same path at different sites distinct across Back and tab selection"
+  fail fetch "https:"
+  clock data
+  clock settle
+  request POST "/read15/start" { }
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4791/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/mobile"
+  tap "site-url-open"
+  clock data
+  clock settle
+  expect text "block-0" == "READ15 source document on the nondefault site."
+  tap "trail-tabs"
+  clock settle
+  tap "trail-new"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4792/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/mobile"
+  tap "site-url-open"
+  clock data
+  clock settle
+  expect text "block-0" == "Second site: READ15 source document on the nondefault site."
+  tap "open-directory"
+  clock data
+  clock settle
+  type "directory-search" "Clerk"
+  clock +250
+  clock data
+  expect text "dir-kind-0" == "Agent"
+  tap "dir-row-0"
+  clock data
+  clock settle
+  expect text "block-0" == "Second site: READ15 agent publication content."
+  tap "trail-back"
+  clock data
+  clock settle
+  expect text "block-0" == "Second site: READ15 source document on the nondefault site."
+  expect state readContextServer == "http://127.0.0.1:4792"
+  tap "trail-tabs"
+  clock settle
+  tap "trail-select-1"
+  clock data
+  clock settle
+  expect text "block-0" == "READ15 source document on the nondefault site."
+  expect state readContextServer == "http://127.0.0.1:4791"
+  request POST "/read15/assert-read-only" { }

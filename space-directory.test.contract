@@ -1,20 +1,32 @@
-// The directory finds all four kinds; tapping reads the publication without running code.
-// Uses /projects: the space's /mobile tree moved to Ion's space on 2026-12-04 and now redirects there.
-// Interactive app/agent hosting is a separate, origin-bound feature.
+// The directory of the configured server finds all four kinds; tapping reads the publication without running code.
+// Reads come from the synthetic READ15 fixture (tools/test-server/read15-fixtures.json on 127.0.0.1:4791), set as the
+// app's server, never from hosted directory data: a live space changes size and content under the test.
+// read15-space-directory.test.contract covers the same journey on a site other than the configured server.
 test "find a collection, agent and app alongside documents in the current space"
+  at "/me/server"
+  request POST "/read15/start" { }
+  type "me-server-input" "http://127.0.0.1:4791"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
   clock settle
-  type "site-url" "https://hyper.media/hm/z6MkuBbsB1HbSNXLvJCRCrPhimY6g7tzhr4qvcYKPuSZzhno/projects"
+  type "site-url" "hm://z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/mobile"
   tap "site-url-open"
   clock data
   clock settle
-  expect text "doc-title" == "Projects"
+  expect text "doc-title" == "Mobile"
+  expect state readLookupServer == "http://127.0.0.1:4791"
   tap "open-directory"
   clock settle
   clock data
   type "directory-search" "Clerk"
+  clock +250
+  clock data
   clock settle
   expect text "dir-title-0" == "Clerk"
   expect text "dir-kind-0" == "Agent"
@@ -26,6 +38,8 @@ test "find a collection, agent and app alongside documents in the current space"
   clock data
   clock settle
   type "directory-search" "CRM"
+  clock +250
+  clock data
   clock settle
   expect text "dir-kind-0" == "App"
   tap "dir-row-0"
@@ -36,9 +50,12 @@ test "find a collection, agent and app alongside documents in the current space"
   clock data
   clock settle
   type "directory-search" "Issue Tracker"
+  clock +250
+  clock data
   clock settle
   expect text "dir-kind-0" == "Collection"
   tap "dir-row-0"
   clock data
   clock settle
   expect text "doc-title" == "Issue Tracker"
+  request POST "/read15/assert-read-only" { }

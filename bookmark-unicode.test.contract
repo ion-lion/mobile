@@ -1,0 +1,51 @@
+test "literal and percent-encoded paths reopen from separate shelf rows with the address each saved"
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/café"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "publication-address" == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/café"
+  tap "bookmark-star"
+  clock data
+  tap "trail-back"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/caf%C3%A9"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "publication-address" == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/caf%C3%A9"
+  tap "bookmark-star"
+  clock data
+  tap "trail-back"
+  clock settle
+  clock data
+  tap "bookmarks-all"
+  clock settle
+  expect text "bookmark-row-1-title" == "Unicode bookmark fixture"
+  tap "bookmark-row-0"
+  clock settle
+  clock data
+  expect text "publication-address" == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/caf%C3%A9"
+  tap "trail-back"
+  clock settle
+  clock data
+  tap "bookmarks-all"
+  clock settle
+  tap "bookmark-row-1"
+  clock settle
+  clock data
+  expect text "publication-address" == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/café"

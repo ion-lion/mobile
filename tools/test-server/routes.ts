@@ -1,6 +1,8 @@
+import {handleContactsFixture} from './contacts-fixture'
+import {handleRead14Contact} from './read14-contact'
 import {handleProfileFixture} from './profile-fixture'
 import {startRead15Fixtures, read15, read15Secondary} from './read15'
-import {isBookmarkDocumentFixture, publishReadFixture, readFixture} from './read-fixture'
+import {isBookmarkDocumentFixture, publishReadFixture, queryReadFixture, readFixture} from './read-fixture'
 import {MOCK_AGENTS_URL} from '../mock-agents/settings'
 import {handle as activity} from '../mock-notify/routes'
 import {handle as vault} from '../mock-vault/routes'
@@ -27,18 +29,31 @@ async function forward(req: Request, target: string): Promise<Response> {
 }
 
 let read15Started = false
+
+/**
+ * Start the READ15 fixtures on 4791/4792 once. The combined server calls this at boot, so a test that opens a fixture
+ * address as its first step (`at "/c/…?bookmarkServer=http://127.0.0.1:4791"`) finds it listening; `/read15/start`
+ * calls it too and resets the read-only baseline.
+ */
+export function startRead15() {
+  if (read15Started) return
+  startRead15Fixtures()
+  read15Started = true
+}
 let read15Before = [read15.snapshot(), read15Secondary.snapshot()]
 
 let bookmarkInfoReads = 0
+let followLink = false
 
 async function route(req: Request): Promise<Response> {
   const url = new URL(req.url)
+  const directContact = await handleRead14Contact(req, url)
+  if (directContact) return directContact
+  const contacts = await handleContactsFixture(req, url)
+  if (contacts) return contacts
   // Only READ15 binds the two synthetic site origins. Other Exact suites still need just 4790.
   if (req.method === 'POST' && url.pathname === '/read15/start') {
-    if (!read15Started) {
-      startRead15Fixtures()
-      read15Started = true
-    }
+    startRead15()
     read15.clearDirectoryFailure()
     read15Before = [read15.snapshot(), read15Secondary.snapshot()]
     return Response.json({ok: true})
@@ -73,6 +88,7 @@ async function route(req: Request): Promise<Response> {
   // Distinct loopback host: leave the existing 127.0.0.1 proxy and package mocks untouched.
   if (url.hostname === 'localhost') {
     if (req.method === 'GET') return readFixture(url)
+    if (req.method === 'POST' && url.pathname === '/api/QueryDocuments') return queryReadFixture(req)
     if (req.method === 'POST' && url.pathname === '/api/PublishBlobs') return publishReadFixture(req)
     return new Response(null, {status: 405})
   }
@@ -82,6 +98,21 @@ async function route(req: Request): Promise<Response> {
   for (const handler of [activity, vault]) {
     const res = await handler(req)
     if (res) return res
+  }
+  // A web page that follows a link to an address that cannot load (page-details' failed followed-link case). The page
+  // follows it, as a person's tap would, only once the test has seen it loaded and says so
+  // (`request POST "/web-fixture/follow"`); until then it only asks.
+  if (req.method === 'GET' && url.pathname === '/web-fixture/link-fails') {
+    followLink = false
+    return new Response(
+      '<!doctype html><title>Link fixture</title><h1>Link fixture</h1><a id="gone" href="https://127.0.0.1:1/gone">Gone</a>' +
+        "<script>const ask = setInterval(async () => { const r = await fetch('/web-fixture/follow'); if ((await r.json()).follow) { clearInterval(ask); document.getElementById('gone').click() } }, 100)</script>",
+      {headers: {'Content-Type': 'text/html; charset=utf-8'}},
+    )
+  }
+  if (url.pathname === '/web-fixture/follow') {
+    if (req.method === 'POST') followLink = true
+    return Response.json({follow: followLink})
   }
   if (url.pathname.startsWith('/dev/'))
     return forward(req, MOCK_AGENTS_URL.replace(/\/$/, '') + url.pathname + url.search)

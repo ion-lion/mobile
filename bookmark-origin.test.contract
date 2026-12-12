@@ -18,7 +18,9 @@ test "a pasted account address uses configured origin after visiting another gat
   type "me-server-input" "http://127.0.0.1:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -29,7 +31,9 @@ test "a pasted account address uses configured origin after visiting another gat
   clock data
   expect text "doc-title" == "Latest fixture"
   expect state readLookupServer == "http://localhost:4790"
-  tap "open-site"
+  tap "trail-address"
+  clock settle
+  tap "details-search"
   clock settle
   type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted"
   tap "site-url-open"
@@ -43,7 +47,9 @@ test "a saved fixed block reopens at its saved gateway after settings change"
   type "me-server-input" "http://localhost:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   tap "open-site"
@@ -58,18 +64,69 @@ test "a saved fixed block reopens at its saved gateway after settings change"
   tap "trail-back"
   clock settle
   clock data
-  tap "tab-me"
+  tap "trail-identity"
+  clock settle
+  tap "me-server"
   clock settle
   type "me-server-input" "http://127.0.0.1:4790"
   tap "me-server-connect"
   clock data
-  tap "tab-read"
+  back
+  clock settle
+  tap "me-done"
   clock settle
   clock data
   expect tree has "start-title"
   tap "bookmark-tile-0"
   clock settle
   clock data
+  expect state readLookupServer == "http://localhost:4790"
+  expect text "code-block" == "archived block text"
+  expect tree missing "block-1"
+
+// Ion's review of mobile#3: a bookmark opened from a Search and go row reopens at its saved gateway, as the shelf does.
+test "a saved fixed block opened from Search and go reopens at its saved gateway"
+  at "/me/server"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/bookmark-fixture?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#wanted"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "code-block" == "archived block text"
+  tap "bookmark-star"
+  clock data
+  tap "trail-back"
+  clock settle
+  clock data
+  tap "trail-identity"
+  clock settle
+  tap "me-server"
+  clock settle
+  type "me-server-input" "http://127.0.0.1:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "trail-address"
+  clock settle
+  type "site-url" "archived"
+  clock settle
+  tap "search-bookmark-0"
+  clock settle
+  clock data
+  expect tree missing "search-title"
   expect state readLookupServer == "http://localhost:4790"
   expect text "code-block" == "archived block text"
   expect tree missing "block-1"

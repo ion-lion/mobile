@@ -1,4 +1,5 @@
 // pkg:read — a thin read-only Seed API client: `GET {server}/api/{Key}?…` → superjson envelope `{json, meta}`.
+import {encode} from '../crypto/cbor'
 import {decodeEnvelope} from './superjson'
 
 export class SeedError extends Error {
@@ -7,14 +8,25 @@ export class SeedError extends Error {
   }
 }
 
+// No HTTP response was received. Status errors and unreadable bodies are not offline reads.
+export class ConnectivityError extends SeedError {
+  constructor() {
+    super(`Couldn't reach the server.`)
+  }
+}
+
 const TIMEOUT = 15000
 
-async function getJson(url: string): Promise<any> {
+async function getJson(url: string, body?: Uint8Array): Promise<any> {
   let res: Response
   try {
-    res = await fetch(url, {headers: {Accept: 'application/json'}, exactTimeout: TIMEOUT} as any)
-  } catch (e: any) {
-    throw new SeedError(`Couldn't reach the server.`)
+    res = await fetch(url, {
+      headers: {Accept: 'application/json', ...(body ? {'Content-Type': 'application/cbor'} : {})},
+      ...(body ? {method: 'POST', body} : {}),
+      exactTimeout: TIMEOUT,
+    } as any)
+  } catch {
+    throw new ConnectivityError()
   }
   if (!res.ok) throw new SeedError(`The server answered ${res.status}.`)
   try {
@@ -35,9 +47,17 @@ export function apiUrl(server: string, key: string, params: Record<string, unkno
 }
 
 export async function api(server: string, key: string, params: Record<string, unknown>): Promise<any> {
-  const body = await getJson(apiUrl(server, key, params))
+  return unpack(await getJson(apiUrl(server, key, params)))
+}
+
+// QueryDocuments is a public, read-only API that takes CBOR in a POST.
+export async function queryDocuments(server: string, params: Record<string, unknown>): Promise<any> {
+  return unpack(await getJson(apiUrl(server, 'QueryDocuments', {}), encode(params)))
+}
+
+function unpack(body: unknown): any {
   try {
-    return decodeEnvelope(body)
+    return decodeEnvelope(body as any)
   } catch {
     throw new SeedError('The server sent something unreadable.')
   }

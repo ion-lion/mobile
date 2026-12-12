@@ -37,5 +37,89 @@
       "text": "READ15 collection content.",
       "isCollection": true
     }
+  },
+  "comments": {
+    "description": "Public comments on /mobile: four threads, the newest with two replies. Times fit the discuss clock test (epoch 2025-02-26T09:00:00Z).",
+    "items": [
+      {
+        "tsid": "zREAD15root1",
+        "path": "mobile",
+        "text": "READ15 root comment with two replies.",
+        "createTime": "2025-02-26T08:36:00Z"
+      },
+      {
+        "tsid": "zREAD15reply1",
+        "path": "mobile",
+        "threadRoot": "zREAD15root1",
+        "replyParent": "zREAD15root1",
+        "text": "READ15 first reply.",
+        "createTime": "2025-02-26T08:40:00Z"
+      },
+      {
+        "tsid": "zREAD15reply2",
+        "path": "mobile",
+        "threadRoot": "zREAD15root1",
+        "replyParent": "zREAD15reply1",
+        "text": "READ15 second reply.",
+        "createTime": "2025-02-26T08:45:00Z"
+      },
+      {
+        "tsid": "zREAD15root2",
+        "path": "mobile",
+        "text": "READ15 second thread.",
+        "createTime": "2025-02-20T10:00:00Z"
+      },
+      {
+        "tsid": "zREAD15root3",
+        "path": "mobile",
+        "text": "READ15 third thread.",
+        "createTime": "2025-02-19T10:00:00Z"
+      },
+      {
+        "tsid": "zREAD15root4",
+        "path": "mobile",
+        "text": "READ15 fourth thread.",
+        "createTime": "2025-02-18T10:00:00Z"
+      }
+    ]
+  },
+  "directComments": {
+    "description": "Resource-only comments on /mobile, newest revision first per TSID. Neither appears in the thread listing.",
+    "items": [
+      {
+        "tsid": "z6ABmKhdwALusN",
+        "version": "bafyreib27mvma3rzzgq46jmbkttwkbnn2lvy6d53bsr7pqjebc7qphcxty",
+        "path": "mobile",
+        "text": "The field guide now includes the river crossing.",
+        "createTime": "2025-02-26T08:36:00Z"
+      },
+      {
+        "tsid": "z6ABmKhdwALusN",
+        "version": "bafyreibaioatetxhyzrrjvhfln4f7ryzksfug3kz7xmhdfnxfugepadvoq",
+        "path": "mobile",
+        "text": "Can we add the river crossing to the field guide?",
+        "createTime": "2025-02-26T08:36:00Z"
+      },
+      {
+        "tsid": "z6ABmTkV6Yx2pH",
+        "version": "bafyreibnu23jztwn4pesfiftjw53m6nwjvyrvine3np4mvxwrgb5izelvq",
+        "path": "mobile",
+        "threadRoot": "z6ABmKhdwALusN",
+        "threadRootVersion": "bafyreibaioatetxhyzrrjvhfln4f7ryzksfug3kz7xmhdfnxfugepadvoq",
+        "replyParent": "z6ABmKhdwALusN",
+        "text": "The detour is in the updated guide.",
+        "createTime": "2025-02-26T08:40:00Z"
+      },
+      {
+        "tsid": "z6ABmTkV6Yx2pH",
+        "version": "bafyreibdz7edxvixu4ilkrtcy6zdjux3mvtxxo4dcvvb4tcmn6tmugw6ry",
+        "path": "mobile",
+        "threadRoot": "z6ABmKhdwALusN",
+        "threadRootVersion": "bafyreibaioatetxhyzrrjvhfln4f7ryzksfug3kz7xmhdfnxfugepadvoq",
+        "replyParent": "z6ABmKhdwALusN",
+        "text": "Try the detour past Café 雪 until the bridge reopens.",
+        "createTime": "2025-02-26T08:40:00Z"
+      }
+    ]
   }
 }

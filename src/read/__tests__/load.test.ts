@@ -45,7 +45,7 @@ test('refresh prevents late site config and directory responses from repopulatin
     const url = new URL(String(input))
     if (url.pathname === '/hm/api/config')
       return ++configs === 1 ? oldConfig.promise : Response.json({registeredAccountUid: 'new'})
-    if (url.pathname === '/api/Query') return ++queries === 1 ? oldDirectory.promise : json({results: []})
+    if (url.pathname === '/api/QueryDocuments') return ++queries === 1 ? oldDirectory.promise : Response.json({})
     return json({type: 'account', metadata: {name: 'Current'}})
   })
   const configBefore = siteHomeUid(server)
@@ -54,7 +54,7 @@ test('refresh prevents late site config and directory responses from repopulatin
   await siteHomeUid(server)
   await loadDirectory(server, 'alice')
   oldConfig.resolve(Response.json({registeredAccountUid: 'old'}))
-  oldDirectory.resolve(json({results: [{path: ['obsolete'], metadata: {name: 'Obsolete'}}]}))
+  oldDirectory.resolve(Response.json({documents: [{account: 'alice', path: '/obsolete', metadata: {name: 'Obsolete'}}]}))
   await Promise.all([configBefore, directoryBefore])
   expect(await siteHomeUid(server)).toBe('new')
   expect((await loadDirectory(server, 'alice')).items.map((i) => i.title)).not.toContain('Obsolete')
@@ -66,11 +66,13 @@ test('refresh epochs are tracked independently for each server', async () => {
     new URL(String(input)).pathname === '/api/Resource' ? json(document(name)) : json({results: []}),
   )
   const read = sources.readDocs as any
-  await read(['https://epoch-a.test', ['alice'], 0])
-  await read(['https://epoch-b.test', ['alice'], 0])
+  await read(['1:a', 'https://epoch-a.test', 'alice', 0])
+  await read(['1:b', 'https://epoch-b.test', 'alice', 0])
   name = 'New'
-  await read(['https://epoch-a.test', ['alice'], 1])
-  expect((await read(['https://epoch-b.test', ['alice'], 1]))[0].title).toBe('New')
+  await read(['1:a', 'https://epoch-a.test', 'alice', 1])
+  expect(await read(['1:b', 'https://epoch-b.test', 'alice', 1])).toMatchObject({
+    token: '1:b', server: 'https://epoch-b.test', ref: 'alice', epoch: 1, pages: [{title: 'New'}],
+  })
 })
 
 test('redirected documents use the destination for children, discussion and sharing', async () => {
@@ -130,6 +132,31 @@ test('a failed author listing can recover on retry without a forced epoch change
   expect((await loadAuthor('https://author-failure.test', 'alice')).error).toBe('')
 })
 
+test('a reader request cannot adopt another visit or server’s settled page', async () => {
+  const a = 'https://visit-a.test'
+  const b = 'https://visit-b.test'
+  const ref = 'alice/page'
+  const late = deferred<Response>()
+  const requests: string[] = []
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(String(input))
+    if (url.pathname !== '/api/Resource') return json({results: []})
+    requests.push(url.origin)
+    if (requests.length === 1) return late.promise
+    return json(document(`Page ${requests.length}`))
+  })
+  const read = sources.readDocs as any
+  const old = read(['visit-1', a, ref, 0])
+  expect(await read(['visit-1', a, '', 0])).toMatchObject({pages: []}) // covered does nothing
+  const renewed = await read(['visit-2', a, ref, 0])
+  late.resolve(json(document('Old visit')))
+  expect(await old).toMatchObject({token: 'visit-1', pages: [{title: 'Old visit'}]})
+  expect(renewed).toMatchObject({token: 'visit-2', pages: [{title: 'Page 2'}]})
+  expect(await read(['visit-2', a, ref, 0])).toEqual(renewed)
+  expect(await read(['visit-2', b, ref, 0])).toMatchObject({server: b, pages: [{title: 'Page 3'}]})
+  expect(requests).toEqual([a, a, b])
+})
+
 // A directory title or path can suggest the wrong kind. Only the returned Resource identifies the publication.
 for (const [type, kind] of [
   ['hm://hyper.media/app', 'App'],
@@ -165,3 +192,42 @@ for (const [type, kind] of [
     expect([...origins]).toEqual([server])
   })
 }
+
+// Ion's review of #13 at c18b8c8: citation counts are optional, so the body never waits for the InteractionSummary.
+test('a document is readable while its interaction summary is still pending', async () => {
+  const server = 'https://read-summary-pending.test'
+  const summary = deferred<Response>()
+  const asked: string[] = []
+  fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const url = new URL(String(input))
+    asked.push(url.pathname)
+    if (url.pathname === '/api/InteractionSummary') return summary.promise
+    if (url.pathname === '/api/Resource')
+      return json({
+        type: 'document',
+        document: {metadata: {name: 'Readable'}, content: [{block: {id: 'p1', type: 'Paragraph', text: 'Body text'}}], authors: []},
+      })
+    return json({results: []})
+  })
+  try {
+    const page = await loadDoc(server, 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/readable')
+    expect(page.error).toBe('')
+    expect(page.blocks.map((b) => b.md)).toContain('Body text')
+    // The document load does not ask for the summary at all: the shared readInteractions answer does.
+    expect(asked).not.toContain('/api/InteractionSummary')
+    const interactions = sources.readInteractions!(
+      [server, 'z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/readable', 0] as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    ) as Promise<any>
+    let settled = false
+    interactions.then(() => (settled = true))
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    summary.resolve(json({citations: 1, comments: 0, blocks: {p1: {citations: 1}}}))
+    expect(await interactions).toMatchObject({citations: 1, blocks: [{id: 'p1', cites: 1}]})
+  } finally {
+    summary.resolve(json({}))
+  }
+})

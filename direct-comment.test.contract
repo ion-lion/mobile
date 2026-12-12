@@ -1,0 +1,59 @@
+// The configured site is READ15 primary, but these gateway URLs name the secondary.
+// Resource history is separate from ListComments and contains distinct latest and pinned bodies.
+test "direct comment: an encoded root pin selects the historical body and opens its target on the supplied site"
+  at "/me/server"
+  type "me-server-input" "http://127.0.0.1:4791"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  request POST "/read15/start" { }
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4792/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/z6ABmKhdwALusN?%76=%62afyreibaioatetxhyzrrjvhfln4f7ryzksfug3kz7xmhdfnxfugepadvoq"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Comment"
+  expect text "direct-comment-selected" == "Can we add the river crossing to the field guide?"
+  expect tree missing "direct-comment-root"
+  expect tree has "direct-comment-target"
+  expect tree missing "doc-error"
+  expect enabled "trail-share"
+  expect state server == "http://127.0.0.1:4791"
+  expect state readContextServer == "http://127.0.0.1:4792"
+  tap "direct-comment-target"
+  clock settle
+  clock data
+  expect text "doc-title" == "Mobile"
+  expect text "block-0" == "Second site: READ15 source document on the nondefault site."
+  expect state readContextServer == "http://127.0.0.1:4792"
+  request POST "/read15/assert-read-only" { }
+
+test "direct comment: an encoded reply pin selects the reply and its cited root, not their latest bodies"
+  at "/me/server"
+  type "me-server-input" "http://127.0.0.1:4791"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  request POST "/read15/start" { }
+  tap "open-site"
+  clock settle
+  type "site-url" "http://127.0.0.1:4792/hm/z6MkpjsgA1Dy1iAAgJ3wdthseA2iWdiryFW3FKAY4JemirkW/z6ABmTkV6Yx2pH?%76=%62afyreibdz7edxvixu4ilkrtcy6zdjux3mvtxxo4dcvvb4tcmn6tmugw6ry&label=café%20雪"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Reply"
+  expect text "direct-comment-selected" == "Try the detour past Café 雪 until the bridge reopens."
+  expect text "direct-comment-root" == "Can we add the river crossing to the field guide?"
+  expect tree has "direct-comment-target"
+  expect tree missing "doc-error"
+  expect enabled "trail-share"
+  expect state server == "http://127.0.0.1:4791"
+  expect state readContextServer == "http://127.0.0.1:4792"
+  request POST "/read15/assert-read-only" { }

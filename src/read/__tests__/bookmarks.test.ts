@@ -55,6 +55,9 @@ test('equivalent Seed spellings share a key without collapsing distinct exact ta
     '?v=one',
     '?v=one&l',
     '?q=1&q=2#b',
+    "?tag=a'b&tag=a%27b#b",
+    '?q=é#空',
+    '?#',
     '/a%2Fb',
     ...[...docViews, ...people, ...agents].map((v) => `/:${v}`),
   ]
@@ -69,12 +72,41 @@ test('equivalent Seed spellings share a key without collapsing distinct exact ta
   expect(canonicalBookmarkUrl(site.origin, site)).toBe(home)
 })
 
+test('canonical Seed URLs preserve literal and escaped Unicode as separate keys', () => {
+  for (const prefix of [home, `${site.origin}/%68m/%7A${uid.slice(1)}`, site.origin]) {
+    const tails = ['/café', '/caf%C3%A9', '/cafe\u0301', '/😀/%f0%9f%98%80?tag=é#block']
+    const keys = tails.map((tail) => canonicalBookmarkUrl(prefix + tail, site))
+    expect(keys).toEqual(tails.map((tail) => home + tail))
+    expect(new Set(keys).size).toBe(tails.length)
+  }
+})
+
+test('Unicode spelling cannot change normalized routing, web serialization or UTF-8 validation', () => {
+  for (const dot of ['..', '%2e%2e']) {
+    expect(canonicalBookmarkUrl(`${site.origin}/café/${dot}/hm/%61pi/x`, site)).toBe(`${site.origin}/hm/%61pi/x`)
+    expect(canonicalBookmarkUrl(`${site.origin}/café/${dot}/hm/${uid}/doc`, site)).toBe(`${home}/doc`)
+  }
+  expect(canonicalBookmarkUrl('https://web.test/café', site)).toBe('https://web.test/caf%C3%A9')
+  expect(canonicalBookmarkUrl(`${site.origin}/hm/api/café`, site)).toBe(`${site.origin}/hm/api/caf%C3%A9`)
+  expect(canonicalBookmarkUrl(`${home}/café%ff`)).toBeNull()
+})
+
 test('only resolved site URLs become Seed keys; web paths, query and hash survive', () => {
   const url = 'https://other.example/guide/:profile?redirect=a%2Fb#here'
   expect(canonicalBookmarkUrl(url, site)).toBe(url)
   expect(canonicalBookmarkUrl('HTTPS://OTHER.example:443')).toBe('https://other.example/')
   expect(bookmarkKind({url})).toBe('Web')
   expect(bookmarkRef({url})).toBeNull()
+})
+
+test('encoded gateway service names stay web URLs; invalid accounts never become Seed authorities', () => {
+  for (const marker of ['hm', '%68m']) {
+    const service = `${site.origin}/${marker}/%61pi/config`
+    expect(canonicalBookmarkUrl(service, site)).toBe(service)
+    for (const account of ['bad', `%257A${uid.slice(1)}`, `${uid}%2Fother`]) {
+      expect(canonicalBookmarkUrl(`${site.origin}/${marker}/${account}/notes`, site)).toBeNull()
+    }
+  }
 })
 
 test('reject invalid schemes, credentials, malformed Seed accounts and malformed paths', () => {

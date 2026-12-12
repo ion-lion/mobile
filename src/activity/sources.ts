@@ -1,4 +1,5 @@
 import type {Sources} from '../../app.contract'
+import {loadScopedActivity} from './scoped'
 import {signerFor} from '../identity'
 import {resolveNotifyUrl, notificationRequest} from './client'
 import {emptyPage, emailInput, present, type NotifyAction, type ActivityPage} from './model'
@@ -9,6 +10,7 @@ let committed: ActivityPage | null = null
 
 /** Exact sources for the currently selected identity's inbox and email configuration. */
 export const sources: Partial<Sources> = {
+  scopedActivityLoad: (args) => loadScopedActivity(...args),
   activityLoad: async ([server, account, active, offset, now], store) => {
     const saved = committed
     committed = null
@@ -22,7 +24,7 @@ export const sources: Partial<Sources> = {
   activityApply: async ([server, account, kind, value, eventAt, now, offset], store) => {
     try {
       const signer = signerFor(store, account)
-      if (!signer) throw new Error('Choose an identity in Me to manage activity.')
+      if (!signer) throw new Error('Choose an identity to manage activity.')
       let action: NotifyAction
       if (kind === 'set-config') action = {type: kind, email: emailInput(value), createdAtMs: now}
       else if (kind === 'mark-event-read') action = {type: kind, eventId: value, eventAtMs: eventAt}
