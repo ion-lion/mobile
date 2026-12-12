@@ -1,6 +1,6 @@
 // US-APPS-14: edit declarations on a disposable, signature-verifying loopback app.
 const owner = 'z6MkqqiSjqcT9NasDUXiymyB8kpgz6h3CNQaghGAoXsaYJ2f'
-const origin = 'http://localhost:4790'
+const origin = `http://localhost:${process.env.PORT ?? '4790'}`
 
 export default {
   id: 'US-APPS-14',
@@ -9,7 +9,7 @@ export default {
   async run(t) {
     const reset = await fetch(`${origin}/app-settings-fixture/reset`, {method: 'POST'})
     if (!reset.ok) throw new Error('Could not reset the disposable app fixture')
-    await t.step('Open Settings on an app I can write', async () => {
+    await t.step('Open the original app', async () => {
       await t.tap('trail-identity')
       await t.tap('me-server')
       await t.type('me-server-input', origin)
@@ -24,6 +24,8 @@ export default {
       await t.type('site-url', `hm://${owner}/settings-app`)
       await t.tap('site-url-open')
       await t.expectText('doc-title', 'Weather app')
+    })
+    await t.step('Open Settings on an app I can write', async () => {
       await t.tap('app-settings-open')
       await t.see('app-settings-name')
     })
@@ -55,6 +57,9 @@ export default {
       await t.expectText('app-missing-private', 'Missing private fields: token, providerToken')
       await t.tap('app-settings-home')
       await t.expectText('app-home-summary', 'Forecasts for my regions')
+      const address = await t.session.find('trail-address')
+      const label = address.props['aria-label'] ?? address.props.label
+      t.check(label?.startsWith('Address: Forecast studio, Signed · '), `Unexpected address label: ${label}`)
       await t.expectText('app-missing-public', 'Missing public fields: city, region')
       await t.expectText('app-missing-private', 'Missing private fields: token, providerToken')
     })

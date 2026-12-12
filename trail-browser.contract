@@ -57,6 +57,8 @@ component TrailBar
   props
     active: bool
     record: string
+    // The loaded title may change after an in-place publish, without a new trail visit.
+    pageTitle: string
     canShare: bool
     share: action
     // The Bookmark star toggles the exact address on screen; a screen with nothing to save passes canBookmark=false and
@@ -85,7 +87,8 @@ component TrailBar
     trailCompact: bool
     trailVersion: number
   derive proof = record == "comment" ? `Public comment · ${trailHost(trail.server)}` : (record == "contact" ? `Contact · ${trailHost(trail.server)}` : trailProof(trail, trailVersion, status))
-  derive initial = (site != "" ? site : trailPillTitle(trail)).slice(0, 1).toUpperCase()
+  derive pillTitle = pageTitle == "" ? trailPillTitle(trail) : pageTitle
+  derive initial = (site != "" ? site : pillTitle).slice(0, 1).toUpperCase()
   // A folded toolbar's pill first brings row 2 back, as Safari's does; the next tap opens Page details.
   action pressAddress
     if trailCompact
@@ -115,7 +118,7 @@ component TrailBar
             row width=32 height=32 border-radius="50%" background-color="brand.fill" align-items="center" justify-content="center"
               text browserAccountName.slice(0, 1).toUpperCase() font="-exact-footnote" font-size="min(-exact-footnote, 14px)" font-weight=700 color="ink.on-brand" aria-hidden=true
         button press=pressAddress disabled=trailBusy
-          aria-label=(proof == "" ? "Search or enter address" : `Address: ${trailPillTitle(trail)}, ${proof}`)
+          aria-label=(proof == "" ? "Search or enter address" : `Address: ${pillTitle}, ${proof}`)
           flex=1 min-width=0 min-height=44
           display="flex" flex-direction="row" align-items="center" gap=8
           padding="4px 10px"
@@ -137,7 +140,7 @@ component TrailBar
                   color=(status != "" ? "-exact-secondary-label" : "ink.on-brand") testId=(active ? "trail-mark" : "")
             // Stretch, not start: a column sized to its content lets a long title run past the pill into the tabs button.
             column flex=1 min-width=0 align-items="stretch" aria-hidden=true
-              text trailPillTitle(trail) font="-exact-subheadline" font-weight=600 text-align="left" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+              text pillTitle font="-exact-subheadline" font-weight=600 text-align="left" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
                 testId=(active ? "trail-title" : "")
               row align-items="center" gap=4 min-width=0
                 image (record == "comment" ? "symbol:messages" : (record == "contact" ? "symbol:person" : trailProofSymbol(trail, status))) width=11 height=11 flex-shrink=0 color=trailProofColor(trail, status)

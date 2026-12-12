@@ -645,7 +645,7 @@ component DocScreen
             text (readSavedUrls.includes(bookmarkBlockUrl) ? "Remove bookmark" : "Bookmark block")
 
       if not eventDestination
-        TrailBar(active=active, record=(isContact ? "contact" : (isComment ? "comment" : "")), canShare=(page.shareUrl != ""), share=shareDoc, bookmarkSaved=readSavedUrls.includes(page.bookmarkUrl), canBookmark=(readShelfReady and loaded and not loading and page.bookmarkUrl != ""), bookmarkReason="No saveable document is loaded.", bookmark=toggleCurrent, bookmarkId="bookmark-star", mark=page.siteIcon, site=siteLabel, status=(loaded ? "" : (page.error != "" and page.ref == ref ? "failed" : "loading")))
+        TrailBar(pageTitle=(loaded ? page.title : ""), active=active, record=(isContact ? "contact" : (isComment ? "comment" : "")), canShare=(page.shareUrl != ""), share=shareDoc, bookmarkSaved=readSavedUrls.includes(page.bookmarkUrl), canBookmark=(readShelfReady and loaded and not loading and page.bookmarkUrl != ""), bookmarkReason="No saveable document is loaded.", bookmark=toggleCurrent, bookmarkId="bookmark-star", mark=page.siteIcon, site=siteLabel, status=(loaded ? "" : (page.error != "" and page.ref == ref ? "failed" : "loading")))
 
 // The space's document tree, as a sheet: search, rows indented by depth, the current doc checked.
 component DirectoryScreen
