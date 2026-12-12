@@ -591,7 +591,7 @@ component AgentSessionScreen
   state inspected = ""
   state confirmedCopy = false
   derive selection = match thread.rows.filter(r => r.id == inspected).at(0) { case some(r) => r, case none => AgentChatRow(account="", eventId="", eventPart="", id="", at=0, kind="", text="", mine=false, title="", status="", detail="", toolInput="", toolOutput="", url="", chip="", childSessionId="", childTitle="") }
-  derive hasTarget = thread.rows.filter(r => r.id == targetEvent and r.eventId != "").length > 0
+  derive hasTarget = thread.rows.filter(r => r.eventId == targetEvent).length > 0
   action aimInfo(id: string)
     menuRow = id
   action showInfo(id: string)
@@ -603,7 +603,7 @@ component AgentSessionScreen
     inspected = ""
     inspect("")
   action copyEvent
-    if selection.eventId != "" and selection.id == selection.eventId and sessionLink != ""
+    if selection.eventId != "" and sessionLink != ""
       copyText(`${sessionLink}#event=${encodeURIComponent(selection.eventId)}`)
       confirmedCopy = true
   state composerFocused = false

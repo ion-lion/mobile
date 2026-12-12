@@ -41,7 +41,7 @@ type MockSession = {
   triggerContext?: Record<string, unknown>
 }
 
-const AGENT_ID = 'hm://fixture/mock-agent-1'
+const AGENT_ID = 'hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1'
 const LEGACY_AGENT_ID = 'legacy-agent'
 const sessions = new Map<string, MockSession>()
 const runs = new Map<string, RunInfo>()

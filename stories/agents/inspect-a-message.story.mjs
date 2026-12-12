@@ -25,7 +25,7 @@ export default {
       await t.tap('agents-info-done')
     })
     await t.step('Open the link and return to the exact message', async () => {
-      await t.session.type('app', '/hm/agents/session/parity-inspection?server=http%3A%2F%2F127.0.0.1%3A3068&agent=mock-agent-1#event=parity-inspection-1')
+      await t.session.type('app', '/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1/:session/parity-inspection#event=parity-inspection-1')
       await t.see('agents-event-found')
       await t.see('message-parity-inspection-1')
     })

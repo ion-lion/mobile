@@ -202,7 +202,7 @@ export function chatRows(events: SessionEvent[], triggerContext?: Wire): ChatRow
         )[name] ||
         name,
       text: summary?.label || input?.query || input?.description || child?.title || name,
-      mine: (result?.actor ?? e.actor) === 'user',
+      mine: (e.actor ?? result?.actor) === 'user',
       status: failed ? 'Failed' : result || e.rawOutput !== undefined || e.result !== undefined ? 'Done' : 'Running',
       toolInput: detail(input),
       toolOutput: detail(output),

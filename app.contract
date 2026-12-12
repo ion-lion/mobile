@@ -643,7 +643,7 @@ component App
     after(1, agentsOpenColdLink)
   state agentsRevealedEvent = ""
   derive agentsRevealKey = `${top(nav).id}|${agentsOwner}|${agentsTargetEvent}`
-  derive agentsTargetRow = match agentsThread.rows.filter(r => r.id == agentsTargetEvent and r.eventId != "").at(0) { case some(r) => r.id, case none => "" }
+  derive agentsTargetRow = match agentsThread.rows.filter(r => r.eventId == agentsTargetEvent).at(0) { case some(r) => r.id, case none => "" }
   task agentsRevealEvent when agentsThreadReady and agentsSessionWatching and agentsTargetRow != "" and agentsRevealedEvent != agentsRevealKey key = agentsRevealKey
     after(1, agentsReveal)
   state agentsInfoRow = ""

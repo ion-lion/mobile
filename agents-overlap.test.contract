@@ -44,7 +44,7 @@ test "one linked Cancel reaches the waiting run before a second send is acknowle
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
@@ -69,7 +69,7 @@ test "a new linked message does not overtake a pending Stop"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000

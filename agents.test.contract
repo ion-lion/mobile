@@ -6,7 +6,7 @@ test "agents list, configuration, providers and validated creation"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  expect tree has "agent-hm://fixture/mock-agent-1"
+  expect tree has "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   tap "agents-providers"
   clock settle
   expect tree has "provider-mock-provider"
@@ -30,7 +30,7 @@ test "session opens newest and streams markdown, tool results and run status"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
@@ -68,7 +68,7 @@ test "a waiting run can be answered and a subsequent run can be stopped"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
@@ -91,7 +91,7 @@ test "failed sends keep the draft and recover without duplicate user bubbles"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
@@ -114,7 +114,7 @@ test "a completed plan freezes before the closing reply"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
@@ -147,7 +147,7 @@ test "older conversations load through the server cursor"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   expect state agentsData.more == true
   tap "agent-session-list" wheel 0 10000
@@ -162,7 +162,7 @@ test "nested runs group by stable plan step and child conversations navigate bot
   request POST "/dev/parity" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-parity-parent"
   clock until state agentsThread.connection == "Live" within 15000
@@ -189,7 +189,7 @@ test "trigger context, structured parts and source chips retain the message stor
   request POST "/dev/parity" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-parity-trigger"
   clock until state agentsThread.connection == "Live" within 15000
@@ -212,7 +212,7 @@ test "RetrySession recovers the failed assistant reply without duplicating the u
   request POST "/dev/parity" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-parity-failed"
   clock until state agentsThread.connection == "Live" within 15000
@@ -230,7 +230,7 @@ test "a dropped stream reconnects and recovers the offline message once"
   request POST "/dev/reset" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
@@ -248,7 +248,7 @@ test "read clocks advance on an idle session without reopening any stream"
   request POST "/dev/parity" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-parity-parent"
   clock until state agentsThread.connection == "Live" within 15000
@@ -290,7 +290,7 @@ test "timer waits show a countdown and budget pauses resume through SignalRun"
   request POST "/dev/parity" { }
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-parity-timer"
   clock until state agentsThread.connection == "Live" within 15000
@@ -313,7 +313,7 @@ test "a late new-conversation reply does not move a screen the person left"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "agent-new-session"
   back
@@ -321,7 +321,7 @@ test "a late new-conversation reply does not move a screen the person left"
   clock data
   clock settle
   expect tree missing "agents-composer"
-  expect tree has "agent-hm://fixture/mock-agent-1"
+  expect tree has "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
 
 // Ion's review of #13: a send clears only the text it sent; a newer draft typed while it was in flight stays.
 test "a send reply clears only the draft it sent"
@@ -329,7 +329,7 @@ test "a send reply clears only the draft it sent"
   tap "agents-test-key"
   clock until state agentsData.health == "Online" within 15000
   clock settle
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
@@ -380,10 +380,10 @@ test "ask: Page details shows the exact pinned page and the destination, and sen
   expect text "agents-chat-title" == "New conversation"
   expect text "agents-about-title" == "About: Documents"
   expect text "agents-about-address" == "hm://z6MkfzKMhF9k1oPaQsShWAg8xJzbWf5kaZgn1MkeZvhcAsmB/protocol/documents?v=bafyreidkg762nwgm4dca7pqfn3qyvyvpurr4mmh6wbzlmzinip3vx6gtmq"
-  expect tree has "agents-destination-hm://fixture/mock-agent-1"
+  expect tree has "agents-destination-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   type "agents-composer" "Summarize this"
   expect disabled "agents-send"
-  tap "agents-destination-hm://fixture/mock-agent-1"
+  tap "agents-destination-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   expect enabled "agents-send"
   request POST "/dev/assert-message-count" { "count": 0 }
   tap "agents-send"
@@ -422,7 +422,7 @@ test "ask: removing the page context sends the question alone"
   tap "details-ask"
   clock data
   clock settle
-  tap "agents-destination-hm://fixture/mock-agent-1"
+  tap "agents-destination-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   tap "agents-about-clear"
   expect tree missing "agents-about"
   type "agents-composer" "Just the question"
@@ -451,7 +451,7 @@ test "ask: the agent chosen last is offered first next time, for this identity a
   tap "details-ask"
   clock data
   clock settle
-  tap "agents-destination-hm://fixture/mock-agent-1"
+  tap "agents-destination-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   type "agents-composer" "Summarize this"
   tap "agents-send"
   clock until state agentsThread.status == "idle" within 15000
@@ -465,8 +465,8 @@ test "ask: the agent chosen last is offered first next time, for this identity a
   tap "details-ask"
   clock data
   clock settle
-  expect state agentsDestination == "hm://fixture/mock-agent-1"
-  expect enabled "agents-destination-hm://fixture/mock-agent-1"
+  expect state agentsDestination == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
+  expect enabled "agents-destination-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
 
 test "ask: a reply for a draft the person left does not touch the newer draft"
   request POST "/dev/reset" { }
@@ -488,7 +488,7 @@ test "ask: a reply for a draft the person left does not touch the newer draft"
   tap "details-ask"
   clock data
   clock settle
-  tap "agents-destination-hm://fixture/mock-agent-1"
+  tap "agents-destination-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   type "agents-composer" "First question"
   tap "agents-send"
   back
@@ -526,7 +526,7 @@ test "ask: a failed first send recovers in place with its text, agent and page, 
   tap "details-ask"
   clock data
   clock settle
-  tap "agents-destination-hm://fixture/mock-agent-1"
+  tap "agents-destination-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   type "agents-composer" "Summarize this"
   request POST "/dev/reject-next-message" { }
   tap "agents-send"
@@ -567,7 +567,7 @@ test "ask: a web page attaches only its origin and path" on ios
   clock settle
   expect text "agents-about-title" == "About: Web page"
   expect text "agents-about-address" == "http://127.0.0.1:4790/activity/hm/api/config"
-  tap "agents-destination-hm://fixture/mock-agent-1"
+  tap "agents-destination-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   type "agents-composer" "What is this?"
   tap "agents-send"
   clock until state agentsThread.status == "idle" within 15000
@@ -600,7 +600,7 @@ test "ask: after a followed link fails, Ask attaches nothing about the web page"
   expect text "agents-about-title" == "About: Web page"
   expect text "agents-about-address" == "This page didn’t load, so the question is sent without it."
   expect tree missing "agents-about-clear"
-  tap "agents-destination-hm://fixture/mock-agent-1"
+  tap "agents-destination-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   type "agents-composer" "What is this?"
   tap "agents-send"
   clock until state agentsThread.status == "idle" within 15000
@@ -630,7 +630,7 @@ test "ask: a page opened through a Seed gateway attaches its escaped path and en
   clock data
   clock settle
   expect text "agents-about-address" == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/prices%2525?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#section%5B2%3A9%5D"
-  tap "agents-destination-hm://fixture/mock-agent-1"
+  tap "agents-destination-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   type "agents-composer" "Summarize this"
   tap "agents-send"
   clock until state agentsThread.status == "idle" within 15000
@@ -659,7 +659,7 @@ test "ask: query fields outside the publication reference are not sent"
   clock data
   clock settle
   expect text "agents-about-address" == "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/prices%2525?v=bafyreihz35ovqpimzth2l2pbqzclhnvlvsqsnia2ntedawqsmutyi6b2su#section"
-  tap "agents-destination-hm://fixture/mock-agent-1"
+  tap "agents-destination-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   type "agents-composer" "Summarize this"
   tap "agents-send"
   clock until state agentsThread.status == "idle" within 15000
@@ -705,7 +705,7 @@ test "Open source on a tool row closes Agents and opens the exact source in the 
   expect text "doc-title" == "Documents"
   tap "trail-ask"
   clock settle
-  tap "agent-hm://fixture/mock-agent-1"
+  tap "agent-hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1"
   clock settle
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
@@ -782,14 +782,14 @@ test "warm canonical link scopes the event and preserves a draft in the already-
   tap "session-mock-session"
   clock until state agentsThread.connection == "Live" within 15000
   type "agents-composer" "draft to preserve"
-  type "app" "/hm/agents/session/mock-session?server=http%3A%2F%2F127.0.0.1%3A3068&agent=mock-agent-1#event=mock-session-1"
+  type "app" "/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1/:session/mock-session#event=mock-session-1"
   clock until state agentsTargetEvent == "mock-session-1" within 15000
   clock settle
   expect tree has "agents-event-found"
   expect state agentsThread.connection == "Live"
   expect state agentsDraft == "draft to preserve"
-  expect state agentsSessionLink.url == "https://hyper.media/hm/agents/session/mock-session?server=http%3A%2F%2F127.0.0.1%3A3068&agent=mock-agent-1"
-  type "app" "/hm/agents/session/mock-session?server=http%3A%2F%2F127.0.0.1%3A3068&agent=mock-agent-1"
+  expect state agentsSessionLink.url == "https://hyper.media/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1/:session/mock-session"
+  type "app" "/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1/:session/mock-session"
   clock until state agentsTargetEvent == "" within 15000
   expect state agentsDraft == "draft to preserve"
   type "app" "/hm/agents/session/mock-session?server=https%3A%2F%2Funconfigured.invalid&agent=mock-agent-1#event=never"
@@ -797,11 +797,11 @@ test "warm canonical link scopes the event and preserves a draft in the already-
   expect state agentsTargetEvent == ""
   expect state agentServer == "http://127.0.0.1:3068"
   expect state agentsDraft == "draft to preserve"
-  type "app" "/hm/agents/session/mock-session?server=http%3A%2F%2F127.0.0.1%3A3068&agent=wrong-agent#event=never"
+  type "app" "/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/wrong-agent/:session/mock-session#event=never"
   clock until state agentsLinkMessage == "This conversation does not belong to that agent." within 15000
   expect state agentsTargetEvent == ""
   expect state agentsDraft == "draft to preserve"
-  type "app" "/hm/agents/session/mock-session?server=http%3A%2F%2F127.0.0.1%3A3068&agent=mock-agent-1#event=missing"
+  type "app" "/hm/z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/mock-agent-1/:session/mock-session#event=missing"
   clock until state agentsTargetEvent == "missing" within 15000
   clock settle
   expect tree has "agents-event-missing"
