@@ -122,15 +122,18 @@ const providerTypes = new Map<string, string>()
 const panelChatCache = new Map<string, {now: number; rows: {id: string; agentId: string; agentName: string; title: string; preview: string; updated: string; activity: string; replyAt: number}[]}>()
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const owner = (base: string, account: string) => `${base}|${account}`
-const storageKey = (base: string, account: string) => `agent-replies-seen-v1:${seenKey(account, base, '')}`
-function loadSeen(store: {get(key: string): unknown}, base: string, account: string) {
-  const raw = store.get(storageKey(base, account))
+const seenStorageKey = 'seed-agent-replies-seen-v1'
+function allSeen(store: {get(key: string): unknown}) {
+  const raw = store.get(seenStorageKey)
+  try {
+    return raw && typeof raw === 'string' ? new Map<string, [string, number][]>(JSON.parse(raw)) : new Map()
+  } catch { return new Map<string, [string, number][]>() }
+}
+function loadSeen(catalog: Map<string, [string, number][]>, scope: string) {
   const value = new Map<string, number>()
-  if (typeof raw === 'string') {
-    try {
-      for (const [id, at] of JSON.parse(raw)) if (typeof id === 'string') recordSeen(value, id, at)
-    } catch { /* Ignore unusable local data. */ }
-  }
+  try {
+    for (const [id, at] of catalog.get(scope) ?? []) if (typeof id === 'string') recordSeen(value, id, at)
+  } catch { /* Ignore unusable local data. */ }
   return value
 }
 const seenRows = (base: string, account: string, entries: Map<string, number>) => ({
@@ -367,10 +370,16 @@ export const sources: Partial<Sources> = {
       return {...empty, health: 'Offline', error: message(error)}
     }
   },
-  agentsLoadSeen: ([base, account], store) => seenRows(base, account, account ? loadSeen(store, base, account) : new Map()),
+  agentsLoadSeen: ([base, account], store) => seenRows(base, account,
+    account ? loadSeen(allSeen(store), seenKey(account, base, '')) : new Map()),
   agentsSaveSeen: ([base, account, id, at], store) => {
-    const seen = account ? loadSeen(store, base, account) : new Map<string, number>()
-    if (account && id && recordSeen(seen, id, at)) store.set(storageKey(base, account), JSON.stringify([...seen]))
+    const catalog = allSeen(store)
+    const scope = seenKey(account, base, '')
+    const seen = loadSeen(catalog, scope)
+    if (account && id && recordSeen(seen, id, at)) {
+      catalog.set(scope, [...seen])
+      store.set(seenStorageKey, JSON.stringify([...catalog]))
+    }
     return seenRows(base, account, seen)
   },
   agentsPanelChats: async ([base, account, enabled, now], store) => {

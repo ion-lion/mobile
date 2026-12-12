@@ -27,10 +27,14 @@ test "ordinary Agents filters account chats and only reads the foreground transc
   request POST "/dev/panel-failure" { "region": "" }
   tap "agents-chat-panel-reply"
   clock until state agentsThread.connection == "Live" within 15000
+  clock +32
+  clock data
   clock until state agentsUnread.length == 1 within 15000
   back
   clock settle
   request POST "/dev/panel-reply" { }
+  clock +5000
+  clock data
   clock until state agentsUnread.length == 2 within 15000
   expect tree has "agents-chat-panel-reply"
   expect tree missing "agents-composer"

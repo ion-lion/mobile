@@ -234,24 +234,7 @@ component AgentsScreen
         if sheet
           button id="back" press=close testId="agents-done"
             text "Done"
-        button popovertarget=menuId disabled=(not ready or data.error != "" or account == "") flex=1 testId="agents-filter"
-          text filterName role="heading" aria-level=1
-          image "symbol:sf/chevron.down" aria-hidden=true
-        column id=menuId popover="auto" role="menu"
-          button press=choose("") popovertarget=menuId popovertargetaction="hide" testId="agents-filter-all" aria-selected=(selected == "")
-            text "All agents"
-          for group in data.groups key = group.key
-            text (group.current ? `${group.title} · This space` : group.title) role="heading"
-            for a in group.rows key = a.id
-              button press=choose(a.id) popovertarget=menuId popovertargetaction="hide" testId=`agents-filter-${a.id}` aria-selected=(selected == a.id)
-                text a.name
-                if group.shared
-                  text server font="-exact-footnote" color="-exact-secondary-label"
-                if unread.filter(c => c.agentId == a.id).length > 0
-                  AgentUnreadDot(testId=`agents-filter-unread-${a.id}`)
-                  text "New replies" font="-exact-caption1" color="-exact-secondary-label"
-          button popovertarget=menuId popovertargetaction="hide" testId="agents-filter-cancel"
-            text "Cancel"
+        text "Agents" role="heading" aria-level=2 flex=1
         button press=follow("/agents/new")
           disabled=(account == "")
           aria-label="New agent"
@@ -264,6 +247,10 @@ component AgentsScreen
         min-height=0
         refresh=retry
         testId="agents-placeholder"
+        section
+          button popovertarget=menuId disabled=(not ready or data.error != "" or account == "") testId="agents-filter"
+            text filterName role="heading" aria-level=2
+            image "symbol:sf/chevron.down" aria-hidden=true
         if ask != ""
           section testId="agents-ask"
             header
@@ -340,6 +327,22 @@ component AgentsScreen
               text "No chats yet." color="-exact-secondary-label" testId="agents-chats-empty"
             for c in shownChats key = c.id
               AgentPanelChatRow(c=c, isUnread=(unread.filter(r => r.id == c.id).length > 0), showAgent=(selected == ""), follow=follow)
+
+      column id=menuId popover="auto" role="menu"
+        button press=choose("") popovertarget=menuId popovertargetaction="hide" testId="agents-filter-all" aria-selected=(selected == "")
+          text "All agents"
+        for group in data.groups key = group.key
+          text (group.current ? `${group.title} · This space` : group.title) role="heading"
+          for a in group.rows key = a.id
+            button press=choose(a.id) popovertarget=menuId popovertargetaction="hide" testId=`agents-filter-${a.id}` aria-selected=(selected == a.id)
+              text a.name
+              if group.shared
+                text server font="-exact-footnote" color="-exact-secondary-label"
+              if unread.filter(c => c.agentId == a.id).length > 0
+                AgentUnreadDot(testId=`agents-filter-unread-${a.id}`)
+                text "New replies" font="-exact-caption1" color="-exact-secondary-label"
+        button popovertarget=menuId popovertargetaction="hide" testId="agents-filter-cancel"
+          text "Cancel"
 
 component AgentPanelChatRow
   props

@@ -33,6 +33,7 @@ export const grants = [
   `net.fetch ${TEST_SERVER}`, // pkg:activity local notify test server
   'secret.keep seed-keys',
   'secret.keep seed-read-recents',
+  'secret.keep seed-agent-replies-seen-v1',
   'fs.write app:/tmp/document-export', // pkg:read; per-attempt export staging only
   'fs.read app:/data/read-trails.json',
   'fs.write app:/data/read-trails.json',
