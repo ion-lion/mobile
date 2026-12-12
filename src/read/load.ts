@@ -42,7 +42,7 @@ import {
 } from './markdown'
 
 export type {Person} from './markdown'
-type PublicationKind = 'App' | 'Agent'
+type PublicationKind = 'App' | 'Agent' | 'Tool'
 const noAttributes = {attributeMode: '', attributeRows: [] as {key: string; value: string}[]}
 const noComment = {commentId: '', commentTarget: '', commentTargetHref: '', commentRows: [] as CommentRow[]}
 const noContact = {contactRows: [] as {key: string; value: string}[]}
@@ -240,6 +240,7 @@ export async function person(server: string, uid: string): Promise<Person> {
 function publicationKind(type: unknown): PublicationKind | '' {
   if (type === 'hm://hyper.media/app') return 'App'
   if (type === 'hm://hyper.media/agent') return 'Agent'
+  if (type === 'hm://hyper.media/tool') return 'Tool'
   return ''
 }
 

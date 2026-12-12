@@ -6,6 +6,7 @@ use BookmarkItem, BookmarkSiteMark, BookmarksScreen, bmMarked from "./bookmarks.
 use StartPage from "./start.contract"
 use Avatar, StatusLine from "./ui.contract"
 use ReadOpenReply, DocScreen, DirectoryScreen, AuthorScreen, DocPage, DirPage, AuthorPage, Interactions, BlockCites from "./read.contract"
+use HostToolRow, HostToolRetry, HostToolList, AgentToolPage, AgentSettingsTools, AgentToolsScreen, AgentToolScreen from "./host-tools.contract"
 use ReadExportPackage, ReadExportOutcome from "./document-export.contract"
 use WebPageScreen, webOrigin from "./web-page.contract"
 use PageDetailsScreen, PageDetails from "./page-details.contract"
@@ -122,6 +123,9 @@ routes nav
       new-agent "/agents/new"
       agent-server "/agents/server"
       agent "/agents/:id"
+      agent-settings "/agents/settings/host/:host"
+      agent-tools "/agents/settings/tools"
+      agent-tool "/agents/settings/tool/:address"
       session "/s/:id"
       providers "/providers"
       agents-test "/agents-test"
@@ -146,7 +150,7 @@ routes nav
 // the scope, the title shown while it loads and the Seed server it reads from.
 fn scopedAddress(ref: string, scope: string): string = `hm://${ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:activity${scope == "space" ? "/space" : ""}`
 fn scopedQuery(scope: string, title: string, server: string): string = `?scope=${scope}&title=${encodeURIComponent(title)}&bookmarkServer=${encodeURIComponent(server)}`
-fn appSheetRoute(name: string): bool = ["activity", "activity-email", "agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test", "me", "identity", "create", "import", "server", "profile-edit", "vault", "vault-connect"].includes(name)
+fn appSheetRoute(name: string): bool = ["activity", "activity-email", "agents", "new-agent", "agent-server", "agent", "agent-settings", "agent-tools", "agent-tool", "session", "providers", "agents-test", "me", "identity", "create", "import", "server", "profile-edit", "vault", "vault-connect"].includes(name)
 
 // >>> pkg:crypto shapes
 shape CryptoSelfTest
@@ -462,6 +466,26 @@ component App
   // Agents reads are signed, so they run only while an Agents screen is the visible one: covered by another screen (such
   // as Identity) they stop, and restart for the identity chosen there when the person comes back.
   derive agentsActive = appSheetAt >= 0 and ["agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test"].includes(top(nav).name)
+  // Keep the Settings visit as owner while its list and tool are pushed above it.
+  derive agentToolHost = match stack(nav).filter(e => e.name == "agent-settings").at(-1) { case some(e) => e.params.host, case none => "" }
+  derive agentToolVisit = match stack(nav).filter(e => e.name == "agent-settings").at(-1) { case some(e) => `${e.id}`, case none => "" }
+  derive agentToolSurface = ["agent-settings", "agent-tools", "agent-tool"].includes(top(nav).name)
+  derive agentToolAddress = top(nav).name == "agent-tool" ? top(nav).params.address : ""
+  derive agentToolPageOwner = agentToolAddress == "" ? "" : `${toolHostOwner}|${top(nav).id}|${agentToolAddress}`
+  state toolListEpoch = 0
+  state toolPageEpoch = 0
+  state toolRetries: HostToolRetry[] = []
+  state toolRetryFrom = ""
+  state toolRetryUrl = ""
+  derive toolHostOwner = agentToolSurface and agentToolHost != "" ? `${agentToolVisit}|${server}|${currentAccount}|${agentToolHost}|${toolListEpoch}` : ""
+  resource toolList = readHostTools(toolHostOwner, server, (toolHostOwner == "" ? "" : agentToolHost), currentAccount, "agent", toolListEpoch) with toolHostOwner as shape HostToolList else empty()
+  derive toolListReady = toolHostOwner != "" and toolList.owner == toolHostOwner
+  derive toolListLoading = not failed(toolList) and (pending(toolList) or not toolListReady)
+  derive toolListError = toolListReady ? toolList.error : failed(toolList) ? "Could not load the tools host." : ""
+  derive toolRows = toolListReady ? toolList.listed.map(item => match first(toolRetries.filter(r => r.owner == toolHostOwner and r.row.url == item.url)) { case some(r) => r.row, case none => item }) : []
+  derive toolRetryBusy = pending(toolRetryResult) and toolRetryFrom == toolHostOwner ? toolRetryUrl : ""
+  resource agentToolPage = readAgentToolPage(agentToolPageOwner, (toolListReady and toolList.server != "" ? toolList.server : server), agentToolAddress, toolPageEpoch) with agentToolPageOwner as shape AgentToolPage else empty()
+  mutation toolRetryResult as shape HostToolRetry then toolApplyRetry
   // Where a command was sent from (route visit, account, server). Its reply acts (navigates, clears the draft) only
   // while that is still where the person is, so a late reply never moves a dismissed sheet or another identity.
   // A conversation is named by its session (or Ask draft) id, so a first send that recovers in place keeps its error.
@@ -1251,6 +1275,34 @@ component App
       nav = go(appSheetAt > 0 ? go(nav, appSheetUnder) : nav, path("web-page", url))
     else
       nav = go(nav, url)
+  action agentOpenSettings
+    if agentsDetailCanChat
+      nav = push(nav, path("agent-settings", agentsData.resolvedAgentId))
+  action agentOpenTools
+    nav = push(nav, path("agent-tools"))
+  action agentOpenTool(address: string)
+    if toolListReady
+      nav = push(nav, path("agent-tool", address))
+  action toolRetryList
+    toolListEpoch = toolListEpoch + 1
+  action toolRetryPage
+    toolPageEpoch = toolPageEpoch + 1
+  action toolRetryOne(url: string)
+    if toolListReady and not pending(toolRetryResult)
+      match first(toolRows.filter(r => r.url == url and (r.error != "" or r.latestError)))
+        case some(r)
+          toolRetryFrom = toolHostOwner
+          toolRetryUrl = url
+          send toolRetryResult = readHostToolAgain(toolHostOwner, toolList.server, toolList.ref, r)
+        case none
+          toolRetryUrl = ""
+  action toolApplyRetry
+    match toolRetryResult
+      case some(r)
+        if r.owner == toolHostOwner
+          toolRetries = toolRetries.filter(p => p.owner == r.owner and p.row.url != r.row.url).concat([r])
+      case none
+        toolRetryUrl = ""
   action agentsTick
     agentsLiveTick = performanceNow()
   action agentsStampVisit
@@ -1738,8 +1790,15 @@ component App
                   error=agentsError,
                   retry=agentsRefresh,
                   create=agentsNewSession,
-                  follow=agentsNavigate
+                  follow=agentsNavigate,
+                  settings=agentOpenSettings
                 )
+              if e.name == "agent-settings"
+                AgentSettingsTools(eid=`${e.id}`, loading=toolListLoading, error=toolListError, writable=(toolListReady and toolList.writable), rows=toolRows, open=agentOpenTools)
+              if e.name == "agent-tools"
+                AgentToolsScreen(eid=`${e.id}`, loading=toolListLoading, error=toolListError, rows=toolRows, unlisted=(toolListReady ? toolList.unlisted : []), directoryError=(toolListReady and toolList.directoryError), retry=toolRetryList, retryRow=toolRetryOne, open=agentOpenTool, retrying=toolRetryBusy)
+              if e.name == "agent-tool"
+                AgentToolScreen(eid=`${e.id}`, address=e.params.address, pages=(agentToolPage.owner == agentToolPageOwner ? agentToolPage.pages : []), loading=(pending(agentToolPage) or agentToolPage.owner != agentToolPageOwner), retry=toolRetryPage)
               if e.name == "session"
                 AgentSessionScreen(
                   now=time.epochAtZero + agentsLiveTick,

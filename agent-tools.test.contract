@@ -1,0 +1,27 @@
+epoch now
+at "/agents-test"
+
+test "agent Settings opens a native Tools list and a failed host stays retryable"
+  request POST "/dev/reset" { }
+  fail fetch "https://hyper.media"
+  tap "agents-test-key"
+  clock until state agentsData.health == "Online" within 15000
+  clock settle
+  tap "agent-hm://fixture/mock-agent-1"
+  clock until state agentsDetailCanChat == true within 15000
+  tap "agent-settings"
+  clock settle
+  expect text "agent-view-tools" == "View tools"
+  tap "agent-view-tools"
+  clock until state toolListLoading == false within 15000
+  expect tree has "host-tools-retry"
+  expect tree missing "host-tools-empty"
+  tap "host-tools-retry"
+  clock until state toolListLoading == false within 15000
+  expect tree has "host-tools-retry"
+  back
+  clock settle
+  expect tree has "agent-view-tools"
+  back
+  clock settle
+  expect tree has "agent-settings"

@@ -1,0 +1,164 @@
+use DocPage, DocBlockView from "./read.contract"
+
+shape HostToolRow
+  url: string
+  title: string
+  summary: string
+  origin: string
+  status: string
+  error: string
+  latestError: bool
+  tool: bool
+
+shape HostToolList
+  owner: string
+  ref: string
+  server: string
+  writable: bool
+  listed: HostToolRow[]
+  unlisted: HostToolRow[]
+  directoryError: bool
+  error: string
+
+shape HostToolRetry
+  owner: string
+  row: HostToolRow
+
+shape AgentToolPage
+  owner: string
+  pages: DocPage[]
+
+component ToolRow
+  props
+    item: HostToolRow
+    open: action
+    retry: action
+    busy: bool
+  view
+    column gap=6 padding-top=6 padding-bottom=6
+      if item.error == ""
+        button press=open(item.url) testId="host-tool-open"
+          image "symbol:sf/wrench" aria-label=""
+          text item.title
+      else
+        text item.url overflow-wrap="anywhere" user-select="text"
+        text item.error testId="host-tool-error"
+      if item.summary != ""
+        text item.summary color="-exact-secondary-label"
+      if item.origin != ""
+        text `From ${item.origin}` color="-exact-secondary-label" overflow-wrap="anywhere"
+      if item.status != ""
+        text item.status color="-exact-secondary-label"
+      if item.error != "" or item.latestError
+        button press=retry(item.url) aria-label=`Retry ${item.title == "" ? item.url : item.title}` disabled=busy testId="host-tool-retry"
+          text "Retry"
+
+component HostToolsBody
+  props
+    kind: string
+    loading: bool
+    error: string
+    rows: HostToolRow[]
+    unlisted: HostToolRow[]
+    directoryError: bool
+    retry: action
+    retryRow: action
+    opening: action
+    retrying: string
+  view
+    column gap=12
+      if loading
+        text "Loading tools…" color="-exact-secondary-label"
+      else if error != ""
+        text error
+        button press=retry testId="host-tools-retry"
+          text "Retry"
+      else
+        if rows.length == 0
+          text (kind == "app" ? "A tool is one function of this app: what it takes, what it returns, and its code." : "This agent does not list any tools.") testId="host-tools-empty"
+        for item in rows key=item.url
+          ToolRow(item=item, open=opening, retry=retryRow, busy=(retrying == item.url))
+        if directoryError
+          text "Could not load tools in this directory."
+          button press=retry testId="host-tools-directory-retry"
+            text "Retry directory"
+        if unlisted.length > 0
+          text `Not in this ${kind}` role="heading" aria-level=2
+          text `These are under this ${kind} but it does not list them, so it does not use them.`
+          for item in unlisted key=item.url
+            ToolRow(item=item, open=opening, retry=retryRow, busy=false)
+
+component AgentSettingsTools
+  props
+    eid: string
+    loading: bool
+    error: string
+    writable: bool
+    rows: HostToolRow[]
+    open: action
+  view
+    column navigationKey=eid position="absolute" inset=0
+      header
+        text "Settings" role="heading" aria-level=2
+      list appearance="auto" listStyle="inset-grouped" flex=1
+        section
+          text "Tools" role="heading" aria-level=2
+          if loading
+            text "Loading tools…"
+          else if error != ""
+            text error
+          else if rows.length == 0
+            text "None yet. Add a tool that lives elsewhere, or ask the agent to make one."
+          else
+            text rows.map(r => r.error == "" ? r.title : r.url).join(", ") line-clamp=1 testId="agent-tool-names"
+          button press=open testId="agent-view-tools"
+            text (writable ? "Manage tools" : "View tools")
+
+component AgentToolsScreen
+  props
+    eid: string
+    loading: bool
+    error: string
+    rows: HostToolRow[]
+    unlisted: HostToolRow[]
+    directoryError: bool
+    retry: action
+    retryRow: action
+    open: action
+    retrying: string
+  view
+    column navigationKey=eid navigationScroll=`agent-tools-${eid}` position="absolute" inset=0
+      header
+        text "Tools" role="heading" aria-level=2
+      list id=`agent-tools-${eid}` appearance="auto" listStyle="inset-grouped" flex=1
+        section
+          HostToolsBody(kind="agent", loading=loading, error=error, rows=rows, unlisted=unlisted, directoryError=directoryError, retry=retry, retryRow=retryRow, opening=open, retrying=retrying)
+
+component AgentToolScreen
+  props
+    eid: string
+    address: string
+    pages: DocPage[]
+    loading: bool
+    retry: action
+  view
+    column navigationKey=eid position="absolute" inset=0
+      header
+        text "Tool" role="heading" aria-level=2
+      list appearance="auto" listStyle="inset-grouped" flex=1
+        section
+          text address overflow-wrap="anywhere" user-select="text" testId="agent-tool-address"
+          if loading
+            text "Loading tool…"
+          else
+            for page in pages key=page.ref
+              if page.error != "" or page.publicationKind != "Tool"
+                text "Could not load"
+                button press=retry
+                  text "Retry"
+              else
+                text page.title role="heading" aria-level=2 testId="agent-tool-title"
+                if page.summary != ""
+                  text page.summary
+                for b, i in page.blocks key=b.id
+                  DocBlockView(b=b, active=false, index=i)

@@ -4,6 +4,7 @@ import {recentVisits, saveRecent} from './recents'
 import type {Bookmark, BookmarkCheck} from './bookmarks'
 import {parseSeedAddress} from './address'
 import {exportSources} from './export-source'
+import {hostToolSources} from './host-tool-sources'
 import {openSite} from './open-site'
 import type {Sources} from '../../app.contract.d.ts'
 import {nativeViewHref} from './ids'
@@ -40,6 +41,7 @@ let currentDoc: {token: string; server: string; ref: string; epoch: number; page
 
 const readSources: Partial<Sources> = {
   ...exportSources,
+  ...hostToolSources,
   readRecentVisits: (_args, store) => recentVisits(store),
   readSaveRecent: ([kind, url, server, title], store) => saveRecent(store, kind, url, server, title),
   readOpenSite: async ([input, asWeb]) => {

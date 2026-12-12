@@ -280,6 +280,7 @@ component AgentDetailScreen
     retry: action
     create: action
     follow: action
+    settings: action
   view
     column navigationKey=eid navigationScroll=`agent-${eid}` position="absolute" inset=0
       header display="flex" align-items="center" gap=8
@@ -310,6 +311,10 @@ component AgentDetailScreen
               text data.provider color="-exact-secondary-label"
             if data.prompt != ""
               text data.prompt markup="markdown" font="-exact-subheadline"
+          if canChat
+            section
+              button press=settings testId="agent-settings"
+                text "Settings"
           section
             header display="flex" align-items="center" gap=8
               text "Conversations"
