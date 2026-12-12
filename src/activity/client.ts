@@ -39,10 +39,19 @@ async function jsonFetch(url: string, init: RequestInit = {}): Promise<unknown> 
     throw new Error(typeof body?.error === 'string' ? body.error : `Request failed (${response.status}).`)
   return body
 }
+// Diagnostics must not fetch or sign. Retain only the last successful resolution,
+// keyed to its selected server so changing sites never shows a stale service.
+let lastNotifyService: {server: string; url: string} | undefined
+export function cachedNotifyService(server: string): string | null {
+  return lastNotifyService?.server === server ? lastNotifyService.url : null
+}
+
 /** Resolve service configuration from the selected site, without silently masking config fetch failures. */
 export async function resolveNotifyUrl(server: string): Promise<string> {
   const config = (await jsonFetch(`${server}/hm/api/config`)) as {notifyServiceUrl?: string; notifyServiceHost?: string}
-  return normalizeNotifyUrl(config.notifyServiceUrl || config.notifyServiceHost) || HOSTED_NOTIFY
+  const url = normalizeNotifyUrl(config.notifyServiceUrl || config.notifyServiceHost) || HOSTED_NOTIFY
+  lastNotifyService = {server, url}
+  return url
 }
 /** Signed reads/writes; time is captured by the calling Contract action, never by an ambient clock. */
 export async function notificationRequest(

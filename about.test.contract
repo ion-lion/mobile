@@ -1,0 +1,12 @@
+test "About: signed-out reader sees the app and service information"
+  clock data
+  clock settle
+  expect state currentAccount == ""
+  tap "trail-identity"
+  clock settle
+  tap "me-about"
+  clock data
+  clock settle
+  expect tree has "me-about-screen"
+  expect text "me-about-seed" == "hyper.media"
+  expect tree has "me-about-copy"

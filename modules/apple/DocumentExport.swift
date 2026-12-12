@@ -5,6 +5,7 @@ import UIKit
 
 final class DocumentExport: ExactModule {
     override func later(_ request: [String: Any], reply: ExactReply) {
+        if AppDiagnostics.handle(request, reply: reply) { return }
         guard request["op"] as? String == "shareDocumentFolder" else {
             reply.send(["status": "failed", "error": "Unsupported document export operation."])
             return

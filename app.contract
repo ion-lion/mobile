@@ -15,7 +15,7 @@ use ContactsScreen, ContactsPage from "./contacts.contract"
 use ActivityScreen, ActivityEmailScreen, ActivityPage, ActivityReply from "./activity.contract"
 use AgentsScreen, AgentDetailScreen, AgentSessionScreen, AgentCreateScreen, AgentProvidersScreen, AgentServerScreen, AgentLive, AgentsOverview, AgentModels, AgentThread, AgentRuns, AgentReply, AgentSettingReply, AgentPageContext from "./agents.contract"
 use DiscussThreadScreen, DiscussComposeScreen, DiscussAllScreen, DiscussPane, CommentDraft, DiscussReply from "./discuss.contract"
-use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport from "./me.contract"
+use MeScreen, MeIdentityScreen, MeCreateScreen, MeImportScreen, MeServerScreen, MeIdentity, MeProfile, MeWords, MeReply, MeAdded, MeCheck, MeExport, MeAboutScreen, MeAboutFacts, MeDiagnosticsCopy from "./me.contract"
 
 
 // >>> pkg:profile imports
@@ -132,6 +132,7 @@ routes nav
       create "/me/create"
       import "/me/import"
       server "/me/server"
+      about "/me/about"
       // <<< pkg:me routes
       // >>> pkg:profile routes
       profile-edit "/me/id/:uid/edit"
@@ -146,7 +147,7 @@ routes nav
 // the scope, the title shown while it loads and the Seed server it reads from.
 fn scopedAddress(ref: string, scope: string): string = `hm://${ref.split("/").map(segment => encodeURIComponent(segment)).join("/")}/:activity${scope == "space" ? "/space" : ""}`
 fn scopedQuery(scope: string, title: string, server: string): string = `?scope=${scope}&title=${encodeURIComponent(title)}&bookmarkServer=${encodeURIComponent(server)}`
-fn appSheetRoute(name: string): bool = ["activity", "activity-email", "agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test", "me", "identity", "create", "import", "server", "profile-edit", "vault", "vault-connect"].includes(name)
+fn appSheetRoute(name: string): bool = ["activity", "activity-email", "agents", "new-agent", "agent-server", "agent", "session", "providers", "agents-test", "me", "identity", "create", "import", "server", "about", "profile-edit", "vault", "vault-connect"].includes(name)
 
 // >>> pkg:crypto shapes
 shape CryptoSelfTest
@@ -545,6 +546,9 @@ component App
     every(1000, agentsMaybeReconnect)
   // <<< pkg:agents decl
   // >>> pkg:me decl
+  resource meAbout = meReadAbout(server, agentServer, top(nav).name == "about") as shape MeAboutFacts else empty()
+  mutation meDiagnosticsCopied as shape MeDiagnosticsCopy then meDiagnosticsFeedback
+  derive meDiagnosticsNotice = match meDiagnosticsCopied { case some(r) => (r.visit != meHere ? "" : r.ok ? "Copied debug info" : "Could not copy diagnostics"), case none => "" }
   state meName = ""
   state meConfirmed = false
   state meImportText = ""
@@ -1420,6 +1424,14 @@ component App
         agentsProvider = agentsProvider
   // <<< pkg:agents actions
   // >>> pkg:me actions
+  action meCopyAbout
+    if not pending(meDiagnosticsCopied)
+      send meDiagnosticsCopied = meCopyDiagnostics(server, agentServer, meHere)
+  action meDiagnosticsFeedback
+    match meDiagnosticsCopied
+      case some(r)
+        if r.ok and r.visit == meHere
+          haptic("selection")
   action meOpenCreate
     meName = ""
     meConfirmed = false
@@ -1829,6 +1841,8 @@ component App
               if e.name == "me"
                 MeScreen(eid=`${e.id}`, title="Identity", ids=meIds, profiles=meProfiles, current=currentAccount, server=server, vaultIds=(vaultStatus.connection == "connected" ? vaultStatus.ids : []), syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope, sheet=(appSheetKey == `${e.id}`), loading=pending(meIds), failed=failed(meIds), aimed=meAimed, openCreate=meOpenCreate, openImport=meOpenImport, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, retry=meRetry, close=browserClose, openAgents=browserAgents, openInbox=browserInbox, openEmail=activitySettings, openContacts=contactsOpen)
               // >>> pkg:me view
+              if e.name == "about"
+                MeAboutScreen(eid=`${e.id}`, facts=meAbout, copying=pending(meDiagnosticsCopied), notice=(meHere == `${e.id}` and not pending(meDiagnosticsCopied) ? meDiagnosticsNotice : ""), copy=meCopyAbout)
               if e.name == "identity"
                 MeIdentityScreen(eid=`${e.id}`, uid=e.params.uid, ids=meIds, profiles=meProfiles, current=currentAccount, exported=(e.params.uid == meExportFor ? meExportText : ""), exporting=pending(meExported), renameDraft=meRenameDraft, renameError=(pending(meRenamed) ? "" : meRenameError), askRename=meAskRename, editRename=meEditRename, rename=meRename, switchTo=meSwitch, askRemove=meAskRemove, remove=meRemove, askExport=meAskExport, reveal=meReveal, hideExport=meHideExport, copyExport=meCopyExport, shareExport=meShareExport, syncedIds=(vaultStatus.connection == "connected" ? vaultStatus.syncedIds : []), vaultScope=meVaultScope)
               if e.name == "create"

@@ -170,6 +170,9 @@ component MeScreen
             text "Server" flex=1
             text meHost(server) color="-exact-secondary-label" testId="me-server-host"
             image "symbol:forward-chevron"
+          link href=path("about") testId="me-about"
+            text "About" flex=1
+            image "symbol:forward-chevron" aria-hidden=true
           button press=openEmail testId="me-email"
             image "symbol:mail"
             text "Email notifications" flex=1
@@ -448,3 +451,49 @@ component MeServerScreen
               text (checking ? "Checking…" : "Connect")
           footer
             text (error != "" ? error : "The server is checked before it is used.") color=(error != "" ? "-exact-system-red" : "-exact-secondary-label") testId="me-server-status"
+
+shape MeAboutFacts
+  version: string
+  build: string
+  seed: string
+  agent: string
+  notification: string
+
+shape MeDiagnosticsCopy
+  ok: bool
+  visit: string
+
+component MeAboutScreen
+  props
+    eid: string
+    facts: MeAboutFacts
+    copying: bool
+    notice: string
+    copy: action
+  view
+    column navigationKey=eid navigationScroll=`content-${eid}` position="absolute" inset=0 display="flex" flex-direction="column"
+      header display="flex" align-items="center"
+        text "About" role="heading" aria-level=2
+      list id=`content-${eid}` appearance="auto" listStyle="inset-grouped" flex=1 min-height=0 testId="me-about-screen"
+        section
+          column gap=2
+            text "Version"
+            text (facts.version == "" ? "Unavailable" : facts.version) color="-exact-secondary-label"
+          column gap=2
+            text "Build"
+            text (facts.build == "" ? "Unavailable" : facts.build) color="-exact-secondary-label"
+          column gap=2
+            text "Seed server"
+            text (facts.seed == "" ? "Unavailable" : facts.seed) color="-exact-secondary-label" testId="me-about-seed"
+          column gap=2
+            text "Agent server"
+            text (facts.agent == "" ? "Unavailable" : facts.agent) color="-exact-secondary-label"
+          column gap=2
+            text "Notification server"
+            text (facts.notification == "" ? "Unavailable" : facts.notification) color="-exact-secondary-label"
+        section
+          button press=copy disabled=copying testId="me-about-copy"
+            text "Copy debug info"
+          if notice != ""
+            footer
+              text notice role="status" testId="me-about-copy-notice"

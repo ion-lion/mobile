@@ -35,10 +35,11 @@ export type AppDiagnosticFacts = {
   // Effective service URLs, never request URLs. Only hostname is exposed.
   seedServer?: string
   agentServer?: string
-  notificationServer?: string
+  notificationServer?: string | null
 }
 
-function serviceHost(value: string | undefined): string {
+function serviceHost(value: string | null | undefined): string {
+  if (value === null) return unavailable
   if (!value) return 'Not configured'
   try {
     const {protocol, hostname} = new URL(value)

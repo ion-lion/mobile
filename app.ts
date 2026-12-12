@@ -3,6 +3,7 @@
 // Grants must be literal here, or a build setting's const (the build reads them without running the module).
 import type {Answer, Sources} from './app.contract.d.ts'
 // >>> imports
+import {diagnosticsSources} from './src/diagnostics/sources' // pkg:me
 import {sources as profile} from './src/profile/sources'
 import {sources as activity} from './src/activity/sources'
 import {sources as cryptoSources} from './src/crypto/sources'
@@ -53,6 +54,7 @@ const parts: Array<Partial<Sources>> = [
   cryptoSources,
   discuss,
   me,
+  diagnosticsSources, // pkg:me
   read,
   contacts,
   {readTrailCommand},
