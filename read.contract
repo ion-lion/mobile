@@ -56,6 +56,11 @@ shape DocBlock
   authors: Person[]
   moreAuthors: number
   cites: number
+  rows: TableRow[]
+
+shape TableRow
+  header: bool
+  cells: string[]
 
 shape Person
   uid: string
@@ -341,23 +346,29 @@ component DocBlockView
         text b.marker font="-exact-body" color="-exact-secondary-label" min-width=18 text-align="end"
       column flex=1 min-width=0 gap=6 padding-left=(b.quote ? 12 : 0) border-left-style=(b.quote ? "solid" : "none") border-left-width=(b.quote ? 3 : 0) border-color="-exact-separator"
         if b.kind == "text"
-          text b.md markup="markdown" font="type.reading" color="-exact-label" user-select="text"
+          // overflow-wrap: one unbroken word or link wraps inside the column instead of widening the whole page.
+          text b.md markup="markdown" font="type.reading" color="-exact-label" user-select="text" overflow-wrap="anywhere"
         if b.kind == "heading"
           // The type scale (Seed Browser, "Visual language"): headings heavy with tight tracking, like the page title.
-          text b.md markup="markdown" role="heading" aria-level=(b.level == 0 ? 2 : 3) font=(b.level == 0 ? "-exact-title2" : "-exact-title3") font-weight=800 letter-spacing=(b.level == 0 ? -0.5 : -0.3) line-height=1.15 color="-exact-label" padding-top=(b.level == 0 ? 16 : 8)
+          text b.md markup="markdown" role="heading" aria-level=(b.level == 0 ? 2 : 3) font=(b.level == 0 ? "-exact-title2" : "-exact-title3") font-weight=800 letter-spacing=(b.level == 0 ? -0.5 : -0.3) line-height=1.15 color="-exact-label" padding-top=(b.level == 0 ? 16 : 8) overflow-wrap="anywhere"
         if b.kind == "table"
-          text b.md markup="markdown" font="-exact-callout" color="-exact-label"
+          // Cells, not Exact's fixed-pitch pipe source: that showed link destinations and could not wrap.
+          column border-radius=10 border="1px solid -exact-separator" overflow="hidden" testId=tid(active, "doc-table")
+            for r, j in b.rows key=j
+              row border-top-style=(j == 0 ? "none" : "solid") border-top-width=(j == 0 ? 0 : 1) border-color="-exact-separator" background-color=(r.header ? "-exact-secondary-background" : "transparent")
+                for c, k in r.cells key=k
+                  text c markup="markdown" font="-exact-callout" font-weight=(r.header ? 600 : 400) color="-exact-label" user-select="text" overflow-wrap="anywhere" flex=1 min-width=0 padding="8px 10px" border-left-style=(k == 0 ? "none" : "solid") border-left-width=(k == 0 ? 0 : 1) border-color="-exact-separator" testId=tid(active, `table-${j}-${k}`)
         if b.kind == "code" or b.kind == "math"
           column background-color="-exact-secondary-background" border-radius=10 padding="12px 14px" gap=6
             if b.caption != ""
               text b.caption font="-exact-caption1" color="-exact-secondary-label"
-            text b.md font="type.code" white-space="pre-wrap" color="-exact-label" user-select="text" testId=tid(active, "code-block")
+            text b.md font="type.code" white-space="pre-wrap" overflow-wrap="anywhere" color="-exact-label" user-select="text" testId=tid(active, "code-block")
         if b.kind == "image"
           column gap=6
             if b.src != ""
               image b.src width="100%" max-height=480 border-radius=10 object-fit="contain" aria-label=(b.title == "" ? "Image" : b.title) testId=tid(active, "doc-image")
             if b.caption != ""
-              text b.caption markup="markdown" font="-exact-footnote" color="-exact-secondary-label"
+              text b.caption markup="markdown" font="-exact-footnote" color="-exact-secondary-label" overflow-wrap="anywhere"
         if b.kind == "embed"
           link href=b.href display="flex" flex-direction="column" gap=6 padding=14 border-radius=12 background-color="-exact-secondary-background" border-left-style="solid" border-left-width=3 border-color="brand" color="-exact-label" text-decoration-line="none" testId=tid(active, "embed-card")
             if b.src != ""

@@ -112,10 +112,37 @@ describe('blocks → rows (real documents)', () => {
     // the table is a GFM pipe table with a header separator
     const table = rows.find((r) => r.kind === 'table')!
     expect(table.md.split('\n')[1]).toMatch(/^\|( --- \|)+$/)
+    // …and the same cells as rows the reader draws, each the width of the header
+    expect(table.rows[0]!.header).toBe(true)
+    expect(table.rows.every((r) => r.cells.length === table.rows[0]!.cells.length)).toBe(true)
+    expect(table.rows.length).toBe(table.md.split('\n').length - 1)
     // heading section children sit at the heading's depth (Group), list items one deeper
     const heading = rows.find((r) => r.kind === 'heading')!
     expect(heading.level).toBe(0)
     expect(heading.depth).toBe(0)
+  })
+  test("a table cell's long link stays a link to its own destination, drawn as a cell", () => {
+    // Gabo's iOS report (2026-12-11): the reader drew tables as pipe source, link destinations and all, so one long
+    // destination widened the whole page. The cell keeps its link; the reader draws the cells.
+    const url = 'https://example.com/a?read%3Ahttps%3A%2F%2Fhyper.media%7Chm%3A%2F%2Fz6MktvG6kqNn52qjFnQNpZp731QrrY5hhKHLNu238b7QzaPK'
+    const cell = (id: string, col: string, text: string, link?: string) => ({
+      block: {id, type: 'TableCell', text, attributes: {columnId: col},
+        annotations: link ? [{type: 'Link', starts: [0], ends: [text.length], link}] : []},
+    })
+    const [table] = blocksToRows([{block: {id: 't', type: 'Table'}, children: [
+      {block: {id: 'a', type: 'TableColumn'}},
+      {block: {id: 'b', type: 'TableColumn'}},
+      {block: {id: 'r0', type: 'TableRow', attributes: {isHeader: true}}, children: [cell('h1', 'a', 'Stories'), cell('h2', 'b', 'About')]},
+      // cells out of column order, and one missing: columns decide the order and the width
+      {block: {id: 'r1', type: 'TableRow'}, children: [cell('c2', 'b', 'Read it', url)]},
+    ]}], ctx)
+    // A web link opens in the app's web view, its whole destination encoded into the route.
+    const href = `/web/${encodeURIComponent(url)}`
+    expect(table!.rows).toEqual([
+      {header: true, cells: ['Stories', 'About']},
+      {header: false, cells: ['', `[Read it](${href})`]},
+    ])
+    expect(table!.md).toBe(`| Stories | About |\n| --- | --- |\n|   | [Read it](${href}) |`)
   })
   test('embeds and queries are recorded for the loader', () => {
     const pending: Pending = {embeds: new Map(), queries: new Map()}
