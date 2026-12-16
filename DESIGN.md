@@ -149,6 +149,25 @@ and inline (author stack, comments, agents, other identities), 56 in headers (cu
 inside a grouped list are a row (headline + secondary sentence) followed by the action rows; a whole-screen empty state
 (nothing else on screen) is `EmptyState`.
 
+## Layout (visual quality pass, 2026-12-16)
+
+Eric, 2026-12-07: "Nothing aligned, redundant text and clutter. Totally inconsistent with the desktop app … make
+it minimal." Every screen draws on one grid, and a fact shows once.
+
+- **Margin 16.** Painted content starts 16 points from the screen edge: the inset-grouped list's own margin on
+  iPhone, so painted screens, system lists and sheets share one edge. A trailing 44-point icon button sits in a
+  row padded 4 on that side, so its glyph ends on the margin too.
+- **Spacing** 4 / 8 / 12 / 16 / 24 / 32. 8 between rows of a group, 12 between a title and its lead, 24 between
+  sections.
+- **Type roles.** Page title: `-exact-large-title` 800. Section title: `SectionTitle` (`-exact-title3` 700,
+  sentence case, optional trailing link), never uppercase tracking. Row title: `-exact-body` or `-exact-headline`.
+  Detail and meta: `-exact-footnote` in the secondary label colour.
+- **Say it once.** A count, a version or an explanation has one home: the version is the toolbar's proof line, a
+  document's comment count is its site row's Discussion button, the signer is the identity button.
+- **Like desktop where the structure is the same.** A document is title, muted summary, one byline (faces, date,
+  authors), then the body; a citation count is a quiet number at the block's trailing edge; a comment is avatar,
+  name and date with the text under the name, no bubble and no dividers between threads.
+
 ## Screenshots
 
 Each package saves finished screens (light + dark, web + iOS) in `~/.local/state/seed-mobile-exact/screenshots/<pkg>/`.

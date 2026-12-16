@@ -87,6 +87,34 @@ const glossaryInlineLinks = [
 ].map(([id, text, link]) => ({
   block: {id: `raw-${id}`, type: 'Paragraph', text, annotations: [{type: 'Link', starts: [0], ends: [text!.length], link}]},
 }))
+// Gabo's iOS report (2026-12-11): one long unbroken string, in prose, a link, code or a table cell, must wrap inside the
+// reading column instead of widening the whole page. The destinations are real so a test can follow them.
+export const longWord = 'Pneumonoultramicroscopicsilicovolcanoconiosis'.repeat(5)
+export const longLink = `https://hyper.media/hm/${'z6MktvG6kqNn52qjFnQNpZp731QrrY5hhKHLNu238b7QzaPK'}/mobile/user-workflows?read%3Ahttps%3A%2F%2Fhyper.media%7Chm%3A%2F%2Fz6MktvG6kqNn52qjFnQNpZp731QrrY5hhKHLNu238b7QzaPK%2Fmobile%2Fuser-workflows`
+const longTextDoc = {
+  account: site, path: '/long-text', version: oldVersion, updateTime: '2025-01-01T00:00:00Z', authors: [site],
+  metadata: {name: 'Long text fixture'},
+  content: [
+    {block: {id: 'table', type: 'Table'}, children: [
+      {block: {id: 'col-a', type: 'TableColumn'}},
+      {block: {id: 'col-b', type: 'TableColumn'}},
+      {block: {id: 'row-0', type: 'TableRow', attributes: {isHeader: true}}, children: [
+        {block: {id: 'h-a', type: 'TableCell', text: 'Stories', attributes: {columnId: 'col-a'}}},
+        {block: {id: 'h-b', type: 'TableCell', text: 'About', attributes: {columnId: 'col-b'}}},
+      ]},
+      {block: {id: 'row-1', type: 'TableRow'}, children: [
+        {block: {id: 'c-a', type: 'TableCell', text: 'Reading', attributes: {columnId: 'col-a'}}},
+        {block: {id: 'c-b', type: 'TableCell', text: longLink, attributes: {columnId: 'col-b'},
+          annotations: [{type: 'Link', starts: [0], ends: [longLink.length], link: longLink}]}},
+      ]},
+    ]},
+    {block: {id: 'word', type: 'Paragraph', text: `A long word: ${longWord} ends here.`}},
+    {block: {id: 'link', type: 'Paragraph', text: longLink, annotations: [{type: 'Link', starts: [0], ends: [longLink.length], link: longLink}]}},
+    {block: {id: 'heading', type: 'Heading', text: longWord}},
+    {block: {id: 'code', type: 'Code', text: `fetch("${longLink}")`}},
+    {block: {id: 'after', type: 'Paragraph', text: 'The page ends inside the screen.'}},
+  ],
+}
 const glossaryEscapedButton = {
   block: {id: 'browse-escaped', type: 'Button', text: 'Open escaped hostname', link: 'https://%65xample.com/docs'},
 }
@@ -245,6 +273,7 @@ export function readFixture(url: URL): Response {
           },
         })
       }
+      if (id === `${root}/long-text`) return api({type: 'document', document: longTextDoc})
       // Ask's gateway case: a page named "prices%25" (hm path prices%2525), pinned, with a block whose text has a range.
       if (id === `${root}/prices%2525` || id === `${root}/prices%2525?v=${oldVersion}`)
         return api({type: 'document', document: {

@@ -22,13 +22,21 @@ test "discuss: a document with comments shows the summary"
   clock data
   expect text "doc-title" == "Mobile"
   expect tree has "discussion"
-  expect tree has "discussion-count"
+  // The total shows once, in the site row's Discussion button, not again in the inline heading.
+  expect tree missing "discussion-count"
+  expect tree has "open-discussion"
   expect tree has "thread-0"
   expect tree has "thread-2"
   expect tree missing "thread-3"
   expect tree has "discussion-all"
   expect tree has "discussion-add"
   tap "discussion-all"
+  clock settle
+  clock data
+  expect tree has "all-thread-3"
+  back
+  clock settle
+  tap "open-discussion"
   clock settle
   clock data
   expect tree has "all-thread-3"

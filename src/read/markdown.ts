@@ -55,7 +55,12 @@ export type DocBlock = {
   moreAuthors: number
   /** How many other documents cite this block (from InteractionSummary); 0 when none or unknown. */
   cites: number
+  /** A table's rows, each cell inline Markdown, drawn as cells. `md` keeps the GFM source: Exact's reader draws a pipe
+   * table as its source in a fixed pitch, so link destinations showed and a long one widened the page. */
+  rows: TableRow[]
 }
+
+export type TableRow = {header: boolean; cells: string[]}
 
 export type Ctx = {
   server: string
@@ -84,6 +89,7 @@ export function emptyBlock(id: string, kind: string, depth: number): DocBlock {
     authors: [],
     moreAuthors: 0,
     cites: 0,
+    rows: [],
   }
 }
 
@@ -272,29 +278,31 @@ export function plainText(nodes: HMBlockNode[], max = 240): string {
 
 // ─── blocks ────────────────────────────────────────────────────────────────
 
-function tableMarkdown(node: HMBlockNode, ctx: Ctx): string {
+/** A table's rows with every row padded to one width; the first is a header when the table says so. */
+export function tableRows(node: HMBlockNode, ctx: Ctx): TableRow[] {
   const kids = node.children ?? []
   const columns = kids.filter((k) => k.block.type === 'TableColumn').map((k) => k.block.id)
   const rows = kids.filter((k) => k.block.type === 'TableRow')
-  if (rows.length === 0) return ''
+  if (rows.length === 0) return []
   const cellsOf = (row: HMBlockNode): string[] => {
     const cells = row.children ?? []
     const byCol = new Map<string, HMBlockNode>()
     for (const c of cells) if (c.block.attributes?.columnId) byCol.set(c.block.attributes.columnId, c)
     const ordered = columns.length ? columns.map((id) => byCol.get(id)) : cells
-    return ordered.map((c) =>
-      c
-        ? inlineMarkdown((c.block.text ?? '').replace(/\n/g, ' '), c.block.annotations, ctx).replace(/\\\|/g, '\\|')
-        : '',
-    )
+    return ordered.map((c) => (c ? inlineMarkdown((c.block.text ?? '').replace(/\n/g, ' '), c.block.annotations, ctx) : ''))
   }
   const width = Math.max(columns.length, ...rows.map((r) => (r.children ?? []).length), 1)
   const pad = (cs: string[]) => [...cs, ...Array(Math.max(0, width - cs.length)).fill('')].slice(0, width)
-  const hasHeader = rows[0]!.block.attributes?.isHeader === true
-  const header = hasHeader ? pad(cellsOf(rows[0]!)) : pad([]).map(() => ' ')
-  const body = (hasHeader ? rows.slice(1) : rows).map((r) => pad(cellsOf(r)))
-  const line = (cs: string[]) => `| ${cs.map((c) => c || ' ').join(' | ')} |`
-  return [line(header), `|${header.map(() => ' --- ').join('|')}|`, ...body.map(line)].join('\n')
+  return rows.map((r, i) => ({header: i === 0 && r.block.attributes?.isHeader === true, cells: pad(cellsOf(r))}))
+}
+
+function tableMarkdown(rows: TableRow[]): string {
+  if (rows.length === 0) return ''
+  const hasHeader = rows[0]!.header
+  const header = hasHeader ? rows[0]!.cells : rows[0]!.cells.map(() => ' ')
+  const body = hasHeader ? rows.slice(1) : rows
+  const line = (cs: string[]) => `| ${cs.map((c) => c.replace(/\\\|/g, '\\|') || ' ').join(' | ')} |`
+  return [line(header), `|${header.map(() => ' --- ').join('|')}|`, ...body.map((r) => line(r.cells))].join('\n')
 }
 
 /** The fields a query block's results load from (`attributes.query`), recorded by block id. */
@@ -346,7 +354,8 @@ export function blocksToRows(content: HMBlockNode[], ctx: Ctx, pending?: Pending
           break
         case 'Table':
           row = emptyBlock(b.id, 'table', depth)
-          row.md = tableMarkdown(node, ctx)
+          row.rows = tableRows(node, ctx)
+          row.md = tableMarkdown(row.rows)
           break
         case 'Embed':
           row = emptyBlock(b.id, 'embed', depth)
