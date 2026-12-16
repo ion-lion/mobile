@@ -307,3 +307,29 @@ test "a profile row opens its document as a Seed page"
   expect tree missing "author-name"
   expect tree has "doc-title"
   expect tree has "block-0"
+
+test "a table reads as cells, not its pipe source"
+  // Gabo's iOS report (2026-12-11): tables were drawn as their Markdown source, link destinations and all.
+  // tools/test-reader-long-text.ts checks the same fixture's geometry: nothing widens the page.
+  at "/me/server"
+  fail fetch "https:"
+  type "me-server-input" "http://localhost:4790"
+  tap "me-server-connect"
+  clock data
+  back
+  clock settle
+  tap "me-done"
+  clock settle
+  clock data
+  tap "open-site"
+  clock settle
+  type "site-url" "hm://z6MkiuuZ37z7NE6RKUMCUHVV3sVLw4A8s5ZUZwuEgMvZED53/long-text"
+  tap "site-url-open"
+  clock settle
+  clock data
+  expect text "doc-title" == "Long text fixture"
+  expect tree has "doc-table"
+  expect text "table-0-0" == "Stories"
+  expect text "table-0-1" == "About"
+  expect text "table-1-0" == "Reading"
+  expect tree has "table-1-1"

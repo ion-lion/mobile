@@ -1,7 +1,7 @@
 // Reading polish (Seed Browser direction, step 6): the byline, inline citation counts and margin notes on a Seed
 // page. Pages are pinned to a version so block indexes do not move; counts and notes come from the live network.
 
-test "reading: the bar names the site, the page draws its own title, and the byline is one line"
+test "reading: the bar names the site, the page draws its own title, and the byline is one line without repeats"
   clock data
   clock settle
   tap "trail-address"
@@ -16,7 +16,11 @@ test "reading: the bar names the site, the page draws its own title, and the byl
   expect tree has "doc-byline"
   expect tree has "doc-author-0"
   expect tree has "doc-date"
-  expect text "doc-version" == "· v4"
+  // The version and the comment count each show once: the version in the toolbar's proof line, the count in the
+  // site row. The byline is faces, date and authors.
+  expect tree missing "doc-version"
+  expect tree missing "doc-comment-count"
+  expect text "trail-proof" == "Signed · hyper.media · v4"
   tap "doc-author-0"
   clock data
   clock settle

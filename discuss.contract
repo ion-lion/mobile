@@ -74,15 +74,15 @@ component DiscussBubble
     big: bool
     testId: string
   view
-    row gap=10 align-items="flex-start" padding-left=(c.depth > 0 ? (c.depth - 1) * 16 : 0)
+    row gap=12 align-items="flex-start" padding-left=(c.depth > 0 ? (c.depth - 1) * 16 : 0)
       Avatar(name=c.name, url=c.avatar, size=28)
-      column flex=1 min-width=0 gap=4
+      column flex=1 min-width=0 gap=2
         row gap=6 align-items="baseline" flex-wrap="wrap"
           text c.name font="-exact-subheadline" font-weight=600 color="-exact-label"
           text whenText(c.at, now, utc) font="-exact-footnote" color="-exact-secondary-label" testId=(testId == "" ? "" : `${testId}-when`)
         if c.parentName != ""
           text `Replying to ${c.parentName}` font="-exact-caption1" color="-exact-secondary-label"
-        column align-self="flex-start" max-width="100%" padding="8px 12px" border-radius=18 background-color="-exact-secondary-background"
+        column align-self="stretch" max-width="100%"
           text (c.md == "" ? "(empty comment)" : c.md) markup="markdown" font=(big ? "-exact-body" : "-exact-callout") color="-exact-label" overflow-wrap="break-word" user-select="text" testId=testId
 
 // A thread's root as a row that opens the thread.
@@ -94,10 +94,10 @@ component DiscussThreadRow
     utc: number
     testId: string
   view
-    link href=`${c.href}?listed=${encodeURIComponent(ref)}` display="flex" flex-direction="column" gap=4 padding-top=10 padding-bottom=10 color="-exact-label" text-decoration-line="none" testId=testId
+    link href=`${c.href}?listed=${encodeURIComponent(ref)}` display="flex" flex-direction="column" gap=4 padding-top=8 padding-bottom=8 color="-exact-label" text-decoration-line="none" testId=testId
       DiscussBubble(c=c, now=now, utc=utc, big=false, testId="")
       if c.replies > 0
-        text repliesText(c.replies) font="-exact-footnote" color="brand" padding-left=38
+        text repliesText(c.replies) font="-exact-footnote" color="brand" padding-left=40
 
 // The discussion under a document (rendered by read's DocDiscussionSlot): count, the first three threads,
 // "See all", and "Add a comment".
@@ -115,10 +115,9 @@ component DiscussSection
   derive ref = (path == "" ? uid : `${uid}/${path}`)
   view
     column gap=8 testId=dtid(active, "discussion")
-      row align-items="baseline" gap=8
-        text "Discussion" font="-exact-title3" font-weight=700 color="-exact-label" flex=1
-        if d.count > 0
-          text commentsText(d.count) font="-exact-footnote" color="-exact-secondary-label" testId=dtid(active, "discussion-count")
+      // The total is the site row's Discussion button; this heading does not repeat it.
+      row align-items="center" gap=8 min-height=44
+        text "Discussion" role="heading" aria-level=2 font="-exact-title3" font-weight=700 color="-exact-label" flex=1
       if uid == ""
         column
       else
@@ -133,11 +132,11 @@ component DiscussSection
               text "No comments yet. Start the conversation." font="-exact-callout" color="-exact-secondary-label" testId=dtid(active, "discussion-empty")
             column
               for t, i in d.threads.slice(0, 3) key=t.id
-                column border-top-style=(i == 0 ? "none" : "solid") border-top-width=1 border-color="-exact-separator"
+                column
                   DiscussThreadRow(ref=d.ref, c=t, now=now, utc=utc, testId=dtid(active, `thread-${i}`))
             if d.threads.length > 3
-              link href=`/comments/${encodeURIComponent(ref)}` color="brand" text-decoration-line="none" testId=dtid(active, "discussion-all")
-                text `See all ${d.threads.length} ${d.threads.length == 1 ? "thread" : "threads"}` font="-exact-callout" color="brand"
+              link href=`/comments/${encodeURIComponent(ref)}` display="flex" align-items="center" min-height=44 color="brand" text-decoration-line="none" testId=dtid(active, "discussion-all")
+                text `See all ${d.threads.length} ${d.threads.length == 1 ? "thread" : "threads"}` font="-exact-subheadline" color="brand"
         link href=`/compose/${encodeURIComponent(ref)}` align-self="flex-start" padding="12px 18px" min-height=44 box-sizing="border-box" border-radius=999 background-color="brand" text-decoration-line="none" margin-top=4 testId=dtid(active, "discussion-add")
           text "Add a comment" font="-exact-headline" color="ink.on-brand"
 
@@ -165,7 +164,7 @@ component DiscussAllScreen
           button press=toggleBookmark(savedAddress, "Discussion", "", -1, 0) aria-label=(savedUrls.includes(savedAddress) ? "Remove bookmark" : "Bookmark") testId=dtid(active, "discussion-view-star")
             image (savedUrls.includes(savedAddress) ? "symbol:star-fill" : "symbol:star")
       list id=`all-${eid}` appearance="none" refresh=refresh refreshing=(active and loading and found.length > 0) flex=1 min-height=0
-        column padding="8px 20px 40px 20px" max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+        column padding="8px 16px 40px 16px" gap=8 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
           if found.length == 0
             if active
               progress aria-label="Loading comments" testId=dtid(active, "all-loading")
@@ -175,7 +174,7 @@ component DiscussAllScreen
             if d.threads.length == 0 and d.error == ""
               text "No comments yet." color="-exact-secondary-label"
             for t, i in d.threads key=t.id
-              column border-top-style=(i == 0 ? "none" : "solid") border-top-width=1 border-color="-exact-separator"
+              column
                 DiscussThreadRow(ref=d.ref, c=t, now=now, utc=utc, testId=dtid(active, `all-thread-${i}`))
 
 // The composer used by the thread screen: a prompt to create an identity when there is none.
@@ -196,7 +195,7 @@ component DiscussComposer
     cancelReply: action
     openCreate: action
   view
-    column gap=4 padding="6px 12px 10px 12px" border-top-style="solid" border-top-width=1 border-color="-exact-separator"
+    column gap=4 padding="6px 16px 10px 16px" border-top-style="solid" border-top-width=1 border-color="-exact-separator"
       if signedIn or not canPost
         text destination font="-exact-footnote" color="-exact-secondary-label" padding="0 4px" testId=dtid(active, "compose-destination")
       if not signedIn and canPost
@@ -268,7 +267,7 @@ component DiscussThreadScreen
       header display="flex" align-items="center"
         text "Thread" role="heading" aria-level=2 flex=1 testId=dtid(active, "thread-title")
       list id=`thread-${eid}` appearance="none" refresh=refresh refreshing=(active and loading and page.id != "") flex=1 min-height=0
-        column padding="8px 20px 24px 20px" gap=14 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
+        column padding="8px 16px 24px 16px" gap=16 max-width="40rem" width="100%" box-sizing="border-box" align-self="center"
           if page.id == ""
             if active
               progress aria-label="Loading" testId=dtid(active, "thread-loading")
