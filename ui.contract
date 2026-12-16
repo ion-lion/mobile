@@ -29,3 +29,29 @@ component StatusLine
       text message flex=1 min-width=0 color="-exact-secondary-label" font="-exact-footnote"
       button press=retry testId="retry"
         text "Retry"
+
+// The layout system (DESIGN.md, "Layout"). Every screen draws on one grid:
+// - a 16-point margin from the screen edge (the inset-grouped list's own margin on iPhone, so painted content,
+//   system lists and the toolbar's marks share one edge); a trailing 44-point button is inset 4 so its glyph
+//   ends on the same margin;
+// - spacing 4 / 8 / 12 / 16 / 24 / 32: 8 inside a group, 16 between a section's title and its rows' edge,
+//   24 between sections;
+// - type roles: the page title (-exact-large-title, 800), a section title (SectionTitle), a row's title
+//   (-exact-body or -exact-headline), its detail (-exact-footnote, secondary label);
+// - marks: a site is a rounded square (radius ~ a quarter of its size), a person a circle.
+
+// A section's title, in sentence case as on desktop, with an optional trailing link ("See all") on the same line.
+component SectionTitle
+  props
+    title: string
+    link: string
+    press: action
+    testId: string
+    linkTestId: string
+  view
+    row align-items="center" justify-content="space-between" gap=8 min-height=44
+      text title role="heading" aria-level=2 font="-exact-title3" font-weight=700 color="-exact-label"
+        flex-shrink=1 min-width=0 line-clamp=1 testId=testId
+      if link != ""
+        button press=press min-height=44 aria-label=link testId=linkTestId
+          text link font="-exact-subheadline" font-weight=600 color="brand"
